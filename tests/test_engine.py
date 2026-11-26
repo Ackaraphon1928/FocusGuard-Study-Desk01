@@ -16,8 +16,8 @@ VISION = "focusguard/gateway/vision"
 def observed_desk(**changes):
     """A fully observed desk; overrides are sensor fields, not simulator states."""
     telemetry = {
-        NODE_A: {"distance_cm": 60, "seat_pressure": 720, "seat_occupied": True},
-        NODE_B: {"motion": False, "noise_level": .2},
+        NODE_A: {"occupied": 1, "distance_cm": 60, "seat_pressure": 720, "seat_occupied": True},
+        NODE_B: {"motion": False, "noise_db": 42, "noise_level": .2},
         ENVIRONMENT: {"temperature_c": 25, "humidity_percent": 50, "pressure_hpa": 1010, "lux": 400},
         VISION: {"person_detected": True, "posture": "GOOD", "confidence": .95, "fps": 18, "vision_available": True},
     }
@@ -91,16 +91,16 @@ class EngineTests(unittest.TestCase):
         self.assertEqual(self.engine.session["too_close_events"], 1)
 
     def test_noise_requires_sustained_level_and_does_not_record_audio(self):
-        self.observe(3, noise_level=.9)
+        self.observe(3, noise_db=66)
         self.assertEqual(self.events("NOISE_WARNING"), [])
-        self.observe(noise_level=.9)
+        self.observe(noise_db=66)
         self.assertEqual(len(self.events("NOISE_WARNING")), 1)
         self.assertFalse(self.engine.state(self.now)["privacy"]["audio_recording"])
 
     def test_absence_pauses_and_returns_without_posture_warning(self):
         self.observe()
         original = self.engine.session["id"]
-        away = {"seat_occupied": False, "seat_pressure": 0, "person_detected": False, "posture": "SLOUCH", "motion": False}
+        away = {"occupied": 0, "seat_occupied": False, "seat_pressure": 0, "person_detected": False, "posture": "SLOUCH", "motion": False}
         state = self.observe(4, **away)
         self.assertEqual(state["occupancy"], "TEMPORARILY_AWAY")
         self.assertEqual(state["session"]["state"], "PAUSED")
@@ -117,7 +117,7 @@ class EngineTests(unittest.TestCase):
         self.engine.patch_settings({"occupancy_end_minutes": .5}, self.now)
         self.observe()
         session_id = self.engine.session["id"]
-        state = self.observe(31, seat_occupied=False, person_detected=False, posture="NO_PERSON")
+        state = self.observe(31, occupied=0, seat_occupied=False, person_detected=False, posture="NO_PERSON")
         self.assertIsNone(state["session"])
         saved = self.store.get_session(session_id)
         self.assertEqual(saved["state"], "ENDED")
@@ -173,22 +173,85 @@ class EngineTests(unittest.TestCase):
     def test_score_is_weighted_explainable_and_declines_for_poor_conditions(self):
         self.observe()
         state = self.observe(posture="SLOUCH")
-        self.assertEqual(state["score"]["total"], 77.5)
+        self.assertEqual(state["score"]["components"]["posture"], 35)
+        self.assertEqual(state["score"]["total"], 77.2)
         self.assertEqual(state["score"]["status"], "FAIR")
-        poor = self.observe(posture="SLOUCH", distance_cm=15, noise_level=1, lux=0, temperature_c=40)
-        self.assertGreaterEqual(poor["score"]["total"], 0)
-        self.assertLess(poor["score"]["total"], state["score"]["total"])
-        self.assertLessEqual(poor["score"]["total"], 100)
+        self.assertAlmostEqual(sum(state["score"]["contributions"].values()), state["score"]["total"])
+        poor = self.observe(posture="SLOUCH", noise_db=75, temperature_c=32, humidity_percent=75)
+        self.assertEqual(poor["score"]["components"], {"noise": 0, "temperature": 50, "humidity": 50, "posture": 35})
+        self.assertEqual(poor["score"]["total"], 29.8)
+        self.assertEqual(poor["score"]["status"], "NEEDS ATTENTION")
 
     def test_partial_snapshot_does_not_keep_omitted_reading_fresh(self):
         self.observe()
         self.now += 1
-        self.engine.step(self.now, {ENVIRONMENT: {"lux": 200}})
+        self.engine.step(self.now, {ENVIRONMENT: {"lux": 200, "humidity_percent": 53}})
         state = self.engine.state(self.now)
         self.assertEqual(state["sensors"]["lux"], 200)
         self.assertIsNone(state["sensors"]["temperature_c"])
-        self.assertIsNone(state["score"]["components"]["thermal"])
-        self.assertEqual(state["score"]["coverage_percent"], 85)
+        self.assertIsNone(state["score"]["components"]["temperature"])
+        self.assertEqual(state["score"]["components"]["humidity"], 100)
+        self.assertEqual(state["score"]["coverage_percent"], 80)
+
+    def test_explicit_vacancy_vetoes_presence_when_other_inputs_disagree(self):
+        state = self.observe(4, occupied=0, motion=True, posture="SLOUCH")
+        self.assertEqual(state["sensors"]["posture"], "SLOUCH")
+        self.assertIsNone(state["session"])
+        self.assertEqual(state["score"]["status"], "EMPTY")
+        self.assertIsNone(state["score"]["total"])
+        self.assertEqual(state["score"]["coverage_percent"], 0)
+        self.assertTrue(all(value is None for value in state["score"]["components"].values()))
+        self.assertEqual(self.events("POSTURE_WARNING"), [])
+        self.assertEqual(self.store.history()[-1]["occupancy_input"], 0)
+
+    def test_confirmed_occupancy_gets_partial_score_and_legacy_noise_stays_relative(self):
+        state = self.observe(person_detected=False, posture="NO_PERSON", confidence=0)
+        self.assertIsNotNone(state["session"])
+        self.assertEqual(state["sensors"]["posture"], "NO_PERSON")
+        self.assertEqual(state["score"]["total"], 100)
+        self.assertEqual(state["score"]["coverage_percent"], 65)
+        state = self.observe(4, posture="UNKNOWN", noise_db=None, noise_level=.9)
+        self.assertEqual(state["score"]["status"], "UNAVAILABLE")
+        self.assertIsNone(state["score"]["total"])
+        self.assertIsNone(state["score"]["components"]["noise"])
+        self.assertEqual(state["score"]["coverage_percent"], 35)
+        self.assertEqual(len(self.events("NOISE_WARNING")), 1)
+
+    def test_missing_occupancy_still_supports_legacy_sessions_but_not_v2_scoring(self):
+        state = self.observe(occupied=None)
+        self.assertEqual(state["occupancy"], "USER_PRESENT")
+        self.assertIsNotNone(state["session"])
+        self.assertIsNone(state["sensors"]["occupied"])
+        self.assertIsNone(state["score"]["total"])
+        self.assertEqual(state["score"]["status"], "UNAVAILABLE")
+
+    def test_gyro_triads_use_one_fresh_source_and_do_not_change_the_score(self):
+        self.engine.patch_settings({"sensor_stale_seconds": 2}, self.now)
+        self.observe()
+        self.now += 1
+        self.engine.step(self.now, {
+            NODE_A: {"occupied": 1, "gyro_x": 2, "gyro_y": -3, "gyro_z": 4},
+            NODE_B: {"noise_db": 41, "gyro_x": 8, "gyro_y": 9, "gyro_z": 10},
+        })
+        self.assertEqual(self.engine.sensors["gyro_z"], 4)
+        self.assertEqual(self.engine.score["total"], 100)
+        self.now += 1
+        self.engine.step(self.now, {NODE_A: {"occupied": 1, "gyro_x": 120}})
+        point = self.store.history()[-1]
+        self.assertEqual([point[axis] for axis in ("gyro_x", "gyro_y", "gyro_z")], [8, 9, 10])
+        self.assertEqual(point["score_version"], 2)
+        self.now += 3
+        self.engine.step(self.now)
+        self.assertTrue(all(self.engine.sensors[axis] is None for axis in ("gyro_x", "gyro_y", "gyro_z")))
+
+    def test_v1_settings_use_v2_defaults_when_loaded(self):
+        self.store.save_settings({"distance_min_cm": 30, "noise_threshold": .7,
+                                  "weights": {"lighting": .1, "noise": .1, "thermal": .1, "posture": .2, "distance": .5}})
+        restarted = FocusGuardEngine(self.store, mode="hardware", now=self.now)
+        self.assertEqual(restarted.settings["distance_min_cm"], 30)
+        self.assertEqual(restarted.settings["noise_threshold"], .7)
+        self.assertEqual(restarted.settings["noise_warning_db"], 65)
+        self.assertEqual(restarted.settings["weights"], {"noise": .30, "temperature": .20, "humidity": .15, "posture": .35})
 
     def test_manual_pause_is_not_undone_by_presence_and_time_excludes_pause(self):
         self.observe(5)
@@ -232,7 +295,7 @@ class EngineTests(unittest.TestCase):
         self.assertEqual(ended["state"], "ENDED")
         self.observe(3)
         self.assertIsNone(self.engine.session)
-        self.observe(seat_occupied=False, person_detected=False, posture="NO_PERSON")
+        self.observe(occupied=0, seat_occupied=False, person_detected=False, posture="NO_PERSON")
         self.observe()
         self.assertIsNotNone(self.engine.session)
         self.assertNotEqual(self.engine.session["id"], ended["id"])
@@ -283,6 +346,11 @@ class EngineTests(unittest.TestCase):
             (ENVIRONMENT, {"lux": True}),
             (NODE_A, {"distance_cm": -1}),
             (NODE_A, {"seat_occupied": "true"}),
+            (NODE_A, {"occupied": True}),
+            (NODE_A, {"occupied": 0.0}),
+            (NODE_A, {"occupied": 2}),
+            (NODE_B, {"noise_db": -20}),
+            (NODE_B, {"gyro_x": float("nan")}),
             (VISION, {"posture": "FOCUSED"}),
             (VISION, {"posture": "GOOD", "frame": "bytes"}),
             (NODE_B, {"noise_level": .2, "audio": "bytes"}),

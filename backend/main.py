@@ -44,7 +44,7 @@ class ControlRequest(StrictModel):
 
 
 class DemoRequest(StrictModel):
-    scenario: Literal["normal", "slouch", "too_close", "dark", "noisy", "hot", "away", "camera_offline", "occluded", "network_offline"]
+    scenario: Literal["normal", "slouch", "too_close", "lean_side", "movement", "dark", "noisy", "hot", "away", "camera_offline", "occluded", "network_offline"]
 
 
 class ModeRequest(StrictModel):

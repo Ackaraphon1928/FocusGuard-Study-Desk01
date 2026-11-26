@@ -36,7 +36,7 @@ a trusted LAN with an authenticated reverse proxy. Broker credentials stay serve
 | PATCH | `/api/settings` | Partial flat settings; validates and persists atomically |
 | POST | `/api/control` | `{ "action": "start" \| "pause" \| "resume" \| "end" \| "break" \| "finish_break" }` |
 | POST | `/api/actuators` | Partial `{ "lamp_mode": "auto" \| "manual", "lamp_percent": 0..100, "fan_mode": "auto" \| "manual", "fan": true }`; specify manual mode for explicit levels |
-| POST | `/api/demo` | `{ "scenario": "normal" \| "slouch" \| "too_close" \| "dark" \| "noisy" \| "hot" \| "away" \| "camera_offline" \| "occluded" \| "network_offline" }` |
+| POST | `/api/demo` | `{ "scenario": "normal" \| "slouch" \| "too_close" \| "lean_side" \| "movement" \| "dark" \| "noisy" \| "hot" \| "away" \| "camera_offline" \| "occluded" \| "network_offline" }` |
 | POST | `/api/demo/vision-source` | `{ "source": "simulated" \| "pc_camera" }`; demo only, returns current state |
 | POST | `/api/demo/vision` | Deprecated metadata-only compatibility input; blocked while Python owns vision |
 | GET | `/api/vision/status` | Python camera snapshot, derived observation and runtime diagnostics |
@@ -60,7 +60,10 @@ a trusted LAN with an authenticated reverse proxy. Broker credentials stay serve
 History rows contain `timestamp, score, distance_cm, seat_pressure, seat_occupied,
 motion, lux, noise_level, temperature_c, humidity_percent, pressure_hpa, posture,
 person_detected, vision_available, mode, vision_source, occupied, fps, vision_confidence,
-lamp_percent, fan, buzzer, session_active, session_seconds`.
+lamp_percent, fan, buzzer, session_active, session_seconds`, plus `score_version`,
+`score_coverage_percent`, `occupancy_input`, `noise_db`, `gyro_x`, `gyro_y`, and `gyro_z`.
+`occupancy_input` preserves the numeric `0`/`1` from the sensor, with null for unavailable readings.
+`occupied` remains the boolean used by session rules. Existing history without `score_version` used the original formula.
 Timestamps are ISO 8601 UTC, not the browser's display timezone. History is sampled
 at most once per second and retained locally for 30 days. Events and sessions stay
 available until the local database is removed by its owner. The CSV routes cap
@@ -171,7 +174,7 @@ Stop makes camera input unavailable and never silently resumes generated vision.
 In demo mode, `POST /api/demo/vision-source` with `source:simulated` explicitly
 stops local capture and restores simulation. Source changes split sessions;
 history, sessions, events and CSV preserve `vision_source`. With PC vision
-selected, scenario inputs are limited to `normal`, `dark`, `noisy`, `hot`, and
+selected, scenario inputs are limited to `normal`, `dark`, `noisy`, `hot`, `movement`, and
 `network_offline` so synthetic postures cannot overwrite observed camera data.
 Stopped/expired input yields `UNKNOWN` and null engine FPS. Explicit available
 `NO_PERSON` remains distinct from unavailability. `sensor_stale_seconds` controls
@@ -200,16 +203,20 @@ model provenance and PC/Pi limitations.
   "scenario": "normal",
   "occupancy": "USER_PRESENT",
   "sensors": {
-    "distance_cm": 57.5, "seat_pressure": 718, "seat_occupied": true,
-    "motion": true, "noise_level": 0.24, "noise_state": "QUIET",
+    "occupied": 1, "distance_cm": 57.5, "seat_pressure": 718, "seat_occupied": true,
+    "motion": true, "noise_db": 42.5, "noise_level": 0.24, "noise_state": "QUIET",
+    "gyro_x": 0.2, "gyro_y": -0.1, "gyro_z": 0.3,
     "temperature_c": 25.4, "humidity_percent": 53,
     "pressure_hpa": 1009.8, "lux": 460,
     "person_detected": true, "posture": "GOOD",
     "confidence": 0.94, "fps": 18.8, "vision_available": true
   },
   "score": {
-    "total": 100, "status": "GOOD", "coverage_percent": 100,
-    "components": {"lighting": 100, "noise": 100, "thermal": 100, "posture": 100, "distance": 100}
+    "version": 2, "total": 100, "status": "GOOD", "coverage_percent": 100,
+    "minimum_coverage_percent": 50,
+    "components": {"noise": 100, "temperature": 100, "humidity": 100, "posture": 100},
+    "weights": {"noise": 0.30, "temperature": 0.20, "humidity": 0.15, "posture": 0.35},
+    "contributions": {"noise": 30, "temperature": 20, "humidity": 15, "posture": 35}
   },
   "session": {"id": "example", "state": "ACTIVE", "elapsed_seconds": 0,
     "sitting_seconds": 0, "breaks": 0, "good_posture_percent": null, "average_score": null},
@@ -226,7 +233,8 @@ model provenance and PC/Pi limitations.
 `BREAK`, and historical `ENDED`. Additional statistics include `started_at`,
 `ended_at`, `mode`, `continuous_sitting_seconds`, `wall_seconds`,
 `duration_seconds` (active elapsed time), `sample_count`, `average_lux`,
-`average_temperature`, `slouch_events`, `too_close_events`, `summary`,
+`average_temperature`, `slouch_events`, `too_close_events`, `score_version`,
+`average_score_coverage_percent`, `summary`,
 `summary_source`, plus weighted integrals used for accurate session aggregation.
 Active snapshots also expose break and eye-break countdowns.
 `vision_source` is `simulated`, `pc_camera` or `gateway`; `vision_last_seen` is
@@ -234,12 +242,13 @@ the latest vision receipt timestamp or null. Vision device entries also expose
 `source`, and their `simulated` flag is false for a PC camera. Metrics report the
 current `vision_source` and measured camera FPS separately from synthetic inputs. `/api/state` also contains `vision_runtime` with camera status, actual delegate, camera index, view and preview-enabled state.
 
-Missing or stale numeric values are **null**, never fabricated zeros. Missing
-posture is `UNKNOWN`. Low pose confidence does not count as healthy posture.
-Score components are 0–100, weighted by configured weights; absent components are
-excluded and remaining weights renormalized. `coverage_percent` reports the known
-weight, so a partial environmental score is distinguishable from full observation.
-All components missing produces `total:null` and coverage zero.
+Missing or stale numeric values are `null`. Missing posture is `UNKNOWN`. The
+score is calculated while `sensors.occupied` is `1` and observations cover at least
+50% of the configured weight. Components are each 0–100. `coverage_percent` reports
+the weight of available components. `contributions` reports each available
+component's share of the total after normalizing by available weight. A desk
+with `occupied: 0` has status `EMPTY` and `total: null`. Missing occupancy or
+insufficient coverage yields `UNAVAILABLE` and `total: null`. See the [score design](../docs/ARCHITECTURE.md#study-condition-score-v2).
 
 ## Default settings
 
@@ -259,6 +268,7 @@ All components missing produces `total:null` and coverage zero.
 | sensor_stale_seconds | 15 | 2–300 |
 | light_target_lux | 400 | 50–2000 |
 | temperature_fan_c | 28 | 18–40 |
+| noise_warning_db | 65 | 45–100 |
 | noise_threshold | 0.65 | 0.05–1 |
 | confidence_min | 0.6 | 0.1–1 |
 | auto_session | true | boolean |
@@ -266,19 +276,21 @@ All components missing produces `total:null` and coverage zero.
 | buzzer_enabled | true | boolean |
 | cloud_ai_consent | false | boolean |
 
-`weights` requires all five keys and must sum to one:
-`{"lighting":0.15,"noise":0.15,"thermal":0.15,"posture":0.30,"distance":0.25}`.
+`weights` requires all four keys and must sum to one. The defaults are
+`{"noise":0.30,"temperature":0.20,"humidity":0.15,"posture":0.35}`.
+On upgrade the old weight structure is replaced by the v2 defaults.
 
 Posture, distance and noise warnings require continuous observed conditions,
-an active session, and fused presence. Each rule has an independent cooldown and
+an active session, and presence. Noise warnings use `noise_warning_db` when dB
+is available and `noise_threshold` for legacy relative readings otherwise.
+Each rule has an independent cooldown and
 triggers a one-second bounded buzzer pulse. The rules array exposes elapsed,
 threshold and cooldown seconds to explain the behavior. A stale camera or long
 unobserved hardware tick gap resets posture evidence.
 
-Two agreeing fresh signals among FSR, confident camera person detection and PIR
-establish occupancy. Seat plus camera works while the user is still. Seat plus
-PIR supports camera failure. A lone signal is insufficient for automatic session
-start. Absence turns automatic outputs off immediately, pauses after the absence
+Fresh `occupied` has priority for session and automatic output rules. In its
+absence, legacy setup can establish presence using two agreeing fresh signals
+among FSR, confident camera person detection and PIR. Absence turns automatic outputs off immediately, pauses after the absence
 grace, resumes an automatically paused session on return, and ends after the
 configured absence timeout. Manual pause remains paused. Manual end suppresses a
 new automatic session until the user leaves or explicitly starts another.
@@ -324,8 +336,14 @@ engineering rules, not universal medical thresholds or a measure of mental focus
 
 Subscriptions: `focusguard/nodeA/user`, `focusguard/nodeB/environment`,
 `focusguard/gateway/environment`, `focusguard/gateway/vision`, and
-`focusguard/gateway/actuator_state`. Source payload schemas follow the original
-design. Common `device_id`, `timestamp` and `sequence` metadata are accepted. A
+`focusguard/gateway/actuator_state`. Node A accepts integer `occupied` (`0` or `1`).
+Node B accepts `noise_db` (0–160). Both nodes accept `gyro_x`, `gyro_y`, and `gyro_z`
+in °/s (−2000 to 2000 per axis).
+The backend prefers a fresh complete vector from Node A and uses a complete Node B
+vector when Node A is unavailable. The gateway environment accepts `temperature_c`
+and `humidity_percent`. The gateway vision accepts metadata with one of `GOOD`,
+`SLOUCH`, `LEAN_FORWARD`, `LEAN_LEFT_RIGHT`, `NO_PERSON`, and `UNKNOWN` as the posture.
+Common `device_id`, `timestamp` and `sequence` metadata are accepted. A
 timestamp must include a timezone; null timestamps use gateway receipt time and
 do not contribute a hardware latency measurement. Out-of-order captures are
 rejected. Captures over 30 seconds ahead are rejected; synchronized clocks are
@@ -351,8 +369,9 @@ The backend publishes:
   event bridge rather than an unbounded durable MQTT outbox.
 
 SQLite records every local sampled point. Optional InfluxDB v2 writes use
-`POST /api/v2/write`, measurement `desk_conditions`, tag `mode=demo|hardware`, and
-numeric fields `score,distance_cm,lux,noise_level,temperature_c,humidity_percent,
+`POST /api/v2/write`, measurement `desk_conditions`, tags `mode=demo|hardware`
+and `score_version`, and numeric fields `score,score_coverage_percent,occupancy_input,
+noise_db,gyro_x,gyro_y,gyro_z,distance_cm,lux,noise_level,temperature_c,humidity_percent,
 pressure_hpa,seat_pressure,fps,vision_confidence,lamp_percent,session_seconds`,
 string fields `posture,vision_source`, and boolean fields `occupied,good_posture,seat_occupied,
 motion,person_detected,vision_available,fan,buzzer,session_active` with millisecond

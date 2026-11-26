@@ -11,6 +11,7 @@ uint32_t publishedAt = 0;
 uint32_t count = 0;
 double sum = 0;
 double squares = 0;
+bool soundClipped = false;
 bool motionDuringWindow = false;
 
 void setup() {
@@ -28,10 +29,11 @@ void loop() {
   // Only accumulators are retained. No audio samples, clips or speech leave the board.
   if (nowMicros - sampleAt >= 500) {
     sampleAt = nowMicros;
-    double value = analogRead(SOUND_PIN);
+    const double value = analogRead(SOUND_PIN);
     sum += value;
     squares += value * value;
     ++count;
+    soundClipped |= value <= 0 || value >= 4095;
     motionDuringWindow |= digitalRead(PIR_PIN) == HIGH;
   }
   uint32_t now = millis();
@@ -46,9 +48,23 @@ void loop() {
   doc["motion"] = now >= 60000 && motionDuringWindow;
   doc["pir_warming_up"] = now < 60000;
   doc["noise_level"] = level;
+  doc["noise_db"] = nullptr;
+#if defined(SOUND_REFERENCE_DB) && defined(SOUND_REFERENCE_RMS)
+  if (!soundClipped && rms > 0 && SOUND_REFERENCE_RMS > 0) {
+    const double estimatedDb = SOUND_REFERENCE_DB + 20.0 * log10(rms / SOUND_REFERENCE_RMS);
+    if (isfinite(estimatedDb) && estimatedDb >= 0 && estimatedDb <= 160) {
+      doc["noise_db"] = estimatedDb;
+    }
+  }
+#endif
   doc["noise_state"] = level >= SOUND_NOISY_THRESHOLD ? "NOISY" : (level >= SOUND_QUIET_THRESHOLD ? "MODERATE" : "QUIET");
   doc["sample_count"] = count;
   network.publish("focusguard/nodeB/environment", doc);
-  Serial.printf("motion=%d relative_noise=%.3f samples=%lu\n", motionDuringWindow, level, (unsigned long)count);
-  count = 0; sum = 0; squares = 0; motionDuringWindow = false;
+  Serial.printf("motion=%d relative_noise=%.3f rms_adc=%.2f clipped=%d samples=%lu\n",
+                motionDuringWindow, level, rms, soundClipped, (unsigned long)count);
+  count = 0;
+  sum = 0;
+  squares = 0;
+  soundClipped = false;
+  motionDuringWindow = false;
 }

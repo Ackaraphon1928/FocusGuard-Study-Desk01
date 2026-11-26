@@ -1,6 +1,6 @@
 ﻿# FocusGuard
 
-A local-first smart study desk prototype based on [the project design](FocusGuard_Privacy_Aware_Smart_Study_Desk.md). It combines posture, viewing distance, occupancy, lighting, relative noise, temperature, and humidity into explainable feedback and automated desk controls.
+A local-first smart study desk prototype based on [the project design](FocusGuard_Privacy_Aware_Smart_Study_Desk.md). Its dashboard brings together binary occupancy, camera posture, noise in dB, temperature, humidity, and gyroscope readings. The [Study Condition Score v2](docs/ARCHITECTURE.md#study-condition-score-v2) shows how current conditions contribute to the score and how much sensor data is available.
 
 The application runs immediately with a sensor simulator. The same decision engine accepts real MQTT telemetry from the included ESP32 firmware and Raspberry Pi gateway. Simulated values are visibly labeled and kept separate from hardware readings. Python performs MediaPipe inference, calibration and all posture logic on the backend PC or Raspberry Pi. The default input captures a camera attached to that backend. An optional **PC camera mode** captures the browser computer's webcam for demos and sends bounded JPEG frames to the same Python pipeline. Frames are not recorded or sent to cloud AI; backend debug preview is off by default.
 
@@ -29,10 +29,10 @@ For frontend development, keep the API running at port 8000 and run `npm --prefi
 ## Try the complete flow
 
 1. The overview starts a simulated session automatically when occupancy is detected.
-2. Select **Try a scenario**, then **Enable fast rules** for a presentation. Try **Lights down**, **Leaning too close**, **A little slouch**, **A noisy room**, and **Feeling the heat**. The simulator changes inputs; the actual rules produce warnings and actuator states.
+2. Select **Try a scenario**, then **Enable fast rules** for a presentation. Try **A noisy room**, **Feeling the heat**, **Leaning to one side**, and **Chair movement**. Watch the score contributors and gyroscope change. **Lights down** demonstrates the automatic lamp rule.
 3. Try **Step away**, **Camera disconnected**, **An uncertain pose**, and **Sensor network offline**. Sensor freshness and confidence determine which inputs remain usable.
 4. Pause, resume, or take a movement break. End the session to save its statistics, then generate its reflection in **Session history**.
-5. Inspect trends, the posture timeline, and warning heatmap in **Analytics**. Download timestamped CSV data with **Export data**.
+5. Inspect score coverage, occupancy and posture timelines, environmental trends, gyroscope readings, and the warning heatmap in **Analytics**. Download timestamped CSV data with **Export data**.
 6. Tune thresholds, weights, reminders, and lamp/fan overrides in **Rules & settings**. Cloud summaries are opt-in. Fast demo timing persists until you change it.
 
 The desk illustration displays a categorical posture state. For real camera processing, provision the optional Python vision dependencies and verified model:
@@ -58,7 +58,7 @@ The latest edge-case rules compare the head/shoulder level and reliable upper-bo
 | Local service | Python, FastAPI, Pydantic, Uvicorn | Validated HTTP API, WebSocket feed, deterministic decision engine |
 | Local journal | SQLite with timestamped records | Zero-service demo, settings/sessions/history persistence |
 | IoT transport | Mosquitto MQTT 3.1.1, Paho, PubSubClient | Distributed sensor metadata, events, configuration, expiring actuator commands |
-| Sensor nodes | ESP32, PlatformIO/Arduino | VL53L0X + FSR; PIR + relative sound amplitude |
+| Sensor nodes | ESP32, PlatformIO/Arduino | FSR occupancy and optional MPU-6050 + ToF on Node A, PIR and reference-calibrated noise on Node B |
 | Edge gateway | Python 3.11, OpenCV, MediaPipe Tasks, Blinka, gpiozero | Local pose inference, BME280/BH1750 sensing, PWM lamp, buzzer, fan |
 | Time-series stack | InfluxDB v2 + provisioned Grafana dashboard | Local time-series storage and course-required historical monitoring |
 | Optional AI | AWS Bedrock Converse via boto3 | Aggregate-only session interpretation, with local fallback |
@@ -92,13 +92,13 @@ Switch **Devices & network → Data source → Real hardware**, or start with ` 
 
 ## Privacy and failure behavior
 
-- Python processes camera frames and body landmarks locally. Dashboard status contains derived labels/diagnostics; the optional local MJPEG debug preview sends images only while explicitly enabled. No camera recording or landmark arrays enter SQLite, Influx, CSV or cloud summaries. The sound sensor sends amplitude, not speech. See [PC_CAMERA.md](docs/PC_CAMERA.md) for model provenance and SDK privacy scope.
+- Python processes camera frames and body landmarks locally. Dashboard status contains derived labels and diagnostics. The optional local MJPEG debug preview sends images while explicitly enabled. Camera recordings and landmark arrays stay out of SQLite, Influx, CSV and cloud summaries. The sound sensor sends numeric levels. See [PC_CAMERA.md](docs/PC_CAMERA.md) for model provenance and SDK privacy scope.
 - Low-confidence or stale vision is excluded from posture warnings. Independent environment sensors continue when the camera fails.
 - Rules use sustained conditions and cooldowns. No actuator depends on a cloud AI response.
 - Cloud AI is disabled by default. Configure `BEDROCK_MODEL_ID` and AWS credentials on the server, then enable consent in settings. Session summaries send an allowlisted aggregate object. Failed or unconfigured AI falls back to an explicitly labeled local summary.
 - The dashboard and API are intended for a trusted local network. Keep the default loopback binding or put authenticated access in front of a shared deployment. The MQTT authentication overlay is included.
 
-The Study Condition Score is a configurable engineering heuristic, not a clinical measure or inference of mental focus. Noise is relative amplitude, not calibrated decibels. Camera placement and occlusion affect posture geometry.
+The Study Condition Score is a configurable engineering heuristic for observed desk conditions. Hardware dB requires microphone reference calibration, and hardware movement requires a configured gyroscope. Camera placement and occlusion affect posture geometry. See [hardware setup](docs/HARDWARE.md).
 
 ## Verify and evaluate
 

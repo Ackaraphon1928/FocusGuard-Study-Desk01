@@ -12,7 +12,8 @@ from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 import uuid
 
-from .engine import TOPICS, iso
+from .engine import GYRO_AXES, TOPICS, iso
+from .study_score import VERSION as SCORE_VERSION
 
 log = logging.getLogger("focusguard")
 
@@ -175,7 +176,11 @@ class InfluxWriter:
         if point.get("measurement") == "desk_events":
             return InfluxWriter.event_line(point)
         fields = []
-        for key in ["score", "distance_cm", "lux", "noise_level", "temperature_c", "humidity_percent", "pressure_hpa", "seat_pressure", "fps", "vision_confidence", "lamp_percent", "session_seconds"]:
+        for key in (
+            "score", "score_coverage_percent", "occupancy_input", "distance_cm", "lux", "noise_db", "noise_level",
+            "temperature_c", "humidity_percent", *GYRO_AXES, "pressure_hpa", "seat_pressure", "fps",
+            "vision_confidence", "lamp_percent", "session_seconds",
+        ):
             value = point.get(key)
             if value is not None and isinstance(value, (float, int)) and not isinstance(value, bool) and math.isfinite(value):
                 fields.append(f"{key}={float(value)}")
@@ -191,7 +196,10 @@ class InfluxWriter:
                 fields.append(f"{key}={str(value).lower()}")
         timestamp = int(datetime.fromisoformat(point["timestamp"].replace("Z", "+00:00")).timestamp() * 1000)
         mode = "hardware" if point.get("mode") == "hardware" else "demo"
-        return f"desk_conditions,mode={mode} " + ",".join(fields) + f" {timestamp}"
+        tags = f"mode={mode}"
+        if point.get("score_version") == SCORE_VERSION:
+            tags += f",score_version={SCORE_VERSION}"
+        return f"desk_conditions,{tags} " + ",".join(fields) + f" {timestamp}"
 
     def _run(self):
         query = urlencode({"org": os.getenv("INFLUX_ORG", "focusguard"), "bucket": os.getenv("INFLUX_BUCKET", "focusguard"), "precision": "ms"})

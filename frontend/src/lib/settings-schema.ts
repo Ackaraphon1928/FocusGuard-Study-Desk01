@@ -16,6 +16,7 @@ export const numericSettingFields = {
   light_target_lux: { label: 'Target lighting', unit: 'lux', min: 50, max: 2000, step: 1 },
   temperature_fan_c: { label: 'Turn fan on above', unit: '°C', min: 18, max: 40, step: 0.5 },
   noise_threshold: { label: 'Relative noise threshold', unit: '0–1', min: 0.05, max: 1, step: 0.05 },
+  noise_warning_db: { label: 'Noise warning threshold', unit: 'dB', min: 45, max: 100, step: 1 },
   confidence_min: { label: 'Minimum pose confidence', unit: '0–1', min: 0.1, max: 1, step: 0.05 },
 } as const;
 
@@ -44,12 +45,13 @@ export const settingsSchema = z.object({
   light_target_lux: numericSetting('light_target_lux'),
   temperature_fan_c: numericSetting('temperature_fan_c'),
   noise_threshold: numericSetting('noise_threshold'),
+  noise_warning_db: numericSetting('noise_warning_db'),
   confidence_min: numericSetting('confidence_min'),
   auto_session: z.boolean(),
   adaptive_reminders: z.boolean(),
   buzzer_enabled: z.boolean(),
   cloud_ai_consent: z.boolean(),
-  weights: z.object({ lighting: weight, noise: weight, thermal: weight, posture: weight, distance: weight }),
+  weights: z.object({ noise: weight, temperature: weight, humidity: weight, posture: weight }),
 }).superRefine((settings, context) => {
   if (settings.distance_max_cm <= settings.distance_min_cm) {
     context.addIssue({ code: 'custom', path: ['distance_max_cm'], message: 'Maximum viewing distance must exceed the minimum.' });

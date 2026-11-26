@@ -86,7 +86,13 @@ class ApiTests(unittest.TestCase):
         history = self.client.get("/api/history").json()
         self.assertGreaterEqual(len(history), 2)
         self.assertEqual([p["timestamp"] for p in history], sorted(p["timestamp"] for p in history))
-        self.assertEqual(self.client.get("/api/sessions").json()[0]["id"], state["session"]["id"])
+        self.assertEqual(history[-1]["score_version"], 2)
+        self.assertEqual(history[-1]["occupancy_input"], 1)
+        self.assertEqual(history[-1]["noise_db"], 42)
+        session = self.client.get("/api/sessions").json()[0]
+        self.assertEqual(session["id"], state["session"]["id"])
+        self.assertEqual(session["score_version"], 2)
+        self.assertEqual(session["average_score_coverage_percent"], 100)
 
     def test_strict_models_and_domain_validation_return_actionable_errors(self):
         requests = [

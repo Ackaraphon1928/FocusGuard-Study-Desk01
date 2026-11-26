@@ -7,14 +7,6 @@ import { renderWorkspace } from './test/render';
 
 vi.mock('./components/charts/HistoryChart', () => ({
   HistoryChart: () => <div aria-label="History chart" />,
-  historyMetrics: [
-    { key: 'score', label: 'Study conditions', unit: '/100' },
-    { key: 'distance_cm', label: 'Viewing distance', unit: 'cm' },
-    { key: 'lux', label: 'Ambient lighting', unit: 'lux' },
-    { key: 'noise_level', label: 'Relative noise', unit: '%' },
-    { key: 'temperature_c', label: 'Temperature', unit: '°C' },
-    { key: 'humidity_percent', label: 'Humidity', unit: '%' },
-  ],
 }));
 
 function mockMonitoring(state = makeDesk(), history = historyFixture, metrics = metricsFixture) {
@@ -75,7 +67,7 @@ describe('React workspace routes and privacy', () => {
     expect(await screen.findByText('Mixed vision sources')).toBeInTheDocument();
     expect(screen.getAllByTitle(/· PC camera/).length).toBeGreaterThan(0);
     expect(screen.getAllByTitle(/· Simulated/).length).toBeGreaterThan(0);
-    expect(screen.getByText('Simulated distance · not measured by webcam')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Gyroscope rotation rate' })).toBeInTheDocument();
     expect(screen.getAllByText('Awaiting trials')).toHaveLength(2);
     await userEvent.click(screen.getByRole('button', { name: 'How it works' }));
     expect(screen.getByText(/Camera capture and posture processing run in Python/)).toBeInTheDocument();
@@ -90,5 +82,21 @@ describe('React workspace routes and privacy', () => {
     await screen.findByRole('img', { name: 'Posture timeline from stored sensor observations' });
     expect(screen.queryByText('99.0 FPS')).not.toBeInTheDocument();
     expect(screen.queryByText('Mixed vision sources')).not.toBeInTheDocument();
+  });
+
+  it('excludes legacy and empty samples from the score while retaining distinct occupancy and camera tracks', async () => {
+    const history = [
+      { ...historyFixture[0]!, score_version: undefined, occupancy_input: undefined, score: 100 },
+      { ...historyFixture[1]!, occupancy_input: 0 as const, posture: 'NO_PERSON' as const, score: 100 },
+      { ...historyFixture[2]!, score: 72, score_coverage_percent: 65 },
+      { ...historyFixture[3]!, timestamp: '1970-01-01T00:16:50Z', posture: 'UNKNOWN' as const, score: null },
+    ];
+    mockMonitoring(makeDesk(), history);
+    renderWorkspace(<App />, '/analytics');
+    expect(await screen.findByText('72.0 / 100')).toBeInTheDocument();
+    expect(screen.getByText('1 scored reading · 65% average coverage')).toBeInTheDocument();
+    expect(screen.getByText('2 of 3 known occupancy readings')).toBeInTheDocument();
+    expect(screen.getByTitle(/· No person in frame · Simulated/)).toBeInTheDocument();
+    expect(screen.getAllByTitle(/· No telemetry$/)).toHaveLength(2);
   });
 });

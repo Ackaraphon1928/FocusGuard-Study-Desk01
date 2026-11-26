@@ -5,7 +5,7 @@ The dashboard defaults to simulated telemetry. Camera capture, MediaPipe inferen
 ## Selected stack and hardware
 
 - Two **ESP32 DevKit / ESP32-WROOM-32** boards running Arduino via pinned PlatformIO `espressif32@6.10.0`.
-- Node A: **VL53L0X** I2C range sensor and **FSR** voltage divider. VL53L1X needs its own driver and is not interchangeable in this firmware.
+- Node A: **FSR** voltage divider for occupancy, **VL53L0X** I2C range sensor, and an optional **MPU-6050** for angular rate. VL53L1X needs its own driver.
 - Node B: **HC-SR501 PIR** and a **3.3 V analog microphone amplifier** with waveform output, such as MAX4466. A sound module with an envelope-only output needs a different amplitude calculation; RMS in this firmware expects an AC waveform around a DC bias.
 - **Raspberry Pi 4/5, 64-bit Raspberry Pi OS Bookworm, Python 3.11**, USB camera or Pi CSI camera, BME280 and BH1750.
 - A low-voltage LED lamp with a 3.3 V logic-compatible MOSFET driver, active buzzer with transistor driver, and optional low-voltage fan with MOSFET and flyback diode.
@@ -21,6 +21,8 @@ This is a single-desk prototype. GPIO drivers are active-high. Software does not
 | Node A VL53L0X | VIN / GND | Breakout-compatible 3.3 V / GND |
 | Node A FSR | Analog divider junction | ESP32 GPIO34 (ADC1) |
 | Node A FSR divider | FSR high side / 10 kΩ resistor low side | 3.3 V / GND |
+| Node A MPU-6050 | SDA / SCL | ESP32 GPIO21 / GPIO22, shared I2C bus |
+| Node A MPU-6050 | Supply / GND | 3.3 V-compatible breakout and I2C pull-ups / common GND |
 | Node B PIR | OUT | ESP32 GPIO27 |
 | Node B PIR | VCC / GND | Module-rated supply / common GND; verify OUT is 3.3 V |
 | Node B analog microphone | OUT | ESP32 GPIO35 (ADC1) |
@@ -71,7 +73,19 @@ pio run -d esp32/node_b
 pio run -d esp32/node_b -t upload --upload-port COM6
 ```
 
-Use the actual serial ports on your system. ADC1 pins are chosen because ESP32 Wi-Fi conflicts with ADC2 sampling. Calibrate `FSR_ON_THRESHOLD` and `FSR_OFF_THRESHOLD` using empty/seated serial readings, ensuring on > off. Adjust the microphone gain and `SOUND_RMS_FULL_SCALE` to match repeatable quiet/noisy test conditions. `noise_level` is normalized AC RMS, **not calibrated dB**. No audio buffers or speech are published. PIR ignores motion during its initial 60-second stabilization period. Node A sends `distance_cm: null` if range sensing is invalid rather than inventing a distance.
+Use the actual serial ports on your system. ADC1 pins avoid ESP32 Wi-Fi contention with ADC2. Calibrate `FSR_ON_THRESHOLD` and `FSR_OFF_THRESHOLD` using empty/seated serial readings, with on > off. Node A publishes `occupied: 1` while the sensor detects a load on the seat and `occupied: 0` otherwise. A heavy object on the seat can activate the pressure sensor. PIR ignores motion during its initial 60-second stabilization period. Node A publishes `distance_cm: null` when the range is unavailable.
+
+### Microphone reference calibration
+
+1. Keep microphone gain fixed. Place the reference sound meter and Node B microphone close to one another and expose both to a steady sound level. Open the Node B serial monitor and check that `clipped` is false.
+2. With both reference settings still commented out, record the median `rms_adc` across several publish intervals and the corresponding sound meter reading. Set `SOUND_REFERENCE_RMS` to that median and `SOUND_REFERENCE_DB` to the matching dB reading in Node B's `config.h`. Reflash the node.
+3. Repeat at a second level and check the result against the meter. The firmware estimates dB using `reference dB + 20 × log10(current RMS / reference RMS)`. The estimate follows the microphone and reference setup. It has no frequency weighting or certification. An unconfigured, zero-signal, or clipped window leaves `noise_db` unavailable. `SOUND_RMS_FULL_SCALE` only affects the legacy `noise_level` used for fallback warnings.
+
+Microphone samples stay on the ESP32. MQTT carries numeric levels.
+
+### Optional gyroscope
+
+Set `ENABLE_MPU6050_GYRO` to `1` in Node A's `config.h`, set `MPU6050_ADDRESS` to `0x68` for AD0 low or `0x69` for AD0 high, then reflash. Fasten the breakout to the object you intend to observe, such as the chair for seat movement. The firmware reads at up to 50 Hz and publishes the signed x, y, and z vector of the strongest rotation each publish interval in °/s, with a range of ±250°/s per axis. The axes follow sensor orientation. Check the resting baseline and rotate the mounted sensor about each labeled axis before collecting data. The dashboard leaves axes unavailable when the sensor is disabled or missing. [TDK MPU-6050 register map](https://invensense.tdk.com/wp-content/uploads/2015/02/MPU-6000-Register-Map.pdf)
 
 Firmware sends current readings once per second, retries Wi-Fi/MQTT with bounded exponential reconnect delays, and publishes retained online/offline status with MQTT Last Will. Sensor values are not retained. NTP gives UTC timestamps when available; unsynchronized devices send null timestamps and the backend uses receive time. Do not use those packets to claim a synchronized sensor-to-actuator latency measurement.
 
@@ -153,8 +167,8 @@ GPIO commands require an ID, a timezone-aware `expires_at`, finite `lamp_percent
 
 | Topic | Source | Metadata |
 |---|---|---|
-| `focusguard/nodeA/user` | ESP32 A | distance_cm, seat_pressure, seat_occupied, diagnostic flags |
-| `focusguard/nodeB/environment` | ESP32 B | motion, noise_level, noise_state, PIR/sample diagnostics |
+| `focusguard/nodeA/user` | ESP32 A | occupied, gyro_x/y/z (optional), distance_cm, seat_pressure, seat_occupied, diagnostic flags |
+| `focusguard/nodeB/environment` | ESP32 B | noise_db, motion, noise_level, noise_state, PIR/sample diagnostics |
 | `focusguard/gateway/environment` | Pi | temperature_c, humidity_percent, pressure_hpa, lux, sensor_status |
 | `focusguard/gateway/vision` | Pi | person_detected, posture, confidence, fps, inference_ms, vision_available, calibration/ambiguity flags |
 | `focusguard/actuator` | Local rule service | lamp_percent, fan, buzzer, command_id, expires_at |
@@ -194,7 +208,7 @@ AWS Bedrock is optional: set `BEDROCK_MODEL_ID`, `AWS_REGION` and an AWS credent
 
 Use [the evaluation protocol](../evaluation/README.md) for posture labels, distance reference measurements, actual FPS and command-to-ack latency. Verify the full physical path by inducing a sustained pose violation, observing its event, seeing an actuator command and matching acknowledgement, and recording the buzzer/lamp response. Also test camera unplug/reconnect, covered light sensor, stationary user, out-of-range ToF, ambiguous second person, MQTT outage and unavailable AI.
 
-The browser can demonstrate rules with simulated values or display native Python camera results. The frozen-landmark tuning regression matches 7/7 supplied screenshots; a separate native CPU pipeline probe matches 6/7, abstaining on extreme SLOUCH1 because newly extracted required evidence is cropped/unreliable. Neither result establishes live-camera accuracy, Pi throughput or physical actuation. See [the tuning evidence](../evaluation/pc_dataset.md). Thresholds and score weights remain prototype heuristics. OTA firmware, multi-desk identity, calibrated sound-pressure measurement and facial identity are outside this implementation.
+The browser can demonstrate rules with simulated values or display native Python camera results. The frozen-landmark tuning regression matches 7/7 supplied screenshots. A separate native CPU pipeline probe matches 6/7, abstaining on extreme SLOUCH1 because newly extracted required evidence is cropped or unreliable. Live-camera accuracy, Pi throughput, physical actuation, and microphone and gyroscope accuracy require validation on the assembled desk. Thresholds and score weights remain prototype heuristics. [Tuning evidence](../evaluation/pc_dataset.md)
 
 ## Primary implementation references
 

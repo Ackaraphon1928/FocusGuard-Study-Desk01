@@ -46,7 +46,7 @@ function SessionJournal({ desk }: { desk: DeskState }) {
   const selected = sessions.find((session) => session.id === selectedId);
   const totalSeconds = sessions.reduce((total, session) => total + (session.elapsed_seconds ?? session.duration_seconds ?? 0), 0);
   const posture = average(sessions, 'good_posture_percent');
-  const score = average(sessions, 'average_score');
+  const score = average(sessions.filter((session) => session.score_version === desk.score.version), 'average_score');
 
   async function generateSummary(id: string) {
     try {
@@ -65,7 +65,7 @@ function SessionJournal({ desk }: { desk: DeskState }) {
       <StatCard label="Sessions" value={sessions.length} caption="In this workspace" icon={Clock3} />
       <StatCard label="Time at your desk" value={shortDuration(totalSeconds)} caption="Across current and saved sessions" icon={Coffee} />
       <StatCard label="Upright posture" value={posture === null ? '—' : `${formatNumber(posture)}%`} caption="Average of observed session percentages" icon={PersonStanding} />
-      <StatCard label="Average conditions" value={score === null ? '—' : `${formatNumber(score)} / 100`} caption="A project-defined environment score" icon={Leaf} />
+      <StatCard label="Average conditions" value={score === null ? '—' : `${formatNumber(score)} / 100`} caption={`Sessions with score v${desk.score.version}`} icon={Leaf} />
     </div>
     {sessionsQuery.error && <ErrorNotice error={sessionsQuery.error} />}
     <Card className="overflow-hidden">
@@ -78,7 +78,7 @@ function SessionJournal({ desk }: { desk: DeskState }) {
         <tbody className="divide-y divide-stone-100">{sessions.map((session) => <tr key={session.id} className="transition hover:bg-stone-50/60">
           <td className="px-6 py-5"><p className="font-medium text-stone-800">{formatDate(session.started_at)}</p><p className="mt-1 text-xs text-stone-500">{formatTime(session.started_at)} – {session.ended_at ? formatTime(session.ended_at) : humanize(session.state)}</p><p className="mt-1 text-xs text-stone-500">{visionLabel(session)}</p></td>
           <td className="px-6 py-5 tabular-nums text-stone-600">{shortDuration(session.elapsed_seconds ?? session.duration_seconds ?? 0)}</td>
-          <td className="px-6 py-5"><Badge tone={session.average_score != null && session.average_score < 60 ? 'warning' : session.average_score == null ? 'muted' : 'good'}>{session.average_score == null ? 'Unobserved' : `${formatNumber(session.average_score)} / 100`}</Badge></td>
+          <td className="px-6 py-5"><Badge tone={session.average_score != null && session.average_score < 60 ? 'warning' : session.average_score == null ? 'muted' : 'good'}>{session.average_score == null ? 'Unobserved' : `${formatNumber(session.average_score)} / 100`}</Badge>{session.average_score != null && <p className="mt-1 text-xs text-stone-500">Score v{session.score_version ?? 1}{session.average_score_coverage_percent == null ? '' : ` · ${formatNumber(session.average_score_coverage_percent)}% coverage`}</p>}</td>
           <td className="px-6 py-5 tabular-nums text-stone-600">{session.good_posture_percent == null ? '—' : `${formatNumber(session.good_posture_percent)}%`}</td>
           <td className="px-6 py-5 text-stone-600">{formatNumber(session.breaks)}</td>
           <td className="px-6 py-5"><button type="button" onClick={() => { setSelectedId(session.id); setGenerated(null); }} className="inline-flex items-center gap-1 whitespace-nowrap rounded-lg px-2 py-2 font-medium text-[#658146] hover:bg-[#eff3e9] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#6c884c]">View session<ArrowUpRight size={16} /></button></td>
@@ -92,7 +92,7 @@ function SessionJournal({ desk }: { desk: DeskState }) {
         <div className="flex flex-wrap gap-2"><Badge tone="muted">{selected.mode === 'demo' ? 'Demo session' : 'Hardware session'}</Badge><Badge tone="muted">{visionLabel(selected)}</Badge><Badge tone={selected.state === 'ACTIVE' ? 'good' : 'muted'}>{selected.ended_at ? 'Completed' : humanize(selected.state)}</Badge></div>
         <div className="grid gap-3 sm:grid-cols-3">
           <StatCard label="Time at desk" value={shortDuration(selected.elapsed_seconds ?? selected.duration_seconds ?? 0)} caption="Active seated time" icon={Clock3} />
-          <StatCard label="Average score" value={formatNumber(selected.average_score)} caption="Out of 100 · observed conditions" icon={Leaf} />
+          <StatCard label="Average score" value={formatNumber(selected.average_score)} caption={`Out of 100 · score v${selected.score_version ?? 1}${selected.average_score_coverage_percent == null ? '' : ` · ${formatNumber(selected.average_score_coverage_percent)}% coverage`}`} icon={Leaf} />
           <StatCard label="Upright posture" value={selected.good_posture_percent == null ? '—' : `${formatNumber(selected.good_posture_percent)}%`} caption="Of reliable pose observations" icon={PersonStanding} />
         </div>
         <dl className="grid grid-cols-2 gap-x-6 gap-y-4 text-sm">

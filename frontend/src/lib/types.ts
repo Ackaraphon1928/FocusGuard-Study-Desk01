@@ -2,15 +2,32 @@ export type DataMode = 'demo' | 'hardware';
 export type VisionSource = 'simulated' | 'pc_camera' | 'gateway';
 export type VisionInput = 'python_backend' | 'pc_camera';
 export type Posture = 'GOOD' | 'SLOUCH' | 'LEAN_FORWARD' | 'LEAN_LEFT_RIGHT' | 'NO_PERSON' | 'UNKNOWN';
-export type Scenario = 'normal' | 'slouch' | 'too_close' | 'dark' | 'noisy' | 'hot' | 'away' | 'camera_offline' | 'occluded' | 'network_offline';
+export type Scenario = 'normal' | 'slouch' | 'too_close' | 'lean_side' | 'movement' | 'dark' | 'noisy' | 'hot' | 'away' | 'camera_offline' | 'occluded' | 'network_offline';
 export type ControlAction = 'start' | 'pause' | 'resume' | 'end' | 'break' | 'finish_break';
-export type ScoreComponent = 'lighting' | 'noise' | 'thermal' | 'posture' | 'distance';
+export type ScoreComponent = 'noise' | 'temperature' | 'humidity' | 'posture';
+export type OccupancyInput = 0 | 1 | null;
+
+export interface StudyConditionScore {
+  total: number | null;
+  components: Record<ScoreComponent, number | null>;
+  weights: Record<ScoreComponent, number>;
+  contributions: Record<ScoreComponent, number | null>;
+  coverage_percent: number;
+  minimum_coverage_percent: number;
+  version: number;
+  status: 'EMPTY' | 'UNAVAILABLE' | 'GOOD' | 'FAIR' | 'NEEDS ATTENTION';
+}
 
 export interface Sensors {
   distance_cm: number | null;
   seat_pressure: number | null;
   seat_occupied: boolean | null;
   motion: boolean | null;
+  occupied: OccupancyInput;
+  noise_db: number | null;
+  gyro_x: number | null;
+  gyro_y: number | null;
+  gyro_z: number | null;
   noise_level: number | null;
   noise_state: 'QUIET' | 'MODERATE' | 'NOISY' | 'UNKNOWN';
   temperature_c: number | null;
@@ -40,6 +57,7 @@ export interface Settings {
   light_target_lux: number;
   temperature_fan_c: number;
   noise_threshold: number;
+  noise_warning_db: number;
   confidence_min: number;
   auto_session: boolean;
   adaptive_reminders: boolean;
@@ -76,6 +94,8 @@ export interface StudySession {
   good_posture_seconds?: number;
   observed_posture_seconds?: number;
   average_score: number | null;
+  score_version?: number;
+  average_score_coverage_percent?: number | null;
   score_integral?: number;
   score_seconds?: number;
   slouch_events: number;
@@ -141,12 +161,7 @@ export interface DeskState {
   scenario: Scenario;
   occupancy: 'EMPTY' | 'USER_PRESENT' | 'TEMPORARILY_AWAY';
   sensors: Sensors;
-  score: {
-    total: number | null;
-    components: Record<ScoreComponent, number | null>;
-    coverage_percent: number;
-    status?: string;
-  };
+  score: StudyConditionScore;
   session: StudySession | null;
   actuators: ActuatorState;
   devices: Device[];
@@ -186,10 +201,17 @@ export interface HistoryPoint {
   vision_source?: VisionSource;
   vision_input?: VisionInput | null;
   score: number | null;
+  score_version?: number;
+  score_coverage_percent?: number;
   distance_cm: number | null;
   seat_pressure: number | null;
   seat_occupied: boolean | null;
   motion: boolean | null;
+  occupancy_input?: OccupancyInput;
+  noise_db?: number | null;
+  gyro_x?: number | null;
+  gyro_y?: number | null;
+  gyro_z?: number | null;
   lux: number | null;
   noise_level: number | null;
   temperature_c: number | null;

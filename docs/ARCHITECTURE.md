@@ -4,8 +4,8 @@ This prototype follows the [source design](../FocusGuard_Privacy_Aware_Smart_Stu
 
 ```mermaid
 flowchart LR
-    A[ESP32 A: ToF + seat pressure] -->|Metadata| M[Local Mosquitto]
-    B[ESP32 B: PIR + sound amplitude] -->|Metadata| M
+    A[ESP32 A: binary occupancy + optional gyro + ToF] -->|Metadata| M[Local Mosquitto]
+    B[ESP32 B: PIR + noise dB with reference] -->|Metadata| M
     E[Pi BME280 + BH1750] -->|Metadata| M
     PC[PC webcam or Pi camera] --> V[Python camera service: OpenCV or Picamera2]
     BC[Browser PC webcam: demo input] -->|Bounded JPEG WebSocket| V
@@ -41,12 +41,28 @@ Node.js 24 LTS and Vite 8 build React 19, strict TypeScript 6 and Tailwind CSS 4
 
 SQLite provides durable local history without extra services. The full stack mirrors derived conditions and events into InfluxDB/Grafana. Influx writes and cloud summaries run outside the control loop; outages do not replace known measurements with fabricated values. SQLite remains durable while the bounded in-memory Influx retry queue reports pending/dropped counts.
 
+## Study Condition Score v2
+
+The score describes the conditions at an occupied desk on a 0–100 scale. Posture and noise have the largest default weights because they provide direct feedback when someone adjusts their seat or reduces a disturbance. Temperature and humidity have separate weights so each can explain the result and remain usable when the other is missing. These bands and weights are engineering defaults for the prototype.
+
+| Input | Weight | Component out of 100 |
+|---|---:|---|
+| Camera posture | 35% | `GOOD` earns 100. `SLOUCH`, `LEAN_FORWARD`, and `LEAN_LEFT_RIGHT` each earn 35. They have equal deductions because the label alone does not give severity. `NO_PERSON`, `UNKNOWN`, and ambiguous or low-confidence results provide no posture evidence. |
+| Noise (dB) | 30% | At or below 45 dB earns 100. It drops linearly to 0 at 75 dB. A dB reading is required for this component. |
+| Temperature (°C) | 20% | 23–27 °C earns 100. It drops linearly outside that range to 0 at 13 °C and at 37 °C. |
+| Humidity (% RH) | 15% | 40–60% RH earns 100. It drops linearly outside that range to 0 at 10% and at 90% RH. |
+
+- **Occupancy decides when to score.** A current `occupied=1` allows scoring. `0` shows an empty desk. Missing or stale input shows unavailable. Occupancy has its own timeline so time away stays visible without dragging down the score.
+- **Coverage decides how much evidence is available.** Coverage is the percentage of configured weight with current usable observations. With at least 50% coverage, divide the sum of weighted component scores by the sum of the available weights. A dB reading of 60 with all other components ideal gives `0.30 × 50 + 0.70 × 100 = 85`. If the camera is unavailable and the other three components are ideal, the result is 100 with 65% coverage. Below 50%, the score is unavailable. Display coverage alongside the result so missing data stays visible.
+- **Gyroscope adds movement context.** Show x, y and z angular rates and the magnitude `√(x² + y² + z²)` in °/s. A chair-mounted sensor can show when the chair moved and in which axis. Its mounting and orientation determine the reading, and ordinary movement can be useful while studying. It carries no score weight or alert.
+- **Dashboard gives live context and historical evidence.** Overview shows presence, the score, the factors behind it and the live gyroscope. Analytics plots score, environmental readings, occupancy, camera labels and movement across the selected range. Time series preserve gaps, and the score version identifies the applicable formula. Legacy lighting and distance still serve their existing controls and warnings.
+
 ## Boundaries and state
 
 - **Modes:** observations, sessions and events carry their mode. Demo never publishes physical actuator commands. Mode switching ends the current session, stops its camera owner and clears readings.
 - **Demo camera:** real Python camera posture replaces generated vision; environment/ToF and outputs remain simulated. Simulated seat/motion evidence follows reliable camera presence. Stopped, uncalibrated, uncertain or stale camera data does not manufacture a healthy posture or an occupied desk. Simulation resumes only through explicit selection.
 - **Capture ownership:** native capture directly started by the dashboard stops when that page is hidden or left. Merely observing a pre-existing headless camera does not give the browser ownership. PC camera mode temporarily releases native capture and owns an exclusive token-bound browser lease; off/disconnect restores the prior native running/idle profile and its separate numeric calibration. That restored pipeline becomes backend-managed and keeps running after navigation. Explicit global stop, simulation or workspace changes cancel the lease without restart. Hardware-only `VISION_AUTOSTART` supports continuous Pi operation without a dashboard.
-- **Occupancy:** fresh seat, camera and motion metadata is fused. Hardware occupancy needs agreeing independent signals; simulated presence is explicitly labeled. Temporary absence pauses after its grace interval, and prolonged absence ends the session.
+- **Occupancy:** a fresh binary reading controls current presence. Legacy hardware without the field can still use the existing seat/camera/PIR fusion for sessions and outputs. Temporary absence pauses after its grace interval, and prolonged absence ends the session.
 - **Session timing:** active time, continuous sitting, screen time and break time have separate counters. A completed movement break resets continuous sitting; an early return does not earn a completed break.
 - **Warnings:** sustained observed conditions and per-rule cooldowns govern reminders. Vision reliability gates posture alerts. Camera failure does not disable independent environmental sensing.
 - **Actuation:** automatic lamp/fan actions require presence and fresh inputs. Manual overrides remain explicit. GPIO verifies command expiry and its watchdog turns outputs off when commands stop arriving.

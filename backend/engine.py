@@ -12,13 +12,19 @@ import threading
 import uuid
 
 from .storage import Store
+from .study_score import POSTURE_POINTS, QUIET_DB, VERSION as SCORE_VERSION, WEIGHTS as SCORE_WEIGHTS, calculate as study_score
 
 
+NODE_A_TOPIC = "focusguard/nodeA/user"
+NODE_B_TOPIC = "focusguard/nodeB/environment"
+GYRO_AXES = ("gyro_x", "gyro_y", "gyro_z")
+GYRO_FIELDS = dict.fromkeys(GYRO_AXES, (-2000, 2000))
 TOPICS = {
-    "focusguard/nodeA/user": ("nodeA", "Seat & distance", {
-        "distance_cm": (0, 500), "seat_pressure": (0, 65535), "seat_occupied": bool}),
-    "focusguard/nodeB/environment": ("nodeB", "Motion & sound", {
-        "motion": bool, "noise_level": (0, 1), "noise_state": {"QUIET", "MODERATE", "NOISY"}}),
+    NODE_A_TOPIC: ("nodeA", "Seat, distance & gyro", {
+        "occupied": int, "distance_cm": (0, 500), "seat_pressure": (0, 65535), "seat_occupied": bool, **GYRO_FIELDS}),
+    NODE_B_TOPIC: ("nodeB", "Motion & sound", {
+        "motion": bool, "noise_db": (0, 160), "noise_level": (0, 1),
+        "noise_state": {"QUIET", "MODERATE", "NOISY"}, **GYRO_FIELDS}),
     "focusguard/gateway/environment": ("environment", "Environment gateway", {
         "temperature_c": (-40, 85), "humidity_percent": (0, 100), "pressure_hpa": (300, 1200), "lux": (0, 100000)}),
     "focusguard/gateway/vision": ("vision", "Local pose camera", {
@@ -34,10 +40,10 @@ DEFAULT_SETTINGS = {
     "break_duration_seconds": 120.0, "occupancy_pause_seconds": 15.0,
     "occupancy_end_minutes": 15.0, "sensor_stale_seconds": 15.0,
     "light_target_lux": 400.0, "temperature_fan_c": 28.0,
-    "noise_threshold": 0.65, "confidence_min": 0.6,
+    "noise_warning_db": 65.0, "noise_threshold": 0.65, "confidence_min": 0.6,
     "auto_session": True, "adaptive_reminders": True,
     "buzzer_enabled": True, "cloud_ai_consent": False,
-    "weights": {"lighting": .15, "noise": .15, "thermal": .15, "posture": .30, "distance": .25},
+    "weights": SCORE_WEIGHTS,
 }
 
 RANGES = {
@@ -48,20 +54,20 @@ RANGES = {
     "break_duration_seconds": (5, 1800), "occupancy_pause_seconds": (1, 300),
     "occupancy_end_minutes": (.5, 240), "sensor_stale_seconds": (2, 300),
     "light_target_lux": (50, 2000), "temperature_fan_c": (18, 40),
-    "noise_threshold": (.05, 1), "confidence_min": (.1, 1),
+    "noise_warning_db": (QUIET_DB, 100), "noise_threshold": (.05, 1), "confidence_min": (.1, 1),
 }
 
-SCENARIOS = {"normal", "slouch", "too_close", "dark", "noisy", "hot", "away", "camera_offline", "occluded", "network_offline"}
+SCENARIOS = {"normal", "slouch", "too_close", "lean_side", "movement", "dark", "noisy", "hot", "away", "camera_offline", "occluded", "network_offline"}
 VISION_TOPIC = "focusguard/gateway/vision"
-PC_CAMERA_SCENARIOS = {"normal", "dark", "noisy", "hot", "network_offline"}
+PC_CAMERA_SCENARIOS = {"normal", "movement", "dark", "noisy", "hot", "network_offline"}
 PC_VISION_FIELDS = set(TOPICS[VISION_TOPIC][2]) | {"inference_ms", "ambiguous_people"}
 
 # Metadata diagnostics emitted by the included hardware firmware. They are
 # validated and discarded from sensor values instead of accepting arbitrary
 # payload keys (which could silently admit raw image or audio content).
 DIAGNOSTICS = {
-    "focusguard/nodeA/user": {"uptime_ms": (0, 2**64), "rssi_dbm": (-150, 0), "distance_valid": bool, "tof_status": (0, 255), "sample_count": (0, 1000000)},
-    "focusguard/nodeB/environment": {"uptime_ms": (0, 2**64), "rssi_dbm": (-150, 0), "pir_warming_up": bool, "sample_count": (0, 1000000)},
+    NODE_A_TOPIC: {"uptime_ms": (0, 2**64), "rssi_dbm": (-150, 0), "distance_valid": bool, "tof_status": (0, 255), "sample_count": (0, 1000000)},
+    NODE_B_TOPIC: {"uptime_ms": (0, 2**64), "rssi_dbm": (-150, 0), "pir_warming_up": bool, "sample_count": (0, 1000000)},
     "focusguard/gateway/environment": {"sensor_status": "sensor_status"},
     "focusguard/gateway/vision": {"calibrating": bool, "ambiguous_people": bool, "inference_ms": (0, 60000)},
 }
@@ -88,6 +94,9 @@ class FocusGuardEngine:
         self.settings = deepcopy(DEFAULT_SETTINGS)
         saved = self.store.settings()
         if saved:
+            # Version 1 weights use obsolete score components. Keep the other preferences.
+            if not isinstance(saved.get("weights"), dict) or set(saved["weights"]) != set(SCORE_WEIGHTS):
+                saved.pop("weights", None)
             self.settings.update(saved)
         self.mode = mode
         # Camera selection is deliberately runtime-only. Restarting never turns
@@ -110,7 +119,7 @@ class FocusGuardEngine:
         self.buzzer_until = 0.0
         self.actuators = {"lamp_percent": 0, "fan": False, "buzzer": False, "lamp_mode": "auto", "fan_mode": "auto"}
         self.sensors = self._empty_sensors()
-        self.score = {"total": None, "components": {key: None for key in DEFAULT_SETTINGS["weights"]}, "coverage_percent": 0}
+        self.score = study_score(self.sensors, self.settings["weights"])
         self.metrics = {"telemetry_messages": 0, "invalid_messages": 0, "clock_regressions": 0, "latencies_ms": [], "warning_counts": {}}
         self.last_error = None
         self._recover_sessions(now)
@@ -176,6 +185,10 @@ class FocusGuardEngine:
                 if not isinstance(value, bool):
                     raise ValueError(f"{key} must be boolean")
                 data[key] = value
+            elif schema is int:
+                if type(value) is not int or value not in (0, 1):
+                    raise ValueError(f"{key} must be the integer 0 or 1")
+                data[key] = value
             elif isinstance(schema, set):
                 if not isinstance(value, str) or value not in schema:
                     raise ValueError(f"Invalid {key}")
@@ -231,7 +244,7 @@ class FocusGuardEngine:
                     merged[key] = float(value)
                 elif key == "weights":
                     if not isinstance(value, dict) or set(value) != set(DEFAULT_SETTINGS["weights"]):
-                        raise ValueError("weights requires lighting, noise, thermal, posture and distance")
+                        raise ValueError("weights requires noise, temperature, humidity and posture")
                     if any(not numeric(v) or not 0 <= v <= 1 for v in value.values()) or not math.isclose(sum(value.values()), 1.0, abs_tol=.001):
                         raise ValueError("Score weights must be between 0 and 1 and sum to 1")
                     merged[key] = deepcopy(value)
@@ -377,69 +390,92 @@ class FocusGuardEngine:
             return
         wave = math.sin(now / 7)
         topic_data = {
-            "focusguard/nodeA/user": {"distance_cm": round(57 + wave * 2, 1), "seat_pressure": 718 + int(wave * 12), "seat_occupied": True},
-            "focusguard/nodeB/environment": {"motion": True, "noise_level": round(.22 + abs(wave) * .04, 2), "noise_state": "QUIET"},
+            NODE_A_TOPIC: {"occupied": 1, "distance_cm": round(57 + wave * 2, 1),
+                           "seat_pressure": 718 + int(wave * 12), "seat_occupied": True,
+                           "gyro_x": round(wave * 1.2, 2), "gyro_y": round(wave * .7, 2), "gyro_z": .3},
+            NODE_B_TOPIC: {"motion": True, "noise_db": round(42 + wave * 2, 1),
+                           "noise_level": round(.22 + abs(wave) * .04, 2), "noise_state": "QUIET"},
             "focusguard/gateway/environment": {"temperature_c": round(25.4 + wave * .2, 1), "humidity_percent": round(53 + wave, 1), "pressure_hpa": 1009.8, "lux": round(460 + wave * 15, 1)},
-            "focusguard/gateway/vision": {"person_detected": True, "posture": "GOOD", "confidence": .94, "fps": round(18.8 + wave * .4, 1), "vision_available": True},
+            VISION_TOPIC: {"person_detected": True, "posture": "GOOD", "confidence": .94, "fps": round(18.8 + wave * .4, 1), "vision_available": True},
         }
         if self.scenario == "slouch":
-            topic_data["focusguard/gateway/vision"].update(posture="SLOUCH", confidence=.92)
+            topic_data[VISION_TOPIC].update(posture="SLOUCH", confidence=.92)
         elif self.scenario == "too_close":
-            topic_data["focusguard/nodeA/user"]["distance_cm"] = 28 + wave
-            topic_data["focusguard/gateway/vision"].update(posture="LEAN_FORWARD", confidence=.95)
+            topic_data[NODE_A_TOPIC]["distance_cm"] = 28 + wave
+            topic_data[VISION_TOPIC].update(posture="LEAN_FORWARD", confidence=.95)
+        elif self.scenario == "lean_side":
+            topic_data[VISION_TOPIC].update(posture="LEAN_LEFT_RIGHT", confidence=.93)
+        elif self.scenario == "movement":
+            topic_data[NODE_A_TOPIC].update(gyro_x=round(24 * wave, 2), gyro_y=round(16 * math.cos(now / 5), 2), gyro_z=18)
         elif self.scenario == "dark":
             topic_data["focusguard/gateway/environment"]["lux"] = 65 + wave * 5
         elif self.scenario == "noisy":
-            topic_data["focusguard/nodeB/environment"].update(noise_level=.84, noise_state="NOISY")
+            topic_data[NODE_B_TOPIC].update(noise_db=round(68 + wave * 3, 1), noise_level=.84, noise_state="NOISY")
         elif self.scenario == "hot":
             topic_data["focusguard/gateway/environment"].update(temperature_c=31.4, humidity_percent=72)
         elif self.scenario == "away":
-            topic_data["focusguard/nodeA/user"].update(seat_occupied=False, seat_pressure=0, distance_cm=130)
-            topic_data["focusguard/nodeB/environment"]["motion"] = False
-            topic_data["focusguard/gateway/vision"].update(person_detected=False, posture="NO_PERSON", confidence=.96)
+            topic_data[NODE_A_TOPIC].update(occupied=0, seat_occupied=False, seat_pressure=0, distance_cm=130,
+                                           gyro_x=0, gyro_y=0, gyro_z=0)
+            topic_data[NODE_B_TOPIC]["motion"] = False
+            topic_data[VISION_TOPIC].update(person_detected=False, posture="NO_PERSON", confidence=.96)
         elif self.scenario == "occluded":
-            topic_data["focusguard/gateway/vision"].update(posture="UNKNOWN", confidence=.24)
+            topic_data[VISION_TOPIC].update(posture="UNKNOWN", confidence=.24)
         elif self.scenario == "camera_offline":
-            topic_data["focusguard/gateway/vision"] = {"vision_available": False, "posture": "UNKNOWN", "person_detected": None, "confidence": 0, "fps": 0}
+            topic_data[VISION_TOPIC] = {"vision_available": False, "posture": "UNKNOWN", "person_detected": None, "confidence": 0, "fps": 0}
         if self.vision_source == "pc_camera":
             # Other desk measurements, including centimetres, remain simulated.
             # Synthetic occupancy must follow the real camera instead of the
             # always-occupied simulator bypassing normal presence fusion.
             detected = self._pc_camera_present(now)
             topic_data.pop(VISION_TOPIC)
-            topic_data["focusguard/nodeA/user"].update(seat_occupied=detected, seat_pressure=718 + int(wave * 12) if detected else 0)
-            topic_data["focusguard/nodeB/environment"]["motion"] = detected
+            topic_data[NODE_A_TOPIC].update(occupied=1 if detected else None, seat_occupied=detected,
+                                          seat_pressure=718 + int(wave * 12) if detected else 0)
+            topic_data[NODE_B_TOPIC]["motion"] = detected
         for topic, data in topic_data.items():
             self.ingest(topic, data, now)
 
     def _refresh_sensors(self, now):
         sensors = self._empty_sensors()
         stale = self.settings["sensor_stale_seconds"]
-        for topic, source in self.sources.items():
-            if now - source["captured"] <= stale and now - source["seen"] <= stale:
-                sensors.update(source["data"])
-                if topic.endswith("/vision") and "vision_available" not in source["data"]:
-                    sensors["vision_available"] = True
+        fresh = {topic: source["data"] for topic, source in self.sources.items()
+                 if now - source["captured"] <= stale and now - source["seen"] <= stale}
+        for data in fresh.values():
+            sensors.update({key: value for key, value in data.items() if key not in GYRO_FIELDS})
+        for topic in (NODE_A_TOPIC, NODE_B_TOPIC):
+            data = fresh.get(topic, {})
+            if all(data.get(axis) is not None for axis in GYRO_AXES):
+                sensors.update({axis: data[axis] for axis in GYRO_AXES})
+                break
+        if VISION_TOPIC in fresh and "vision_available" not in fresh[VISION_TOPIC]:
+            sensors["vision_available"] = True
         if not sensors["vision_available"]:
             sensors.update(posture="UNKNOWN", person_detected=None, confidence=None, fps=None)
-        elif ((sensors.get("confidence") or 0) < self.settings["confidence_min"]
-              and not (sensors["person_detected"] is False and sensors["posture"] == "NO_PERSON")):
-            # With no detected person there is no landmark confidence to score.
-            # Keep that explicit label; uncertain visible poses remain unknown.
-            sensors["posture"] = "UNKNOWN"
+        elif sensors["posture"] != "UNKNOWN":
+            no_person = sensors["posture"] == "NO_PERSON" and sensors["person_detected"] is False
+            reliable_pose = (sensors["posture"] in POSTURE_POINTS and sensors["person_detected"] is True
+                             and (sensors["confidence"] or 0) >= self.settings["confidence_min"])
+            if not (no_person or reliable_pose):
+                sensors["posture"] = "UNKNOWN"
         vision = self.sources.get(VISION_TOPIC)
         if vision and vision.get("diagnostics", {}).get("ambiguous_people"):
             sensors["posture"] = "UNKNOWN"
         if self.vision_source == "pc_camera" and not self._pc_camera_present(now):
             # Also applies when the environmental simulator is paused by the
             # network-offline scenario. Old synthetic votes cannot outlive pose.
-            sensors.update(seat_occupied=False, seat_pressure=0, motion=False)
-        if sensors["noise_level"] is not None:
+            sensors.update(occupied=0 if sensors["posture"] == "NO_PERSON" else None,
+                           seat_occupied=False, seat_pressure=0, motion=False)
+        noise_db = sensors["noise_db"]
+        if noise_db is not None:
+            sensors["noise_state"] = "NOISY" if noise_db >= self.settings["noise_warning_db"] else ("QUIET" if noise_db <= QUIET_DB else "MODERATE")
+        elif sensors["noise_level"] is not None:
             sensors["noise_state"] = "NOISY" if sensors["noise_level"] >= self.settings["noise_threshold"] else ("MODERATE" if sensors["noise_level"] >= .4 else "QUIET")
         self.sensors = sensors
 
     def _fuse_presence(self):
         s = self.sensors
+        if s["occupied"] is not None:
+            return s["occupied"] == 1
+        # Firmware predating the binary occupancy field still supports sessions and controls.
         seat = s["seat_occupied"] is True
         camera = s["person_detected"] is True and (s.get("confidence") or 0) >= self.settings["confidence_min"]
         motion = s["motion"] is True
@@ -447,32 +483,9 @@ class FocusGuardEngine:
         # can fall back to seat plus PIR, never to a stale last camera frame.
         return (seat and camera) or (seat and motion) or (camera and motion)
 
-    def _compute_score(self):
-        s = self.sensors
-        st = self.settings
-        values = {key: None for key in st["weights"]}
-        if s["lux"] is not None:
-            target = st["light_target_lux"]
-            values["lighting"] = 100 * clip(s["lux"] / target) if s["lux"] <= target else 100 * clip(1 - max(0, s["lux"] - 1000) / 1500)
-        if s["noise_level"] is not None:
-            values["noise"] = 100 * clip(1 - max(0, s["noise_level"] - .25) / .65)
-        if s["temperature_c"] is not None and s["humidity_percent"] is not None:
-            temp_penalty = max(0, abs(s["temperature_c"] - 25) - 2) / 9
-            humidity_penalty = max(0, abs(s["humidity_percent"] - 50) - 15) / 50
-            values["thermal"] = 100 * clip(1 - temp_penalty - humidity_penalty)
-        if s["posture"] in {"GOOD", "SLOUCH", "LEAN_FORWARD", "LEAN_LEFT_RIGHT"} and self.present:
-            values["posture"] = {"GOOD": 100, "SLOUCH": 25, "LEAN_FORWARD": 40, "LEAN_LEFT_RIGHT": 45}[s["posture"]]
-        if s["distance_cm"] is not None and self.present:
-            distance = s["distance_cm"]
-            low, high = st["distance_min_cm"], st["distance_max_cm"]
-            values["distance"] = 100 * (clip(distance / low) if distance < low else clip(1 - max(0, distance - high) / high))
-        coverage = sum(st["weights"][k] for k, v in values.items() if v is not None)
-        # Missing sensors do not silently become perfect or zero measurements.
-        total = sum(st["weights"][k] * v for k, v in values.items() if v is not None) / coverage if coverage else None
-        self.score = {"total": round(total, 1) if total is not None else None, "components": {k: round(v, 1) if v is not None else None for k, v in values.items()}, "coverage_percent": round(coverage * 100), "status": "UNAVAILABLE" if total is None else "GOOD" if total >= 80 else "FAIR" if total >= 60 else "NEEDS ATTENTION"}
-
     def _start_session(self, now):
         self.session = {"id": uuid.uuid4().hex[:12], "started_at": iso(now), "started_epoch": now, "state": "ACTIVE", "mode": self.mode, "vision_source": self.vision_source, "elapsed_seconds": 0.0, "sitting_seconds": 0.0, "continuous_sitting_seconds": 0.0, "screen_seconds": 0.0, "breaks": 0, "good_posture_seconds": 0.0, "observed_posture_seconds": 0.0, "score_integral": 0.0, "score_seconds": 0.0, "good_posture_percent": None, "average_score": None, "slouch_events": 0, "too_close_events": 0, "noise_warning_seconds": 0.0, "lux_integral": 0.0, "lux_seconds": 0.0, "temperature_integral": 0.0, "temperature_seconds": 0.0, "summary": None, "pause_reason": None, "sample_count": 0}
+        self.session.update(score_version=SCORE_VERSION, score_coverage_integral=0.0, average_score_coverage_percent=None)
         self.auto_suppressed = False
         self.session["vision_input"] = self._effective_vision_input()
         self.event("SESSION_STARTED", "Study session started.", now)
@@ -498,6 +511,8 @@ class FocusGuardEngine:
         s["wall_seconds"] = max(0, now - s["started_epoch"])
         s["good_posture_percent"] = round(s["good_posture_seconds"] / s["observed_posture_seconds"] * 100, 1) if s["observed_posture_seconds"] else None
         s["average_score"] = round(s["score_integral"] / s["score_seconds"], 1) if s["score_seconds"] else None
+        s["average_score_coverage_percent"] = (
+            round(s["score_coverage_integral"] / s["score_seconds"], 1) if s["score_seconds"] else None)
         s["average_lux"] = round(s["lux_integral"] / s["lux_seconds"], 1) if s["lux_seconds"] else None
         s["average_temperature"] = round(s["temperature_integral"] / s["temperature_seconds"], 1) if s["temperature_seconds"] else None
         self.store.save_session(deepcopy(s), s["started_epoch"])
@@ -513,8 +528,9 @@ class FocusGuardEngine:
             s["screen_seconds"] += dt
             if self.score["total"] is not None:
                 s["score_integral"] += self.score["total"] * dt
+                s["score_coverage_integral"] += self.score["coverage_percent"] * dt
                 s["score_seconds"] += dt
-            if self.sensors["posture"] in {"GOOD", "SLOUCH", "LEAN_FORWARD", "LEAN_LEFT_RIGHT"}:
+            if self.sensors["posture"] in POSTURE_POINTS:
                 s["observed_posture_seconds"] += dt
                 if self.sensors["posture"] == "GOOD":
                     s["good_posture_seconds"] += dt
@@ -628,7 +644,7 @@ class FocusGuardEngine:
             dt = now - self.last_step
             # Account only the previous observed state. Missing hardware does not
             # fabricate hours of successful sitting after a network outage.
-            if self.mode == "hardware" or self.vision_source == "pc_camera":
+            if self.mode == "hardware" or self.vision_source == "pc_camera" or self.scenario == "network_offline":
                 self._account(min(dt, max(0, self.observation_valid_until - self.last_step)))
                 if dt > self.settings["sensor_stale_seconds"]:
                     self.condition_since.clear()
@@ -670,10 +686,10 @@ class FocusGuardEngine:
                 self.event("VISION_OFFLINE", "Vision unavailable. Seat, distance and environmental sensing continue.", now, "warning")
             elif not previous_vision and self.sensors["vision_available"]:
                 self.event("VISION_ONLINE", "Local pose metadata is available.", now)
-            self._compute_score()
+            self.score = study_score(self.sensors, self.settings["weights"])
             active = self.session is not None and self.session["state"] == "ACTIVE" and self.present
             self.rules = []
-            bad_posture = self.sensors["posture"] in {"SLOUCH", "LEAN_FORWARD", "LEAN_LEFT_RIGHT"}
+            bad_posture = self.sensors["posture"] in POSTURE_POINTS and self.sensors["posture"] != "GOOD"
             close = self.sensors["distance_cm"] is not None and self.sensors["distance_cm"] < self.settings["distance_min_cm"]
             self._warn("POSTURE_WARNING", active and bad_posture, self.settings["posture_warning_seconds"], now, "Your posture has drifted. Reset your shoulders and sit comfortably upright.")
             fusion = self.sensors["posture"] == "LEAN_FORWARD"
@@ -691,11 +707,13 @@ class FocusGuardEngine:
                 point = {
                     "timestamp": iso(now), "mode": self.mode, "vision_source": self.vision_source,
                     "vision_input": self._effective_vision_input(),
-                    "score": self.score["total"], "occupied": self.present,
+                    "score": self.score["total"], "score_version": self.score["version"],
+                    "score_coverage_percent": self.score["coverage_percent"],
+                    "occupied": self.present, "occupancy_input": self.sensors["occupied"],
                     "vision_confidence": self.sensors["confidence"],
                     **{key: self.sensors[key] for key in (
                         "distance_cm", "seat_pressure", "seat_occupied", "motion",
-                        "lux", "noise_level", "temperature_c", "humidity_percent",
+                        "lux", "noise_db", "noise_level", "temperature_c", "humidity_percent", *GYRO_AXES,
                         "pressure_hpa", "posture", "person_detected", "vision_available", "fps",
                     )},
                     **{key: self.actuators[key] for key in ("lamp_percent", "fan", "buzzer")},

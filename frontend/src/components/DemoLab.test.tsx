@@ -50,12 +50,12 @@ describe('demo lab workflow', () => {
     vi.stubGlobal('fetch', fetchMock);
     renderWorkspace(<DemoLab open onClose={() => {}} />);
     expect(await screen.findByText(/Live camera posture and occupancy are not overridden/)).toBeInTheDocument();
-    for (const title of ['A little slouch', 'Leaning too close', 'Step away', 'Camera disconnected', 'An uncertain pose']) {
+    for (const title of ['A little slouch', 'Leaning too close', 'Leaning to one side', 'Step away', 'Camera disconnected', 'An uncertain pose']) {
       const button = screen.getByRole('button', { name: new RegExp(title) });
       expect(button).toBeDisabled();
       await userEvent.click(button);
     }
-    for (const title of ['In balance', 'Lights down', 'A noisy room', 'Feeling the heat', 'Sensor network offline']) {
+    for (const title of ['In balance', 'Lights down', 'A noisy room', 'Feeling the heat', 'Chair movement', 'Sensor network offline']) {
       expect(screen.getByRole('button', { name: new RegExp(title) })).toBeEnabled();
     }
     expect(fetchMock.mock.calls.some(([url]) => String(url) === '/api/demo')).toBe(false);

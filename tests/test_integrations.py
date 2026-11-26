@@ -55,6 +55,16 @@ class MqttBoundaryTests(unittest.TestCase):
 
 
 class InfluxContractTests(unittest.TestCase):
+    def test_v2_conditions_include_desk_sensor_fields_and_score_version(self):
+        point = {"timestamp": "2026-10-24T00:00:00Z", "mode": "hardware", "score_version": 2,
+                 "score_coverage_percent": 65, "noise_db": 44, "occupancy_input": 1,
+                 "gyro_x": 3, "gyro_y": -4, "gyro_z": 0}
+        line = InfluxWriter.line(point)
+        self.assertTrue(line.startswith("desk_conditions,mode=hardware,score_version=2 "))
+        for field in ("score_coverage_percent=65.0", "noise_db=44.0", "occupancy_input=1.0",
+                      "gyro_x=3.0", "gyro_y=-4.0", "gyro_z=0.0"):
+            self.assertIn(field, line)
+
     def test_conditions_and_events_include_only_known_vision_source_strings(self):
         point = {"timestamp": "2026-10-24T00:00:00Z", "mode": "demo", "posture": "GOOD"}
         event = {**point, "measurement": "desk_events", "event_type": "VISION_SOURCE_CHANGED", "message": "Camera selected."}

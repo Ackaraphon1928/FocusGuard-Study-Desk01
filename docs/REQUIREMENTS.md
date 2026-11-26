@@ -1,6 +1,6 @@
 # FocusGuard requirements and delivery boundaries
 
-The source design is [FocusGuard_Privacy_Aware_Smart_Study_Desk.md](../FocusGuard_Privacy_Aware_Smart_Study_Desk.md). Its examples are project inputs; configurable thresholds in the implementation are engineering defaults, not medical guidance. FocusGuard estimates observable desk conditions. It does not measure mental focus, diagnose posture problems, verify eye health, or provide calibrated sound-pressure measurements.
+The source design is [FocusGuard_Privacy_Aware_Smart_Study_Desk.md](../FocusGuard_Privacy_Aware_Smart_Study_Desk.md). Its examples are project inputs. Configurable thresholds are engineering defaults for observable desk conditions. Reference-based sound estimates require validation on the assembled desk.
 
 This repository delivers a software prototype with a deterministic sensor simulator and integration code for the distributed hardware architecture. The simulator makes the full decision flow reviewable without attached devices. It is not evidence of sensor accuracy, Raspberry Pi inference speed, electrical behavior, or a completed physical deployment.
 
@@ -9,15 +9,15 @@ This repository delivers a software prototype with a deterministic sensor simula
 | Source sections | Requirement | Prototype behavior / verification |
 |---|---|---|
 | 4, 33 | Privacy and edge-first operation | Decisions run locally. Camera integration publishes derived pose metadata; no frame/audio upload is required. The optional cloud summary receives aggregate session statistics. Local summaries and monitoring remain available without cloud credentials. |
-| 5–6, 38–41 | Distributed sensors, including I2C | ESP32 Node A measures ToF distance and seat pressure; Node B measures motion and relative noise. Raspberry Pi integration reads BME280 and BH1750. Hardware installation and calibration are required to validate actual readings. |
+| 5–6, 38–41 | Distributed sensors, including I2C | ESP32 Node A measures seat occupancy and ToF distance and can read an MPU-6050 gyroscope. Node B measures motion and estimates dB after reference calibration. Raspberry Pi integration reads BME280 and BH1750. Hardware installation and calibration are required to validate actual readings. |
 | 7, 13, 15, 18 | Physical outputs and direct vision effect | Rules set lamp brightness and fan state; temporally sustained posture/distance conditions create warning events and buzzer commands. A simulator command is not physical actuation; the gateway actuator adapter must be connected. |
 | 8, 11, 26 | Occupancy and automatic sessions | Multiple presence signals drive present/away/empty states, active versus paused session time, break reminders, and inactivity termination. Stale sensor state must not masquerade as fresh evidence. |
 | 9 | Local pose estimation | OpenCV/MediaPipe integration derives posture categories and inference FPS locally. Camera mounting, model assets, visibility thresholds, and personal geometry require calibration. The dashboard's simulated pose is illustrative, not a video stream. |
 | 9.5, 17 | Temporal filtering and cooldowns | A single abnormal sample does not trigger a posture warning. Sustained violations create events; cooldowns suppress continuous repetitions. Empty desks, unavailable vision, and unobserved gaps suppress pose-based warnings. |
 | 10 | Viewing distance and fusion | ToF threshold monitoring is combined with forward-lean metadata when available. Physical distance is an approximation to viewing distance. |
 | 12 | Eye-break assistance | A configurable reminder is based on session duration; the system does not inspect eye health or prove that a person looked away. |
-| 13–15 | Environment monitoring | Lux, normalized relative noise, temperature, humidity, and pressure are ingested. Presence gates automatic lamp/fan behavior. Noise is amplitude metadata only. |
-| 16 | Study Condition Score | Explainable weighted lighting, noise, thermal, posture, and distance components produce a 0–100 engineering score. Defaults use the source's 15/15/15/30/25 weighting. Missing or unavailable readings must be visibly identified. |
+| 13–15 | Environment monitoring | Noise in dB, temperature, humidity, lux, and pressure are ingested. Binary occupancy gates scoring and takes precedence for automatic controls. The sound sensor publishes numeric levels. |
+| 16 | Study Condition Score | [Score v2](ARCHITECTURE.md#study-condition-score-v2) weights posture 35%, noise 30%, temperature 20%, and humidity 15%. An occupied desk and at least 50% available weight are required. The dashboard displays the available weight. |
 | 19 | Session interpretation | Structured aggregate statistics support an optional external AI summary. Credentials are server-side. Provider failure uses a local explanation and never controls an actuator. |
 | 20 | MQTT, at least three topics | Node A, Node B, gateway environment, gateway vision, system event, and actuator topics follow the source naming. The optional broker integration connects real publishers to the same decision engine used by the simulator. |
 | 21–22 | Local server and time-series history | FastAPI is the design document's code-first server alternative. SQLite preserves the standalone prototype's timestamped history; the deployment stack supplies Mosquitto, InfluxDB, and Grafana for the course architecture. These external services require separate startup and integration configuration. |
@@ -32,8 +32,8 @@ This repository delivers a software prototype with a deterministic sensor simula
 
 | Topic | Allowed content | Owner |
 |---|---|---|
-| `focusguard/nodeA/user` | `distance_cm`, `seat_pressure`, `seat_occupied` | ESP32 Node A |
-| `focusguard/nodeB/environment` | `motion`, `noise_level`, `noise_state` | ESP32 Node B |
+| `focusguard/nodeA/user` | `occupied`, optional `gyro_x`, `gyro_y`, `gyro_z`, legacy distance and seat telemetry | ESP32 Node A |
+| `focusguard/nodeB/environment` | `noise_db`, `motion`, legacy relative sound level and state | ESP32 Node B |
 | `focusguard/gateway/environment` | `temperature_c`, `humidity_percent`, `pressure_hpa`, `lux` | Raspberry Pi environment reader |
 | `focusguard/gateway/vision` | `person_detected`, `posture`, `confidence`, `fps` | Local vision process |
 | `focusguard/system/event` | Warning/reminder type, severity, timestamp | Decision engine |

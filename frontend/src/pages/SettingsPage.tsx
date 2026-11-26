@@ -12,11 +12,10 @@ import { Badge, Button, Card, ErrorNotice, LoadingState } from '../components/ui
 const inputClassName = 'mt-2 block w-full rounded-xl border border-stone-200 bg-stone-50/60 px-3 py-2.5 text-sm text-stone-900 outline-none transition focus:border-emerald-600 focus:ring-2 focus:ring-emerald-100 disabled:cursor-not-allowed disabled:opacity-50';
 type ActuatorCommand = Partial<Pick<ActuatorState, 'lamp_mode' | 'lamp_percent' | 'fan_mode' | 'fan'>>;
 const weightFields = [
-  { name: 'lighting', label: 'Lighting', color: 'bg-emerald-600' },
-  { name: 'noise', label: 'Noise', color: 'bg-emerald-400' },
-  { name: 'thermal', label: 'Thermal comfort', color: 'bg-lime-400' },
-  { name: 'posture', label: 'Posture', color: 'bg-amber-300' },
-  { name: 'distance', label: 'Distance', color: 'bg-teal-400' },
+  { name: 'noise', label: 'Noise', color: 'bg-teal-600' },
+  { name: 'temperature', label: 'Temperature', color: 'bg-amber-400' },
+  { name: 'humidity', label: 'Humidity', color: 'bg-sky-500' },
+  { name: 'posture', label: 'Posture', color: 'bg-emerald-600' },
 ] as const;
 
 function NumericField({ name, register, errors }: {
@@ -151,13 +150,18 @@ function PreferencesForm({ state }: { state: DeskState }) {
           </SettingsSection>
           <SettingsSection title="Make time to step away" description="Reminders that fit your rhythm. A full movement break resets continuous sitting time.">
             {fields(['break_interval_minutes', 'eye_break_interval_minutes', 'break_duration_seconds', 'occupancy_pause_seconds', 'occupancy_end_minutes', 'sensor_stale_seconds'])}
-            <div className="mt-6"><SettingToggle name="auto_session" title="Automatic session detection" description="Start and pause using seat, vision, and motion signals." register={register} /><SettingToggle name="adaptive_reminders" title="Adaptive reminders" description="Shorten the movement reminder interval by 20% while the condition score is below 60." register={register} /></div>
+            <div className="mt-6"><SettingToggle name="auto_session" title="Automatic session detection" description="Start and pause using desk occupancy. Older devices can also supply seat, vision, and motion signals." register={register} /><SettingToggle name="adaptive_reminders" title="Adaptive reminders" description="Shorten the movement reminder interval by 20% while the condition score is below 60." register={register} /></div>
           </SettingsSection>
           <SettingsSection title="A comfortable environment" description="Lighting, noise, and temperature rules are configurable engineering parameters.">
-            {fields(['light_target_lux', 'temperature_fan_c', 'noise_threshold', 'noise_warning_seconds'])}
+            {fields(['light_target_lux', 'temperature_fan_c', 'noise_warning_db', 'noise_warning_seconds'])}
+            <details className="mt-5 text-sm text-stone-600">
+              <summary className="cursor-pointer font-medium">Older sound sensors</summary>
+              <p className="my-3 text-xs leading-relaxed">Relative amplitude can trigger a warning when a dB reading is unavailable.</p>
+              {fields(['noise_threshold'])}
+            </details>
             <div className="mt-6"><SettingToggle name="buzzer_enabled" title="Gentle audible reminders" description="Allow short buzzer pulses, with a cooldown between warnings." register={register} /></div>
           </SettingsSection>
-          <SettingsSection title="Your score, explained" description="Five suitability values, one weighted score. Weights must add up to 1.">
+          <SettingsSection title="Study Condition Score weights" description="Adjust the influence of noise, temperature, humidity, and posture. Weights must add up to 1.">
             <fieldset aria-describedby="weight-total weight-note">
               <legend className="sr-only">Study Condition Score weights</legend>
               <div className="grid gap-5 sm:grid-cols-2">
@@ -166,7 +170,7 @@ function PreferencesForm({ state }: { state: DeskState }) {
               <div className="mt-6 flex h-2.5 overflow-hidden rounded-full bg-stone-100" aria-hidden="true">{weightFields.map(({ name, color }) => <span key={name} className={color} style={{ flexGrow: Number.isFinite(weights[name]) ? Math.max(0, weights[name]) : 0 }} />)}</div>
               <p id="weight-total" className={`mt-3 text-xs font-medium tabular-nums ${Math.abs(weightTotal - 1) <= 0.001 ? 'text-emerald-700' : 'text-amber-700'}`} aria-live="polite">Total weight: {weightTotal.toFixed(3)} / 1.000</p>
               {errors.weights?.message && <p role="alert" className="mt-2 text-xs text-red-700">{errors.weights.message}</p>}
-              <p id="weight-note" className="mt-3 text-xs leading-relaxed text-stone-400">This measures observable study conditions. It does not infer mental focus or clinical health.</p>
+              <p id="weight-note" className="mt-3 text-xs leading-relaxed text-stone-500">The score appears while the desk is occupied and at least half of the configured weight has fresh readings. Partial scores use only the available weights.</p>
             </fieldset>
           </SettingsSection>
         </div>

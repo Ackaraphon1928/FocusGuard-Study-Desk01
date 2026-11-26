@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Check, PersonStanding, Ruler, Moon, Volume2, Thermometer, Coffee, CameraOff, ScanEye, WifiOff, Info, FlaskConical } from 'lucide-react';
+import { Activity, Check, PersonStanding, MoveHorizontal, Ruler, Moon, Volume2, Thermometer, Coffee, CameraOff, ScanEye, WifiOff, Info, FlaskConical } from 'lucide-react';
 import { api } from '../lib/api';
 import { errorMessage, formatNumber, humanize } from '../lib/format';
 import { useDesk, useDeskMutation } from '../lib/queries';
@@ -7,19 +7,21 @@ import type { DeskState, Scenario, Settings } from '../lib/types';
 import { Button, ErrorNotice, Modal } from './ui';
 import { useToast } from './ToastProvider';
 
-export const demoScenarios = [
+const demoScenarios = [
   { id: 'normal', title: 'In balance', description: 'Upright, quiet & comfortable', icon: Check },
   { id: 'slouch', title: 'A little slouch', description: 'Sustained posture warning', icon: PersonStanding },
   { id: 'too_close', title: 'Leaning too close', description: 'Distance + vision fusion', icon: Ruler },
+  { id: 'lean_side', title: 'Leaning to one side', description: 'Watch the posture component', icon: MoveHorizontal },
+  { id: 'movement', title: 'Chair movement', description: 'Watch the gyroscope respond', icon: Activity },
   { id: 'dark', title: 'Lights down', description: 'Watch the desk lamp adapt', icon: Moon },
-  { id: 'noisy', title: 'A noisy room', description: 'Relative sound level rises', icon: Volume2 },
+  { id: 'noisy', title: 'A noisy room', description: 'Higher dB lowers the noise score', icon: Volume2 },
   { id: 'hot', title: 'Feeling the heat', description: 'Automatic fan control', icon: Thermometer },
   { id: 'away', title: 'Step away', description: 'Occupancy pauses the session', icon: Coffee },
   { id: 'camera_offline', title: 'Camera disconnected', description: 'Other sensors keep working', icon: CameraOff },
   { id: 'occluded', title: 'An uncertain pose', description: 'Low-confidence vision case', icon: ScanEye },
   { id: 'network_offline', title: 'Sensor network offline', description: 'Stale readings become unknown', icon: WifiOff },
 ] satisfies {id: Scenario; title: string; description: string; icon: typeof Check}[];
-const pcCameraScenarios = new Set<Scenario>(['normal', 'dark', 'noisy', 'hot', 'network_offline']);
+const pcCameraScenarios = new Set<Scenario>(['normal', 'dark', 'noisy', 'hot', 'movement', 'network_offline']);
 
 export function DemoLab({ open, onClose }: {open: boolean; onClose: () => void}) {
   const { data: state } = useDesk();

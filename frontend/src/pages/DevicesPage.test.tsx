@@ -14,7 +14,7 @@ function stateFixture(): DeskState {
     mode: 'demo', now: '2026-10-24T01:00:20Z', devices: [], actuator_ack: null,
     health: { mqtt: 'demo', influxdb: 'not_configured', ai: 'consent_required', storage: 'local_sqlite', vision: 'offline' },
     actuators: { lamp_percent: 75, fan: true, buzzer: false, lamp_mode: 'manual', fan_mode: 'manual' },
-    sensors: { distance_cm: null, seat_pressure: null, seat_occupied: null, motion: null, noise_level: null, noise_state: 'UNKNOWN', temperature_c: null, humidity_percent: null, pressure_hpa: null, lux: null, person_detected: null, posture: 'UNKNOWN', confidence: null, fps: null, vision_available: false },
+    sensors: { occupied: null, noise_db: null, gyro_x: null, gyro_y: null, gyro_z: null, distance_cm: null, seat_pressure: null, seat_occupied: null, motion: null, noise_level: null, noise_state: 'UNKNOWN', temperature_c: null, humidity_percent: null, pressure_hpa: null, lux: null, person_detected: null, posture: 'UNKNOWN', confidence: null, fps: null, vision_available: false },
   });
 }
 

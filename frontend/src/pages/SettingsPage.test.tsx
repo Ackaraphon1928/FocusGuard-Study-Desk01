@@ -80,8 +80,8 @@ describe('desk preferences', () => {
     await user.type(postureWeight, '0.6');
     await user.click(screen.getByRole('button', { name: 'Save preferences' }));
 
-    expect(await screen.findByText('Weights add up to 1.300. Adjust them to total 1.00.')).toBeInTheDocument();
-    expect(screen.getByText('Total weight: 1.300 / 1.000')).toBeInTheDocument();
+    expect(await screen.findByText('Weights add up to 1.250. Adjust them to total 1.00.')).toBeInTheDocument();
+    expect(screen.getByText('Total weight: 1.250 / 1.000')).toBeInTheDocument();
     expect(writesTo('/api/settings')).toHaveLength(0);
     expect(screen.getByText('Unsaved changes')).toBeInTheDocument();
   });

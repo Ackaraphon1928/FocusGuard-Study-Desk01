@@ -22,20 +22,20 @@ Use the **Demo lab** and enable the demo timing preset when a short presentation
 | 2 | Choose dark room. | Lux falls and automatic lamp brightness increases while a person is present. View the actuator state and rule explanation. |
 | 3 | Choose too close / forward lean. | Distance and pose agree; after the configured duration a warning event appears and a short buzzer command is generated. |
 | 4 | Choose slouch. | A sustained posture violation creates a warning. Switch briefly to normal and back to demonstrate that an isolated bad sample is insufficient. Leave slouch active to show the cooldown suppressing an alert every frame. |
-| 5 | Choose a noisy or warm environment. | Noise status follows its duration threshold; temperature changes the fan command when automatic control is enabled. Noise is a relative level, not calibrated dB. |
+| 5 | Choose **A noisy room** or **Feeling the heat**. | The noise or temperature component falls. Noise warnings use sustained dB readings, and temperature can turn on the fan in auto mode. |
 | 6 | Keep the session active for the shortened break interval. | Sitting and screen-break reminders are visible. Taking a break updates session timing. |
 | 7 | Adjust lamp/fan manually, then restore automatic mode. | Controls affect command state immediately and automatic rules resume when the override is cleared. Manual overrides persist until explicitly restored or the operating mode changes. |
-| 8 | Choose away / empty desk. | The session pauses, absence is visible, and unattended automatic lighting turns off. No posture warning should be produced for an empty desk. |
-| 9 | Demonstrate a vision failure / low-confidence case. | Vision becomes unavailable or uncertain. Other sensors continue to update and stale pose data does not create a new posture warning. |
+| 8 | Choose **Step away**. | Occupancy changes to `0` and the score disappears. The session pauses after the configured delay and unattended automatic lighting turns off. |
+| 9 | Choose **Camera disconnected** or **An uncertain pose**. | With simulated occupancy still `1`, fresh noise, temperature and humidity can supply a partial score at 65% coverage. The posture contribution is unavailable. |
 | 10 | End the session. | Session history retains its duration, condition statistics, events, and summary. |
 
-Names in the Demo lab are the authoritative scenario names. Changing scenarios does not alter the distinction between simulated telemetry and physical sensors.
+Use **Leaning to one side** to see `LEAN_LEFT_RIGHT` and **Chair movement** to see the x/y/z gyroscope change while the study conditions stay in the same score range. Demo readings are synthetic.
 
 ## Inspect history and privacy
 
 Open **Session history**, select a completed session, and inspect its summary. Without configured AI credentials the prototype generates an explicit local explanation. With the optional provider configured, the server sends only structured session aggregates; camera frames, landmark streams, and audio are not part of that request. A failed provider request must not interrupt current monitoring.
 
-Open **Analytics** to inspect trends, the posture/session timeline, and warning counts by time. Export telemetry or session statistics where offered and check that units/timestamps are preserved. A blank history or heatmap is valid when no corresponding observations have been collected; it must not be populated with fabricated measurements.
+Open **Analytics** to inspect the score and coverage, noise, temperature, humidity, occupancy, posture labels, gyroscope, and warning counts over time. Export telemetry or session statistics to check the recorded values, units, timestamps, and score version. History fills as observations arrive.
 
 Open **Devices & network** to inspect the six MQTT topic roles and source freshness. Demo mode can exercise application rules without a running broker. A diagram of broker topics is not proof that a broker connection exists; use the reported connection state and actual incoming hardware data for that claim.
 

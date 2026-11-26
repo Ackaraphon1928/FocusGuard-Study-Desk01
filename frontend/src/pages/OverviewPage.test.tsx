@@ -7,7 +7,6 @@ import { renderWorkspace } from '../test/render';
 
 vi.mock('../components/charts/HistoryChart', () => ({
   HistoryChart: () => <div aria-label="History chart" />,
-  historyMetrics: [{ key: 'score', label: 'Study conditions' }],
 }));
 
 describe('live session controls', () => {
@@ -40,13 +39,38 @@ describe('live session controls', () => {
 
   it('shows unknown sensors without fabricating a healthy score or confidence', async () => {
     const state = makeDesk({ mode: 'hardware', session: null, occupancy: 'EMPTY', running: false });
-    state.score = { total: null, components: { lighting: null, noise: null, thermal: null, posture: null, distance: null }, coverage_percent: 0 };
-    state.sensors = { distance_cm: null, seat_pressure: null, seat_occupied: null, motion: null, noise_level: null, noise_state: 'UNKNOWN', temperature_c: null, humidity_percent: null, pressure_hpa: null, lux: null, person_detected: null, posture: 'UNKNOWN', confidence: null, fps: null, vision_available: false };
+    const unavailable = { noise: null, temperature: null, humidity: null, posture: null };
+    state.score = { ...state.score, total: null, status: 'UNAVAILABLE', components: unavailable, contributions: unavailable, coverage_percent: 0 };
+    state.sensors = { distance_cm: null, seat_pressure: null, seat_occupied: null, motion: null, occupied: null, noise_db: null, gyro_x: null, gyro_y: null, gyro_z: null, noise_level: null, noise_state: 'UNKNOWN', temperature_c: null, humidity_percent: null, pressure_hpa: null, lux: null, person_detected: null, posture: 'UNKNOWN', confidence: null, fps: null, vision_available: false };
     vi.stubGlobal('fetch', vi.fn(async (url: string) => Response.json(url === '/api/state' ? state : [])));
     renderWorkspace(<OverviewPage />);
     expect(await screen.findByText('Not enough data')).toBeInTheDocument();
+    expect(screen.getByText('Occupancy unknown')).toBeInTheDocument();
     expect(screen.getByText('0% coverage')).toBeInTheDocument();
     expect(screen.queryByText('100% confidence')).not.toBeInTheDocument();
     await waitFor(() => expect(screen.getByRole('button', { name: 'Start session' })).toBeEnabled());
+  });
+
+  it('distinguishes explicit empty occupancy from unavailable occupancy', async () => {
+    const state = makeDesk();
+    state.sensors = { ...state.sensors, occupied: 0, person_detected: false, posture: 'NO_PERSON' };
+    state.score = { ...state.score, total: null, status: 'EMPTY' };
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => Response.json(url === '/api/state' ? state : [])));
+    renderWorkspace(<OverviewPage />);
+    expect(await screen.findByText('Score paused')).toBeInTheDocument();
+    expect(screen.getByText('Desk empty')).toBeInTheDocument();
+    expect(screen.getByText('NO_PERSON', { selector: 'code' })).toBeInTheDocument();
+  });
+
+  it('shows partial coverage and separates gyro magnitude from the score factors', async () => {
+    const state = makeDesk();
+    state.sensors = { ...state.sensors, posture: 'UNKNOWN', gyro_x: 3, gyro_y: -4, gyro_z: 0 };
+    state.score = { ...state.score, total: 99.7, coverage_percent: 65, components: { ...state.score.components, posture: null }, contributions: { ...state.score.contributions, posture: null } };
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => Response.json(url === '/api/state' ? state : [])));
+    renderWorkspace(<OverviewPage />);
+    expect(await screen.findByText('65% coverage · Partial score')).toBeInTheDocument();
+    expect(screen.getByText('45.2 dB')).toBeInTheDocument();
+    expect(screen.getByText('5.0')).toBeInTheDocument();
+    expect(screen.getByText('-4.0')).toBeInTheDocument();
   });
 });

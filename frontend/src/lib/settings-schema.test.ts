@@ -19,12 +19,13 @@ const defaults: Settings = {
   light_target_lux: 400,
   temperature_fan_c: 28,
   noise_threshold: 0.65,
+  noise_warning_db: 65,
   confidence_min: 0.6,
   auto_session: true,
   adaptive_reminders: true,
   buzzer_enabled: true,
   cloud_ai_consent: false,
-  weights: { lighting: 0.15, noise: 0.15, thermal: 0.15, posture: 0.30, distance: 0.25 },
+  weights: { noise: 0.30, temperature: 0.20, humidity: 0.15, posture: 0.35 },
 };
 
 const contractBounds = [
@@ -43,6 +44,7 @@ const contractBounds = [
   ['light_target_lux', 50, 2000],
   ['temperature_fan_c', 18, 40],
   ['noise_threshold', 0.05, 1],
+  ['noise_warning_db', 45, 100],
   ['confidence_min', 0.1, 1],
 ] as const;
 
@@ -77,16 +79,16 @@ describe('settings API contract validation', () => {
     expect(settingsSchema.safeParse({ ...defaults, distance_min_cm }).success).toBe(false);
   });
 
-  it('requires all five weights and a total within the API tolerance', () => {
-    expect(settingsSchema.safeParse({ ...defaults, weights: { lighting: 0.5, posture: 0.5 } }).success).toBe(false);
-    expect(settingsSchema.safeParse({ ...defaults, weights: { ...defaults.weights, posture: 0.3005 } }).success).toBe(true);
-    const result = settingsSchema.safeParse({ ...defaults, weights: { ...defaults.weights, posture: 0.4 } });
+  it('requires all four weights and a total within the API tolerance', () => {
+    expect(settingsSchema.safeParse({ ...defaults, weights: { noise: 0.5, posture: 0.5 } }).success).toBe(false);
+    expect(settingsSchema.safeParse({ ...defaults, weights: { ...defaults.weights, posture: 0.3505 } }).success).toBe(true);
+    const result = settingsSchema.safeParse({ ...defaults, weights: { ...defaults.weights, posture: 0.45 } });
     expect(result.success).toBe(false);
     if (!result.success) expect(result.error.issues).toEqual(expect.arrayContaining([expect.objectContaining({ path: ['weights'] })]));
   });
 
   it('rejects negative or oversized weights even when the total remains one', () => {
-    expect(settingsSchema.safeParse({ ...defaults, weights: { lighting: -0.2, noise: 0, thermal: 0, posture: 1.2, distance: 0 } }).success).toBe(false);
+    expect(settingsSchema.safeParse({ ...defaults, weights: { noise: -0.2, temperature: 0, humidity: 0, posture: 1.2 } }).success).toBe(false);
   });
 
   it.each(['auto_session', 'adaptive_reminders', 'buzzer_enabled', 'cloud_ai_consent'])('requires %s to be a boolean', (name) => {
