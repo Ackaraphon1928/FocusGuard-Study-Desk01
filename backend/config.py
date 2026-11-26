@@ -1,0 +1,30 @@
+"""Filesystem and dotenv settings for the local API."""
+
+import os
+from pathlib import Path
+
+from dotenv import load_dotenv
+
+
+BACKEND_DIR = Path(__file__).resolve().parent
+
+
+def load_backend_env() -> None:
+    load_dotenv(BACKEND_DIR / ".env", override=False)
+
+
+def path_from_backend(value: str) -> Path:
+    path = Path(value).expanduser()
+    return BACKEND_DIR / path
+
+
+def configured_path(name: str, default: Path | None = None) -> Path | None:
+    value = os.getenv(name)
+    return path_from_backend(value) if value else default
+
+
+def database_path() -> str | Path:
+    value = os.getenv("FOCUSGUARD_DB")
+    if value == ":memory:":
+        return value
+    return path_from_backend(value or "data/focusguard.sqlite3")

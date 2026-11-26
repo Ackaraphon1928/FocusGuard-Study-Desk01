@@ -18,6 +18,7 @@ from fastapi.responses import HTMLResponse, JSONResponse, Response, StreamingRes
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field
 
+from .config import BACKEND_DIR, configured_path, database_path, load_backend_env
 from .engine import FocusGuardEngine
 from .integrations import InfluxWriter, MqttBridge, SummaryService
 from .storage import Store
@@ -27,7 +28,6 @@ from .vision.input_mode import InputModeCoordinator
 
 VISION_TOPIC = "focusguard/gateway/vision"
 
-ROOT = Path(__file__).resolve().parent.parent
 log = logging.getLogger("focusguard")
 
 
@@ -97,7 +97,7 @@ class TelemetryRequest(StrictModel):
 
 class Runtime:
     def __init__(self, db_path=None, mode=None, vision_factory=None):
-        self.store = Store(db_path or os.getenv("FOCUSGUARD_DB", str(ROOT / "backend" / "data" / "focusguard.sqlite3")))
+        self.store = Store(db_path or database_path())
         self.engine = FocusGuardEngine(self.store, mode=mode or os.getenv("FOCUSGUARD_MODE", "demo"), now=time.time())
         self.mqtt = MqttBridge(self.engine)
         self.influx = InfluxWriter()
@@ -221,6 +221,8 @@ class Runtime:
 
 
 def create_app(db_path=None, mode=None, background=True, frontend_dir=None, vision_factory=None):
+    load_backend_env()
+
     @asynccontextmanager
     async def lifespan(application):
         configure_logging()
@@ -578,7 +580,9 @@ def create_app(db_path=None, mode=None, background=True, frontend_dir=None, visi
                 with suppress(WebSocketDisconnect, RuntimeError, OSError):
                     await websocket.close(code=1000)
 
-    frontend = Path(frontend_dir) if frontend_dir is not None else ROOT / "frontend" / "dist"
+    frontend = Path(frontend_dir) if frontend_dir is not None else configured_path(
+        "FOCUSGUARD_FRONTEND_DIST", BACKEND_DIR.parent / "frontend" / "dist"
+    )
     if (frontend / "index.html").is_file():
         application.mount("/", StaticFiles(directory=frontend, html=True), name="dashboard")
     else:
@@ -588,10 +592,10 @@ def create_app(db_path=None, mode=None, background=True, frontend_dir=None, visi
                 "<!doctype html><html lang='en'><meta charset='utf-8'>"
                 "<title>FocusGuard: build the frontend</title>"
                 "<body><h1>FocusGuard frontend needs a build</h1>"
-                "<p>Run <code>.\\start.ps1 -Install</code> from the project root, "
-                "or use Node.js 24 LTS and run <code>cd frontend</code>, "
-                "<code>npm ci</code>, then <code>npm run build</code>. "
-                "Restart the API after building.</p>"
+                "<p>Use Node.js 24 LTS and run <code>npm ci</code> then "
+                "<code>npm run build</code> in the <code>frontend</code> directory. "
+                "Restart the API after building. To work on the frontend independently, "
+                "start <code>npm run dev</code> in that directory.</p>"
                 "<p>The API remains available at <a href='/docs'>/docs</a>.</p></body></html>",
                 status_code=503,
             )

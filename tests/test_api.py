@@ -3,6 +3,7 @@
 import csv
 import io
 import json
+import os
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
@@ -73,6 +74,22 @@ class ApiTests(unittest.TestCase):
             self.assertIn("npm run build", page.text)
             self.assertEqual(client.get("/src/main.tsx").status_code, 404)
             self.assertEqual(client.get("/api/state").status_code, 200)
+
+    def test_dotenv_paths_are_relative_to_backend_and_process_environment_takes_priority(self):
+        with TemporaryDirectory() as directory, patch.dict(os.environ, {"FOCUSGUARD_MODE": "demo", "VISION_AUTOSTART": "false"}):
+            backend = Path(directory)
+            os.environ.pop("FOCUSGUARD_DB", None)
+            os.environ.pop("FOCUSGUARD_FRONTEND_DIST", None)
+            (backend / ".env").write_text(
+                "FOCUSGUARD_MODE=hardware\nFOCUSGUARD_DB=data/test.sqlite3\nFOCUSGUARD_FRONTEND_DIST=site\n",
+                encoding="utf-8",
+            )
+            (backend / "site").mkdir()
+            (backend / "site" / "index.html").write_text("<title>Custom dashboard</title>", encoding="utf-8")
+            with patch("backend.config.BACKEND_DIR", backend), TestClient(create_app(background=False)) as client:
+                self.assertEqual(client.get("/api/state").json()["mode"], "demo")
+                self.assertIn("Custom dashboard", client.get("/").text)
+                self.assertTrue((backend / "data" / "test.sqlite3").is_file())
 
     def test_telemetry_reaches_rules_history_and_saved_session(self):
         self.client.patch("/api/settings", json={"posture_warning_seconds": 1})

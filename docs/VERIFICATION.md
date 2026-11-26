@@ -130,10 +130,10 @@ The Docker engine was stopped during the earlier implementation. The new Dockerf
 
 No physical ESP32/Pi sensor or actuator integration was exercised, and real PC camera inference remains unverified in this session. Compiled firmware does not establish successful flashing, electrical behavior, sensor accuracy, camera inference speed, or physical latency. Follow [HARDWARE.md](HARDWARE.md), then collect actual results with [the evaluation protocol](../evaluation/README.md).
 
-Re-run checks from the project root after installing dependencies:
+Re-run checks from the project root:
 
-```powershell
-.\.venv\Scripts\python.exe -m unittest discover -s tests -v
+```sh
+uv run --project backend --locked python -m unittest discover -s tests -v
 npm --prefix frontend run typecheck
 npm --prefix frontend run lint
 npm --prefix frontend test

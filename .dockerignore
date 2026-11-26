@@ -1,11 +1,13 @@
 .git
-.venv
+**/.venv
 .venv-pio
-.venv-pi
+**/.venv-pi
 esp32/.platformio
 **/.pio
 **/__pycache__
+**/*.egg-info
 **/.env
+**/.env.*
 **/config.h
 backend/data
 infrastructure/secrets

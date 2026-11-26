@@ -36,9 +36,9 @@ The extractor stores `calibration_group` and `calibration_reference` on each sch
 
 From the repository root, with only Python's standard library required for frozen-landmark replay:
 
-```powershell
-.\.venv\Scripts\python.exe -m evaluation.evaluate_pc_posture
-.\.venv\Scripts\python.exe -m evaluation.evaluate_pc_posture --input evaluation/fixtures/pc-dataset-edges.landmarks.json --output evaluation/results/pc-dataset/edges.report.json
+```sh
+uv run --project backend --locked python -m evaluation.evaluate_pc_posture
+uv run --project backend --locked python -m evaluation.evaluate_pc_posture --input evaluation/fixtures/pc-dataset-edges.landmarks.json --output evaluation/results/pc-dataset/edges.report.json
 ```
 
 The first command checks the preserved original seven examples. The second checks all 16 with their recorded personal references. For each target, the CLI calibrates with 30 repeated reference observations at 100 ms intervals, then replays 15 target observations through temporal stabilization. The report includes the reference, calibration readiness, source pose counts, prediction, reason, reliability, geometry and confusion matrix. Repeated observations test deterministic behavior; they do not create extra independent samples.
@@ -47,11 +47,10 @@ The first command checks the preserved original seven examples. The second check
 
 The recorded desktop stack is Windows x64, Python 3.13.9, MediaPipe Tasks `0.10.32`, OpenCV `5.0.0.93` and NumPy `2.5.4`. Set up the optional stack and explicitly verify/download the model:
 
-```powershell
-.\.venv\Scripts\python.exe -m pip install -r backend/requirements-vision.txt
-.\.venv\Scripts\python.exe -m backend.vision.model --download
-.\.venv\Scripts\python.exe -m evaluation.extract_pc_dataset --recursive --references evaluation/fixtures/pc-dataset-edges.references.json --confidence 0.5 --video-frames 30 --output evaluation/results/pc-dataset/edges.fresh.landmarks.json
-.\.venv\Scripts\python.exe -m evaluation.evaluate_pc_posture --input evaluation/results/pc-dataset/edges.fresh.landmarks.json --output evaluation/results/pc-dataset/edges.fresh.report.json
+```sh
+uv run --project backend --locked --extra vision python -m backend.vision.model --download
+uv run --project backend --locked --extra vision python -m evaluation.extract_pc_dataset --recursive --references evaluation/fixtures/pc-dataset-edges.references.json --confidence 0.5 --video-frames 30 --output evaluation/results/pc-dataset/edges.fresh.landmarks.json
+uv run --project backend --locked python -m evaluation.evaluate_pc_posture --input evaluation/results/pc-dataset/edges.fresh.landmarks.json --output evaluation/results/pc-dataset/edges.fresh.report.json
 ```
 
 Separate output paths preserve both committed fixtures. Omitting `--recursive` keeps the original top-level seven-image extraction behavior. The extractor's default output is the original fixture path, so pass `--output` when investigating new inputs. The pinned Lite-model SHA256 is `59929e1d1ee95287735ddd833b19cf4ac46d29bc7afddbbf6753c459690d574a`; no implicit runtime model download occurs.
@@ -60,9 +59,9 @@ Extraction uses CPU VIDEO mode, two possible poses and 0.5 detection/presence/tr
 
 Approximate the browser transport separately, without writing resized image files:
 
-```powershell
-.\.venv\Scripts\python.exe -m evaluation.extract_pc_dataset --recursive --references evaluation/fixtures/pc-dataset-edges.references.json --browser-jpeg --confidence 0.5 --video-frames 30 --output evaluation/results/pc-dataset/edges.browser-jpeg.landmarks.json
-.\.venv\Scripts\python.exe -m evaluation.evaluate_pc_posture --input evaluation/results/pc-dataset/edges.browser-jpeg.landmarks.json --output evaluation/results/pc-dataset/edges.browser-jpeg.report.json
+```sh
+uv run --project backend --locked --extra vision python -m evaluation.extract_pc_dataset --recursive --references evaluation/fixtures/pc-dataset-edges.references.json --browser-jpeg --confidence 0.5 --video-frames 30 --output evaluation/results/pc-dataset/edges.browser-jpeg.landmarks.json
+uv run --project backend --locked python -m evaluation.evaluate_pc_posture --input evaluation/results/pc-dataset/edges.browser-jpeg.landmarks.json --output evaluation/results/pc-dataset/edges.browser-jpeg.report.json
 ```
 
 `--browser-jpeg` fits each source within 640×480, uses OpenCV bilinear resizing, encodes JPEG at quality 70 and decodes it entirely in memory before MediaPipe inference. It approximates the PC-mode canvas transport; browser encoders and real webcam exposures may differ. It is not a browser permission test or actual camera capture. The raw-pixel and JPEG paths remain separate evidence.
@@ -71,8 +70,8 @@ Approximate the browser transport separately, without writing resized image file
 
 Frozen-landmark replay repeats one final extracted observation. To check the stronger native path, infer every input frame and immediately feed its actual landmarks to the production classifier:
 
-```powershell
-.\.venv\Scripts\python.exe -m evaluation.probe_pc_pipeline --output evaluation/results/pc-dataset/native-stream.report.json
+```sh
+uv run --project backend --locked --extra vision python -m evaluation.probe_pc_pipeline --output evaluation/results/pc-dataset/native-stream.report.json
 ```
 
 This starts a fresh CPU `_MediaPipeInference` for each of the 16 matched targets, then feeds 75 personal GOOD frames and 45 target frames through native inference and `PostureClassifier.update`. It uses the in-memory 640×480/JPEG-70 approximation and 67 ms synthetic video timestamps. Every early unstable, cropped, missing or ambiguous result is included; no matching observation is selected. All 16 personal calibrations became ready during the neutral stage, at frame 30. The final run processed **1,920 frames** and matched **16/16 final labels**, including **all nine new edge images**. This is agreement at the predetermined end of each target sequence, not a claim that every intermediate frame has the expected settled label.

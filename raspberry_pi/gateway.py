@@ -1,4 +1,4 @@
-"""Run from repository root: python -m raspberry_pi.gateway."""
+"""Run the Raspberry Pi sensor, camera and actuator gateway."""
 from __future__ import annotations
 
 import argparse
@@ -6,9 +6,8 @@ import logging
 import signal
 import threading
 
-from dotenv import load_dotenv
-
 from .actuators import Actuators
+from .config import load_environment
 from .mqtt_client import GatewayMQTT
 from .sensors import run_sensors
 from .vision import run_vision
@@ -24,7 +23,7 @@ def main() -> None:
     parser.add_argument("--metrics-csv", help="Write local numeric timing/geometry metadata; no raw imagery")
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
-    load_dotenv("raspberry_pi/.env")
+    load_environment()
     stop = threading.Event()
     signal.signal(signal.SIGINT, lambda *_: stop.set())
     signal.signal(signal.SIGTERM, lambda *_: stop.set())

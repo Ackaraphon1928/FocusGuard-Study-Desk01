@@ -3,10 +3,11 @@ from __future__ import annotations
 
 import argparse
 import hashlib
-import os
 from pathlib import Path
 import tempfile
 from urllib.request import urlopen
+
+from ..config import configured_path, load_backend_env
 
 
 MODEL_SHA256 = "59929e1d1ee95287735ddd833b19cf4ac46d29bc7afddbbf6753c459690d574a"
@@ -18,7 +19,7 @@ DEFAULT_MODEL = Path(__file__).resolve().parent / "models" / "pose_landmarker_li
 def verify_model(path: Path) -> Path:
     path = Path(path).resolve()
     if not path.is_file():
-        raise FileNotFoundError(f"Missing pose model: {path}. Run python -m backend.vision.model --download first.")
+        raise FileNotFoundError(f"Missing pose model: {path}. From backend/, run uv run python -m backend.vision.model --download.")
     digest = hashlib.sha256()
     with path.open("rb") as source:
         for block in iter(lambda: source.read(1024 * 1024), b""):
@@ -34,9 +35,9 @@ def ensure_model(path: str | Path | None = None, *, download: bool = False) -> P
     Runtime callers never set download=True. The CLI is the deliberate network
     step; existing frontend/Pi assets can be reused without another download.
     """
-    configured = path or os.getenv("POSE_MODEL")
-    if configured:
-        target = Path(configured).expanduser()
+    configured = Path(path).expanduser() if path is not None else configured_path("POSE_MODEL")
+    if configured is not None:
+        target = configured
         if target.is_file() or not download:
             return verify_model(target)
     else:
@@ -68,6 +69,7 @@ def main() -> None:
     parser.add_argument("--download", action="store_true", help="Explicitly download the pinned model when missing.")
     parser.add_argument("--model", type=Path, help="Model path; overrides POSE_MODEL.")
     args = parser.parse_args()
+    load_backend_env()
     model = ensure_model(args.model, download=args.download)
     print(f"Verified local pose model: {model}\nSHA256 {MODEL_SHA256}")
 

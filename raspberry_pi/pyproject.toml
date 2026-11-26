@@ -1,0 +1,36 @@
+[project]
+name = "focusguard-pi"
+version = "0.1.0"
+description = "Raspberry Pi sensor, actuator and vision gateway for FocusGuard"
+requires-python = ">=3.11"
+dependencies = [
+    "focusguard-backend",
+    "paho-mqtt>=2.1,<3",
+    "python-dotenv>=1.0,<2",
+    "Adafruit-Blinka==9.2.0; sys_platform == 'linux'",
+    "adafruit-circuitpython-bme280==2.6.32; sys_platform == 'linux'",
+    "adafruit-circuitpython-bh1750==1.1.19; sys_platform == 'linux'",
+    "gpiozero==2.0.1; sys_platform == 'linux'",
+    "lgpio==0.2.2.0; sys_platform == 'linux'",
+]
+
+[project.optional-dependencies]
+vision = ["focusguard-backend[vision]"]
+
+[project.scripts]
+focusguard-pi = "raspberry_pi.gateway:main"
+focusguard-pi-download-model = "raspberry_pi.download_model:main"
+
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools]
+packages = ["raspberry_pi"]
+package-dir = { raspberry_pi = "." }
+
+[tool.uv]
+required-environments = ["sys_platform == 'linux' and platform_machine == 'aarch64' and python_version == '3.11'"]
+
+[tool.uv.sources]
+focusguard-backend = { path = "../backend", editable = true }

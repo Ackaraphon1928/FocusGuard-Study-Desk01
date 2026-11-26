@@ -12,30 +12,10 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-Set-Location -LiteralPath $PSScriptRoot
-$pythonPath = Join-Path $PSScriptRoot '.venv\Scripts\python.exe'
-if (-not (Test-Path -LiteralPath $pythonPath)) {
-    Write-Host 'Creating the local Python environment...'
-    & python -m venv .venv
-    if ($LASTEXITCODE -ne 0) { throw 'Python 3.11 or newer is required.' }
-    $Install = $true
-}
-if ($Install) {
-    & $pythonPath -m pip install -r backend/requirements.txt
-    if ($LASTEXITCODE -ne 0) { throw 'Dependency installation failed. Check the output above.' }
-}
-& $pythonPath -c "import fastapi, uvicorn"
-if ($LASTEXITCODE -ne 0) { throw 'Dependencies are missing. Run .\start.ps1 -Install.' }
-if ($Vision) {
-    & $pythonPath -c "import mediapipe, cv2"
-    if ($Install -or $LASTEXITCODE -ne 0) {
-        Write-Host 'Installing the native Python camera dependencies...'
-        & $pythonPath -m pip install -r backend/requirements-vision.txt
-        if ($LASTEXITCODE -ne 0) { throw 'Native vision installation failed. See backend/requirements-vision.txt for supported platforms.' }
-    }
-    & $pythonPath -m backend.vision.model --download
-    if ($LASTEXITCODE -ne 0) { throw 'Pose model setup failed. Check the hash or network error above.' }
-}
+$uv = Get-Command uv -CommandType Application -ErrorAction SilentlyContinue
+if (-not $uv) { throw 'Install uv and add it to PATH. See README.md.' }
+$backendPath = Join-Path $PSScriptRoot 'backend'
+$uvArgs = @('run', '--project', $backendPath, '--locked')
 
 $frontendPath = Join-Path $PSScriptRoot 'frontend'
 $builtIndex = Join-Path $frontendPath 'dist\index.html'
@@ -61,22 +41,24 @@ if ($needsBuild) {
     $npmPath = Join-Path $nodeDirectory 'npm.cmd'
     if (-not (Test-Path -LiteralPath $npmPath)) { throw 'npm.cmd was not found beside Node.js. Reinstall Node.js 24 LTS with npm.' }
     $env:Path = "$nodeDirectory;$env:Path"
-    Push-Location -LiteralPath $frontendPath
-    try {
-        if ($Install -or -not (Test-Path -LiteralPath 'node_modules')) {
-            Write-Host 'Installing locked frontend dependencies...'
-            & $npmPath ci --no-fund
-            if ($LASTEXITCODE -ne 0) { throw 'Frontend dependency installation failed.' }
-        }
-        Write-Host 'Building the React / TypeScript / Tailwind dashboard...'
-        & $npmPath run build
-        if ($LASTEXITCODE -ne 0) { throw 'Frontend build failed. Check the output above.' }
+    if ($Install -or -not (Test-Path -LiteralPath (Join-Path $frontendPath 'node_modules'))) {
+        Write-Host 'Installing locked frontend dependencies...'
+        & $npmPath --prefix $frontendPath ci --no-fund
+        if ($LASTEXITCODE -ne 0) { throw 'Frontend dependency installation failed.' }
     }
-    finally { Pop-Location }
+    Write-Host 'Building the React / TypeScript / Tailwind dashboard...'
+    & $npmPath --prefix $frontendPath run build
+    if ($LASTEXITCODE -ne 0) { throw 'Frontend build failed. Check the output above.' }
 }
-$env:FOCUSGUARD_MODE = $Mode
-$env:FOCUSGUARD_LOG_LEVEL = $LogLevel
-Write-Host "FocusGuard: http://127.0.0.1:$Port ($Mode mode)"
+
+if ($PSBoundParameters.ContainsKey('Mode')) { $env:FOCUSGUARD_MODE = $Mode }
+if ($PSBoundParameters.ContainsKey('LogLevel')) { $env:FOCUSGUARD_LOG_LEVEL = $LogLevel }
+if ($Vision) {
+    $uvArgs += @('--extra', 'vision')
+    & $uv.Source @uvArgs python -m backend.vision.model --download
+    if ($LASTEXITCODE -ne 0) { throw 'Pose model setup failed. See docs/PC_CAMERA.md.' }
+}
+Write-Host "FocusGuard: http://127.0.0.1:$Port"
 Write-Host 'Press Ctrl+C to stop. Sensor metadata and sessions are stored locally.'
-& $pythonPath -m uvicorn backend.main:app --host 127.0.0.1 --port $Port --no-access-log
+& $uv.Source @uvArgs uvicorn backend.main:app --host 127.0.0.1 --port $Port --no-access-log
 exit $LASTEXITCODE

@@ -2,12 +2,15 @@ IoT_Project_Metric_2026.pdf
 .venv/
 .venv-pio/
 .venv-pi/
+*.egg-info/
 esp32/.platformio/
 __pycache__/
 *.py[cod]
 .pytest_cache/
 .env
 **/.env
+**/.env.*
+!**/.env.example
 **/config.h
 backend/data/
 *.sqlite3

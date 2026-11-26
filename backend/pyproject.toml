@@ -1,0 +1,42 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "focusguard-backend"
+version = "1.0.0"
+description = "Local FocusGuard API, sensor rules, and shared posture classifier"
+requires-python = ">=3.11"
+dependencies = [
+    "anyio>=4,<5",
+    "boto3>=1.35,<2",
+    "fastapi>=0.115,<1",
+    "paho-mqtt>=2.1,<3",
+    "pydantic>=2,<3",
+    "python-dotenv>=1,<2",
+    "uvicorn[standard]>=0.34,<1",
+]
+
+[project.optional-dependencies]
+vision = [
+    "mediapipe==0.10.18; sys_platform == 'linux' and platform_machine == 'aarch64' and python_version < '3.13'",
+    "numpy==1.26.4; sys_platform == 'linux' and platform_machine == 'aarch64' and python_version < '3.13'",
+    "opencv-contrib-python==4.10.0.84; sys_platform == 'linux' and platform_machine == 'aarch64' and python_version < '3.13'",
+    "mediapipe==0.10.32; sys_platform != 'linux' or platform_machine != 'aarch64'",
+    "numpy>=2,<3; sys_platform != 'linux' or platform_machine != 'aarch64'",
+    "opencv-contrib-python>=4.12,<6; sys_platform != 'linux' or platform_machine != 'aarch64'",
+    "pillow>=11,<14",
+]
+
+[dependency-groups]
+dev = ["httpx>=0.28,<1", "pillow>=11,<14"]
+
+[tool.uv]
+required-environments = ["sys_platform == 'linux' and platform_machine == 'aarch64' and python_version == '3.11'"]
+
+[tool.setuptools]
+packages = ["backend", "backend.vision"]
+package-dir = { backend = "." }
+
+[tool.setuptools.package-data]
+"backend.vision" = ["LICENSE-MEDIAPIPE.txt", "NOTICE.txt"]

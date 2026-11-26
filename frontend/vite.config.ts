@@ -1,34 +1,42 @@
+import { fileURLToPath } from 'node:url'
+import { loadEnv } from 'vite'
 import { defineConfig } from 'vitest/config'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 
-// Keep the browser's Host and Origin aligned with the API's device-control
-// boundary. The same proxy handles both REST requests and live WebSockets.
-const apiProxy = {
-  target: 'http://127.0.0.1:8000',
-  changeOrigin: false,
-  ws: true,
-}
+const frontendDir = fileURLToPath(new URL('.', import.meta.url))
 
-export default defineConfig({
-  plugins: [react(), tailwindcss()],
-  server: {
-    host: '127.0.0.1',
-    port: 5173,
-    strictPort: true,
-    proxy: {
-      '/api': apiProxy,
-      '/docs': apiProxy,
-      '/openapi.json': apiProxy,
+export default defineConfig(({ mode }) => {
+  const { FOCUSGUARD_API_ORIGIN } = loadEnv(mode, frontendDir, 'FOCUSGUARD_API_ORIGIN')
+  // Preserve the browser's Host and Origin for the API's same-origin checks.
+  const apiProxy = {
+    target: FOCUSGUARD_API_ORIGIN || 'http://127.0.0.1:8000',
+    changeOrigin: false,
+    ws: true,
+  }
+
+  return {
+    root: frontendDir,
+    envDir: frontendDir,
+    plugins: [react(), tailwindcss()],
+    server: {
+      host: '127.0.0.1',
+      port: 5173,
+      strictPort: true,
+      proxy: {
+        '/api': apiProxy,
+        '/docs': apiProxy,
+        '/openapi.json': apiProxy,
+      },
     },
-  },
-  build: {
-    sourcemap: false,
-    chunkSizeWarningLimit: 600,
-  },
-  test: {
-    environment: 'jsdom',
-    setupFiles: ['./src/test/setup.ts'],
-    restoreMocks: true,
-  },
+    build: {
+      sourcemap: false,
+      chunkSizeWarningLimit: 600,
+    },
+    test: {
+      environment: 'jsdom',
+      setupFiles: ['./src/test/setup.ts'],
+      restoreMocks: true,
+    },
+  }
 })

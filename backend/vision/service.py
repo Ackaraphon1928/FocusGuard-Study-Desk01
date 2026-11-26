@@ -12,6 +12,7 @@ from threading import Condition, Event, RLock, Thread, current_thread
 import time
 from typing import Callable, Any
 
+from ..config import configured_path
 from .model import ensure_model
 from .calibration import load_calibration, save_calibration
 from .posture import PostureClassifier
@@ -438,7 +439,7 @@ class LocalVisionService:
             if self._stop.is_set():
                 return
             classifier = PostureClassifier(view=view)
-            calibration_file = os.getenv("CALIBRATION_FILE", "").strip() if input_mode == "python_backend" else ""
+            calibration_file = configured_path("CALIBRATION_FILE") if input_mode == "python_backend" else None
             previous_calibration_status = "needed"
             if calibration is not None:
                 classifier.load_calibration(calibration)

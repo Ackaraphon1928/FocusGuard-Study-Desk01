@@ -17,6 +17,8 @@ import time
 from backend.vision.posture import PostureClassifier
 from backend.vision.subject import subject_ambiguous
 
+from .config import configured_path
+
 LOGGER = logging.getLogger("focusguard.vision.pi")
 
 
@@ -55,19 +57,19 @@ def run_vision(mqtt, stop: Event, *, preview=False, recalibrate=False, metrics_c
     from mediapipe.tasks import python
     from mediapipe.tasks.python import vision
 
-    model = os.getenv("POSE_MODEL", "raspberry_pi/models/pose_landmarker_lite.task")
-    if not Path(model).is_file():
-        raise FileNotFoundError(f"Missing {model}. Run python -m raspberry_pi.download_model first")
+    model = configured_path("POSE_MODEL", "models/pose_landmarker_lite.task")
+    if not model.is_file():
+        raise FileNotFoundError(f"Missing {model}. Run the focusguard-pi-download-model command first")
     # The supported ARM Python runtime uses CPU. VideoCore hardware does not
     # imply a supported MediaPipe Python GPU delegate.
     options = vision.PoseLandmarkerOptions(
-        base_options=python.BaseOptions(model_asset_path=model, delegate=python.BaseOptions.Delegate.CPU),
+        base_options=python.BaseOptions(model_asset_path=str(model), delegate=python.BaseOptions.Delegate.CPU),
         running_mode=vision.RunningMode.VIDEO, num_poses=2,
         min_pose_detection_confidence=0.5, min_pose_presence_confidence=0.5,
         min_tracking_confidence=0.5, output_segmentation_masks=False,
     )
     view = os.getenv("CAMERA_VIEW", "front")
-    calibration_file = os.getenv("CALIBRATION_FILE", "raspberry_pi/calibration.json")
+    calibration_file = configured_path("CALIBRATION_FILE", "calibration.json")
     classifier = _load_classifier(calibration_file, view, recalibrate)
     baseline_saved = classifier.calibration_status == "ready"
     frame_times = deque(maxlen=60)

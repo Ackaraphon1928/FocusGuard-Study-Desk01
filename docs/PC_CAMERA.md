@@ -8,21 +8,14 @@ The canonical classifier is `backend/vision/posture.py`. The standalone Pi gatew
 
 ## Install and start on the PC
 
-From the project root in PowerShell:
+Build the dashboard once with `npm ci` and `npm run build` from `frontend/`. Then run these commands from `backend/`:
 
-```powershell
-.\start.ps1 -Install -Vision
+```sh
+uv run --locked --extra vision python -m backend.vision.model --download
+uv run --locked --extra vision uvicorn backend.main:app --host 127.0.0.1 --port 8000
 ```
 
-This provisions the normal application and optional Python vision dependencies. Subsequent starts can use ` .\start.ps1 -Vision`. A sensor-only simulator still works without the optional vision dependencies. To set up vision manually in an existing application environment:
-
-```powershell
-.\.venv\Scripts\python.exe -m pip install -r backend/requirements-vision.txt
-.\.venv\Scripts\python.exe -m backend.vision.model --download
-.\.venv\Scripts\python.exe -m uvicorn backend.main:app --host 127.0.0.1 --port 8000
-```
-
-On Linux, substitute `.venv/bin/python`. No camera opens during dependency installation or model verification. The first explicit model download needs network access; runtime inference uses a verified local model and never downloads one implicitly.
+uv installs the vision extra in `backend/.venv`. From another directory, add `--project /path/to/focusguard/backend` after `uv run`. The explicit model command needs network access when there is no verified local copy. The camera opens when requested in the dashboard or configured for hardware autostart.
 
 ## Start and calibrate
 
@@ -87,8 +80,8 @@ Forward lean is relative geometry, not calibrated centimeters, absolute depth or
 
 The current set contains **16 screenshots**, including `IMG_dataset/edge case/` and `edge case2/`. Filenames supply the labels; the GOOD overlays inside old screenshots are previous predictions. GOOD1/SLOUCH1 and GOOD2/SLOUCH2 show different people, so each uses its matched personal GOOD reference. Replay all current cases with:
 
-```powershell
-.\.venv\Scripts\python.exe -m evaluation.evaluate_pc_posture --input evaluation/fixtures/pc-dataset-edges.landmarks.json
+```sh
+uv run --project backend --locked python -m evaluation.evaluate_pc_posture --input evaluation/fixtures/pc-dataset-edges.landmarks.json
 ```
 
 Fresh native CPU extraction and replay now match **16/16** for original pixels and a 640×480/quality-70 JPEG approximation of browser input, versus 9/16 before the fix. The original `pc-dataset.landmarks.json` fixture remains unchanged and still matches 7/7; omitting `--input` replays that older fixture. See [the tuning report](../evaluation/pc_dataset.md) and [evaluation protocol](../evaluation/README.md). These are tuning/regression samples, not held-out accuracy or actual near/far video trials. A historical pre-update native-service probe matched 6/7 due to unreliable/cropped SLOUCH1 shoulders; that earlier result is retained separately in the tuning report. No rule bypasses required core-point reliability to force a supplied label.
@@ -97,12 +90,7 @@ Fresh native CPU extraction and replay now match **16/16** for original pixels a
 
 The `focusguard.vision` logger reports startup, requested/actual delegate, camera backend/index, calibration, posture/candidate/reason changes, FPS, inference milliseconds, selected subject/raw person count, Z source/neck angle, errors and resource release. INFO output includes periodic reports about every two seconds and rate-limited transitions; DEBUG adds numerical geometry, including the new level/depth ratios, without frames or landmark arrays.
 
-```powershell
-$env:FOCUSGUARD_LOG_LEVEL = 'DEBUG'
-.\start.ps1 -Vision
-```
-
-Return to `INFO` for normal use. Check the terminal when the panel reports a camera, missing dependency, model, or GPU initialization failure. An unavailable GPU falls back to CPU and reports that actual delegate; a GPU-equipped machine alone is not proof that the MediaPipe build uses it.
+Set `FOCUSGUARD_LOG_LEVEL=DEBUG` in `backend/.env` and restart the backend. Return to `INFO` for normal use. Check the terminal when the panel reports a camera, missing dependency, model, or GPU initialization failure. An unavailable GPU falls back to CPU and reports that actual delegate.
 
 ## Raspberry Pi 5 deployment
 
@@ -127,7 +115,7 @@ MediaPipe and the BlazePose GHUM model are Apache-2.0; see the [official model c
 | Camera cannot open / device busy | Check backend camera index, connect the camera to the backend machine, close other camera applications, and check OS camera privacy permissions for Python/desktop apps. |
 | Browser is on another PC | Default controls operate the backend machine's camera. Enable PC camera mode in Demo workspace to use the browser computer's webcam; camera access requires a secure browser context. |
 | PC camera permission denied / connection lost | Allow browser camera permission and check the API connection. The previous backend profile is restored automatically; verify its status/terminal before retrying. |
-| Missing `mediapipe`, `cv2` or model | Install `backend/requirements-vision.txt`, run the explicit model setup command, then restart camera processing. The simulator remains usable without these extras. |
+| Missing `mediapipe`, `cv2` or model | Run the model setup and server commands above with `--extra vision`. |
 | GPU initialization fails | Read the fallback reason in the terminal. Use CPU for compatibility and benchmark the target Pi separately. |
 | UNKNOWN / calibration never completes | Keep the head and both shoulders visible in Front view, improve lighting and hold still while calibrating. Check reason/candidate and reliable-frame progress. |
 | Panel detects a label but desk posture is UNKNOWN | Check engine confidence threshold, source/mode, staleness and API connection. Reliability must meet configured settings. |

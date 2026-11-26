@@ -2,13 +2,13 @@
 
 ## Start the local prototype
 
-From the repository root in PowerShell:
+Install uv, Python 3.11+, and Node.js 24 LTS (24.15+). From `frontend/`, run `npm ci` and `npm run build`. Start the API from `backend/`:
 
-```powershell
-.\start.ps1 -Install
+```sh
+uv run --locked uvicorn backend.main:app --host 127.0.0.1 --port 8000
 ```
 
-Install Node.js 24 LTS (24.15 or newer) and Python 3.11 or newer first. Open <http://127.0.0.1:8000>. The launcher installs dependencies, builds the React/TypeScript/Tailwind frontend with Vite, and starts FastAPI, which serves the compiled assets. Subsequent starts use `.\start.ps1`; changed frontend sources rebuild automatically. See [frontend/README.md](../frontend/README.md) for manual setup and Vite development mode. The default local store persists timestamped data and sessions between restarts. Use `FOCUSGUARD_DB` to choose a separate database for a clean demonstration instead of deleting a working dataset.
+Open <http://127.0.0.1:8000>. FastAPI serves the dashboard build and saves samples and sessions in `backend/data/`. Set `FOCUSGUARD_DB` in `backend/.env` to choose a separate database for a clean demonstration. [Frontend development setup](../frontend/README.md)
 
 The dashboard starts in clearly labeled **demo** mode. Its sensor readings and pose illustration are synthetic. The illustration is not a camera stream or evidence that a vision model ran. Real vision is a separate local camera process; keep its preview on the Raspberry Pi.
 
@@ -43,18 +43,18 @@ Open **Devices & network** to inspect the six MQTT topic roles and source freshn
 
 Follow [HARDWARE.md](HARDWARE.md) for the wiring, PlatformIO configuration, and Raspberry Pi requirements. The Pi vision adapter targets 64-bit Python 3.11 and requires the downloaded MediaPipe model. Its preview stays local. Useful entry points are:
 
-```powershell
+```sh
 python infrastructure/setup.py
 docker compose --env-file infrastructure/.env -f infrastructure/compose.yaml up --build -d
 pio run -d esp32/node_a
 pio run -d esp32/node_b
 ```
 
-The PlatformIO commands compile the configured firmware; flash it to the corresponding ESP32 using the hardware guide. On the Raspberry Pi, after installing its dependencies and configuring its environment:
+The PlatformIO commands compile the configured firmware. Flash it to the corresponding ESP32 using the hardware guide. After installing the Raspberry Pi dependencies and configuring `raspberry_pi/.env`, run from `raspberry_pi/`:
 
-```bash
-python -m raspberry_pi.download_model
-python -m raspberry_pi.gateway --calibrate --preview --metrics-csv evaluation/capture.csv
+```sh
+uv run --locked focusguard-pi-download-model
+uv run --locked --extra vision focusguard-pi --calibrate --preview --metrics-csv ../evaluation/capture.csv
 ```
 
 The local stack exposes the app at port 8000, Grafana at port 3001, and InfluxDB at port 8086. Broker/API ports initially bind to loopback; follow the guide's authenticated LAN setup before connecting remote nodes. Start the broker, configure the backend integration, flash both ESP32 publishers, then run gateway environment acquisition, pose estimation, and the actuator adapter. Keep broker credentials out of committed files.
@@ -67,8 +67,8 @@ Unplug the camera for a failure case. Verify the vision source becomes unavailab
 
 From the repository root, run the test suite:
 
-```powershell
-.\.venv\Scripts\python.exe -m unittest discover -s tests -v
+```sh
+uv run --project backend --locked python -m unittest discover -s tests -v
 ```
 
 The deterministic tests use an isolated store and explicit timestamps. They target behavior such as duration filtering, cooldowns, sensor freshness, session timing, score bounds, manual controls, privacy boundaries, and input validation. Consult the actual test output for the final coverage and pass count.

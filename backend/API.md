@@ -1,16 +1,14 @@
 ﻿# FocusGuard local API and decision rules
 
-The backend runs on Python 3.11+ (verified here on Python 3.13) with FastAPI,
-SQLite, Paho MQTT and optional AWS Bedrock. The dashboard is served at `/` from
-`frontend/dist/`; interactive API documentation is at `/docs`. Build the React frontend with Node.js 24 LTS and `npm --prefix frontend ci` followed by `npm --prefix frontend run build`, or use `.\start.ps1 -Install`. If compiled assets are missing, `/` returns HTTP 503 with build instructions; the API remains available.
+The backend uses Python 3.11+, FastAPI, SQLite and Paho MQTT, with optional AWS Bedrock. Start it from `backend/`:
 
-```powershell
-python -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -r backend/requirements.txt
-.\.venv\Scripts\python.exe -m uvicorn backend.main:app --host 127.0.0.1 --port 8000
+```sh
+uv run --locked uvicorn backend.main:app --host 127.0.0.1 --port 8000
 ```
 
-Linux/macOS: replace `.\.venv\Scripts\python.exe` with `.venv/bin/python`.
+To launch from another directory, add `--project /path/to/focusguard/backend` after `uv run`. Copy `backend/.env.example` to `backend/.env` to override defaults. Shell and service-manager environment variables take precedence. Relative database, frontend, model, and calibration paths resolve from `backend/`.
+
+Interactive API documentation is at `/docs`. Build the dashboard with `npm ci` and `npm run build` from `frontend/`. FastAPI serves `/` from `frontend/dist/` by default. When the build is absent, `/` returns HTTP 503 with setup instructions and `/api` routes remain available.
 The default is **demo mode**, with explicitly simulated readings generated live.
 There are no fabricated past sessions or benchmark measurements. Switch to hardware
 mode in the dashboard or set `FOCUSGUARD_MODE=hardware` to accept actual telemetry.
@@ -79,9 +77,10 @@ do not interpret an absent source as a verified PC-camera observation.
 
 The browser controls and views a Python pipeline. Default input captures the camera attached to the
 backend machine. Optional demo PC-camera input transports the browser webcam's JPEG frames to Python. Python runs MediaPipe, calibrates and classifies posture, then feeds
-derived metadata directly into the engine. No Web Worker or frontend posture calculation is involved. Install the optional
-`backend/requirements-vision.txt` and verify the model with
-`python -m backend.vision.model --download`, or use `./start.ps1 -Install -Vision`.
+derived metadata directly into the engine. From `backend/`, use
+`uv run --locked --extra vision python -m backend.vision.model --download` to
+install the optional stack and verify the model. Include `--extra vision` when
+running the API with camera support.
 Native dependencies are imported lazily; the normal simulator works without them.
 
 `POST /api/vision/start` accepts an integer `camera_index` from 0 through 16
@@ -314,7 +313,8 @@ engineering rules, not universal medical thresholds or a measure of mental focus
 | Environment variable | Default / purpose |
 | --- | --- |
 | FOCUSGUARD_MODE | `demo` or `hardware` |
-| FOCUSGUARD_DB | `backend/data/focusguard.sqlite3`; use `/app/data/focusguard.sqlite3` in Docker |
+| FOCUSGUARD_DB | `data/focusguard.sqlite3` relative to `backend/`; `/app/data/focusguard.sqlite3` in Docker |
+| FOCUSGUARD_FRONTEND_DIST | `../frontend/dist` relative to `backend/`; override with an absolute or backend-relative path |
 | VISION_AUTOSTART | `false`; true starts direct camera capture at startup in hardware mode only |
 | CALIBRATION_FILE | Optional local numeric baseline file. Restore only when schema/view validate; save atomically after explicit calibration completes. Absent means memory-only calibration |
 | CAMERA_BACKEND | `opencv` for USB/default camera, or `picamera2` for the configured CSI stack |
@@ -401,11 +401,7 @@ missing configuration returns a labeled local summary while monitoring continues
 AWS credentials and paid model access must be configured by the operator; the
 prototype does not invent an external AI response.
 
-`requirements.lock.txt` records the exact verified backend dependency closure
-(including Uvicorn standard extras, excluding unrelated development tools).
-Install it with `python -m pip install -r backend/requirements.lock.txt` to repeat
-that environment, or use the smaller direct-dependency `requirements.txt` for
-another supported Python/platform. Optional Python camera dependencies are in `requirements-vision.txt`; Pi hardware deployment has platform-specific pins. Terminal vision INFO logs show lifecycle, actual delegate, calibration, transitions and approximately two-second performance reports. DEBUG adds derived geometry without media.
+`backend/uv.lock` stores the backend dependency resolution, including the optional vision extra. `uv sync --locked --no-dev` installs runtime dependencies. Use [the Raspberry Pi guide](../docs/HARDWARE.md) for the camera and GPIO environment. Terminal vision INFO logs show lifecycle, actual delegate, calibration, transitions and approximately two-second performance reports. DEBUG adds derived geometry without media.
 
 ## Deterministic testing seam
 

@@ -9,6 +9,8 @@ from typing import Callable
 
 import paho.mqtt.client as mqtt
 
+from .config import configured_path
+
 
 def utc_now() -> str:
     return datetime.now(timezone.utc).isoformat()
@@ -24,7 +26,8 @@ class GatewayMQTT:
         if username:
             self.client.username_pw_set(username, os.getenv("MQTT_PASSWORD", ""))
         if os.getenv("MQTT_TLS", "false").lower() == "true":
-            self.client.tls_set(ca_certs=os.getenv("MQTT_CA_CERT") or None)
+            ca_cert = str(configured_path("MQTT_CA_CERT", "")) if os.getenv("MQTT_CA_CERT") else None
+            self.client.tls_set(ca_certs=ca_cert)
         self.client.will_set("focusguard/gateway/status", "offline", qos=1, retain=True)
         self.client.on_connect = self._on_connect
         self.client.on_message = self._on_message

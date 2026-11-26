@@ -6,25 +6,36 @@ The application runs immediately with a sensor simulator. The same decision engi
 
 ## Run it
 
-Install **Node.js 24 LTS (24.15 or newer)** and **Python 3.11 or newer**. From this folder in PowerShell:
+Install **uv**, **Python 3.11 or newer**, and **Node.js 24 LTS (24.15 or newer)**. Use the Raspberry Pi instructions below for physical camera and GPIO setup. [Install uv](https://docs.astral.sh/uv/getting-started/installation/)
 
-```powershell
-.\start.ps1 -Install
+Build the dashboard from `frontend/`:
+
+```sh
+npm ci
+npm run build
 ```
 
-Open **[http://127.0.0.1:8000](http://127.0.0.1:8000)**. The launcher installs locked frontend dependencies, builds React, and starts the local API. Subsequent starts need only ` .\start.ps1`; changed frontend sources rebuild automatically. Force a rebuild with ` .\start.ps1 -Build`. If your PowerShell policy prevents running scripts, use:
+Start the API from `backend/`:
 
-```powershell
-python -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -r backend/requirements.txt
-npm.cmd --prefix frontend ci
-npm.cmd --prefix frontend run build
-.\.venv\Scripts\python.exe -m uvicorn backend.main:app --host 127.0.0.1 --port 8000
+```sh
+uv run --locked uvicorn backend.main:app --host 127.0.0.1 --port 8000
 ```
 
-On Linux/macOS, use `.venv/bin/python` in place of `.venv\Scripts\python.exe`. Press Ctrl+C to stop. Node.js builds the frontend; the compiled dashboard is served by FastAPI at runtime. The demo does not require Docker, a broker, hardware, or cloud credentials. Sessions, settings, events, and timestamped readings persist in the ignored `backend/data/` SQLite database. Set `FOCUSGUARD_DB` to use a different local database. An exact backend dependency snapshot for the verified Windows/Python 3.13 environment is in `backend/requirements.lock.txt`; the main requirements file supports platform-appropriate dependency resolution.
+Open **[http://127.0.0.1:8000](http://127.0.0.1:8000)**. uv creates `backend/.venv` from `backend/uv.lock`. Settings come from `backend/.env` when present, and SQLite stores readings and sessions in `backend/data/`. To customize the backend, copy `backend/.env.example` to `backend/.env`. FastAPI serves the compiled dashboard, and Node.js is only needed to build it or run Vite.
 
-For frontend development, keep the API running at port 8000 and run `npm --prefix frontend run dev` in another terminal. Open **[http://127.0.0.1:5173](http://127.0.0.1:5173)** for Vite hot reload. REST and WebSocket requests use the same-origin Vite proxy. See [frontend/README.md](frontend/README.md) for build, development, and quality-check commands.
+If you're moving settings from the old root template, update paths relative to `backend/`. For example, change `FOCUSGUARD_DB=backend/data/focusguard.sqlite3` to `FOCUSGUARD_DB=data/focusguard.sqlite3`.
+
+For development, run `npm run dev` from `frontend/` in a separate terminal and open **[http://127.0.0.1:5173](http://127.0.0.1:5173)**. Vite uses the API on port 8000 by default. To change the target, copy `frontend/.env.example` to `frontend/.env` and set `FOCUSGUARD_API_ORIGIN`. [Frontend commands and settings](frontend/README.md)
+
+You can also run both tools from another directory by passing the checkout paths:
+
+```sh
+npm --prefix /path/to/focusguard/frontend ci
+npm --prefix /path/to/focusguard/frontend run build
+uv run --project /path/to/focusguard/backend --locked uvicorn backend.main:app --host 127.0.0.1 --port 8000
+```
+
+On Windows, use `npm.cmd` if PowerShell blocks the `npm` shim. `start.ps1` is an optional convenience wrapper for the same npm and uv commands.
 
 ## Try the complete flow
 
@@ -35,10 +46,11 @@ For frontend development, keep the API running at port 8000 and run `npm --prefi
 5. Inspect score coverage, occupancy and posture timelines, environmental trends, gyroscope readings, and the warning heatmap in **Analytics**. Download timestamped CSV data with **Export data**.
 6. Tune thresholds, weights, reminders, and lamp/fan overrides in **Rules & settings**. Cloud summaries are opt-in. Fast demo timing persists until you change it.
 
-The desk illustration displays a categorical posture state. For real camera processing, provision the optional Python vision dependencies and verified model:
+The desk illustration displays a categorical posture state. For real camera processing, run these commands from `backend/` to install the vision extra, verify the model, and start with camera support:
 
-```powershell
-.\start.ps1 -Install -Vision
+```sh
+uv run --locked --extra vision python -m backend.vision.model --download
+uv run --locked --extra vision uvicorn backend.main:app --host 127.0.0.1 --port 8000
 ```
 
 Then open **Overview → Python camera · pose lab → Start backend camera**, select the backend camera index and Front/Side, sit upright, and choose **Calibrate upright posture**. Front view supports a reliable head and both shoulders above a desk; hips are optional. Python logs posture/reason/FPS in the terminal. **Enable local debug preview** optionally streams a skeleton image without recording.
@@ -55,7 +67,7 @@ The latest edge-case rules compare the head/shoulder level and reliable upper-bo
 | Frontend data and forms | TanStack Query 5, React Router 7, React Hook Form + Zod | Server-state caching, live updates, navigation and validated settings |
 | Charts and UI | Recharts 3, Lucide React | Time-series charts and consistent icons |
 | Camera processing | Python MediaPipe Tasks, OpenCV / Picamera2, shared calibrated classifier | Capture, inference, posture labels and terminal diagnostics on backend PC or Pi |
-| Local service | Python, FastAPI, Pydantic, Uvicorn | Validated HTTP API, WebSocket feed, deterministic decision engine |
+| Local service | Python with uv, FastAPI, Pydantic, Uvicorn | Locked backend environment, validated HTTP API, WebSocket feed, deterministic decision engine |
 | Local journal | SQLite with timestamped records | Zero-service demo, settings/sessions/history persistence |
 | IoT transport | Mosquitto MQTT 3.1.1, Paho, PubSubClient | Distributed sensor metadata, events, configuration, expiring actuator commands |
 | Sensor nodes | ESP32, PlatformIO/Arduino | FSR occupancy and optional MPU-6050 + ToF on Node A, PIR and reference-calibrated noise on Node B |
@@ -68,27 +80,18 @@ Node.js provides the standard frontend development and build runtime. FastAPI ke
 
 ## Hardware and full local stack
 
-See **[Hardware and deployment guide](docs/HARDWARE.md)** for the pin map, wiring, drivers, network credentials, and camera calibration. The Pi vision environment specifically targets **64-bit Raspberry Pi OS, Python 3.11, and MediaPipe 0.10.18**, which has an ARM64 wheel. Desktop vision uses the optional `backend/requirements-vision.txt`; Pi deployment uses platform-specific dependency pins. Both share `backend.vision.posture` and can run the direct-backend camera service.
+For camera and GPIO deployment, use **64-bit Raspberry Pi OS Bookworm and Python 3.11**. The backend and Pi gateway use separate uv environments with ARM64-compatible vision pins. The gateway loads its own `raspberry_pi/.env`. The hardware guide covers USB and CSI cameras, GPIO permissions, and MQTT configuration. [Raspberry Pi setup](docs/HARDWARE.md)
 
 To start Mosquitto, InfluxDB, Grafana, and the app with Docker:
 
-```powershell
+```sh
 python infrastructure/setup.py
 docker compose --env-file infrastructure/.env -f infrastructure/compose.yaml up --build -d
 ```
 
 Generated credentials stay in ignored files. The app is at port **8000**, Grafana at **3001**, and InfluxDB at **8086**. Stop the standalone app first to free port 8000. All services bind to loopback by default. Follow the hardware guide's authenticated LAN instructions to connect physical nodes.
 
-After wiring and configuring the gateway on the Pi:
-
-```bash
-python3.11 -m venv .venv-pi
-.venv-pi/bin/python -m pip install -r raspberry_pi/requirements.txt
-.venv-pi/bin/python -m raspberry_pi.download_model
-.venv-pi/bin/python -m raspberry_pi.gateway --calibrate --preview
-```
-
-Switch **Devices & network → Data source → Real hardware**, or start with ` .\start.ps1 -Mode hardware`. Hardware mode never fills missing sensors with demo data. GPIO actuation requires a running local service; expired commands drive outputs to a safe off state when that connection fails.
+Switch **Devices & network → Data source → Real hardware**, or set `FOCUSGUARD_MODE=hardware` in `backend/.env` before starting the API. Native hardware mode also needs `MQTT_ENABLED=true` and the address of your broker. GPIO outputs use expiring commands from the local service.
 
 ## Privacy and failure behavior
 
@@ -102,9 +105,11 @@ The Study Condition Score is a configurable engineering heuristic for observed d
 
 ## Verify and evaluate
 
-```powershell
-.\.venv\Scripts\python.exe -m unittest discover -s tests -v
-.\.venv\Scripts\python.exe -m compileall -q backend raspberry_pi evaluation infrastructure
+From the checkout root:
+
+```sh
+uv run --project backend --locked python -m unittest discover -s tests -v
+uv run --project backend --locked python -m compileall -q backend raspberry_pi evaluation infrastructure
 npm --prefix frontend run typecheck
 npm --prefix frontend run lint
 npm --prefix frontend test

@@ -1,4 +1,6 @@
-# Raspberry Pi OS Bookworm 64-bit, Python 3.11. Later releases checked
+# Legacy pip installation for Raspberry Pi OS Bookworm 64-bit/Python 3.11.
+# The supported uv project and deployment commands are in docs/HARDWARE.md.
+# Later MediaPipe releases checked
 # (0.10.21 and 0.10.32) lack this aarch64 wheel; verify before upgrading.
 mediapipe==0.10.18
 numpy==1.26.4
