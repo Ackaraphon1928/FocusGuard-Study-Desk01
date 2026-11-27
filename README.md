@@ -15,6 +15,8 @@ npm ci
 npm run build
 ```
 
+To build from the repository root, run `npm --prefix frontend ci` to install the frontend dependencies, then run `npm run build`.
+
 Start the API from `backend/`:
 
 ```sh

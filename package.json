@@ -1,0 +1,26 @@
+{
+  "name": "prototype_fg_01",
+  "version": "1.0.0",
+  "description": "A local-first smart study desk prototype based on [the project design](FocusGuard_Privacy_Aware_Smart_Study_Desk.md). Its dashboard brings together binary occupancy, camera posture, noise in dB, temperature, humidity, and gyroscope readings. The [Study Condition Score v2](docs/ARCHITECTURE.md#study-condition-score-v2) shows how current conditions contribute to the score and how much sensor data is available.",
+  "main": "index.js",
+  "directories": {
+    "doc": "docs",
+    "test": "tests"
+  },
+  "scripts": {
+    "build": "npm --prefix frontend run build",
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Ackaraphon1928/FocusGuard-Study-Desk01.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "bugs": {
+    "url": "https://github.com/Ackaraphon1928/FocusGuard-Study-Desk01/issues"
+  },
+  "homepage": "https://github.com/Ackaraphon1928/FocusGuard-Study-Desk01#readme"
+}
