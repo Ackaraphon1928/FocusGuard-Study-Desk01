@@ -217,14 +217,12 @@ class VisionApiTests(unittest.TestCase):
             self.assertEqual(runtime.engine.sources, before)
             self.assertEqual(client.get("/api/state").json()["vision_source"], "simulated")
 
-    def test_legacy_external_metadata_cannot_override_running_python_pipeline(self):
+    def test_external_metadata_cannot_override_running_python_pipeline(self):
         with self.client() as (client, runtime, vision):
             client.post("/api/vision/start", json={})
-            response = client.post("/api/demo/vision", json=metadata())
-            self.assertEqual(response.status_code, 409)
-            self.assertIn("Python camera owns", response.json()["detail"])
-            for field in ("frames", "landmarks", "image", "audio"):
-                self.assertEqual(client.post("/api/demo/vision", json={**metadata(), field: []}).status_code, 422)
+            before = deepcopy(runtime.engine.sources)
+            self.assertIn(client.post("/api/demo/vision", json=metadata()).status_code, {404, 405})
+            self.assertEqual(runtime.engine.sources, before)
 
     def test_preview_get_never_enables_preview_or_opens_camera_and_cross_site_is_rejected(self):
         with self.client() as (client, runtime, vision):

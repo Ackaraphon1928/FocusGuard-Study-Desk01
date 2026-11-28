@@ -2,8 +2,6 @@
 
 The backend uses Python 3.11+, FastAPI, SQLite and Paho MQTT, with optional AWS Bedrock. Start it from `backend/`:
 
-> **Hardware cleanup in progress.** This reference describes the API after removing the hardware the desk does not have: ESP32 Node B and its PIR, the BME280 pressure and BH1750 light sensors, and the lamp and fan. Noise comes from the Pi's I2S microphone as uncalibrated dBFS. Until that backend change lands, the running code still exposes the removed fields, settings and `/api/actuators` route.
-
 ```sh
 uv run --locked uvicorn backend.main:app --host 127.0.0.1 --port 8000
 ```
@@ -35,9 +33,8 @@ a trusted LAN with an authenticated reverse proxy. Broker credentials stay serve
 | GET | `/api/settings` | Flat settings object |
 | PATCH | `/api/settings` | Partial flat settings; validates and persists atomically |
 | POST | `/api/control` | `{ "action": "start" \| "pause" \| "resume" \| "end" \| "break" \| "finish_break" }` |
-| POST | `/api/demo` | `{ "scenario": "normal" \| "slouch" \| "too_close" \| "lean_side" \| "movement" \| "noisy" \| "hot" \| "away" \| "camera_offline" \| "occluded" \| "network_offline" }` |
+| POST | `/api/demo` | `{ "scenario": "normal" \| "slouch" \| "lean_forward" \| "lean_side" \| "movement" \| "noisy" \| "hot" \| "away" \| "camera_offline" \| "occluded" \| "network_offline" }` |
 | POST | `/api/demo/vision-source` | `{ "source": "simulated" \| "pc_camera" }`; demo only, returns current state |
-| POST | `/api/demo/vision` | Deprecated metadata-only compatibility input; blocked while Python owns vision |
 | GET | `/api/vision/status` | Python camera snapshot, derived observation and runtime diagnostics |
 | POST | `/api/vision/input` | `{ "mode": "pc_camera", "view": "front" }` activates browser demo capture and returns a private `browserToken`; `{ "mode": "python_backend", "token": "..." }` restores prior backend profile |
 | WebSocket | `/api/vision/pc-camera` | Same-origin binary JPEG input; protocols `['focusguard-pc', browserToken]`, JSON snapshot acknowledgement per frame |
@@ -51,28 +48,26 @@ a trusted LAN with an authenticated reverse proxy. Broker credentials stay serve
 | POST | `/api/telemetry` | `{ "topic": "focusguard/...", "payload": { ...derived metadata... } }`; hardware mode only |
 | POST | `/api/sessions/{id}/summary` | `{session_id,summary,summary_source,source,cloud_sent,aggregates,note}`; local fallback unless consent and Bedrock configured |
 | GET | `/api/health` | Adapter health strings and pending Influx point count |
-| GET | `/api/metrics` | Actual observed FPS, telemetry/rejected-message counts, publisher-to-gateway latency mean/p95, warning counts; unknown accuracy/MAE remain null |
+| GET | `/api/metrics` | Actual observed FPS, telemetry/rejected-message counts, publisher-to-gateway latency mean/p95, warning counts; unknown posture accuracy remains null |
 | GET | `/api/evaluation` | Alias of `/api/metrics`; ground truth metrics come from evaluation tools |
 | GET | `/api/export?kind=history&minutes=1440` | CSV download; `kind=history\|sessions\|events`; spreadsheet formula text escaped |
 | WebSocket | `/api/live` | State snapshot every second; same-origin browser connections |
 
-History rows contain `timestamp, score, distance_cm,
+History rows contain `timestamp, score,
 temperature_c, humidity_percent, posture,
 person_detected, vision_available, mode, vision_source, occupied, fps, vision_confidence,
 buzzer, session_active, session_seconds`, plus `score_version`,
 `score_coverage_percent`, `occupancy_input`, `noise_dbfs`, `gyro_x`, `gyro_y`, and `gyro_z`.
-`occupancy_input` preserves the numeric `0`/`1` chair occupancy, with null for unavailable readings. `distance_cm` is simulator-only legacy data.
-`occupied` remains the boolean used by session rules. Existing history without `score_version` used the original formula.
+`occupancy_input` preserves the numeric `0`/`1` chair occupancy, with null for unavailable readings.
+`occupied` remains the boolean used by session rules. The desk has no distance sensor, so there is no distance field.
 Timestamps are ISO 8601 UTC, not the browser's display timezone. History is sampled
 at most once per second and retained locally for 30 days. Events and sessions stay
 available until the local database is removed by its owner. The CSV routes cap
 exports to 10000 history points, 1000 sessions, or 5000 events per request.
 History, sessions, events and CSV export accept an optional `mode=demo|hardware`
-query to filter at the database boundary. Every new event carries its source mode;
-legacy events with no source label are returned as `mode:unknown` and are excluded
-from mode-filtered queries. `/api/state` includes only current-mode events.
-New history points, sessions and events also contain `vision_source` and `vision_input` (`python_backend|pc_camera`, null for simulation). Camera input changes split live-camera sessions and clear sustained evidence. Legacy records may omit these fields;
-do not interpret an absent source as a verified PC-camera observation.
+query to filter at the database boundary. Every event carries its source mode,
+and `/api/state` includes only current-mode events.
+History points, sessions and events also contain `vision_source` and `vision_input` (`python_backend|pc_camera`, null for simulation). Camera input changes split live-camera sessions and clear sustained evidence.
 
 ## Python camera processing
 
@@ -92,8 +87,8 @@ changing the camera index; a conflicting owner/configuration returns 409. Contro
 operations are serialized and camera/model/classifier resources have one worker
 owner. Native initialization failures appear in the snapshot and terminal logs.
 
-In demo mode, Start selects `pc_camera`; environment, distance, presence signals and
-outputs remain explicitly simulated. Simulated chair presence follows fresh
+In demo mode, Start selects `pc_camera`; chair, environment and the buzzer
+remain explicitly simulated. Simulated chair presence follows fresh
 reliable camera presence, rather than manufacturing occupancy from unavailable
 vision. In hardware mode, direct Python camera observations feed `gateway` vision
 alongside real sensors. A mode change stops the old capture and clears evidence.
@@ -174,20 +169,14 @@ Stop makes camera input unavailable and never silently resumes generated vision.
 In demo mode, `POST /api/demo/vision-source` with `source:simulated` explicitly
 stops local capture and restores simulation. Source changes split sessions;
 history, sessions, events and CSV preserve `vision_source`. With PC vision
-selected, scenario inputs are limited to `normal`, `dark`, `noisy`, `hot`, `movement`, and
+selected, scenario inputs are limited to `normal`, `noisy`, `hot`, `movement`, and
 `network_offline` so synthetic postures cannot overwrite observed camera data.
 Stopped/expired input yields `UNKNOWN` and null engine FPS. Explicit available
 `NO_PERSON` remains distinct from unavailability. `sensor_stale_seconds` controls
 engine freshness (default 15 seconds).
 
-The old `POST /api/demo/vision` remains a **deprecated compatibility/testing seam**.
-It requires demo mode and selected `pc_camera`, and returns 409 while the Python
-service is loading/running. Its allowlist is `person_detected` (boolean), `posture`
-(six-label enum), `confidence` (0–1), `fps` (0–240), `vision_available` (boolean),
-optional `inference_ms` (0–60000) and `ambiguous_people` (boolean). The first five
-are required. Raw frames, image/audio fields, keypoints and arbitrary geometry
-return 422. The React app does not call this route. The response is
-`{accepted,topic,timestamp}`; the internal topic is not evidence of MQTT delivery.
+PC-camera pose metadata reaches the engine only from the Python vision service;
+no HTTP route accepts external pose metadata.
 
 See [PC_CAMERA.md](../docs/PC_CAMERA.md) for installation, labels, terminal logs,
 model provenance and PC/Pi limitations.
@@ -203,7 +192,7 @@ model provenance and PC/Pi limitations.
   "scenario": "normal",
   "occupancy": "USER_PRESENT",
   "sensors": {
-    "occupied": 1, "distance_cm": 57.5,
+    "occupied": 1,
     "noise_dbfs": -48.0,
     "gyro_x": 0.2, "gyro_y": -0.1, "gyro_z": 0.3,
     "temperature_c": 25.4, "humidity_percent": 53,
@@ -224,7 +213,7 @@ model provenance and PC/Pi limitations.
   "events": [{"id": "example", "event_type": "SESSION_STARTED", "severity": "info", "message": "Study session started.", "timestamp": "2026-10-24T01:00:00Z"}],
   "settings": {}, "rules": [],
   "privacy": {"video_upload": false, "audio_recording": false, "cloud_ai_consent": false},
-  "health": {"mqtt": "demo", "influxdb": "not_configured", "ai": "consent_required", "storage": "local_sqlite", "vision": "online", "service": "running"}
+  "health": {"mqtt": "demo", "influxdb": "not_configured", "ai": "consent_required", "storage": "local_sqlite", "vision": "online", "service": "running", "chair": "disabled"}
 }
 ```
 
@@ -232,7 +221,7 @@ model provenance and PC/Pi limitations.
 `BREAK`, and historical `ENDED`. Additional statistics include `started_at`,
 `ended_at`, `mode`, `continuous_sitting_seconds`, `wall_seconds`,
 `duration_seconds` (active elapsed time), `sample_count`,
-`average_temperature`, `slouch_events`, `too_close_events`, `score_version`,
+`average_temperature`, `slouch_events`, `score_version`,
 `average_score_coverage_percent`, `summary`,
 `summary_source`, plus weighted integrals used for accurate session aggregation.
 Active snapshots also expose break and eye-break countdowns.
@@ -253,10 +242,7 @@ insufficient coverage yields `UNAVAILABLE` and `total: null`. See the [score des
 
 | Key | Default | Accepted range |
 | --- | ---: | --- |
-| distance_min_cm | 40 | 10–150 |
-| distance_max_cm | 80 | 20–250, greater than minimum |
 | posture_warning_seconds | 30 | 1–600 |
-| distance_warning_seconds | 5 | 1–300 |
 | noise_warning_seconds | 10 | 1–600 |
 | warning_cooldown_seconds | 60 | 1–3600 |
 | break_interval_minutes | 45 | 0.1–180 |
@@ -265,7 +251,7 @@ insufficient coverage yields `UNAVAILABLE` and `total: null`. See the [score des
 | occupancy_pause_seconds | 15 | 1–300 |
 | occupancy_end_minutes | 15 | 0.5–240 |
 | sensor_stale_seconds | 15 | 2–300 |
-| noise_warning_dbfs | pending | dBFS; default and range to be set after re-baselining the uncalibrated microphone |
+| noise_warning_dbfs | -20 (provisional) | -90–0 dBFS; revisit after re-baselining the uncalibrated microphone |
 | confidence_min | 0.6 | 0.1–1 |
 | auto_session | true | boolean |
 | adaptive_reminders | true | boolean |
@@ -274,9 +260,9 @@ insufficient coverage yields `UNAVAILABLE` and `total: null`. See the [score des
 
 `weights` requires all four keys and must sum to one. The defaults are
 `{"noise":0.30,"temperature":0.20,"humidity":0.15,"posture":0.35}`.
-On upgrade the old weight structure is replaced by the v2 defaults.
+Saved settings keep only known keys; saved weights with other components fall back to these defaults.
 
-Posture, distance and noise warnings require continuous observed conditions,
+Posture (including forward lean) and noise warnings require continuous observed conditions,
 an active session, and presence. Noise warnings use `noise_warning_dbfs`.
 Each rule has an independent cooldown and
 triggers a one-second bounded buzzer pulse. The rules array exposes elapsed,
@@ -376,7 +362,7 @@ The backend publishes:
 SQLite records every local sampled point. Optional InfluxDB v2 writes use
 `POST /api/v2/write`, measurement `desk_conditions`, tags `mode=demo|hardware`
 and `score_version`, and numeric fields `score,score_coverage_percent,occupancy_input,
-noise_dbfs,gyro_x,gyro_y,gyro_z,distance_cm,temperature_c,humidity_percent,
+noise_dbfs,gyro_x,gyro_y,gyro_z,temperature_c,humidity_percent,
 fps,vision_confidence,session_seconds`,
 string fields `posture,vision_source`, and boolean fields `occupied,good_posture,
 person_detected,vision_available,buzzer,session_active` with millisecond
@@ -397,9 +383,9 @@ summary. Session end (manual end, automatic absence timeout, or a mode change)
 also schedules a summary in a separate worker so monitoring and actuation continue
 without waiting for the model. Pending summaries are drained on normal shutdown;
 the dashboard endpoint remains available to regenerate one explicitly.
-**Cloud AI is opt-in and sends an allowlist of eight aggregate statistics
+**Cloud AI is opt-in and sends an allowlist of seven aggregate statistics
 only**: session minutes, average score, good-posture percentage, slouch count,
-too-close count, breaks, noisy minutes and average temperature.
+breaks, noisy minutes and average temperature.
 No user/session identifier, source samples, event timeline or media enters the
 Bedrock prompt. Bedrock uses the server-side Boto3 Converse API; timeout/error or
 missing configuration returns a labeled local summary while monitoring continues.

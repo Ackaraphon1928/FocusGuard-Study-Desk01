@@ -19,7 +19,7 @@ Use the **Demo lab** and enable the demo timing preset when a short presentation
 | Step | Action | Check |
 |---|---|---|
 | 1 | Choose a normal desk scenario. | Presence is detected, the session becomes active, desk readings appear, and history begins to accumulate. |
-| 2 | Choose too close / forward lean. | Distance and pose agree; after the configured duration a warning event appears and a short buzzer command is generated. |
+| 2 | Choose leaning in (forward lean). | After the configured posture duration a posture warning event appears and a short buzzer command is generated. |
 | 3 | Choose slouch. | A sustained posture violation creates a warning. Switch briefly to normal and back to demonstrate that an isolated bad sample is insufficient. Leave slouch active to show the cooldown suppressing an alert every frame. |
 | 4 | Choose **A noisy room** or **Feeling the heat**. | The noise or temperature component falls. Noise warnings use sustained noise readings. |
 | 5 | Keep the session active for the shortened break interval. | Sitting and screen-break reminders are visible. Taking a break updates session timing. |

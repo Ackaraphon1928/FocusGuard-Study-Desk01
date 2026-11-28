@@ -34,16 +34,6 @@ The report includes accuracy, per-class precision/recall/F1/support, macro preci
 
 For the current classifier, evaluate actual `predicted_posture` captures or replay full landmarks using `evaluation.evaluate_pc_posture`. `evaluation.evaluate` scores rows that already carry `predicted_posture`; its legacy scalar-geometry `--calibration` path was removed with `raspberry_pi/`.
 
-## Distance accuracy
-
-No distance hardware remains since the Node A ToF sensor was removed; this protocol applies only if a distance sensor is added again. At several measured target distances (for example 25, 35, 50, 75 and 100 cm), compare the distance value against a ruler/tape reference from the sensor plane to the target. Record at least ten actual repeats at each distance, including target surface and lighting. Measure the torso target rather than claiming eye-to-screen ground truth. Add `distance_reference_cm,distance_cm` columns. The evaluator reports mean absolute error in centimeters from valid paired readings. Separately report invalid-reading rate; do not silently remove failed target detections from the qualitative result.
-
-```bash
-python -m evaluation.evaluate evaluation/distance_trials.csv --output evaluation/results/distance.json
-```
-
-Optional CSV columns may be blank or omitted. Missing readings are unknown; they are never replaced with zeros. The CLI rejects negative distance, non-finite numeric data and invalid labels.
-
 ## FPS and inference time
 
 Use a continuous capture after warm-up at a documented resolution/model/delegate, and report run duration and frame count. `frame_timestamp` must be strictly increasing within one run. Measured processing FPS is `(frames - 1)/(last_timestamp - first_timestamp)`, not the camera's advertised frame rate. Inference duration is measured around `PoseLandmarker.detect_for_video`; it excludes capture and MQTT time. The report gives inference mean, population standard deviation and interpolated p95. Do not combine runs with independently reset clocks into one CSV. Pi 5's GPU does not establish that the installed Python package uses it: record the actual delegate reported by the terminal.

@@ -27,7 +27,7 @@ The servo uses kernel hardware PWM rather than software PWM, to avoid jitter. En
 
 The former `raspberry_pi/` gateway, which targeted the old BME280/BH1750 sensors and lamp/fan outputs, has been removed. A replacement with DHT11, I2S microphone, buzzer and servo support is pending; until it lands, nothing reads this hardware.
 
-No distance (ToF) hardware remains; distance readings are simulator-only. Mount the camera steadily. Front view requires the head and both shoulders; hips may remain hidden behind the desk. Side view needs a reliable shoulder/hip pair. Select `CAMERA_VIEW=front` or `side`, recalibrate after moving the camera and report the view during evaluation. Relative image geometry is not measured depth or spinal curvature.
+There is no distance (ToF) sensor and FocusGuard does not estimate viewing distance. Mount the camera steadily. Front view requires the head and both shoulders; hips may remain hidden behind the desk. Side view needs a reliable shoulder/hip pair. Select `CAMERA_VIEW=front` or `side`, recalibrate after moving the camera and report the view during evaluation. Relative image geometry is not measured depth or spinal curvature.
 
 ## Start the complete local server
 

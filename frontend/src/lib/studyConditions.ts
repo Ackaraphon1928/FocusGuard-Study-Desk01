@@ -1,17 +1,17 @@
 import type { HistoryPoint, OccupancyInput, Posture, ScoreComponent, VisionSource } from './types';
 
-export type HistoryMetric = 'score' | 'noise_db' | 'temperature_c' | 'humidity_percent' | 'rotation_rate';
+export type HistoryMetric = 'score' | 'noise_dbfs' | 'temperature_c' | 'humidity_percent' | 'rotation_rate';
 
 export const historyMetrics: { key: HistoryMetric; label: string; unit: string; color: string; digits: number }[] = [
   { key: 'score', label: 'Study Condition Score', unit: '/ 100', color: '#537b50', digits: 1 },
-  { key: 'noise_db', label: 'Noise level', unit: 'dB', color: '#92663f', digits: 1 },
+  { key: 'noise_dbfs', label: 'Sound level (uncalibrated)', unit: 'dBFS', color: '#92663f', digits: 1 },
   { key: 'temperature_c', label: 'Temperature', unit: '°C', color: '#a76248', digits: 1 },
   { key: 'humidity_percent', label: 'Humidity', unit: '% RH', color: '#577b94', digits: 1 },
   { key: 'rotation_rate', label: 'Gyroscope rotation rate', unit: '°/s', color: '#795f94', digits: 1 },
 ];
 
 export const scoreFactors = [
-  { key: 'noise', label: 'Noise', target: '45 dB or lower' },
+  { key: 'noise', label: 'Noise', target: '−50 dBFS or quieter (provisional)' },
   { key: 'temperature', label: 'Temperature', target: '23–27 °C' },
   { key: 'humidity', label: 'Humidity', target: '40–60% RH' },
   { key: 'posture', label: 'Posture', target: 'Upright (GOOD)' },
@@ -32,7 +32,8 @@ export function rotationRate({ gyro_x: x, gyro_y: y, gyro_z: z }: Gyroscope): nu
 }
 
 export function recordedScore(point: HistoryPoint): number | null {
-  return point.score_version === 2 && point.occupancy_input === 1 ? point.score : null;
+  // A score counts only while the chair (or camera fallback) reported the desk occupied.
+  return point.occupancy_input === 1 ? point.score : null;
 }
 
 export const postureNames: Record<Posture, string> = {
@@ -50,11 +51,9 @@ export const visionSourceNames: Record<VisionSource, string> = {
   simulated: 'Simulated',
 };
 
-export function recordedPosture(point: HistoryPoint, minimumConfidence: number): Posture {
-  if (point.score_version === 2) return point.posture;
-  if (!point.vision_available) return 'UNKNOWN';
-  if (point.posture === 'NO_PERSON' && point.person_detected === false) return 'NO_PERSON';
-  return point.person_detected && (point.vision_confidence ?? 0) >= minimumConfidence ? point.posture : 'UNKNOWN';
+/** History postures are already sanitized by the engine: low-confidence or stale vision is UNKNOWN. */
+export function recordedPosture(point: HistoryPoint): Posture {
+  return point.posture;
 }
 
 export type OccupancyTrack = 'occupied' | 'empty' | 'unknown' | 'gap';
@@ -70,7 +69,7 @@ function append<T extends string>(series: ObservationSegment<T>[], segment: Obse
   }
 }
 
-export function observationTimeline(points: HistoryPoint[], minimumConfidence: number) {
+export function observationTimeline(points: HistoryPoint[]) {
   const sorted = points.map(point => ({ point, start: Date.parse(point.timestamp) }))
     .filter(({ start }) => Number.isFinite(start))
     .sort((a, b) => a.start - b.start);
@@ -83,7 +82,7 @@ export function observationTimeline(points: HistoryPoint[], minimumConfidence: n
     const occupied = point.occupancy_input;
     const source = point.vision_source ?? (point.mode === 'demo' ? 'simulated' : 'gateway');
     append(occupancy, { start, end, value: occupied === 1 ? 'occupied' : occupied === 0 ? 'empty' : 'unknown', source: null });
-    append(camera, { start, end, value: recordedPosture(point, minimumConfidence), source });
+    append(camera, { start, end, value: recordedPosture(point), source });
     if (end < next) {
       append(occupancy, { start: end, end: next, value: 'gap', source: null });
       append(camera, { start: end, end: next, value: 'gap', source: null });

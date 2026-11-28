@@ -98,7 +98,6 @@ function SessionJournal({ desk }: { desk: DeskState }) {
         <dl className="grid grid-cols-2 gap-x-6 gap-y-4 text-sm">
           {[
             ['Breaks taken', formatNumber(selected.breaks)], ['Posture warnings', formatNumber(selected.slouch_events)],
-            ['Distance warnings', formatNumber(selected.too_close_events)], ['Average light', selected.average_lux == null ? '—' : `${formatNumber(selected.average_lux)} lux`],
             ['Average temperature', selected.average_temperature == null ? '—' : `${formatNumber(selected.average_temperature, 1)} °C`], ['Observed samples', formatNumber(selected.sample_count)],
           ].map(([label, value]) => <div key={label} className="flex flex-wrap justify-between gap-2 border-b border-stone-100 pb-3"><dt className="text-stone-500">{label}</dt><dd className="font-medium text-stone-700">{value}</dd></div>)}
         </dl>
@@ -109,7 +108,7 @@ function SessionJournal({ desk }: { desk: DeskState }) {
           {generatedForSelection?.note && <p className="mt-3 text-xs leading-relaxed text-stone-500">{generatedForSelection.note}</p>}
           {!currentSummary && <p className="mt-3 text-xs leading-relaxed text-stone-500">{desk.settings.cloud_ai_consent ? 'Cloud AI is enabled. A local fallback remains available if Bedrock is unavailable.' : 'Cloud sharing is off. Your reflection is generated locally.'}</p>}
         </section>
-        <p className="text-xs leading-relaxed text-stone-500">{selected.vision_source === 'pc_camera' ? 'Posture and FPS come from the PC camera. Environment, distance, and presence sensor signals are simulated. Frames and body landmarks are never saved.' : selected.mode === 'demo' ? 'This demo session uses simulated sensor readings. Older sessions may not have a recorded vision source.' : 'Only derived sensor data is saved. No camera or audio recording.'}</p>
+        <p className="text-xs leading-relaxed text-stone-500">{selected.vision_source === 'pc_camera' ? 'Posture and FPS come from the PC camera. Chair and environment signals are simulated. Frames and body landmarks are never saved.' : selected.mode === 'demo' ? 'This demo session uses simulated sensor readings. Older sessions may not have a recorded vision source.' : 'Only derived sensor data is saved. No camera or audio recording.'}</p>
       </div>}
     </Modal>
   </div>;

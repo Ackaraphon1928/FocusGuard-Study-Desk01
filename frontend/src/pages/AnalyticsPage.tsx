@@ -15,7 +15,7 @@ function percent(value: number, denominator: number) {
   return denominator ? `${formatNumber(value / denominator * 100)}%` : '—';
 }
 
-function summarize(points: HistoryPoint[], minimumConfidence: number) {
+function summarize(points: HistoryPoint[]) {
   let scores = 0;
   let scoreTotal = 0;
   let coverageTotal = 0;
@@ -38,7 +38,7 @@ function summarize(points: HistoryPoint[], minimumConfidence: number) {
         coverageCount++;
       }
     }
-    const pose = recordedPosture(point, minimumConfidence);
+    const pose = recordedPosture(point);
     if (pose === 'UNKNOWN' || pose === 'NO_PERSON') continue;
     classified++;
     if (pose === 'GOOD') upright++;
@@ -54,10 +54,9 @@ export function AnalyticsPage() {
   const history = useHistory(mode, minutes);
   const events = useEvents(mode);
   const metrics = useMetrics();
-  const minimumConfidence = desk.data?.settings.confidence_min ?? 0.6;
   const points = useMemo(() => (history.data ?? []).filter((point) => point.mode === mode), [history.data, mode]);
-  const stats = useMemo(() => summarize(points, minimumConfidence), [points, minimumConfidence]);
-  const timeline = useMemo(() => observationTimeline(points, minimumConfidence), [points, minimumConfidence]);
+  const stats = useMemo(() => summarize(points), [points]);
+  const timeline = useMemo(() => observationTimeline(points), [points]);
   const now = Date.parse(desk.data?.now ?? '');
   const start = now - minutes * 60_000;
   const warnings = (events.data ?? []).filter((event) => {
@@ -132,7 +131,7 @@ export function AnalyticsPage() {
           <Diagnostic label="Vision throughput" value={fps == null ? 'Unavailable' : `${formatNumber(fps, 1)} FPS`} description={pcCamera ? 'Measured camera processing rate on the Python backend machine.' : mode === 'demo' ? 'Simulated value; run PC camera or Pi vision to measure throughput.' : 'Reported by your local vision gateway.'} />
           <Diagnostic label="Publisher to gateway latency" value={mode === 'demo' || observedMetrics?.ingestion_latency_ms.mean == null ? 'Awaiting samples' : `${formatNumber(observedMetrics.ingestion_latency_ms.mean, 1)} ms`} description={mode === 'demo' ? 'Physical latency requires hardware observations.' : `p95 ${formatNumber(observedMetrics?.ingestion_latency_ms.p95, 1)} ms · ${observedMetrics?.ingestion_latency_ms.samples ?? 0} samples. Synchronized clocks required.`} />
           <Diagnostic label="Posture accuracy / F1" value="Awaiting trials" description="Compare predictions against labeled camera samples." />
-          <Diagnostic label="Distance MAE / actuator latency" value="Awaiting trials" description="Compare reference distances and physical actuator timestamps." />
+          <Diagnostic label="Buzzer command latency" value="Awaiting trials" description="Compare buzzer commands with Pi acknowledgements on one clock." />
         </div>
         <div className="mt-5 flex flex-wrap gap-x-4 gap-y-2 border-t border-line pt-4 text-xs text-muted"><span>Accepted telemetry <strong>{formatNumber(observedMetrics?.telemetry_messages)}</strong></span><span>Rejected messages <strong>{formatNumber(observedMetrics?.invalid_messages)}</strong></span></div>
       </Card>

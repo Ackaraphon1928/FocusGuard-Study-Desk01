@@ -20,16 +20,14 @@ class EvaluationTests(unittest.TestCase):
         self.assertEqual(report["per_class"]["SLOUCH"]["recall"], 0)
         self.assertAlmostEqual(report["macro_f1"], .2)
 
-    def test_distance_mae_uses_valid_reference_pairs_and_missing_data_stays_unknown(self):
+    def test_missing_data_stays_unknown_and_distance_columns_are_not_metrics(self):
         report = evaluate([
             {"distance_reference_cm": "30", "distance_cm": "33"},
-            {"distance_reference_cm": "40", "distance_cm": "38"},
-            {"distance_reference_cm": "50", "distance_cm": "51"},
-            {"distance_reference_cm": "60", "distance_cm": ""},
         ])
-        self.assertEqual(report["distance"], {"samples": 3, "mae_cm": 2})
+        # The desk has no distance sensor, so there is no distance metric.
+        self.assertNotIn("distance", report)
         missing = evaluate([{}])
-        for metric in ("classification", "distance", "latency_ms", "inference_ms", "capture_fps"):
+        for metric in ("classification", "latency_ms", "inference_ms", "capture_fps"):
             self.assertIsNone(missing[metric])
 
     def test_capture_fps_uses_frame_intervals_and_rejects_unsorted_or_duplicate_time(self):
@@ -43,7 +41,7 @@ class EvaluationTests(unittest.TestCase):
         self.assertEqual(report["samples"], 4)
         self.assertEqual(report["mean"], 25)
         self.assertAlmostEqual(report["p95"], 38.5)
-        for row in ({"latency_ms": "-1"}, {"latency_ms": "nan"}, {"distance_cm": "inf"}, {"distance_reference_cm": "30", "distance_cm": "-1"}):
+        for row in ({"latency_ms": "-1"}, {"latency_ms": "nan"}, {"inference_ms": "inf"}, {"inference_ms": "-1"}):
             with self.subTest(row=row), self.assertRaises(ValueError):
                 evaluate([row])
 

@@ -3,16 +3,16 @@ import { api, ApiError, exportUrl } from './api';
 
 describe('typed API boundary', () => {
   it('preserves AbortSignal and encodes mutation bodies as JSON', async () => {
-    const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({ lamp_percent: 50 }), { status: 200 }));
+    const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({ temperature_c: 25 }), { status: 200 }));
     vi.stubGlobal('fetch', fetchMock);
     const abort = new AbortController();
-    const result = await api<{lamp_percent: number}>('/actuators', { method: 'POST', signal: abort.signal, body: JSON.stringify({ lamp_mode: 'manual', lamp_percent: 50 }) });
-    expect(result.lamp_percent).toBe(50);
+    const result = await api<{temperature_c: number}>('/telemetry', { method: 'POST', signal: abort.signal, body: JSON.stringify({ topic: 'focusguard/gateway/environment', payload: { temperature_c: 25 } }) });
+    expect(result.temperature_c).toBe(25);
     const [url, options] = fetchMock.mock.calls[0]!;
-    expect(url).toBe('/api/actuators');
+    expect(url).toBe('/api/telemetry');
     expect(options.signal).toBe(abort.signal);
     expect(options.headers.get('Content-Type')).toBe('application/json');
-    expect(JSON.parse(options.body)).toEqual({ lamp_mode: 'manual', lamp_percent: 50 });
+    expect(JSON.parse(options.body)).toEqual({ topic: 'focusguard/gateway/environment', payload: { temperature_c: 25 } });
   });
 
   it('surfaces domain validation instead of swallowing failed controls', async () => {

@@ -2,7 +2,6 @@
 
 import csv
 import io
-import json
 import unittest
 from unittest.mock import Mock, patch
 
@@ -47,7 +46,6 @@ class PcVisionEngineTests(unittest.TestCase):
         self.assertIsNone(state["session"])
         self.assertEqual(state["occupancy"], "EMPTY")
         self.assertNotEqual(state["sensors"]["occupied"], 1)
-        self.assertFalse(state["sensors"]["motion"])
         self.assertEqual(state["sensors"]["posture"], "UNKNOWN")
         self.assertIsNone(state["sensors"]["fps"])
 
@@ -61,8 +59,6 @@ class PcVisionEngineTests(unittest.TestCase):
         self.assertEqual(state["vision_last_seen"], iso(self.now - .5))
         self.assertEqual(state["occupancy"], "USER_PRESENT")
         self.assertEqual(state["sensors"]["occupied"], 1)
-        self.assertTrue(state["sensors"]["motion"])
-        self.assertGreater(state["sensors"]["distance_cm"], 50)
         vision = next(device for device in state["devices"] if device["id"] == "vision")
         self.assertFalse(vision["simulated"])
         self.assertEqual(vision["source"], "pc_camera")
@@ -77,7 +73,6 @@ class PcVisionEngineTests(unittest.TestCase):
         self.assertEqual(state["session"]["state"], "PAUSED")
         self.assertEqual(state["session"]["elapsed_seconds"], seconds)
         self.assertNotEqual(state["sensors"]["occupied"], 1)
-        self.assertFalse(state["sensors"]["motion"])
         self.assertFalse(state["actuators"]["buzzer"])
 
     def test_no_person_keeps_its_label_with_zero_landmark_confidence(self):
@@ -138,7 +133,6 @@ class PcVisionEngineTests(unittest.TestCase):
         state = self.observe(person_detected=False, posture="NO_PERSON")
         self.assertNotEqual(state["occupancy"], "USER_PRESENT")
         self.assertNotEqual(state["sensors"]["occupied"], 1)
-        self.assertFalse(state["sensors"]["motion"])
 
     def test_camera_offline_clears_observations_and_sustained_rules(self):
         self.observe(posture="SLOUCH")
@@ -173,12 +167,12 @@ class PcVisionEngineTests(unittest.TestCase):
 
     def test_incompatible_scenarios_are_rejected_without_overwriting_pc_pose(self):
         self.observe(posture="LEAN_FORWARD")
-        for scenario in ["slouch", "too_close", "away", "camera_offline", "occluded"]:
+        for scenario in ["slouch", "lean_forward", "away", "camera_offline", "occluded"]:
             with self.subTest(scenario=scenario), self.assertRaises(ValueError):
                 self.engine.set_scenario(scenario, self.now)
-        state = self.engine.set_scenario("dark", self.now)
+        state = self.engine.set_scenario("noisy", self.now)
         self.assertEqual(state["sensors"]["posture"], "LEAN_FORWARD")
-        self.assertLess(state["sensors"]["lux"], 100)
+        self.assertGreater(state["sensors"]["noise_dbfs"], -30)
 
     def test_mode_changes_clear_pc_metadata_and_refuse_further_pc_ingestion(self):
         self.observe(posture="SLOUCH")
@@ -229,12 +223,17 @@ class PcVisionApiTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200, response.text)
         return response.json()
 
-    def test_endpoint_selects_camera_and_accepts_only_derived_metadata(self):
+    def inject(self, payload):
+        # PC pose metadata arrives only from the Python vision service; tests feed the engine directly.
+        engine = self.app.state.runtime.engine
+        with engine.lock:
+            engine.ingest_pc_vision(payload, self.now)
+            engine.step(self.now)
+
+    def test_selected_camera_accepts_only_derived_metadata(self):
         self.select_camera()
         self.now += 1
-        response = self.client.post("/api/demo/vision", json=pose(posture="SLOUCH", inference_ms=24, ambiguous_people=False))
-        self.assertEqual(response.status_code, 200, response.text)
-        self.assertTrue(response.json()["accepted"])
+        self.inject(pose(posture="SLOUCH", inference_ms=24, ambiguous_people=False))
         state = self.client.get("/api/state").json()
         self.assertEqual(state["vision_source"], "pc_camera")
         self.assertEqual(state["sensors"]["posture"], "SLOUCH")
@@ -242,25 +241,16 @@ class PcVisionApiTests(unittest.TestCase):
         self.assertFalse(state["privacy"]["video_upload"])
         self.assertFalse(state["privacy"]["cloud_ai_consent"])
 
-    def test_http_boundary_rejects_media_geometry_and_wrong_field_types(self):
+    def test_no_http_route_accepts_external_pose_metadata(self):
         self.select_camera()
-        invalid = [pose(frame="base64"), pose(landmarks=[{"x": .2}]), pose(audio="base64"),
-                   pose(distance_cm=50), pose(person_detected="true"), pose(confidence=True),
-                   pose(fps="15"), pose(posture="FOCUSED"), pose(confidence=1.1),
-                   pose(vision_available=None), {"posture": "GOOD"}]
-        for payload in invalid:
-            with self.subTest(payload=payload):
-                response = self.client.post("/api/demo/vision", json=payload)
-                self.assertEqual(response.status_code, 422, response.text)
+        # The deprecated /api/demo/vision seam is removed; only the Python service feeds PC vision.
+        self.assertIn(self.client.post("/api/demo/vision", json=pose()).status_code, {404, 405})
         engine = self.app.state.runtime.engine
         self.assertNotIn(VISION_TOPIC, engine.sources)
-        self.assertNotIn("base64", json.dumps(engine.store.history()))
 
     def test_pc_endpoints_are_guarded_by_mode_and_selected_source(self):
-        self.assertEqual(self.client.post("/api/demo/vision", json=pose()).status_code, 409)
         self.select_camera()
         self.client.post("/api/mode", json={"mode": "hardware"})
-        self.assertEqual(self.client.post("/api/demo/vision", json=pose()).status_code, 409)
         self.assertEqual(self.client.post("/api/demo/vision-source", json={"source": "pc_camera"}).status_code, 409)
         self.assertEqual(self.client.post("/api/demo/vision-source", json={"source": "simulated"}).status_code, 409)
         self.assertEqual(self.client.get("/api/state").json()["vision_source"], "gateway")
@@ -275,7 +265,7 @@ class PcVisionApiTests(unittest.TestCase):
     def test_sessions_events_and_csv_preserve_camera_source_after_switching(self):
         self.select_camera()
         self.now += 1
-        self.client.post("/api/demo/vision", json=pose(posture="SLOUCH"))
+        self.inject(pose(posture="SLOUCH"))
         camera_session = self.client.get("/api/state").json()["session"]
         self.assertEqual(camera_session["vision_source"], "pc_camera")
         self.now += 1

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowRight, Bell, Clock3, Coffee, Fan, Lightbulb, Pause, Play, Zap } from 'lucide-react';
+import { ArrowRight, Bell, Clock3, Coffee, Pause, Play, Zap } from 'lucide-react';
 import { api } from '../lib/api';
 import { clamp, errorMessage, formatDuration, formatTime, shortDuration } from '../lib/format';
 import { useDesk, useDeskMutation, useEvents, useHistory } from '../lib/queries';
@@ -77,11 +77,9 @@ export function OverviewPage() {
     </div>
     <PcCameraPanel state={state} />
     <Card className="flex flex-wrap items-center gap-x-5 gap-y-3 px-5 py-4 text-xs">
-      <span className="flex items-center gap-2 text-muted"><Zap className="size-4 text-sage" />{mode === 'demo' ? 'Simulated desk controls' : 'Requested desk controls'}</span>
-      <span className="flex items-center gap-2 text-muted"><Lightbulb className="size-4" />Lamp <strong className="font-medium text-pine">{actuators.lamp_percent}%</strong><Badge tone="muted">{actuators.lamp_mode}</Badge></span>
-      <span className="flex items-center gap-2 text-muted"><Fan className="size-4" />Fan <strong className="font-medium text-pine">{actuators.fan ? 'On' : 'Off'}</strong><Badge tone="muted">{actuators.fan_mode}</Badge></span>
+      <span className="flex items-center gap-2 text-muted"><Zap className="size-4 text-sage" />{mode === 'demo' ? 'Simulated buzzer' : 'Warning buzzer'}</span>
       <span className="flex items-center gap-2 text-muted"><Bell className="size-4" />{actuators.buzzer ? 'Beeping' : settings.buzzer_enabled ? 'Reminders enabled' : 'Reminders muted'}</span>
-      <Link to="/settings" className="ml-auto inline-flex items-center gap-1.5 text-xs text-pine">Adjust controls<ArrowRight className="size-3" /></Link>
+      <Link to="/settings" className="ml-auto inline-flex items-center gap-1.5 text-xs text-pine">Reminder settings<ArrowRight className="size-3" /></Link>
     </Card>
     <div className="grid gap-4 xl:grid-cols-[1.65fr_1fr]">
       <Card className="min-w-0 p-5">

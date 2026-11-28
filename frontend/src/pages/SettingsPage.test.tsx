@@ -1,10 +1,10 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ToastProvider } from '../components/ToastProvider';
 import { deskKeys } from '../lib/queries';
-import type { ActuatorState, DeskState, Settings } from '../lib/types';
+import type { DeskState, Settings } from '../lib/types';
 import { makeDesk } from '../test/fixtures';
 import { SettingsPage } from './SettingsPage';
 
@@ -19,11 +19,6 @@ function mountPage(initialState = makeDesk()) {
       const settings = JSON.parse(String(options.body)) as Settings;
       state = { ...state, settings };
       return Response.json(settings);
-    }
-    if (path === '/api/actuators' && options?.method === 'POST') {
-      const changes = JSON.parse(String(options.body)) as Partial<ActuatorState>;
-      state = { ...state, actuators: { ...state.actuators, ...changes } };
-      return Response.json(state.actuators);
     }
     throw new Error(`Unexpected request: ${path}`);
   });
@@ -46,19 +41,19 @@ describe('desk preferences', () => {
     const user = userEvent.setup();
     const original = makeDesk();
     const { client, fetchMock, setServerState } = mountPage(original);
-    const minimumDistance = await screen.findByRole('spinbutton', { name: 'Minimum viewing distance (cm)' });
+    const postureDelay = await screen.findByRole('spinbutton', { name: 'Sustained posture warning (sec)' });
     const cloudConsent = screen.getByRole('checkbox', { name: /^Optional AI session summaries/ });
-    expect(minimumDistance).toHaveValue(40);
+    expect(postureDelay).toHaveValue(30);
     expect(cloudConsent).not.toBeChecked();
 
-    await user.clear(minimumDistance);
-    await user.type(minimumDistance, '55');
+    await user.clear(postureDelay);
+    await user.type(postureDelay, '55');
     await user.click(cloudConsent);
-    setServerState({ ...original, settings: { ...original.settings, distance_min_cm: 45 } });
+    setServerState({ ...original, settings: { ...original.settings, posture_warning_seconds: 45 } });
     await act(async () => { await client.refetchQueries({ queryKey: deskKeys.state }); });
 
-    expect(client.getQueryData<DeskState>(deskKeys.state)?.settings.distance_min_cm).toBe(45);
-    expect(minimumDistance).toHaveValue(55);
+    expect(client.getQueryData<DeskState>(deskKeys.state)?.settings.posture_warning_seconds).toBe(45);
+    expect(postureDelay).toHaveValue(55);
     expect(cloudConsent).toBeChecked();
     expect(screen.getByText('Unsaved changes')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Save preferences' }));
@@ -66,10 +61,10 @@ describe('desk preferences', () => {
     expect(await screen.findByText('Preferences saved. Your desk is up to date.')).toBeInTheDocument();
     expect(fetchMock).toHaveBeenCalledWith('/api/settings', expect.objectContaining({
       method: 'PATCH',
-      body: JSON.stringify({ ...original.settings, distance_min_cm: 55, cloud_ai_consent: true }),
+      body: JSON.stringify({ ...original.settings, posture_warning_seconds: 55, cloud_ai_consent: true }),
     }));
     expect(screen.getByText('Preferences up to date')).toBeInTheDocument();
-    expect(minimumDistance).toHaveValue(55);
+    expect(postureDelay).toHaveValue(55);
   });
 
   it('shows the invalid weight total and blocks the settings request', async () => {
@@ -86,33 +81,14 @@ describe('desk preferences', () => {
     expect(screen.getByText('Unsaved changes')).toBeInTheDocument();
   });
 
-  it('sends manual lamp and fan controls immediately without submitting preferences', async () => {
-    const user = userEvent.setup();
-    const { fetchMock, writesTo } = mountPage();
-    const lampMode = await screen.findByRole('combobox', { name: 'Lamp mode' });
-    const brightness = screen.getByRole('slider', { name: 'Lamp brightness' });
-    const fanMode = screen.getByRole('combobox', { name: 'Fan mode' });
-    const fanPower = screen.getByRole('checkbox', { name: 'Fan power' });
-    expect(brightness).toBeDisabled();
-    expect(fanPower).toBeDisabled();
-
-    await user.selectOptions(lampMode, 'manual');
-    await waitFor(() => expect(brightness).toBeEnabled());
-    expect(fetchMock).toHaveBeenCalledWith('/api/actuators', expect.objectContaining({ method: 'POST', body: JSON.stringify({ lamp_mode: 'manual' }) }));
-    fireEvent.change(brightness, { target: { value: '65' } });
-    fireEvent.pointerUp(brightness);
-    await waitFor(() => expect(fetchMock).toHaveBeenCalledWith('/api/actuators', expect.objectContaining({ method: 'POST', body: JSON.stringify({ lamp_mode: 'manual', lamp_percent: 65 }) })));
-    await waitFor(() => expect(brightness).toBeEnabled());
-    fireEvent.blur(brightness);
-    expect(brightness).toHaveValue('65');
-
-    await user.selectOptions(fanMode, 'manual');
-    await waitFor(() => expect(fanPower).toBeEnabled());
-    expect(fetchMock).toHaveBeenCalledWith('/api/actuators', expect.objectContaining({ method: 'POST', body: JSON.stringify({ fan_mode: 'manual' }) }));
-    await user.click(fanPower);
-    await waitFor(() => expect(fanPower).toBeChecked());
-    expect(fetchMock).toHaveBeenCalledWith('/api/actuators', expect.objectContaining({ method: 'POST', body: JSON.stringify({ fan_mode: 'manual', fan: true }) }));
-    expect(writesTo('/api/actuators')).toHaveLength(4);
-    expect(writesTo('/api/settings')).toHaveLength(0);
+  it('offers no lamp or fan controls and edits the noise threshold in dBFS', async () => {
+    mountPage();
+    const threshold = await screen.findByRole('spinbutton', { name: /Noise warning threshold/ });
+    expect(threshold).toHaveValue(-20);
+    expect(threshold).toHaveAttribute('min', '-90');
+    expect(threshold).toHaveAttribute('max', '0');
+    expect(screen.queryByRole('combobox', { name: /Lamp mode|Fan mode/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('slider', { name: 'Lamp brightness' })).not.toBeInTheDocument();
+    expect(screen.queryByText(/lux|Turn fan on/)).not.toBeInTheDocument();
   });
 });

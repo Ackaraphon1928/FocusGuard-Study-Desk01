@@ -45,7 +45,7 @@ class ControlRequest(StrictModel):
 
 
 class DemoRequest(StrictModel):
-    scenario: Literal["normal", "slouch", "too_close", "lean_side", "movement", "dark", "noisy", "hot", "away", "camera_offline", "occluded", "network_offline"]
+    scenario: Literal["normal", "slouch", "lean_forward", "lean_side", "movement", "noisy", "hot", "away", "camera_offline", "occluded", "network_offline"]
 
 
 class ModeRequest(StrictModel):
@@ -54,19 +54,6 @@ class ModeRequest(StrictModel):
 
 class VisionSourceRequest(StrictModel):
     source: Literal["simulated", "pc_camera"]
-
-
-class PcVisionRequest(StrictModel):
-    """The entire browser/server vision boundary; media is never accepted."""
-    model_config = ConfigDict(extra="forbid", strict=True)
-
-    person_detected: bool
-    posture: Literal["GOOD", "SLOUCH", "LEAN_FORWARD", "LEAN_LEFT_RIGHT", "NO_PERSON", "UNKNOWN"]
-    confidence: float = Field(ge=0, le=1, allow_inf_nan=False)
-    fps: float = Field(ge=0, le=240, allow_inf_nan=False)
-    vision_available: bool
-    inference_ms: float = Field(default=0, ge=0, le=60000, allow_inf_nan=False)
-    ambiguous_people: bool = False
 
 
 class VisionStartRequest(StrictModel):
@@ -415,12 +402,6 @@ def create_app(db_path=None, mode=None, background=True, frontend_dir=None, visi
         await runtime().process_events()
         return result
 
-    @application.post("/api/actuators")
-    async def actuators(changes: dict[str, Any]):
-        result = runtime().engine.set_actuators(changes, time.time())
-        runtime().mqtt.publish(time.time())
-        return result
-
     @application.post("/api/demo")
     async def demo(data: DemoRequest):
         return runtime().engine.set_scenario(data.scenario, time.time())
@@ -437,21 +418,6 @@ def create_app(db_path=None, mode=None, background=True, frontend_dir=None, visi
             await runtime().process_events()
             return result
 
-    @application.post("/api/demo/vision", deprecated=True)
-    async def pc_vision(data: PcVisionRequest):
-        if runtime().vision.snapshot()["status"] in {"loading", "running"}:
-            raise HTTPException(409, "The Python camera owns vision input; external posture updates are disabled")
-        engine = runtime().engine
-        if engine.mode != "demo" or engine.vision_source != "pc_camera":
-            raise HTTPException(409, "Select PC camera vision in demo mode before sending pose metadata")
-        now = time.time()
-        result = engine.ingest_pc_vision(data.model_dump(), now)
-        point = engine.step(now)
-        if point:
-            runtime().influx.enqueue(point)
-        await runtime().process_events()
-        return result
-
     @application.post("/api/mode")
     async def mode_change(data: ModeRequest):
         async with runtime().vision_controls:
@@ -460,7 +426,7 @@ def create_app(db_path=None, mode=None, background=True, frontend_dir=None, visi
                 await asyncio.to_thread(runtime().stop_vision)
             # An explicit safe command clears physical outputs before demo mode.
             if runtime().engine.mode == "hardware" and data.mode == "demo":
-                runtime().engine.actuators.update(lamp_percent=0, fan=False, buzzer=False)
+                runtime().engine.actuators.update(buzzer=False)
                 runtime().mqtt.publish(time.time())
             result = runtime().engine.set_mode(data.mode, time.time())
             if data.mode == "hardware":

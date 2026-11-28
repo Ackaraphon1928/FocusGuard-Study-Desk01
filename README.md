@@ -76,7 +76,7 @@ The latest edge-case rules compare the head/shoulder level and reliable upper-bo
 | Edge gateway | Python 3.11, OpenCV, MediaPipe Tasks, Blinka, gpiozero | Local pose inference, DHT11 temperature/humidity, I2S microphone level (dBFS), buzzer, camera pan servo |
 | Time-series stack | InfluxDB v2 + provisioned Grafana dashboard | Local time-series storage and course-required historical monitoring |
 | Optional AI | AWS Bedrock Converse via boto3 | Aggregate-only session interpretation, with local fallback |
-| Evaluation | Standard-library Python CLI + unittest | Classification metrics, FPS, distance MAE, latency analysis |
+| Evaluation | Standard-library Python CLI + unittest | Classification metrics, FPS, latency analysis |
 
 Node.js provides the standard frontend development and build runtime. FastAPI keeps the rules, sensor integration, and hardware-facing API in Python alongside the Raspberry Pi code, and replaces the document's optional Node-RED layer. The dedicated React dashboard supplements Grafana. SQLite makes the standalone demo practical; the Docker stack enables InfluxDB and Grafana for the integrated IoT prototype. The production API exposes only `frontend/dist/`; a missing build returns setup instructions with HTTP 503. Docker builds the frontend in a Node stage and copies only compiled assets into the Python runtime image.
 
@@ -122,7 +122,7 @@ Tests exercise rule timing, cooldowns, occupancy, staleness, sensor fusion, brea
 
 See the **[verification record](docs/VERIFICATION.md)** for the software checks and their limits. React behavior tests use Vitest, React Testing Library, and jsdom; Python tests cover backend and hardware-adapter behavior. Browser layout, real services, and physical hardware require separate validation.
 
-Use **[evaluation/README.md](evaluation/README.md)** to collect and report real data. Its CLI computes posture precision/recall/F1/confusion matrix, observed FPS, distance MAE (legacy; no distance hardware remains), and latency statistics. The included CSV is marked synthetic and requires an explicit flag; it does not represent measured performance.
+Use **[evaluation/README.md](evaluation/README.md)** to collect and report real data. Its CLI computes posture precision/recall/F1/confusion matrix, observed FPS and latency statistics. The included CSV is marked synthetic and requires an explicit flag; it does not represent measured performance.
 
 The software demo and integrations are implemented. Physical sensor accuracy, Raspberry Pi inference speed, buzzer and servo behavior, and end-to-end hardware latency must be verified on the assembled desk. No physical measurements are claimed here.
 

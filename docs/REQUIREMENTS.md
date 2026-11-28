@@ -14,7 +14,7 @@ This repository delivers a software prototype with a deterministic sensor simula
 | 8, 11, 26 | Occupancy and automatic sessions | Multiple presence signals drive present/away/empty states, active versus paused session time, break reminders, and inactivity termination. Stale sensor state must not masquerade as fresh evidence. |
 | 9 | Local pose estimation | OpenCV/MediaPipe integration derives posture categories and inference FPS locally. Camera mounting, model assets, visibility thresholds, and personal geometry require calibration. The dashboard's simulated pose is illustrative, not a video stream. |
 | 9.5, 17 | Temporal filtering and cooldowns | A single abnormal sample does not trigger a posture warning. Sustained violations create events; cooldowns suppress continuous repetitions. Empty desks, unavailable vision, and unobserved gaps suppress pose-based warnings. |
-| 10 | Viewing distance and fusion | Distance threshold monitoring is combined with forward-lean metadata when available. Distance is simulator-only since Node A's ToF sensor was removed; physical distance would only approximate viewing distance. |
+| 10 | Viewing distance and fusion | Not met by a distance sensor: the desk has none, so there is no distance rule. Forward lean toward the screen is detected by the camera as the `LEAN_FORWARD` posture and warned through the posture rule. |
 | 12 | Eye-break assistance | A configurable reminder is based on session duration; the system does not inspect eye health or prove that a person looked away. |
 | 13–15 | Environment monitoring | Noise level (dBFS), temperature, and humidity are ingested. There is no light or pressure sensor; a camera-estimated light level is undecided. Binary occupancy gates scoring and warnings. The sound sensor publishes numeric levels. |
 | 16 | Study Condition Score | [Score v2](ARCHITECTURE.md#study-condition-score-v2) weights posture 35%, noise 30%, temperature 20%, and humidity 15%. An occupied desk and at least 50% available weight are required. The dashboard displays the available weight. |
@@ -47,7 +47,7 @@ Publishers may attach device identity and timestamps as supported by the adapter
 2. Mount the camera, install the pose model, and label independent examples of all five posture states, including failure cases.
 3. Verify that a fresh vision result changes a real output through MQTT. Confirm the buzzer is bounded and the gateway's command-expiry/watchdog prevents an old command remaining active after connection loss. Confirm the pan servo stays within its mechanical limits.
 4. Start the local broker and time-series deployment. Confirm actual gateway environment and vision publishers, and chair data through `chair_mqtt`, are logged and visible in Grafana.
-5. Measure accuracy/precision/recall/F1 on held-out labels, FPS on the named Pi and camera configuration, distance MAE over repeated reference trials, and end-to-end detection-to-actuation latency. Report trial count, units, setup, and failures.
+5. Measure accuracy/precision/recall/F1 on held-out labels, FPS on the named Pi and camera configuration, and end-to-end detection-to-actuation latency. Report trial count, units, setup, and failures.
 6. Configure the chosen AI provider and demonstrate a generated summary of aggregate statistics. Disconnect the provider and show monitoring continues.
 7. Produce the commercial comparison, SDG discussion, project presentation, and recorded end-to-end demo.
 
@@ -69,7 +69,7 @@ The design's face-free identity/card flow, mobile push notifications, advanced l
 | Smart Chair | [Okumans/chair](https://github.com/Okumans/chair) v1.1, `chair-mqtt` release wheel (uv) | Tested in its own repository; FocusGuard's `ChairClient` adapter is covered by [tests/test_chair.py](../tests/test_chair.py) and, with a local Mosquitto, [tests/test_chair_broker.py](../tests/test_chair_broker.py). No physical chair was exercised |
 | Local pose and actuator guards | Pi gateway removed; replacement pending | The backend's posture debounce/calibration is covered by [tests/test_posture.py](../tests/test_posture.py); Pi-side command-expiry checks return with the new gateway |
 | Broker, InfluxDB, Grafana deployment | [infrastructure/compose.yaml](../infrastructure/compose.yaml) | Docker startup and live data queries required on the deployment host |
-| Accuracy/F1, FPS, distance MAE, latency | [evaluation/](../evaluation/) | [tests/test_evaluation.py](../tests/test_evaluation.py) verifies known metrics, input validation, and synthetic provenance. Real measurements and ground-truth labels remain required. |
+| Accuracy/F1, FPS, latency | [evaluation/](../evaluation/) | [tests/test_evaluation.py](../tests/test_evaluation.py) verifies known metrics, input validation, and synthetic provenance. Real measurements and ground-truth labels remain required. |
 
 Run `python -m unittest discover -s tests -v` after installing the backend dependencies. The tests use an isolated in-memory store, explicit engine timestamps, disabled broker/time-series adapters, and a mocked AWS client. They never operate a physical output or contact an AI service.
 

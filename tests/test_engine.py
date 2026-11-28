@@ -3,11 +3,10 @@
 from copy import deepcopy
 import unittest
 
-from backend.engine import CHAIR_MOVEMENT_SOURCE, CHAIR_SOURCE, DISTANCE_SOURCE, FocusGuardEngine, iso
+from backend.engine import CHAIR_MOVEMENT_SOURCE, CHAIR_SOURCE, FocusGuardEngine, iso
 from backend.storage import Store
 
 
-NODE_B = "focusguard/nodeB/environment"
 ENVIRONMENT = "focusguard/gateway/environment"
 VISION = "focusguard/gateway/vision"
 
@@ -16,9 +15,7 @@ def observed_desk(**changes):
     """A fully observed desk; overrides are sensor fields, not simulator states."""
     telemetry = {
         CHAIR_SOURCE: {"occupied": 1},
-        DISTANCE_SOURCE: {"distance_cm": 60},
-        NODE_B: {"motion": False, "noise_db": 42, "noise_level": .2},
-        ENVIRONMENT: {"temperature_c": 25, "humidity_percent": 50, "pressure_hpa": 1010, "lux": 400},
+        ENVIRONMENT: {"temperature_c": 25, "humidity_percent": 50, "noise_dbfs": -55},
         VISION: {"person_detected": True, "posture": "GOOD", "confidence": .95, "fps": 18, "vision_available": True},
     }
     for key, value in changes.items():
@@ -35,7 +32,7 @@ class EngineTests(unittest.TestCase):
         self.now = 1_000.0
         self.engine = FocusGuardEngine(self.store, mode="hardware", now=self.now)
         self.engine.patch_settings({
-            "posture_warning_seconds": 3, "distance_warning_seconds": 2,
+            "posture_warning_seconds": 3,
             "noise_warning_seconds": 3, "warning_cooldown_seconds": 10,
             "occupancy_pause_seconds": 3, "break_duration_seconds": 5,
             "break_interval_minutes": .1, "eye_break_interval_minutes": .1,
@@ -54,7 +51,7 @@ class EngineTests(unittest.TestCase):
     def events(self, event_type):
         return [e for e in self.store.events(10000) if e["event_type"] == event_type]
 
-    def test_normal_desk_starts_session_without_motion(self):
+    def test_normal_desk_starts_session(self):
         state = self.observe()
         self.assertEqual(state["occupancy"], "USER_PRESENT")
         self.assertEqual(state["session"]["state"], "ACTIVE")
@@ -83,28 +80,28 @@ class EngineTests(unittest.TestCase):
         self.observe(posture="SLOUCH")
         self.assertEqual(len(self.events("POSTURE_WARNING")), 2)
 
-    def test_distance_warning_reports_multimodal_agreement(self):
-        self.observe(3, distance_cm=28, posture="LEAN_FORWARD")
-        warnings = self.events("DISTANCE_WARNING")
-        self.assertEqual(len(warnings), 1)
-        self.assertIn("signals agree", warnings[0]["message"])
-        self.assertEqual(self.engine.session["too_close_events"], 1)
+    def test_forward_lean_is_a_posture_warning_without_any_distance_rule(self):
+        self.observe(4, posture="LEAN_FORWARD")
+        self.assertEqual(len(self.events("POSTURE_WARNING")), 1)
+        self.assertEqual(self.engine.session["slouch_events"], 1)
+        self.assertNotIn("distance_cm", self.engine.sensors)
+        self.assertNotIn("DISTANCE_WARNING", [rule["id"] for rule in self.engine.state(self.now)["rules"]])
 
     def test_noise_requires_sustained_level_and_does_not_record_audio(self):
-        self.observe(3, noise_db=66)
+        self.observe(3, noise_dbfs=-15)
         self.assertEqual(self.events("NOISE_WARNING"), [])
-        self.observe(noise_db=66)
+        self.observe(noise_dbfs=-15)
         self.assertEqual(len(self.events("NOISE_WARNING")), 1)
         self.assertFalse(self.engine.state(self.now)["privacy"]["audio_recording"])
 
     def test_absence_pauses_and_returns_without_posture_warning(self):
         self.observe()
         original = self.engine.session["id"]
-        away = {"occupied": 0, "person_detected": False, "posture": "SLOUCH", "motion": False}
+        away = {"occupied": 0, "person_detected": False, "posture": "SLOUCH"}
         state = self.observe(4, **away)
         self.assertEqual(state["occupancy"], "TEMPORARILY_AWAY")
         self.assertEqual(state["session"]["state"], "PAUSED")
-        self.assertEqual(state["actuators"]["lamp_percent"], 0)
+        self.assertFalse(state["actuators"]["buzzer"])
         self.assertEqual(self.events("POSTURE_WARNING"), [])
         paused_seconds = state["session"]["elapsed_seconds"]
         self.observe(5, **away)
@@ -124,27 +121,27 @@ class EngineTests(unittest.TestCase):
         self.assertEqual(saved["end_reason"], "absence_timeout")
 
     def test_explicit_camera_failure_clears_pose_but_other_sensors_continue(self):
-        self.observe(3, posture="SLOUCH", motion=True)
-        state = self.observe(5, posture="SLOUCH", motion=True, vision_available=False)
+        self.observe(3, posture="SLOUCH")
+        state = self.observe(5, posture="SLOUCH", vision_available=False)
         self.assertEqual(state["sensors"]["posture"], "UNKNOWN")
         self.assertIsNone(state["sensors"]["person_detected"])
         self.assertEqual(state["session"]["state"], "ACTIVE")
-        self.assertEqual(state["sensors"]["distance_cm"], 60)
+        self.assertEqual(state["sensors"]["temperature_c"], 25)
         self.assertEqual(self.events("POSTURE_WARNING"), [])
         self.assertEqual(len(self.events("VISION_OFFLINE")), 1)
 
     def test_low_confidence_pose_does_not_trigger_posture_alert(self):
-        state = self.observe(6, posture="SLOUCH", confidence=.2, motion=True)
+        state = self.observe(6, posture="SLOUCH", confidence=.2)
         self.assertEqual(state["sensors"]["posture"], "UNKNOWN")
         self.assertEqual(self.events("POSTURE_WARNING"), [])
         self.assertIsNone(state["score"]["components"]["posture"])
 
     def test_stale_camera_cannot_reuse_last_pose(self):
         self.engine.patch_settings({"sensor_stale_seconds": 2}, self.now)
-        self.observe(posture="SLOUCH", motion=True)
+        self.observe(posture="SLOUCH")
         for _ in range(6):
             self.now += 1
-            other_sources = observed_desk(motion=True)
+            other_sources = observed_desk()
             del other_sources[VISION]
             self.engine.step(self.now, other_sources)
         state = self.engine.state(self.now)
@@ -177,7 +174,7 @@ class EngineTests(unittest.TestCase):
         self.assertEqual(state["score"]["total"], 77.2)
         self.assertEqual(state["score"]["status"], "FAIR")
         self.assertAlmostEqual(sum(state["score"]["contributions"].values()), state["score"]["total"])
-        poor = self.observe(posture="SLOUCH", noise_db=75, temperature_c=32, humidity_percent=75)
+        poor = self.observe(posture="SLOUCH", noise_dbfs=-15, temperature_c=32, humidity_percent=75)
         self.assertEqual(poor["score"]["components"], {"noise": 0, "temperature": 50, "humidity": 50, "posture": 35})
         self.assertEqual(poor["score"]["total"], 29.8)
         self.assertEqual(poor["score"]["status"], "NEEDS ATTENTION")
@@ -185,16 +182,16 @@ class EngineTests(unittest.TestCase):
     def test_partial_snapshot_does_not_keep_omitted_reading_fresh(self):
         self.observe()
         self.now += 1
-        self.engine.step(self.now, {ENVIRONMENT: {"lux": 200, "humidity_percent": 53}})
+        self.engine.step(self.now, {ENVIRONMENT: {"noise_dbfs": -48, "humidity_percent": 53}})
         state = self.engine.state(self.now)
-        self.assertEqual(state["sensors"]["lux"], 200)
+        self.assertEqual(state["sensors"]["noise_dbfs"], -48)
         self.assertIsNone(state["sensors"]["temperature_c"])
         self.assertIsNone(state["score"]["components"]["temperature"])
         self.assertEqual(state["score"]["components"]["humidity"], 100)
         self.assertEqual(state["score"]["coverage_percent"], 80)
 
     def test_explicit_vacancy_vetoes_presence_when_other_inputs_disagree(self):
-        state = self.observe(4, occupied=0, motion=True, posture="SLOUCH")
+        state = self.observe(4, occupied=0, posture="SLOUCH")
         self.assertEqual(state["sensors"]["posture"], "SLOUCH")
         self.assertIsNone(state["session"])
         self.assertEqual(state["score"]["status"], "EMPTY")
@@ -204,26 +201,29 @@ class EngineTests(unittest.TestCase):
         self.assertEqual(self.events("POSTURE_WARNING"), [])
         self.assertEqual(self.store.history()[-1]["occupancy_input"], 0)
 
-    def test_confirmed_occupancy_gets_partial_score_and_legacy_noise_stays_relative(self):
+    def test_confirmed_occupancy_gets_partial_score_and_missing_noise_is_unavailable(self):
         state = self.observe(person_detected=False, posture="NO_PERSON", confidence=0)
         self.assertIsNotNone(state["session"])
         self.assertEqual(state["sensors"]["posture"], "NO_PERSON")
         self.assertEqual(state["score"]["total"], 100)
         self.assertEqual(state["score"]["coverage_percent"], 65)
-        state = self.observe(4, posture="UNKNOWN", noise_db=None, noise_level=.9)
+        state = self.observe(4, posture="UNKNOWN", noise_dbfs=None)
         self.assertEqual(state["score"]["status"], "UNAVAILABLE")
         self.assertIsNone(state["score"]["total"])
         self.assertIsNone(state["score"]["components"]["noise"])
         self.assertEqual(state["score"]["coverage_percent"], 35)
-        self.assertEqual(len(self.events("NOISE_WARNING")), 1)
+        # Missing data is never 0 dBFS (loud) or silence.
+        self.assertEqual(self.events("NOISE_WARNING"), [])
 
-    def test_missing_chair_occupancy_without_pir_is_not_presence(self):
-        state = self.observe(occupied=None)
+    def test_missing_chair_occupancy_needs_a_confident_camera_person(self):
+        state = self.observe(occupied=None, confidence=.3)
         self.assertEqual(state["occupancy"], "EMPTY")
         self.assertIsNone(state["session"])
+        state = self.observe(occupied=None, person_detected=False, posture="NO_PERSON")
+        self.assertEqual(state["occupancy"], "EMPTY")
 
-    def test_missing_chair_occupancy_falls_back_to_camera_and_pir_but_not_v2_scoring(self):
-        state = self.observe(occupied=None, motion=True)
+    def test_missing_chair_occupancy_falls_back_to_the_camera_alone_but_not_v2_scoring(self):
+        state = self.observe(occupied=None)
         self.assertEqual(state["occupancy"], "USER_PRESENT")
         self.assertIsNotNone(state["session"])
         self.assertIsNone(state["sensors"]["occupied"])
@@ -281,12 +281,15 @@ class EngineTests(unittest.TestCase):
             self.engine.ingest(CHAIR_MOVEMENT_SOURCE, {"gyro_x": 1}, self.now)
 
     def test_v1_settings_use_v2_defaults_when_loaded(self):
-        self.store.save_settings({"distance_min_cm": 30, "noise_threshold": .7,
+        self.store.save_settings({"posture_warning_seconds": 12, "distance_min_cm": 30, "noise_threshold": .7, "noise_warning_db": 65,
+                                  "light_target_lux": 400, "temperature_fan_c": 28,
                                   "weights": {"lighting": .1, "noise": .1, "thermal": .1, "posture": .2, "distance": .5}})
         restarted = FocusGuardEngine(self.store, mode="hardware", now=self.now)
-        self.assertEqual(restarted.settings["distance_min_cm"], 30)
-        self.assertEqual(restarted.settings["noise_threshold"], .7)
-        self.assertEqual(restarted.settings["noise_warning_db"], 65)
+        self.assertEqual(restarted.settings["posture_warning_seconds"], 12)
+        # Settings for hardware the desk does not have are dropped, not carried forward.
+        for removed in ("distance_min_cm", "noise_threshold", "noise_warning_db", "light_target_lux", "temperature_fan_c"):
+            self.assertNotIn(removed, restarted.settings)
+        self.assertEqual(restarted.settings["noise_warning_dbfs"], -20)
         self.assertEqual(restarted.settings["weights"], {"noise": .30, "temperature": .20, "humidity": .15, "posture": .35})
 
     def test_manual_pause_is_not_undone_by_presence_and_time_excludes_pause(self):
@@ -336,21 +339,11 @@ class EngineTests(unittest.TestCase):
         self.assertIsNotNone(self.engine.session)
         self.assertNotEqual(self.engine.session["id"], ended["id"])
 
-    def test_lighting_fan_hysteresis_and_manual_control_then_automatic_restore(self):
-        state = self.observe(lux=0, temperature_c=29)
-        self.assertEqual(state["actuators"]["lamp_percent"], 100)
-        self.assertTrue(state["actuators"]["fan"])
-        self.observe(temperature_c=27.5)
-        self.assertTrue(self.engine.actuators["fan"])
-        self.observe(temperature_c=26.5)
-        self.assertFalse(self.engine.actuators["fan"])
-        self.engine.set_actuators({"lamp_mode": "manual", "lamp_percent": 35, "fan_mode": "manual", "fan": True}, self.now)
-        state = self.observe(lux=800, temperature_c=20)
-        self.assertEqual(state["actuators"]["lamp_percent"], 35)
-        self.assertTrue(state["actuators"]["fan"])
-        result = self.engine.set_actuators({"lamp_mode": "auto", "fan_mode": "auto"}, self.now)
-        self.assertEqual(result["lamp_percent"], 0)
-        self.assertFalse(result["fan"])
+    def test_buzzer_is_the_only_output(self):
+        state = self.observe(temperature_c=35)
+        self.assertEqual(state["actuators"], {"buzzer": False})
+        self.assertFalse(hasattr(self.engine, "set_actuators"))
+        self.assertNotIn("lamp_percent", self.store.history()[-1])
 
     def test_mode_change_ends_session_and_clears_simulator_readings(self):
         self.engine.set_mode("demo", self.now)
@@ -359,7 +352,7 @@ class EngineTests(unittest.TestCase):
         self.now += 1
         state = self.engine.set_mode("hardware", self.now)
         self.assertIsNone(state["session"])
-        self.assertIsNone(state["sensors"]["lux"])
+        self.assertIsNone(state["sensors"]["temperature_c"])
         self.assertEqual(state["score"]["coverage_percent"], 0)
         self.assertEqual(self.store.get_session(previous_id)["end_reason"], "mode_changed")
 
@@ -368,36 +361,53 @@ class EngineTests(unittest.TestCase):
         session = deepcopy(self.engine.session)
         session.update(frame="secret", audio="speech", user_id="person", samples=[observed_desk()], note="untrusted text")
         aggregates = self.engine.session_aggregates(session)
-        allowed = {"session_minutes", "study_condition_score", "good_posture_percent", "slouch_events", "too_close_events", "breaks", "average_lux", "noise_warning_minutes", "average_temperature"}
+        allowed = {"session_minutes", "study_condition_score", "good_posture_percent", "slouch_events", "breaks", "noise_warning_minutes", "average_temperature"}
         self.assertEqual(set(aggregates), allowed)
+        self.assertEqual(len(aggregates), 7)
         self.assertTrue(all(value is None or isinstance(value, (float, int)) for value in aggregates.values()))
         self.assertFalse(self.engine.state(self.now)["privacy"]["cloud_ai_consent"])
 
     def test_invalid_telemetry_is_rejected_without_poisoning_fresh_state(self):
         self.observe()
         cases = [
-            ("wrong/topic", {"lux": 10}),
-            (ENVIRONMENT, {"lux": float("nan")}),
-            (ENVIRONMENT, {"lux": float("inf")}),
-            (ENVIRONMENT, {"lux": True}),
+            ("wrong/topic", {"temperature_c": 10}),
+            (ENVIRONMENT, {"temperature_c": float("nan")}),
+            (ENVIRONMENT, {"temperature_c": float("inf")}),
+            (ENVIRONMENT, {"temperature_c": True}),
+            # dBFS is relative to digital full scale, so it is never positive.
+            (ENVIRONMENT, {"noise_dbfs": 3}),
+            # Removed hardware: no BH1750, BME280 pressure, analog dB or Node B.
+            (ENVIRONMENT, {"lux": 10}),
+            (ENVIRONMENT, {"pressure_hpa": 1010}),
+            (ENVIRONMENT, {"noise_db": 40}),
+            (ENVIRONMENT, {"temperature_c": 20, "sensor_status": {"bme280": True}}),
+            ("focusguard/nodeB/environment", {"motion": True}),
             # Node A is removed; chair data is internal and never MQTT/HTTP telemetry.
             ("focusguard/nodeA/user", {"occupied": 1}),
             (CHAIR_SOURCE, {"occupied": 1}),
-            (DISTANCE_SOURCE, {"distance_cm": 60}),
-            (NODE_B, {"noise_db": -20}),
-            (NODE_B, {"gyro_x": 3}),
+            ("legacy_distance", {"distance_cm": 60}),
+            (ENVIRONMENT, {"distance_cm": 60}),
+            (ENVIRONMENT, {"gyro_x": 3}),
             (VISION, {"posture": "FOCUSED"}),
             (VISION, {"posture": "GOOD", "frame": "bytes"}),
-            (NODE_B, {"noise_level": .2, "audio": "bytes"}),
+            (ENVIRONMENT, {"noise_dbfs": -40, "audio": "bytes"}),
             (VISION, {"posture": "GOOD", "timestamp": "2026-10-24T00:00:00"}),
-            (ENVIRONMENT, {"lux": 10, "timestamp": iso(self.now + 31)}),
+            (ENVIRONMENT, {"temperature_c": 10, "timestamp": iso(self.now + 31)}),
         ]
         for topic, payload in cases:
             with self.subTest(topic=topic, payload=payload):
                 with self.assertRaises(ValueError):
                     self.engine.ingest(topic, payload, self.now)
-        self.assertEqual(self.engine.sensors["lux"], 400)
+        self.assertEqual(self.engine.sensors["temperature_c"], 25)
         self.assertEqual(self.engine.metrics["invalid_messages"], len(cases))
+
+    def test_gateway_diagnostics_are_validated_and_discarded(self):
+        self.observe()
+        self.engine.ingest(ENVIRONMENT, {"temperature_c": 24, "humidity_percent": 50, "noise_dbfs": -40, "uptime_ms": 5,
+                                         "sample_count": 3, "sensor_status": {"dht11": True, "microphone": False}}, self.now)
+        self.engine.step(self.now)
+        self.assertEqual(self.engine.sensors["noise_dbfs"], -40)
+        self.assertNotIn("sensor_status", self.engine.sensors)
 
     def test_injected_chair_occupancy_is_validated(self):
         self.observe()
@@ -408,25 +418,24 @@ class EngineTests(unittest.TestCase):
                     self.engine.step(self.now, {CHAIR_SOURCE: payload})
         self.now += 1
         with self.assertRaises(ValueError):
-            self.engine.step(self.now, {DISTANCE_SOURCE: {"distance_cm": -1}})
+            self.engine.step(self.now, {"legacy_distance": {"distance_cm": 60}})
 
     def test_old_captured_reading_cannot_become_fresh_on_receipt(self):
-        self.engine.ingest(ENVIRONMENT, {"lux": 350, "timestamp": iso(self.now - 100)}, self.now)
+        self.engine.ingest(ENVIRONMENT, {"temperature_c": 22, "timestamp": iso(self.now - 100)}, self.now)
         self.engine.step(self.now)
-        self.assertIsNone(self.engine.sensors["lux"])
-        self.engine.ingest(ENVIRONMENT, {"lux": 400, "timestamp": iso(self.now)}, self.now)
+        self.assertIsNone(self.engine.sensors["temperature_c"])
+        self.engine.ingest(ENVIRONMENT, {"temperature_c": 25, "timestamp": iso(self.now)}, self.now)
         with self.assertRaises(ValueError):
-            self.engine.ingest(ENVIRONMENT, {"lux": 1, "timestamp": iso(self.now - 1)}, self.now)
+            self.engine.ingest(ENVIRONMENT, {"temperature_c": 1, "timestamp": iso(self.now - 1)}, self.now)
 
-    def test_settings_and_manual_controls_validate_atomically(self):
+    def test_settings_validate_atomically(self):
         original = deepcopy(self.engine.settings)
-        for patch in [{"distance_min_cm": 90}, {"posture_warning_seconds": float("nan")}, {"cloud_ai_consent": "yes"}, {"weights": {"posture": 1}}, {"secret": "value"}]:
+        for patch in [{"distance_min_cm": 40}, {"distance_warning_seconds": 5}, {"posture_warning_seconds": float("nan")}, {"cloud_ai_consent": "yes"},
+                      {"weights": {"posture": 1}}, {"secret": "value"}, {"noise_warning_dbfs": 5},
+                      {"light_target_lux": 400}, {"temperature_fan_c": 28}, {"noise_warning_db": 65}]:
             with self.subTest(patch=patch), self.assertRaises(ValueError):
                 self.engine.patch_settings(patch, self.now)
             self.assertEqual(self.engine.settings, original)
-        for control in [{"lamp_percent": 80}, {"lamp_mode": "manual", "lamp_percent": 101}, {"fan_mode": "manual", "fan": 1}, {"buzzer": True}]:
-            with self.subTest(control=control), self.assertRaises(ValueError):
-                self.engine.set_actuators(control, self.now)
 
     def test_clock_regression_is_rejected_and_restart_closes_unfinished_session(self):
         self.observe(3)

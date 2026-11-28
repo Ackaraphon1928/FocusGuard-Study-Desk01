@@ -34,7 +34,6 @@ def summary(values: list[float]) -> dict | None:
 def evaluate(rows: list[dict]) -> dict:
     allowed_labels = {"GOOD", "SLOUCH", "LEAN_FORWARD", "LEAN_LEFT_RIGHT", "NO_PERSON", "UNKNOWN"}
     pairs = []
-    distances = []
     latencies = []
     inference_times = []
     timestamps = []
@@ -46,11 +45,6 @@ def evaluate(rows: list[dict]) -> dict:
                 if expected not in allowed_labels or predicted not in allowed_labels:
                     raise ValueError("Unknown/missing posture label; supply predicted_posture")
                 pairs.append((expected, predicted))
-            reference, distance = number(row, "distance_reference_cm"), number(row, "distance_cm")
-            if reference is not None and distance is not None:
-                if reference < 0 or distance < 0:
-                    raise ValueError("Distances must be nonnegative")
-                distances.append(abs(reference - distance))
             latency = number(row, "latency_ms")
             if latency is not None:
                 if latency < 0:
@@ -92,7 +86,6 @@ def evaluate(rows: list[dict]) -> dict:
         raise ValueError("frame_timestamp must be strictly increasing within one capture; do not combine runs")
     return {
         "rows": len(rows), "classification": classification,
-        "distance": {"samples": len(distances), "mae_cm": mean(distances)} if distances else None,
         "latency_ms": summary(latencies), "inference_ms": summary(inference_times),
         "capture_fps": (len(timestamps) - 1) / (timestamps[-1] - timestamps[0]) if len(timestamps) > 1 else None,
         "capture_frames": len(timestamps),
