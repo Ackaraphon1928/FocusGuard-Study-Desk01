@@ -46,7 +46,7 @@ python infrastructure/setup.py
 docker compose --env-file infrastructure/.env -f infrastructure/compose.yaml up --build -d
 ```
 
-The Smart Chair firmware and its Pi bridge are built and run from the [Smart Chair repository](https://github.com/Okumans/chair) (see its README); FocusGuard does not yet consume chair data in hardware mode because the `chair_mqtt` adapter is pending. Run the backend with the Pi camera as described in the hardware guide. The former `raspberry_pi/` gateway has been removed; a replacement for the DHT11, I2S microphone, buzzer and servo is pending.
+The Smart Chair firmware and its Pi bridge are built and run from the [Smart Chair repository](https://github.com/Okumans/chair) (see its README); In hardware mode FocusGuard consumes it through `chair_mqtt.ChairClient` once `CHAIR_ENABLED=true` and the `CHAIR_*` settings are set (see the hardware guide). Run the backend with the Pi camera as described in the hardware guide. The former `raspberry_pi/` gateway has been removed; a replacement for the DHT11, I2S microphone, buzzer and servo is pending.
 
 The local stack exposes the app at port 8000, Grafana at port 3001, and InfluxDB at port 8086. Broker/API ports initially bind to loopback; follow the guide's authenticated LAN setup before connecting remote nodes. Start the broker, configure the backend integration, then run gateway environment acquisition, pose estimation, and the actuator adapter. Keep broker credentials out of committed files.
 

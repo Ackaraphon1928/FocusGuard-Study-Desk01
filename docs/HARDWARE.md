@@ -4,7 +4,7 @@ The dashboard defaults to simulated telemetry. Camera capture, MediaPipe inferen
 
 ## Selected stack and hardware
 
-- **Smart Chair** (separate project, [github.com/Okumans/chair](https://github.com/Okumans/chair); the backend installs its v1.1 `chair-mqtt` wheel): ESP32-C3 SuperMini with a two-wire digital seat-occupancy contact and an MPU6050, encrypted ESP-NOW to an ESP32-S3 gateway, UART to a Pi bridge, MQTT 5. Its wiring, firmware, protocol and bridge deployment are documented in that repository, not here. FocusGuard consumes it only through the `chair_mqtt` library; that adapter is not implemented yet. The former Node A (FSR divider, VL53L0X ToF, optional MPU-6050 over Wi-Fi MQTT) has been removed.
+- **Smart Chair** (separate project, [github.com/Okumans/chair](https://github.com/Okumans/chair); the backend installs its v1.1 `chair-mqtt` wheel): ESP32-C3 SuperMini with a two-wire digital seat-occupancy contact and an MPU6050, encrypted ESP-NOW to an ESP32-S3 gateway, UART to a Pi bridge, MQTT 5. Its wiring, firmware, protocol and bridge deployment are documented in that repository, not here. FocusGuard consumes it only through the `chair_mqtt` library (`backend/chair.py`). The former Node A (FSR divider, VL53L0X ToF, optional MPU-6050 over Wi-Fi MQTT) has been removed.
 - **Raspberry Pi 4/5, 64-bit Raspberry Pi OS Bookworm, Python 3.11**, USB camera or Pi CSI camera, a **DHT11** temperature/humidity sensor and an **I2S MEMS microphone**. All desk sensing other than the chair is on the Pi; there are no separate ESP32 sensor nodes, no PIR, no pressure sensor and no light sensor.
 - Outputs: a **buzzer** with a transistor driver and a **pan servo** for the camera on hardware PWM. There is no lamp and no fan.
 - **Mosquitto 2, FastAPI, SQLite, InfluxDB 2.7 and Grafana 11** hosted locally. SQLite retains sessions/settings during time-series outages. AWS Bedrock is an optional summary provider after the dashboard's aggregate-sharing setting is enabled.
@@ -66,7 +66,24 @@ Chair occupancy and movement come from the Smart Chair, not from FocusGuard firm
 - Occupancy is a debounced digital seat contact reported as reliable events (`OCCUPIED`, `VACATED`, `STATE_SYNC`, `HEARTBEAT`), not a 1 Hz stream. A vacant chair deep-sleeps and can be silent for up to its heartbeat interval (900 s by default).
 - Movement is raw MPU6050 accelerometer and gyroscope counts (±2 g, ±250 °/s), sampled at 25 Hz only while occupied and sent only while the chair is moving. There is no movement data for an empty chair.
 - The chair has no wall clock; the Pi bridge records receipt times.
-- FocusGuard must use `chair_mqtt.ChairClient` (installed by uv from the pinned release wheel) and must not subscribe to the chair's `smartchair/v1/...` topics directly. That adapter is not implemented yet, so hardware mode shows chair occupancy and movement as unavailable.
+- FocusGuard uses `chair_mqtt.ChairClient` (installed by uv from the pinned release wheel) and never subscribes to the chair's `smartchair/v1/...` topics directly.
+
+To connect the backend, set these in `backend/.env`. `CHAIR_NODE_ID`, `CHAIR_BRIDGE_ID` and `CHAIR_CONSUMER_ID` must match the Pi bridge's configuration; the bridge accepts receipts only from that consumer ID.
+
+| Setting | Default / purpose |
+| --- | --- |
+| `CHAIR_ENABLED` | `false`; `true` starts the chair client with the API |
+| `CHAIR_NODE_ID` / `CHAIR_BRIDGE_ID` | Required chair node and Pi bridge IDs |
+| `CHAIR_CONSUMER_ID` | `focusguard-backend` |
+| `CHAIR_MQTT_HOST` / `CHAIR_MQTT_PORT` | `127.0.0.1` / `8883`; an MQTT 5 broker |
+| `CHAIR_MQTT_CLIENT_ID` | `focusguard-chair`; keep it stable so the broker session survives restarts |
+| `CHAIR_MQTT_CA_FILE` | Broker CA certificate; omitted uses the system trust store |
+| `CHAIR_MQTT_USERNAME` / `CHAIR_MQTT_PASSWORD` | Optional broker credentials, never returned to the browser |
+| `CHAIR_MQTT_PLAINTEXT` | `false`; `true` disables TLS and is accepted only for a loopback broker |
+| `CHAIR_DB` | `data/chair.sqlite3`; the library's durable receipt and fact store |
+| `CHAIR_HEARTBEAT_S` / `CHAIR_MOVEMENT_BATCH_S` | `900` / `3`; match the chair configuration. Occupancy stays valid for `2 × heartbeat + 60 s`; movement expires about `batch + 2 s` after its last batch |
+
+Chair facts reach the engine only in hardware mode. Occupancy becomes unavailable when its horizon passes, the bridge reports offline, or the client has lost the broker for 30 seconds; presence then falls back to the camera. `/api/state` reports `health.chair` (`disabled`, `misconfigured`, `connecting`, `connected`, `bridge_offline` or `error`) and a `chair` diagnostics object.
 
 ## Install the Raspberry Pi runtime
 

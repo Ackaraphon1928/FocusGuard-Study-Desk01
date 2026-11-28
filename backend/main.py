@@ -18,6 +18,7 @@ from fastapi.responses import HTMLResponse, JSONResponse, Response, StreamingRes
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field
 
+from .chair import ChairAdapter
 from .config import BACKEND_DIR, configured_path, database_path, load_backend_env
 from .engine import FocusGuardEngine
 from .integrations import InfluxWriter, MqttBridge, SummaryService
@@ -102,6 +103,8 @@ class Runtime:
         self.mqtt = MqttBridge(self.engine)
         self.influx = InfluxWriter()
         self.summary = SummaryService(self.engine)
+        # The Smart Chair is reached only through chair_mqtt.ChairClient.
+        self.chair = ChairAdapter.from_env(self.engine, self.influx.enqueue)
         self.tick_count = 0
         self.last_error = None
         self.event_cursor = self.store.latest_event_cursor()
@@ -196,6 +199,8 @@ class Runtime:
         state["health"].update(mqtt="demo" if self.engine.mode == "demo" else self.mqtt.status, influxdb=self.influx.status, ai="consent_required" if not self.engine.settings["cloud_ai_consent"] else self.summary.last_status, service="running" if not self.last_error else "degraded")
         state["health"]["influx_pending"] = len(self.influx.pending)
         state["health"]["influx_dropped"] = self.influx.dropped
+        state["health"]["chair"] = self.chair.status
+        state["chair"] = self.chair.snapshot()
         state["actuator_ack"] = self.mqtt.last_ack
         snapshot = self.vision_input.snapshot()
         state["vision_runtime"] = {key: snapshot[key] for key in ("status", "delegate", "cameraIndex", "view", "previewEnabled")}
@@ -205,6 +210,7 @@ class Runtime:
     async def loop(self):
         while True:
             try:
+                self.chair.tick(time.time())
                 point = self.engine.step(time.time())
                 if point:
                     self.influx.enqueue(point)
@@ -230,6 +236,7 @@ def create_app(db_path=None, mode=None, background=True, frontend_dir=None, visi
         application.state.runtime = runtime
         runtime.mqtt.start()
         runtime.influx.start()
+        await runtime.chair.start()
         point = runtime.engine.step(time.time())
         if point:
             runtime.influx.enqueue(point)
@@ -252,6 +259,7 @@ def create_app(db_path=None, mode=None, background=True, frontend_dir=None, visi
                 with suppress(asyncio.CancelledError):
                     await task
             runtime.mqtt.stop()
+            await runtime.chair.stop()
             await runtime.process_events()
             await runtime.wait_summaries()
             await runtime.process_events()
@@ -455,6 +463,9 @@ def create_app(db_path=None, mode=None, background=True, frontend_dir=None, visi
                 runtime().engine.actuators.update(lamp_percent=0, fan=False, buzzer=False)
                 runtime().mqtt.publish(time.time())
             result = runtime().engine.set_mode(data.mode, time.time())
+            if data.mode == "hardware":
+                runtime().chair.resync(time.time())
+                result = runtime().engine.state(time.time())
             await runtime().process_events()
             return result
 

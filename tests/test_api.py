@@ -42,8 +42,7 @@ class ApiTests(unittest.TestCase):
         self.now += 1
         for topic, payload in observed_desk(**changes).items():
             if topic not in TOPICS:
-                # Chair data is not HTTP/MQTT telemetry; inject it as the future
-                # chair_mqtt adapter would.
+                # Chair data is not HTTP/MQTT telemetry; inject it directly.
                 self.runtime.engine.step(self.now, {topic: payload})
                 continue
             response = self.client.post("/api/telemetry", json={"topic": topic, "payload": payload})

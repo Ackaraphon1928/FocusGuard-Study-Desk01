@@ -3,7 +3,7 @@
 from copy import deepcopy
 import unittest
 
-from backend.engine import CHAIR_SOURCE, DISTANCE_SOURCE, FocusGuardEngine, iso
+from backend.engine import CHAIR_MOVEMENT_SOURCE, CHAIR_SOURCE, DISTANCE_SOURCE, FocusGuardEngine, iso
 from backend.storage import Store
 
 
@@ -234,17 +234,51 @@ class EngineTests(unittest.TestCase):
         self.engine.patch_settings({"sensor_stale_seconds": 2}, self.now)
         self.observe()
         self.now += 1
-        self.engine.step(self.now, {CHAIR_SOURCE: {"occupied": 1, "gyro_x": 2, "gyro_y": -3, "gyro_z": 4}})
+        self.engine.step(self.now, {CHAIR_SOURCE: {"occupied": 1}, CHAIR_MOVEMENT_SOURCE: {"gyro_x": 2, "gyro_y": -3, "gyro_z": 4}})
         self.assertEqual(self.engine.sensors["gyro_z"], 4)
         self.assertEqual(self.engine.score["total"], 100)
         self.now += 1
-        self.engine.step(self.now, {CHAIR_SOURCE: {"occupied": 1, "gyro_x": 120}})
+        self.engine.step(self.now, {CHAIR_SOURCE: {"occupied": 1}, CHAIR_MOVEMENT_SOURCE: {"gyro_x": 120}})
         point = self.store.history()[-1]
         self.assertEqual([point[axis] for axis in ("gyro_x", "gyro_y", "gyro_z")], [None, None, None])
         self.assertEqual(point["score_version"], 2)
         self.now += 3
         self.engine.step(self.now)
         self.assertTrue(all(self.engine.sensors[axis] is None for axis in ("gyro_x", "gyro_y", "gyro_z")))
+
+    def test_chair_movement_is_unavailable_unless_the_chair_reports_occupied(self):
+        self.observe()
+        self.now += 1
+        self.engine.step(self.now, {CHAIR_SOURCE: {"occupied": 0}, CHAIR_MOVEMENT_SOURCE: {"gyro_x": 5, "gyro_y": 5, "gyro_z": 5}})
+        self.assertTrue(all(self.engine.sensors[axis] is None for axis in ("gyro_x", "gyro_y", "gyro_z")))
+        self.assertEqual(self.engine.sensors["occupied"], 0)
+        self.assertEqual([d["id"] for d in self.engine.state(self.now)["devices"]].count("chair"), 1)
+
+    def test_internal_source_expiry_replaces_sensor_stale_seconds(self):
+        # Chair occupancy is event-driven: valid until its own horizon, not 15 s.
+        self.engine.ingest_internal(CHAIR_SOURCE, {"occupied": 1}, self.now, captured=self.now, valid_until=self.now + 1860)
+        self.now += 600
+        self.engine.step(self.now)
+        self.assertEqual(self.engine.sensors["occupied"], 1)
+        chair = next(d for d in self.engine.state(self.now)["devices"] if d["id"] == "chair")
+        self.assertEqual(chair["status"], "online")
+        self.now += 1261
+        self.engine.step(self.now)
+        self.assertIsNone(self.engine.sensors["occupied"])
+        self.engine.ingest_internal(CHAIR_SOURCE, {"occupied": 0}, self.now, captured=self.now, valid_until=self.now + 1860)
+        self.engine.clear_internal(CHAIR_SOURCE)
+        self.engine.step(self.now)
+        self.assertIsNone(self.engine.sensors["occupied"])
+
+    def test_internal_ingest_rejects_topics_and_future_observations(self):
+        with self.assertRaises(ValueError):
+            self.engine.ingest_internal(ENVIRONMENT, {"temperature_c": 20}, self.now)
+        with self.assertRaises(ValueError):
+            self.engine.ingest_internal(CHAIR_SOURCE, {"occupied": 1}, self.now, captured=self.now + 31)
+        with self.assertRaises(ValueError):
+            self.engine.ingest_internal(CHAIR_SOURCE, {"occupied": 1}, self.now, valid_until=float("nan"))
+        with self.assertRaises(ValueError):
+            self.engine.ingest(CHAIR_MOVEMENT_SOURCE, {"gyro_x": 1}, self.now)
 
     def test_v1_settings_use_v2_defaults_when_loaded(self):
         self.store.save_settings({"distance_min_cm": 30, "noise_threshold": .7,

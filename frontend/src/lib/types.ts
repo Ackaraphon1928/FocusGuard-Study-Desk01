@@ -183,7 +183,9 @@ export interface DeskState {
     service?: string;
     influx_pending?: number;
     influx_dropped?: number;
+    chair?: ChairStatus;
   };
+  chair?: ChairSnapshot;
   actuator_ack: {
     timestamp: string;
     command_id: string;
@@ -191,6 +193,23 @@ export interface DeskState {
     fan: boolean | null;
     buzzer: boolean | null;
   } | null;
+}
+
+export type ChairStatus = 'disabled' | 'misconfigured' | 'starting' | 'connecting' | 'connected' | 'bridge_offline' | 'error';
+
+/** Smart Chair adapter diagnostics (backend/chair.py); values are as the chair reports them. */
+export interface ChairSnapshot {
+  status: ChairStatus;
+  bridge_online: boolean | null;
+  last_fact: { type: string; occupied: boolean; boot_id: string; seq: number } | null;
+  battery_mv: number | null;
+  health_flags: number | null;
+  occupancy_valid_until: number | null;
+  facts: number;
+  ignored_facts: number;
+  movement_batches: number;
+  movement_batches_lost: number;
+  command_errors: number;
 }
 
 export interface HistoryPoint {

@@ -333,11 +333,17 @@ Subscriptions: `focusguard/gateway/environment`, `focusguard/gateway/vision`, an
 Chair occupancy and movement are not MQTT telemetry of this API. The Smart Chair
 ([github.com/Okumans/chair](https://github.com/Okumans/chair)) publishes on its own MQTT 5 namespace through its Pi
 bridge, and the backend must consume it only through the `chair_mqtt` library
-(`ChairClient`, installed as the `chair-mqtt` uv dependency). The engine keeps an
-internal chair source (`backend.engine.CHAIR_SOURCE`: integer `occupied` `0`/`1`
-and a `gyro_x`, `gyro_y`, `gyro_z` triad in °/s) that MQTT and `/api/telemetry`
-reject. The `ChairClient` adapter that will feed it is not implemented yet, so in
-hardware mode chair occupancy and movement remain unavailable. The former
+(`ChairClient`, installed as the `chair-mqtt` uv dependency), which
+`backend/chair.py` runs when `CHAIR_ENABLED=true` (see the hardware guide for the
+`CHAIR_*` settings). The engine keeps two internal chair sources that MQTT and
+`/api/telemetry` reject: `backend.engine.CHAIR_SOURCE` (integer `occupied`
+`0`/`1`) and `CHAIR_MOVEMENT_SOURCE` (a `gyro_x`, `gyro_y`, `gyro_z` triad in °/s,
+shown only while the chair reports occupied). The adapter feeds them through
+`engine.ingest_internal(source, payload, now, captured=..., valid_until=...)`, so
+occupancy stays valid for `2 × heartbeat + 60 s` rather than `sensor_stale_seconds`,
+and clears them with `engine.clear_internal(source)` when the bridge or broker is
+lost. `health.chair` reports the client status and `chair` in `/api/state` holds
+the latest fact, battery and health flags as reported, and fact counters. The former
 `focusguard/nodeA/user` topic is removed and rejected.
 
 The gateway environment accepts `temperature_c`
