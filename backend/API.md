@@ -296,7 +296,7 @@ bounded warning buzzer. These are configurable engineering rules, not universal 
 | FOCUSGUARD_FRONTEND_DIST | `../frontend/dist` relative to `backend/`; override with an absolute or backend-relative path |
 | VISION_AUTOSTART | `false`; true starts direct camera capture at startup in hardware mode only |
 | CALIBRATION_FILE | Optional local numeric baseline file. Restore only when schema/view validate; save atomically after explicit calibration completes. Absent means memory-only calibration |
-| CAMERA_BACKEND | `opencv` for USB/default camera, or `picamera2` for the configured CSI stack |
+| HARDWARE_PROFILE | `pi` uses the CSI camera (Picamera2); `laptop` (or `none`, which also disables the servo and tracker) uses the OpenCV camera. Auto-detected when unset |
 | CAMERA_INDEX / CAMERA_VIEW | `0` / `front` for headless autostart; dashboard Start supplies its own choices |
 | CAMERA_WIDTH / CAMERA_HEIGHT | `640` / `480` capture request; actual dimensions depend on the driver |
 | VISION_DELEGATE | `cpu` default; `gpu` or `auto` attempts GPU with logged CPU fallback |

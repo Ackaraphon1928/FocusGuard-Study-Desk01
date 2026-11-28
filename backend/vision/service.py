@@ -2,114 +2,169 @@
 from __future__ import annotations
 
 from collections import deque
+from collections.abc import Callable, Sequence
 from copy import deepcopy
 from datetime import datetime, timezone
+import importlib
 import logging
 import math
 import os
+from pathlib import Path
 from queue import Empty, SimpleQueue
 from threading import Condition, Event, RLock, Thread, current_thread
 import time
-from typing import Callable, Any
+from typing import Any, Protocol, TypeAlias, TypedDict, cast
+
+import numpy as np
+from numpy.typing import NDArray
 
 from ..config import configured_path
+from ..hardware.camera.opencv import OpenCVCameraSource
+from ..hardware.camera.picamera import PiCameraSource
+from ..hardware.factory import camera_settings
+from ..hardware.interfaces import FrameSource, PanServo
 from .model import ensure_model
-from .calibration import load_calibration, save_calibration
+# These modules are typed in a later task; their untyped signatures are called through narrow casts below.
+from .calibration import load_calibration, save_calibration  # pyright: ignore[reportUnknownVariableType] -- untyped until the vision modules are annotated
+from .pan_subject import choose_subject, subject_center_x, tracking_error
 from .posture import PostureClassifier
-from .subject import subject_ambiguous
+from .subject import subject_ambiguous  # pyright: ignore[reportUnknownVariableType] -- untyped until the vision modules are annotated
 from .browser_frames import decode_jpeg, validate_jpeg
+from .tracker import PanTracker, TrackerOutput
 
 
 logger = logging.getLogger("focusguard.vision")
 _CONNECTIONS = ((0, 7), (0, 8), (7, 11), (8, 12), (11, 12), (11, 13),
                 (13, 15), (12, 14), (14, 16), (11, 23), (12, 24), (23, 24),
                 (23, 25), (25, 27), (24, 26), (26, 28))
+_MAX_READ_MISSES = 10  # consecutive empty reads before the camera counts as disconnected
+
+# Classifier results, state and metadata are plain JSON-like dicts; the classifier
+# modules are typed in a later task, so their values stay Any at this boundary.
+Record: TypeAlias = dict[str, Any]
+Landmarks: TypeAlias = list[list[dict[str, float]]]
+RGBFrame: TypeAlias = NDArray[np.uint8]
 
 
-def unavailable_metadata() -> dict:
+class PoseLandmarks(TypedDict):
+    landmarks: Landmarks
+    worldLandmarks: Landmarks
+
+
+class PoseInference(Protocol):
+    def detect(self, rgb: RGBFrame, timestamp_ms: int) -> PoseLandmarks: ...
+
+    def close(self) -> None: ...
+
+
+class _Classifier(Protocol):
+    """The slice of PostureClassifier the worker uses."""
+
+    def update(self, frame: Record) -> Record: ...
+
+    def start_calibration(self) -> None: ...
+
+    def set_view(self, view: str) -> None: ...
+
+    def export_calibration(self) -> Record: ...
+
+    def load_calibration(self, payload: Record) -> None: ...
+
+
+CameraFactory: TypeAlias = Callable[[int, str], FrameSource]
+InferenceFactory: TypeAlias = Callable[[Path, str], PoseInference]
+
+
+_subject_ambiguous = cast(Callable[[Record, int], bool], subject_ambiguous)
+
+
+def _valid_camera_index(value: object) -> bool:
+    """Callers outside the type system (HTTP) are validated at runtime."""
+    return isinstance(value, int) and not isinstance(value, bool) and 0 <= value <= 16
+
+
+def _positive_finite(value: object) -> bool:
+    return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value) and value > 0
+
+
+def _section(record: Record, key: str) -> Record:
+    """A nested result dict, or an empty one when it is absent or null."""
+    value = record.get(key)
+    return cast(Record, value) if isinstance(value, dict) else {}
+
+
+def _new_classifier(view: str) -> _Classifier:
+    return cast(_Classifier, PostureClassifier(view=view))
+
+
+def unavailable_metadata() -> Record:
     return {"person_detected": False, "posture": "UNKNOWN", "confidence": 0.0,
             "fps": 0.0, "vision_available": False, "inference_ms": 0.0, "ambiguous_people": False}
 
 
-def _bounded(value: Any, maximum: float) -> float:
+def _bounded(value: object, maximum: float) -> float:
     try:
-        number = float(value)
+        number = float(cast(float, value))
     except (TypeError, ValueError):
         return 0.0
     return max(0.0, min(maximum, number)) if math.isfinite(number) else 0.0
 
 
-def observation_metadata(observation: dict) -> dict:
-    result = observation["result"]
-    ambiguous = subject_ambiguous(result, observation["people"])
+def observation_metadata(observation: Record, extras: Record | None = None) -> Record:
+    result: Record = observation["result"]
+    ambiguous = bool(_subject_ambiguous(result, observation["people"]))
     reliable = (result["calibration"]["status"] == "ready" and not ambiguous
                 and result["posture"] not in ("UNKNOWN", "NO_PERSON"))
     return {"person_detected": bool(result["personDetected"]), "posture": result["posture"],
             "confidence": _bounded(result["confidence"], 1) if reliable else 0.0,
             "fps": _bounded(observation["fps"], 240), "vision_available": True,
             "inference_ms": _bounded(observation["inferenceMs"], 60000),
-            "ambiguous_people": ambiguous}
+            "ambiguous_people": ambiguous, **(extras or {})}
 
 
-class _OpenCVCamera:
-    def __init__(self, index: int):
-        import cv2
-        self.capture = cv2.VideoCapture(index)
-        try:
-            self.capture.set(cv2.CAP_PROP_FRAME_WIDTH, int(os.getenv("CAMERA_WIDTH", "640")))
-            self.capture.set(cv2.CAP_PROP_FRAME_HEIGHT, int(os.getenv("CAMERA_HEIGHT", "480")))
-            self.capture.set(cv2.CAP_PROP_BUFFERSIZE, 1)
-            if not self.capture.isOpened():
-                raise OSError(f"Camera {index} could not be opened. Check the index, OS permission and other apps using it.")
-        except BaseException:
-            self.capture.release()
-            raise
-
-    def read(self):
-        return self.capture.read()
-
-    def release(self):
-        self.capture.release()
+def _camera_factory(index: int, profile: str) -> FrameSource:
+    """The Pi camera for the `pi` profile; every other profile uses OpenCV (USB/laptop)."""
+    settings = camera_settings(os.environ)
+    if profile == "pi":
+        return PiCameraSource(width=settings.width, height=settings.height, rotate=settings.rotate,
+                              full_fov=settings.full_fov, sensor_mode=settings.sensor_mode)
+    cv2 = importlib.import_module("cv2")
+    capture = cv2.VideoCapture(index)
+    try:
+        if not capture.isOpened():
+            raise OSError(f"Camera {index} could not be opened. Check the index, OS permission and other apps using it.")
+        capture.set(cv2.CAP_PROP_BUFFERSIZE, 1)
+        return OpenCVCameraSource(index, settings.width, settings.height, capture=capture, rotate=settings.rotate)
+    except BaseException:
+        capture.release()
+        raise
 
 
-class _PiCamera:
-    def __init__(self, index: int):
-        from picamera2 import Picamera2
-        self.capture = Picamera2(index)
-        try:
-            self.capture.configure(self.capture.create_video_configuration(main={
-                "size": (int(os.getenv("CAMERA_WIDTH", "640")), int(os.getenv("CAMERA_HEIGHT", "480"))),
-                "format": "RGB888",  # Picamera2 RGB888 produces OpenCV-compatible BGR bytes.
-            }))
-            self.capture.start()
-        except BaseException:
-            self.capture.close()
-            raise
-
-    def read(self):
-        return True, self.capture.capture_array()
-
-    def release(self):
-        try:
-            self.capture.stop()
-        finally:
-            self.capture.close()
+class _Point(Protocol):
+    x: float
+    y: float
+    z: float
+    visibility: float | None
+    presence: float | None
 
 
-def _camera_factory(index: int, backend: str):
-    if backend == "opencv":
-        return _OpenCVCamera(index)
-    if backend == "picamera2":
-        return _PiCamera(index)
-    raise ValueError("CAMERA_BACKEND must be opencv or picamera2.")
+class _LandmarkerResult(Protocol):
+    pose_landmarks: Sequence[Sequence[_Point]]
+    pose_world_landmarks: Sequence[Sequence[_Point]]
+
+
+class _Landmarker(Protocol):
+    def detect_for_video(self, image: object, timestamp_ms: int) -> _LandmarkerResult: ...
+
+    def close(self) -> None: ...
 
 
 class _MediaPipeInference:
-    def __init__(self, model_path, delegate: str):
-        import mediapipe as mp
-        from mediapipe.tasks import python
-        from mediapipe.tasks.python import vision
-        self.mp = mp
+    def __init__(self, model_path: Path, delegate: str):
+        # mediapipe ships no type information; import_module keeps its attributes Any.
+        self.mp = importlib.import_module("mediapipe")
+        python = importlib.import_module("mediapipe.tasks.python")
+        vision = importlib.import_module("mediapipe.tasks.python.vision")
         self.delegate = delegate
         options = vision.PoseLandmarkerOptions(
             base_options=python.BaseOptions(model_asset_path=str(model_path),
@@ -117,25 +172,27 @@ class _MediaPipeInference:
             running_mode=vision.RunningMode.VIDEO, num_poses=2,
             min_pose_detection_confidence=.5, min_pose_presence_confidence=.5,
             min_tracking_confidence=.5, output_segmentation_masks=False)
-        self.landmarker = vision.PoseLandmarker.create_from_options(options)
+        self.landmarker = cast(_Landmarker, vision.PoseLandmarker.create_from_options(options))
 
-    def detect(self, frame, timestamp_ms: int) -> dict:
-        import cv2
-        rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
+    def detect(self, rgb: RGBFrame, timestamp_ms: int) -> PoseLandmarks:
         image = self.mp.Image(image_format=self.mp.ImageFormat.SRGB, data=rgb)
         pose = self.landmarker.detect_for_video(image, timestamp_ms)
-        def points(poses):
+        def points(poses: Sequence[Sequence[_Point]]) -> Landmarks:
             return [[{name: float(getattr(point, name)) for name in ("x", "y", "z", "visibility", "presence")
                       if getattr(point, name, None) is not None} for point in person] for person in poses]
         return {"landmarks": points(pose.pose_landmarks), "worldLandmarks": points(pose.pose_world_landmarks)}
 
-    def close(self):
+    def close(self) -> None:
         self.landmarker.close()
 
 
-def _render_preview(frame, landmarks: list, posture: str, fps: float) -> bytes:
-    import cv2
-    rendered = frame.copy()
+def _bgr_to_rgb(frame: NDArray[np.uint8]) -> RGBFrame:
+    return np.ascontiguousarray(frame[..., ::-1])
+
+
+def _render_preview(rgb: RGBFrame, landmarks: Landmarks, posture: str, fps: float) -> bytes:
+    cv2 = importlib.import_module("cv2")
+    rendered = cv2.cvtColor(rgb, cv2.COLOR_RGB2BGR)
     height, width = rendered.shape[:2]
     color = (100, 220, 100) if posture == "GOOD" else (0, 180, 255)
     for pose in landmarks:
@@ -152,7 +209,28 @@ def _render_preview(frame, landmarks: list, posture: str, fps: float) -> bytes:
     success, jpeg = cv2.imencode(".jpg", rendered, [cv2.IMWRITE_JPEG_QUALITY, 75])
     if not success:
         raise RuntimeError("Could not encode camera preview.")
-    return jpeg.tobytes()
+    return cast(bytes, jpeg.tobytes())
+
+
+def _moving_result(calibration: Record, people: int) -> Record:
+    """Posture is unknown while the camera moves; the calibration progress is kept."""
+    return {"posture": "UNKNOWN", "candidate": "UNKNOWN", "personDetected": people > 0, "confidence": 0,
+            "geometry": None, "calibration": calibration, "reason": "camera_moving",
+            "subject": {"index": None, "ambiguous": False, "detected": people, "reason": "camera_moving"}}
+
+
+def _apply_servo(servo: PanServo | None, output: TrackerOutput) -> None:
+    if servo is None:
+        return
+    try:
+        if output.action == "pulse":
+            servo.pulse(output.speed, output.seconds)
+        elif output.action == "brake":
+            servo.brake()
+        elif output.action == "release":
+            servo.release()
+    except Exception:
+        logger.warning("Pan servo command %s failed", output.action, exc_info=True)
 
 
 class LocalVisionService:
@@ -161,41 +239,45 @@ class LocalVisionService:
     Dependency factories are lazy and injectable. Constructing this object opens
     no camera, imports no native CV dependencies, and downloads nothing.
     """
-    def __init__(self, on_metadata: Callable[[dict], None], on_unavailable: Callable[[], None] | None = None,
-                 *, camera_factory=None, inference_factory=None):
+    def __init__(self, on_metadata: Callable[[Record], None], on_unavailable: Callable[[], None] | None = None,
+                 *, camera_factory: CameraFactory | None = None, inference_factory: InferenceFactory | None = None,
+                 profile: str = "laptop", tracker: PanTracker | None = None, servo: PanServo | None = None):
         self._on_metadata = on_metadata
         self._on_unavailable = on_unavailable
-        self._camera_factory = camera_factory or _camera_factory
-        self._inference_factory = inference_factory or _MediaPipeInference
+        self._camera_factory: CameraFactory = camera_factory or _camera_factory
+        self._inference_factory: InferenceFactory = inference_factory or _MediaPipeInference
+        self._profile = profile
+        self._tracker = tracker
+        self._servo = servo
         self._lock = RLock()
         self._frame_condition = Condition(self._lock)
         self._stop = Event()
-        self._commands: SimpleQueue = SimpleQueue()
+        self._commands: SimpleQueue[tuple[str, str | None]] = SimpleQueue()
         self._generation = 0
         self._session_identity = 0
         self._thread: Thread | None = None
         self._preview = False
         self._jpeg: bytes | None = None
-        self._calibration: dict | None = None
+        self._calibration: Record | None = None
         self._browser_sequence = 0
         self._browser_pending: tuple[int, bytes, tuple[int, int]] | None = None
         self._browser_active: int | None = None
-        self._browser_completed: tuple[int, dict | Exception] | None = None
-        self._state = {"status": "idle", "error": None, "message": "Start the backend camera to begin local processing.",
+        self._browser_completed: tuple[int, Record | Exception] | None = None
+        self._state: Record = {"status": "idle", "error": None, "message": "Start the backend camera to begin local processing.",
                        "delegate": None, "cameraIndex": 0, "view": "front", "observation": None,
                        "fps": 0.0, "inferenceMs": 0.0, "frames": 0, "updatedAt": None,
                        "previewEnabled": False, "inputMode": "python_backend"}
 
-    def snapshot(self) -> dict:
+    def snapshot(self) -> Record:
         with self._lock:
             return deepcopy(self._state)
 
-    def _update(self, **changes):
+    def _update(self, **changes: Any) -> None:
         with self._lock:
             self._state.update(changes)
             self._frame_condition.notify_all()
 
-    def capture_state(self) -> dict:
+    def capture_state(self) -> Record:
         """Private handoff profile; numeric calibration is never part of HTTP state."""
         with self._lock:
             return {key: deepcopy(self._state[key]) for key in (
@@ -207,15 +289,15 @@ class LocalVisionService:
         with self._lock:
             return self._session_identity
 
-    def start(self, camera_index: int = 0, view: str = "front", *, calibration: dict | None = None,
-              restore_persisted: bool = True) -> dict:
+    def start(self, camera_index: int = 0, view: str = "front", *, calibration: Record | None = None,
+              restore_persisted: bool = True) -> Record:
         return self._start(camera_index, view, "python_backend", calibration, restore_persisted)
 
-    def start_browser(self, view: str = "front") -> dict:
+    def start_browser(self, view: str = "front") -> Record:
         """Use browser JPEG input with the same local Python inference worker."""
         return self._start(0, view, "pc_camera", None, False)
 
-    def restore_idle(self, profile: dict) -> dict:
+    def restore_idle(self, profile: Record) -> Record:
         """Restore an inactive native selection without opening a camera/model."""
         with self._lock:
             if self._thread is not None and self._thread.is_alive():
@@ -225,7 +307,7 @@ class LocalVisionService:
                 raise ValueError("Invalid native camera profile.")
             calibration = deepcopy(profile.get("calibration"))
             if calibration is not None:
-                PostureClassifier(view=view).load_calibration(calibration)
+                _new_classifier(view).load_calibration(calibration)
             self._calibration = calibration
             self._preview = bool(profile.get("previewEnabled", False))
             self._jpeg = None
@@ -236,22 +318,18 @@ class LocalVisionService:
                                frames=0, updatedAt=None)
             return deepcopy(self._state)
 
-    def _start(self, camera_index: int, view: str, input_mode: str, calibration: dict | None,
-               restore_persisted: bool) -> dict:
-        if isinstance(camera_index, bool) or not isinstance(camera_index, int) or not 0 <= camera_index <= 16:
+    def _start(self, camera_index: int, view: str, input_mode: str, calibration: Record | None,
+               restore_persisted: bool) -> Record:
+        if not _valid_camera_index(camera_index):
             raise ValueError("camera_index must be an integer between 0 and 16.")
         if view not in ("front", "side"):
             raise ValueError("view must be front or side.")
-        backend = os.getenv("CAMERA_BACKEND", "opencv").lower()
         delegate = os.getenv("VISION_DELEGATE", "cpu").lower()
-        if backend not in ("opencv", "picamera2"):
-            raise ValueError("CAMERA_BACKEND must be opencv or picamera2.")
         if delegate not in ("cpu", "gpu", "auto"):
             raise ValueError("VISION_DELEGATE must be cpu, gpu or auto.")
         if calibration is not None:
             # Validate a private restoration payload before starting a worker.
-            validator = PostureClassifier(view=view)
-            validator.load_calibration(deepcopy(calibration))
+            _new_classifier(view).load_calibration(deepcopy(calibration))
         with self._lock:
             if self._thread is not None and self._thread.is_alive():
                 if (self._state["status"] in ("loading", "running") and camera_index == self._state["cameraIndex"]
@@ -259,7 +337,7 @@ class LocalVisionService:
                     return deepcopy(self._state)
                 raise RuntimeError("The previous camera worker is still active. Stop it before changing its configuration.")
             self._stop = Event()
-            self._commands = SimpleQueue()
+            self._commands = SimpleQueue[tuple[str, str | None]]()
             self._generation = 0
             self._session_identity += 1
             self._jpeg = None
@@ -271,12 +349,12 @@ class LocalVisionService:
                                delegate=None, cameraIndex=camera_index, view=view, observation=None,
                                fps=0.0, inferenceMs=0.0, frames=0, updatedAt=None, inputMode=input_mode,
                                previewEnabled=self._preview)
-            self._thread = Thread(target=self._run, args=(camera_index, view, backend, delegate, input_mode,
+            self._thread = Thread(target=self._run, args=(camera_index, view, delegate, input_mode,
                                   deepcopy(calibration), restore_persisted), name="focusguard-vision", daemon=True)
             self._thread.start()
             return deepcopy(self._state)
 
-    def stop(self) -> dict:
+    def stop(self) -> Record:
         with self._lock:
             worker = self._thread
             self._stop.set()
@@ -293,10 +371,10 @@ class LocalVisionService:
                 self._state.update(status="stopped", message="Camera stopped. No simulated vision was selected.", observation=None, fps=0.0)
             return deepcopy(self._state)
 
-    def close(self):
+    def close(self) -> Record:
         return self.stop()
 
-    def calibrate(self) -> dict:
+    def calibrate(self) -> Record:
         with self._lock:
             if self._state["status"] != "running":
                 raise RuntimeError("Start the camera before calibration.")
@@ -307,7 +385,7 @@ class LocalVisionService:
             self._state.update(observation=None, message="Hold a neutral upright posture while calibration collects samples.")
             return deepcopy(self._state)
 
-    def set_view(self, view: str) -> dict:
+    def set_view(self, view: str) -> Record:
         if view not in ("front", "side"):
             raise ValueError("view must be front or side.")
         with self._lock:
@@ -331,14 +409,14 @@ class LocalVisionService:
         with self._lock:
             return self._jpeg if self._preview else None
 
-    def process_browser_frame(self, jpeg: bytes, timeout: float = 8, *, expected_session: int | None = None) -> dict:
+    def process_browser_frame(self, jpeg: bytes, timeout: float = 8, *, expected_session: int | None = None) -> Record:
         """Validate, enqueue one bounded frame and wait for its inference result.
 
         WebSocket handlers call this through ``asyncio.to_thread``. A second
         frame is rejected until the previous one completes, keeping latency and
         memory bounded rather than accumulating stale camera images.
         """
-        if isinstance(timeout, bool) or not isinstance(timeout, (int, float)) or not math.isfinite(timeout) or timeout <= 0:
+        if not _positive_finite(timeout):
             raise ValueError("Frame timeout must be a positive number.")
         dimensions = validate_jpeg(jpeg)
         deadline = time.monotonic() + timeout
@@ -369,15 +447,23 @@ class LocalVisionService:
             if stop.is_set() or self._state["status"] != "running":
                 raise RuntimeError("PC camera processing stopped before this frame completed.")
             if not completed:
-                if self._browser_pending is not None and self._browser_pending[0] == sequence:
-                    self._browser_pending = self._browser_active = None
+                self._drop_pending_frame(sequence)
                 raise TimeoutError("PC camera inference did not complete before the frame deadline.")
-            result = self._browser_completed[1]
+            result = self._browser_outcome(sequence)
             if isinstance(result, Exception):
                 raise result
-            return deepcopy(result)
+            return deepcopy(result or {})
 
-    def _take_browser_frame(self):
+    def _browser_outcome(self, sequence: int) -> Record | Exception | None:
+        completed = self._browser_completed
+        return completed[1] if completed is not None and completed[0] == sequence else None
+
+    def _drop_pending_frame(self, sequence: int) -> None:
+        pending = self._browser_pending
+        if pending is not None and pending[0] == sequence:
+            self._browser_pending = self._browser_active = None
+
+    def _take_browser_frame(self) -> tuple[int, bytes, tuple[int, int]] | None:
         with self._frame_condition:
             self._frame_condition.wait_for(lambda: self._stop.is_set() or self._browser_pending is not None
                                            or not self._commands.empty())
@@ -387,7 +473,7 @@ class LocalVisionService:
             self._browser_pending = None
             return pending
 
-    def _complete_browser_frame(self, sequence: int):
+    def _complete_browser_frame(self, sequence: int) -> None:
         with self._frame_condition:
             if not self._stop.is_set():
                 self._browser_completed = (sequence, deepcopy(self._state))
@@ -395,14 +481,14 @@ class LocalVisionService:
                 self._browser_active = None
             self._frame_condition.notify_all()
 
-    def _reject_browser_frame(self, sequence: int, error: ValueError):
+    def _reject_browser_frame(self, sequence: int, error: ValueError) -> None:
         with self._frame_condition:
             self._browser_completed = (sequence, error)
             if self._browser_active == sequence:
                 self._browser_active = None
             self._frame_condition.notify_all()
 
-    def _notify_unavailable(self):
+    def _notify_unavailable(self) -> None:
         try:
             if self._on_unavailable is not None:
                 self._on_unavailable()
@@ -411,10 +497,14 @@ class LocalVisionService:
         except Exception:
             logger.exception("Could not publish unavailable camera metadata")
 
-    def _run(self, index: int, view: str, backend: str, requested_delegate: str,
-             input_mode: str = "python_backend", calibration: dict | None = None, restore_persisted: bool = True):
-        camera = inference = None
+    def _run(self, index: int, view: str, requested_delegate: str, input_mode: str = "python_backend",
+             calibration: Record | None = None, restore_persisted: bool = True) -> None:
+        camera: FrameSource | None = None
+        inference: PoseInference | None = None
         failed = False
+        # Only the native path tracks; browser frames never move the camera.
+        tracker = self._tracker if input_mode == "python_backend" else None
+        servo = self._servo if tracker is not None else None
         try:
             model = ensure_model()
             if self._stop.is_set():
@@ -435,10 +525,10 @@ class LocalVisionService:
             if self._stop.is_set():
                 return
             if input_mode == "python_backend":
-                camera = self._camera_factory(index, backend)
+                camera = self._camera_factory(index, self._profile)
             if self._stop.is_set():
                 return
-            classifier = PostureClassifier(view=view)
+            classifier = _new_classifier(view)
             calibration_file = configured_path("CALIBRATION_FILE") if input_mode == "python_backend" else None
             previous_calibration_status = "needed"
             if calibration is not None:
@@ -457,16 +547,20 @@ class LocalVisionService:
             times: deque[float] = deque(maxlen=60)
             timestamp = -1
             last_publish = last_log = 0.0
-            previous_transition = None
+            previous_transition: tuple[object, ...] | None = None
+            misses = 0
+            last_output = TrackerOutput("IDLE", "none")
+            last_calibration: Record | None = None  # progress to keep reporting while the camera moves
             calibration_message = ("Saved upright calibration restored for this view." if previous_calibration_status == "ready"
                                    else "Calibrate while sitting upright.")
             self._update(status="running", delegate=delegate,
                          message=" ".join(filter(None, (fallback_reason, f"Local Python camera processing on {delegate}.", calibration_message))))
-            logger.info("Camera started input_mode=%s index=%s backend=%s requested_delegate=%s actual_delegate=%s view=%s",
-                        input_mode, index, "browser_jpeg" if input_mode == "pc_camera" else backend, requested_delegate, delegate, view)
+            logger.info("Camera started input_mode=%s index=%s profile=%s requested_delegate=%s actual_delegate=%s view=%s tracking=%s",
+                        input_mode, index, "browser_jpeg" if input_mode == "pc_camera" else self._profile, requested_delegate, delegate, view,
+                        tracker is not None)
             while not self._stop.is_set():
                 with self._lock:
-                    commands = []
+                    commands: list[tuple[str, str | None]] = []
                     while True:
                         try:
                             commands.append(self._commands.get_nowait())
@@ -478,32 +572,42 @@ class LocalVisionService:
                         classifier.start_calibration()
                         previous_calibration_status = "collecting"
                         logger.info("Calibration requested view=%s", self.snapshot()["view"])
-                    elif command == "view":
+                    elif command == "view" and value is not None:
                         classifier.set_view(value)
                         previous_calibration_status = "needed"
                         logger.info("Camera view changed view=%s; calibration reset", value)
+                    last_calibration = None
                     self._notify_unavailable()
                 sequence = None
+                lux: float | None = None
                 if input_mode == "pc_camera":
                     pending = self._take_browser_frame()
                     if pending is None:
                         continue
                     sequence, jpeg, dimensions = pending
                     try:
-                        frame = decode_jpeg(jpeg, dimensions)
+                        # decode_jpeg yields OpenCV BGR; inference takes RGB.
+                        rgb = _bgr_to_rgb(cast(NDArray[np.uint8], decode_jpeg(jpeg, dimensions)))
                     except ValueError as error:
                         self._reject_browser_frame(sequence, error)
                         continue
+                    captured = time.monotonic()
                 else:
-                    success, frame = camera.read()
-                    if not success or frame is None:
-                        raise OSError("Camera frame read failed or the camera was disconnected. Stop other camera apps and restart the camera.")
+                    if camera is None:
+                        raise RuntimeError("The camera was not opened.")
+                    frame = camera.read()
+                    if frame is None:
+                        misses += 1
+                        if misses >= _MAX_READ_MISSES:
+                            raise OSError("Camera frame read failed or the camera was disconnected. Stop other camera apps and restart the camera.")
+                        continue
+                    misses = 0
+                    rgb, captured, lux = frame.image, frame.captured_at, frame.lux_estimate
                 if self._stop.is_set():
                     break
-                captured = time.monotonic()
                 timestamp = max(timestamp + 1, int(captured * 1000))
                 started = time.perf_counter()
-                pose = inference.detect(frame, timestamp)
+                pose = inference.detect(rgb, timestamp)
                 elapsed = (time.perf_counter() - started) * 1000
                 if self._stop.is_set():
                     break
@@ -514,15 +618,39 @@ class LocalVisionService:
                         if sequence is not None:
                             self._complete_browser_frame(sequence)
                         continue
-                height, width = frame.shape[:2]
-                result = classifier.update({"landmarks": pose["landmarks"], "worldLandmarks": pose.get("worldLandmarks", []),
-                                            "timestampMs": timestamp, "width": width, "height": height})
+                landmarks = pose["landmarks"]
+                height, width = rgb.shape[:2]
+                already_moving = tracker is not None and (
+                    last_output.camera_moving or (servo is not None and servo.busy_until > captured))
+                if already_moving:
+                    result = _moving_result(last_calibration or {"status": previous_calibration_status, "frames": 0, "required": 0},
+                                            len(landmarks))
+                else:
+                    result = classifier.update({"landmarks": landmarks, "worldLandmarks": pose.get("worldLandmarks", []),
+                                                "timestampMs": timestamp, "width": width, "height": height})
+                    last_calibration = deepcopy(_section(result, "calibration"))
+                extras: Record | None = None
+                if tracker is not None:
+                    subject = None if already_moving else _section(result, "subject").get("index")
+                    if not isinstance(subject, int) or not 0 <= subject < len(landmarks):
+                        subject = choose_subject(landmarks)
+                    error_x = tracking_error(subject_center_x(landmarks[subject])) if subject is not None else None
+                    last_output = tracker.update(error_x, captured)
+                    _apply_servo(servo, last_output)
+                    if last_output.camera_moving and not already_moving:
+                        result = _moving_result(last_calibration or {"status": previous_calibration_status, "frames": 0, "required": 0},
+                                                len(landmarks))
+                    moving = already_moving or last_output.camera_moving
+                    extras = {"lux_estimate": None if moving or lux is None else _bounded(lux, 100000),
+                              "camera_moving": moving, "tracker_state": last_output.state}
+                elif input_mode == "python_backend":
+                    extras = {"lux_estimate": None if lux is None else _bounded(lux, 100000)}
                 times.append(captured)
                 while len(times) > 1 and captured - times[0] > 3:
                     times.popleft()
                 fps = (len(times) - 1) / (times[-1] - times[0]) if len(times) > 1 and times[-1] > times[0] else 0.0
-                observation = {"type": "result", "result": result, "landmarks": [], "people": len(pose["landmarks"]),
-                               "fps": round(fps, 2), "inferenceMs": round(elapsed, 2), "width": width, "height": height}
+                observation: Record = {"type": "result", "result": result, "landmarks": [], "people": len(landmarks),
+                                       "fps": round(fps, 2), "inferenceMs": round(elapsed, 2), "width": width, "height": height}
                 with self._lock:
                     if self._stop.is_set():
                         break
@@ -536,34 +664,34 @@ class LocalVisionService:
                     if result["calibration"]["status"] == "ready" and hasattr(classifier, "export_calibration"):
                         self._calibration = classifier.export_calibration()
                 if preview:
-                    selected = result.get("subject", {}).get("index")
-                    preview_poses = [pose["landmarks"][selected]] if selected is not None else pose["landmarks"]
-                    jpeg = _render_preview(frame, preview_poses, result["posture"], fps)
+                    selected = _section(result, "subject").get("index")
+                    preview_poses: Landmarks = [landmarks[selected]] if isinstance(selected, int) else landmarks
+                    preview_jpeg = _render_preview(rgb, preview_poses, result["posture"], fps)
                     with self._lock:
                         if self._preview and not self._stop.is_set():
-                            self._jpeg = jpeg
+                            self._jpeg = preview_jpeg
                 if captured - last_publish >= .2:
                     with self._lock:
                         if not self._stop.is_set() and generation == self._generation:
-                            self._on_metadata(observation_metadata(observation))
+                            self._on_metadata(observation_metadata(observation, extras))
                             last_publish = captured
-                calibration = result["calibration"]
-                if calibration_file and calibration["status"] == "ready" and previous_calibration_status != "ready":
+                progress = _section(result, "calibration")
+                if calibration_file and progress["status"] == "ready" and previous_calibration_status != "ready":
                     try:
                         save_calibration(classifier, calibration_file)
                         logger.info("Calibration saved view=%s path=%s; numeric neutral geometry only", self.snapshot()["view"], calibration_file)
                     except (OSError, ValueError, TypeError, KeyError) as error:
                         logger.warning("Calibration could not be saved path=%s detail=%s; the in-memory baseline remains active", calibration_file, error)
-                previous_calibration_status = calibration["status"]
-                geometry = result.get("geometry") or {}
-                subject = result.get("subject", {})
-                upper = geometry.get("upperBody") or {}
-                transition = (result["posture"], result["candidate"], result["reason"], calibration["status"], geometry.get("trackingMode"), subject.get("reason"))
+                previous_calibration_status = str(progress["status"])
+                geometry = _section(result, "geometry")
+                subject_info = _section(result, "subject")
+                upper = _section(geometry, "upperBody")
+                transition = (result["posture"], result["candidate"], result["reason"], progress["status"], geometry.get("trackingMode"), subject_info.get("reason"))
                 if (transition != previous_transition and captured - last_log >= .5) or captured - last_log >= 2:
                     logger.info("Pose posture=%s candidate=%s reason=%s confidence=%.3f calibration=%s:%s/%s mode=%s fps=%.1f inference_ms=%.1f input_mode=%s people=%s subject=%s selection=%s neck_source=%s neck_angle=%s",
                                 result["posture"], result["candidate"], result["reason"], result["confidence"],
-                                calibration["status"], calibration["frames"], calibration["required"], geometry.get("trackingMode", "none"), fps, elapsed, input_mode,
-                                subject.get("detected", 0), subject.get("index"), subject.get("reason", "unavailable"), upper.get("neckDepthSource"),
+                                progress["status"], progress["frames"], progress["required"], geometry.get("trackingMode", "none"), fps, elapsed, input_mode,
+                                subject_info.get("detected", 0), subject_info.get("index"), subject_info.get("reason", "unavailable"), upper.get("neckDepthSource"),
                                 round(upper["neckInclinationDeg"], 1) if upper.get("neckInclinationDeg") is not None else None)
                     previous_transition, last_log = transition, captured
                 logger.debug("Pose geometry=%s", geometry)
@@ -574,12 +702,24 @@ class LocalVisionService:
             self._update(status="error", error=str(error), message="Local camera processing failed. Check the terminal, then restart the camera.", observation=None, fps=0.0)
             logger.exception("Local camera processing failed")
         finally:
-            for resource in (camera, inference):
-                if resource is not None:
-                    try:
-                        (resource.release if resource is camera else resource.close)()
-                    except Exception:
-                        logger.exception("Could not release local vision resource")
+            if tracker is not None:
+                # Stopping for any reason must leave the pan servo unpowered and the tracker idle.
+                try:
+                    if servo is not None:
+                        servo.release()
+                except Exception:
+                    logger.exception("Could not release the pan servo")
+                tracker.reset()
+            if camera is not None:
+                try:
+                    camera.close()
+                except Exception:
+                    logger.exception("Could not release local vision resource")
+            if inference is not None:
+                try:
+                    inference.close()
+                except Exception:
+                    logger.exception("Could not release local vision resource")
             with self._lock:
                 self._jpeg = None
                 self._browser_pending = None

@@ -11,13 +11,16 @@ import time
 import unittest
 from unittest.mock import Mock, patch
 
+import numpy as np
+
+from backend.hardware.interfaces import Frame
 from backend.vision import model
 from backend.vision.service import LocalVisionService, observation_metadata, unavailable_metadata
 from backend.vision.posture import PostureClassifier as RealPostureClassifier
 
 
-class Frame:
-    shape = (480, 640, 3)
+def frame(height=480, width=640):
+    return Frame(np.zeros((height, width, 3), np.uint8), time.monotonic(), None)
 
 
 class Camera:
@@ -32,9 +35,9 @@ class Camera:
         if self.read_gate:
             self.read_gate.wait(5)
         time.sleep(.01)
-        return (False, None) if self.fail_after is not None and self.reads > self.fail_after else (True, Frame())
+        return None if self.fail_after is not None and self.reads > self.fail_after else frame()
 
-    def release(self):
+    def close(self):
         self.released += 1
 
 
@@ -83,7 +86,7 @@ class LocalVisionTests(unittest.TestCase):
     def setUp(self):
         self.model_patch = patch("backend.vision.service.ensure_model", return_value=Path("verified.task"))
         self.classifier_patch = patch("backend.vision.service.PostureClassifier", side_effect=Classifier)
-        self.environment = patch.dict("os.environ", {"CAMERA_BACKEND": "opencv", "VISION_DELEGATE": "cpu", "CALIBRATION_FILE": ""})
+        self.environment = patch.dict("os.environ", {"VISION_DELEGATE": "cpu", "CALIBRATION_FILE": ""})
         self.model_patch.start()
         self.classifier_constructor = self.classifier_patch.start()
         self.environment.start()
@@ -114,10 +117,9 @@ class LocalVisionTests(unittest.TestCase):
 
     def use_real_classifier(self, good):
         self.classifier_constructor.side_effect = RealPostureClassifier
-        frame = type("DatasetFrame", (), {"shape": (good["height"], good["width"], 3)})()
         def read():
             time.sleep(.01)
-            return True, frame
+            return frame(good["height"], good["width"])
         self.camera.read = read
         self.inference.detect = lambda *args: {key: good[key] for key in ("landmarks", "worldLandmarks")}
 
@@ -137,7 +139,7 @@ class LocalVisionTests(unittest.TestCase):
             self.assertEqual(state["delegate"], "CPU")
             self.assertEqual(state["observation"]["landmarks"], [])
             self.assertEqual(state["observation"]["result"]["posture"], "GOOD")
-            allowed = {"person_detected", "posture", "confidence", "fps", "vision_available", "inference_ms", "ambiguous_people"}
+            allowed = {"person_detected", "posture", "confidence", "fps", "vision_available", "inference_ms", "ambiguous_people", "lux_estimate"}
             self.assertTrue(all(set(item) == allowed for item in self.metadata))
             self.service.stop()
         self.assertEqual(self.camera.released, 1)
@@ -151,7 +153,7 @@ class LocalVisionTests(unittest.TestCase):
     def test_same_start_is_idempotent_and_active_camera_cannot_be_replaced(self):
         self.running()
         self.service.start()
-        self.camera_factory.assert_called_once_with(0, "opencv")
+        self.camera_factory.assert_called_once_with(0, "laptop")
         with self.assertRaisesRegex(RuntimeError, "still active"):
             self.service.start(camera_index=1)
 

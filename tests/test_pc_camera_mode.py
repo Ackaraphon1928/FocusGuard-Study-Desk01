@@ -381,7 +381,7 @@ class PcCameraModeTests(unittest.TestCase):
         app = create_app(db_path=":memory:", mode="demo", background=False, vision_factory=factory)
         with patch("backend.vision.service.ensure_model", return_value=Path("verified.task")), \
                 patch("backend.vision.service.decode_jpeg", return_value=Frame()), \
-                patch.dict("os.environ", {"CAMERA_BACKEND": "opencv", "VISION_DELEGATE": "cpu", "CALIBRATION_FILE": ""}), \
+                patch.dict("os.environ", {"VISION_DELEGATE": "cpu", "CALIBRATION_FILE": ""}), \
                 TestClient(app) as client:
             token = self.activate(client)
             with client.websocket_connect("/api/vision/pc-camera", headers=dict(ORIGIN),

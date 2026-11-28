@@ -15,6 +15,8 @@ from pathlib import Path
 import platform
 import time
 
+import numpy as np
+
 from backend.vision.model import MODEL_SHA256, ensure_model
 from backend.vision.posture import PostureClassifier
 from backend.vision.service import _MediaPipeInference
@@ -74,7 +76,7 @@ def probe(dataset: Path, references_path: Path, model: Path, *, neutral_frames=7
                 for frame_index in range(count):
                     timestamp += interval_ms
                     started = time.perf_counter()
-                    pose = inference.detect(image, timestamp)
+                    pose = inference.detect(np.ascontiguousarray(image[..., ::-1]), timestamp)  # the pipeline takes RGB; browser_frame is BGR
                     durations.append((time.perf_counter() - started) * 1000)
                     result = classifier.update({**pose, "width": width, "height": height, "timestampMs": timestamp})
                     counts = stages[stage]

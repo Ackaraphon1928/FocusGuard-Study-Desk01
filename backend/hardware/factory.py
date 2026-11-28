@@ -69,6 +69,40 @@ def _num(env: Mapping[str, str], name: str, default: str, cast: Callable[[str], 
         raise ValueError(f"invalid value for {name}: {raw!r}") from None
 
 
+@dataclass(frozen=True)
+class CameraSettings:
+    index: int
+    width: int
+    height: int
+    rotate: int
+    full_fov: bool
+    sensor_mode: tuple[int, int] | None
+
+
+def camera_settings(env: Mapping[str, str]) -> CameraSettings:
+    """Parse and validate the CAMERA_* variables shared by every camera source."""
+    index = _num(env, "CAMERA_INDEX", "0", int)
+    width = _num(env, "CAMERA_WIDTH", "640", int)
+    height = _num(env, "CAMERA_HEIGHT", "480", int)
+    rotate = _num(env, "CAMERA_ROTATE", "0", int)
+    if rotate not in (0, 180):
+        raise ValueError("CAMERA_ROTATE must be 0 or 180")
+    full_fov = _num(env, "CAMERA_FULL_FOV", "1", int)
+    if full_fov not in (0, 1):
+        raise ValueError("CAMERA_FULL_FOV must be 0 or 1")
+    sensor_mode: tuple[int, int] | None = None
+    raw_mode = env.get("CAMERA_SENSOR_MODE", "").strip()
+    if raw_mode:
+        try:
+            w, h = (int(v) for v in raw_mode.lower().split("x"))
+            if w <= 0 or h <= 0:
+                raise ValueError
+        except ValueError:
+            raise ValueError(f"invalid value for CAMERA_SENSOR_MODE: {raw_mode!r} (use WxH)") from None
+        sensor_mode = (w, h)
+    return CameraSettings(index, width, height, rotate, bool(full_fov), sensor_mode)
+
+
 def build_hardware(
     profile: str | None = None,
     env: Mapping[str, str] = os.environ,
@@ -83,26 +117,7 @@ def build_hardware(
     if profile not in PROFILES:
         raise ValueError(f"unknown profile {profile!r}; expected one of {PROFILES}")
 
-    index = _num(env, "CAMERA_INDEX", "0", int)
-    width = _num(env, "CAMERA_WIDTH", "640", int)
-    height = _num(env, "CAMERA_HEIGHT", "480", int)
-    rotate = _num(env, "CAMERA_ROTATE", "0", int)
-    if rotate not in (0, 180):
-        raise ValueError("CAMERA_ROTATE must be 0 or 180")
-    full_fov = _num(env, "CAMERA_FULL_FOV", "1", int)
-    if full_fov not in (0, 1):
-        raise ValueError("CAMERA_FULL_FOV must be 0 or 1")
-    full_fov = bool(full_fov)
-    sensor_mode = None
-    raw_mode = env.get("CAMERA_SENSOR_MODE", "").strip()
-    if raw_mode:
-        try:
-            w, h = (int(v) for v in raw_mode.lower().split("x"))
-            if w <= 0 or h <= 0:
-                raise ValueError
-        except ValueError:
-            raise ValueError(f"invalid value for CAMERA_SENSOR_MODE: {raw_mode!r} (use WxH)") from None
-        sensor_mode = (w, h)
+    camera = camera_settings(env)
     trim = _num(env, "SERVO_NEUTRAL_TRIM", "0.0", float)
     pi = profile == "pi"
 
@@ -127,11 +142,11 @@ def build_hardware(
     try:
         frames = make(
             "camera",
-            (lambda: PiCameraSource(width=width, height=height,
-                                         rotate=rotate, full_fov=full_fov,
-                                         sensor_mode=sensor_mode)) if pi
-            else (lambda: OpenCVCameraSource(index, width=width, height=height,
-                                                  rotate=rotate)),
+            (lambda: PiCameraSource(width=camera.width, height=camera.height,
+                                         rotate=camera.rotate, full_fov=camera.full_fov,
+                                         sensor_mode=camera.sensor_mode)) if pi
+            else (lambda: OpenCVCameraSource(camera.index, width=camera.width, height=camera.height,
+                                                  rotate=camera.rotate)),
             lambda: ScriptedFrameSource([]),
         )
         servo = make(

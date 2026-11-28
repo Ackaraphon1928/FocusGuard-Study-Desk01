@@ -8,9 +8,11 @@ import time
 import unittest
 from unittest.mock import patch
 
+import numpy as np
 from fastapi.testclient import TestClient
 
 from backend.engine import VISION_SOURCE
+from backend.hardware.interfaces import Frame as CameraFrame
 from backend.main import create_app
 from backend.vision.service import LocalVisionService, unavailable_metadata
 
@@ -265,14 +267,12 @@ class VisionApiTests(unittest.TestCase):
                 self.assertEqual(vision.snapshot()["status"], "running")
 
     def test_actual_service_http_snapshot_exposes_no_inference_landmarks(self):
-        class Frame:
-            shape = (480, 640, 3)
         class Camera:
             released = False
             def read(self):
                 time.sleep(.01)
-                return True, Frame()
-            def release(self):
+                return CameraFrame(np.zeros((480, 640, 3), np.uint8), time.monotonic(), None)
+            def close(self):
                 self.released = True
         class Inference:
             closed = False

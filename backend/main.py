@@ -93,7 +93,11 @@ class Runtime:
         self.summary_tasks = {}
         self.camera_mode = None
         self.vision_controls = asyncio.Lock()
-        self.vision = (vision_factory or LocalVisionService)(self._receive_vision_metadata)
+        if vision_factory is None:
+            self.vision = LocalVisionService(self._receive_vision_metadata, profile=self.hardware.profile,
+                                             tracker=self.hardware.tracker, servo=self.hardware.servo)
+        else:
+            self.vision = vision_factory(self._receive_vision_metadata)
         self.vision_input = InputModeCoordinator(self)
 
     def _receive_vision_metadata(self, metadata):

@@ -12,6 +12,9 @@ import time
 import unittest
 from unittest.mock import Mock, patch
 
+import numpy as np
+
+from backend.hardware.interfaces import Frame as CameraFrame
 from backend.vision.browser_frames import MAX_JPEG_BYTES, decode_jpeg, validate_jpeg
 from backend.vision.posture import PostureClassifier
 from backend.vision.service import LocalVisionService, unavailable_metadata
@@ -36,8 +39,8 @@ def eventually(predicate, timeout=2):
     raise AssertionError("Timed out waiting for the browser worker")
 
 
-class Frame:
-    shape = (48, 64, 3)
+def Frame():
+    return np.zeros((48, 64, 3), np.uint8)
 
 
 class Inference:
@@ -82,7 +85,7 @@ class BrowserVisionTests(unittest.TestCase):
     def setUp(self):
         self.model = patch("backend.vision.service.ensure_model", return_value=Path("verified.task"))
         self.decode = patch("backend.vision.service.decode_jpeg", return_value=Frame())
-        self.environment = patch.dict("os.environ", {"CAMERA_BACKEND": "opencv", "VISION_DELEGATE": "cpu", "CALIBRATION_FILE": ""})
+        self.environment = patch.dict("os.environ", {"VISION_DELEGATE": "cpu", "CALIBRATION_FILE": ""})
         self.model.start()
         self.decoder = self.decode.start()
         self.environment.start()
@@ -332,8 +335,8 @@ class BrowserVisionTests(unittest.TestCase):
             released = 0
             def read(self):
                 Event().wait(.01)
-                return True, Frame()
-            def release(self):
+                return CameraFrame(Frame(), time.monotonic(), None)
+            def close(self):
                 self.released += 1
         camera = Camera()
         self.camera_factory.side_effect = None
@@ -352,7 +355,7 @@ class BrowserVisionTests(unittest.TestCase):
             eventually(lambda: self.service.snapshot()["frames"] >= 1)
             self.service.stop()
             load.assert_not_called()
-        self.assertEqual([call.args for call in self.camera_factory.call_args_list], [(3, "opencv"), (3, "opencv")])
+        self.assertEqual([call.args for call in self.camera_factory.call_args_list], [(3, "laptop"), (3, "laptop")])
         self.assertEqual(camera.released, 2)
         self.assertEqual(self.service.capture_state()["calibration"], calibration)
         self.assertEqual(self.service.snapshot()["inputMode"], "python_backend")

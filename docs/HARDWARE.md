@@ -100,14 +100,14 @@ cp -n "$FOCUSGUARD_DIR/backend/.env.example" "$FOCUSGUARD_DIR/backend/.env"
 
 The API uses `backend/.venv` and reads `backend/.env`. Use the backend account if broker authentication is enabled. Set `FOCUSGUARD_MODE=hardware`, `MQTT_ENABLED=true` and `MQTT_HOST` to your broker's address.
 
-For a CSI camera, install Picamera2 with apt and create the backend environment with system packages before its first sync. If the existing environment was created without system packages, recreate it with the same command. Set `CAMERA_BACKEND=picamera2` in `backend/.env`. [Raspberry Pi Picamera2 manual](https://pip-assets.raspberrypi.com/categories/659-raspberry-pi-high-quality-camera/documents/RP-008156-DS-7-picamera2-manual.pdf)
+For a CSI camera, install Picamera2 with apt and create the backend environment with system packages before its first sync. If the existing environment was created without system packages, recreate it with the same command. Set `HARDWARE_PROFILE=pi` in `backend/.env`. [Raspberry Pi Picamera2 manual](https://pip-assets.raspberrypi.com/categories/659-raspberry-pi-high-quality-camera/documents/RP-008156-DS-7-picamera2-manual.pdf)
 
 ```bash
 sudo apt install python3-picamera2
 uv venv --python /usr/bin/python3 --system-site-packages "$FOCUSGUARD_DIR/backend/.venv"
 ```
 
-Use `CAMERA_BACKEND=opencv` for USB cameras. Frames are processed in Python memory. The backend can stream a local MJPEG debug preview when explicitly enabled.
+Use `HARDWARE_PROFILE=laptop` for USB cameras. Frames are processed in Python memory. The backend can stream a local MJPEG debug preview when explicitly enabled.
 
 The project pins Pi OS Bookworm 64-bit/Python 3.11 to `mediapipe==0.10.18`, NumPy `1.26.4` and OpenCV `4.10.0.84`; that MediaPipe release provides a [CPython 3.11 ARM64 wheel](https://pypi.org/project/mediapipe/0.10.18/#files). Desktop dependencies use MediaPipe `0.10.32`. Both use the [Tasks PoseLandmarker API](https://developers.google.com/edge/mediapipe/solutions/vision/pose_landmarker/python) and the shared `backend/vision/posture.py` classifier. Revalidate package/wheel compatibility before changing OS or Python versions.
 
