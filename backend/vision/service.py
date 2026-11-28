@@ -19,6 +19,7 @@ import numpy as np
 from numpy.typing import NDArray
 
 from ..config import configured_path
+from ..models import JsonObject
 from ..hardware.camera.opencv import OpenCVCameraSource
 from ..hardware.camera.picamera import PiCameraSource
 from ..hardware.factory import camera_settings
@@ -39,9 +40,9 @@ _CONNECTIONS = ((0, 7), (0, 8), (7, 11), (8, 12), (11, 12), (11, 13),
                 (23, 25), (25, 27), (24, 26), (26, 28))
 _MAX_READ_MISSES = 10  # consecutive empty reads before the camera counts as disconnected
 
-# Classifier results, state and metadata are plain JSON-like dicts; the classifier
-# modules are typed in a later task, so their values stay Any at this boundary.
-Record: TypeAlias = dict[str, Any]
+# The classifier modules are typed in a later task, so a raw classifier result is
+# the one place values stay Any. State and metadata are JsonObject.
+ClassifierRecord: TypeAlias = dict[str, Any]
 Landmarks: TypeAlias = list[list[dict[str, float]]]
 RGBFrame: TypeAlias = NDArray[np.uint8]
 
@@ -60,22 +61,22 @@ class PoseInference(Protocol):
 class _Classifier(Protocol):
     """The slice of PostureClassifier the worker uses."""
 
-    def update(self, frame: Record) -> Record: ...
+    def update(self, frame: ClassifierRecord) -> ClassifierRecord: ...
 
     def start_calibration(self) -> None: ...
 
     def set_view(self, view: str) -> None: ...
 
-    def export_calibration(self) -> Record: ...
+    def export_calibration(self) -> ClassifierRecord: ...
 
-    def load_calibration(self, payload: Record) -> None: ...
+    def load_calibration(self, payload: ClassifierRecord) -> None: ...
 
 
 CameraFactory: TypeAlias = Callable[[int, str], FrameSource]
 InferenceFactory: TypeAlias = Callable[[Path, str], PoseInference]
 
 
-_subject_ambiguous = cast(Callable[[Record, int], bool], subject_ambiguous)
+_subject_ambiguous = cast(Callable[[ClassifierRecord, int], bool], subject_ambiguous)
 
 
 def _valid_camera_index(value: object) -> bool:
@@ -87,17 +88,17 @@ def _positive_finite(value: object) -> bool:
     return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value) and value > 0
 
 
-def _section(record: Record, key: str) -> Record:
+def _section(record: ClassifierRecord, key: str) -> ClassifierRecord:
     """A nested result dict, or an empty one when it is absent or null."""
     value = record.get(key)
-    return cast(Record, value) if isinstance(value, dict) else {}
+    return cast(ClassifierRecord, value) if isinstance(value, dict) else {}
 
 
 def _new_classifier(view: str) -> _Classifier:
     return cast(_Classifier, PostureClassifier(view=view))
 
 
-def unavailable_metadata() -> Record:
+def unavailable_metadata() -> JsonObject:
     return {"person_detected": False, "posture": "UNKNOWN", "confidence": 0.0,
             "fps": 0.0, "vision_available": False, "inference_ms": 0.0, "ambiguous_people": False}
 
@@ -110,10 +111,11 @@ def _bounded(value: object, maximum: float) -> float:
     return max(0.0, min(maximum, number)) if math.isfinite(number) else 0.0
 
 
-def observation_metadata(observation: Record, extras: Record | None = None) -> Record:
-    result: Record = observation["result"]
-    ambiguous = bool(_subject_ambiguous(result, observation["people"]))
-    reliable = (result["calibration"]["status"] == "ready" and not ambiguous
+def observation_metadata(observation: JsonObject, extras: JsonObject | None = None) -> JsonObject:
+    result = _section(observation, "result")
+    people = observation.get("people")
+    ambiguous = bool(_subject_ambiguous(result, people if isinstance(people, int) else 0))
+    reliable = (_section(result, "calibration").get("status") == "ready" and not ambiguous
                 and result["posture"] not in ("UNKNOWN", "NO_PERSON"))
     return {"person_detected": bool(result["personDetected"]), "posture": result["posture"],
             "confidence": _bounded(result["confidence"], 1) if reliable else 0.0,
@@ -212,7 +214,7 @@ def _render_preview(rgb: RGBFrame, landmarks: Landmarks, posture: str, fps: floa
     return cast(bytes, jpeg.tobytes())
 
 
-def _moving_result(calibration: Record, people: int) -> Record:
+def _moving_result(calibration: ClassifierRecord, people: int) -> ClassifierRecord:
     """Posture is unknown while the camera moves; the calibration progress is kept."""
     return {"posture": "UNKNOWN", "candidate": "UNKNOWN", "personDetected": people > 0, "confidence": 0,
             "geometry": None, "calibration": calibration, "reason": "camera_moving",
@@ -239,7 +241,7 @@ class LocalVisionService:
     Dependency factories are lazy and injectable. Constructing this object opens
     no camera, imports no native CV dependencies, and downloads nothing.
     """
-    def __init__(self, on_metadata: Callable[[Record], None], on_unavailable: Callable[[], None] | None = None,
+    def __init__(self, on_metadata: Callable[[JsonObject], None], on_unavailable: Callable[[], None] | None = None,
                  *, camera_factory: CameraFactory | None = None, inference_factory: InferenceFactory | None = None,
                  profile: str = "laptop", tracker: PanTracker | None = None, servo: PanServo | None = None):
         self._on_metadata = on_metadata
@@ -258,26 +260,26 @@ class LocalVisionService:
         self._thread: Thread | None = None
         self._preview = False
         self._jpeg: bytes | None = None
-        self._calibration: Record | None = None
+        self._calibration: JsonObject | None = None
         self._browser_sequence = 0
         self._browser_pending: tuple[int, bytes, tuple[int, int]] | None = None
         self._browser_active: int | None = None
-        self._browser_completed: tuple[int, Record | Exception] | None = None
-        self._state: Record = {"status": "idle", "error": None, "message": "Start the backend camera to begin local processing.",
+        self._browser_completed: tuple[int, JsonObject | Exception] | None = None
+        self._state: JsonObject = {"status": "idle", "error": None, "message": "Start the backend camera to begin local processing.",
                        "delegate": None, "cameraIndex": 0, "view": "front", "observation": None,
                        "fps": 0.0, "inferenceMs": 0.0, "frames": 0, "updatedAt": None,
                        "previewEnabled": False, "inputMode": "python_backend"}
 
-    def snapshot(self) -> Record:
+    def snapshot(self) -> JsonObject:
         with self._lock:
             return deepcopy(self._state)
 
-    def _update(self, **changes: Any) -> None:
+    def _update(self, **changes: object) -> None:
         with self._lock:
             self._state.update(changes)
             self._frame_condition.notify_all()
 
-    def capture_state(self) -> Record:
+    def capture_state(self) -> JsonObject:
         """Private handoff profile; numeric calibration is never part of HTTP state."""
         with self._lock:
             return {key: deepcopy(self._state[key]) for key in (
@@ -289,15 +291,15 @@ class LocalVisionService:
         with self._lock:
             return self._session_identity
 
-    def start(self, camera_index: int = 0, view: str = "front", *, calibration: Record | None = None,
-              restore_persisted: bool = True) -> Record:
+    def start(self, camera_index: int = 0, view: str = "front", *, calibration: JsonObject | None = None,
+              restore_persisted: bool = True) -> JsonObject:
         return self._start(camera_index, view, "python_backend", calibration, restore_persisted)
 
-    def start_browser(self, view: str = "front") -> Record:
+    def start_browser(self, view: str = "front") -> JsonObject:
         """Use browser JPEG input with the same local Python inference worker."""
         return self._start(0, view, "pc_camera", None, False)
 
-    def restore_idle(self, profile: Record) -> Record:
+    def restore_idle(self, profile: JsonObject) -> JsonObject:
         """Restore an inactive native selection without opening a camera/model."""
         with self._lock:
             if self._thread is not None and self._thread.is_alive():
@@ -305,7 +307,10 @@ class LocalVisionService:
             view, index = profile.get("view", "front"), profile.get("cameraIndex", 0)
             if view not in ("front", "side") or isinstance(index, bool) or not isinstance(index, int) or not 0 <= index <= 16:
                 raise ValueError("Invalid native camera profile.")
-            calibration = deepcopy(profile.get("calibration"))
+            saved = profile.get("calibration")
+            if saved is not None and not isinstance(saved, dict):
+                raise ValueError("Invalid native camera profile.")
+            calibration = deepcopy(cast(JsonObject, saved)) if saved is not None else None
             if calibration is not None:
                 _new_classifier(view).load_calibration(calibration)
             self._calibration = calibration
@@ -318,8 +323,8 @@ class LocalVisionService:
                                frames=0, updatedAt=None)
             return deepcopy(self._state)
 
-    def _start(self, camera_index: int, view: str, input_mode: str, calibration: Record | None,
-               restore_persisted: bool) -> Record:
+    def _start(self, camera_index: int, view: str, input_mode: str, calibration: JsonObject | None,
+               restore_persisted: bool) -> JsonObject:
         if not _valid_camera_index(camera_index):
             raise ValueError("camera_index must be an integer between 0 and 16.")
         if view not in ("front", "side"):
@@ -354,7 +359,7 @@ class LocalVisionService:
             self._thread.start()
             return deepcopy(self._state)
 
-    def stop(self) -> Record:
+    def stop(self) -> JsonObject:
         with self._lock:
             worker = self._thread
             self._stop.set()
@@ -371,10 +376,10 @@ class LocalVisionService:
                 self._state.update(status="stopped", message="Camera stopped. No simulated vision was selected.", observation=None, fps=0.0)
             return deepcopy(self._state)
 
-    def close(self) -> Record:
+    def close(self) -> JsonObject:
         return self.stop()
 
-    def calibrate(self) -> Record:
+    def calibrate(self) -> JsonObject:
         with self._lock:
             if self._state["status"] != "running":
                 raise RuntimeError("Start the camera before calibration.")
@@ -385,7 +390,7 @@ class LocalVisionService:
             self._state.update(observation=None, message="Hold a neutral upright posture while calibration collects samples.")
             return deepcopy(self._state)
 
-    def set_view(self, view: str) -> Record:
+    def set_view(self, view: str) -> JsonObject:
         if view not in ("front", "side"):
             raise ValueError("view must be front or side.")
         with self._lock:
@@ -409,7 +414,7 @@ class LocalVisionService:
         with self._lock:
             return self._jpeg if self._preview else None
 
-    def process_browser_frame(self, jpeg: bytes, timeout: float = 8, *, expected_session: int | None = None) -> Record:
+    def process_browser_frame(self, jpeg: bytes, timeout: float = 8, *, expected_session: int | None = None) -> JsonObject:
         """Validate, enqueue one bounded frame and wait for its inference result.
 
         WebSocket handlers call this through ``asyncio.to_thread``. A second
@@ -454,7 +459,7 @@ class LocalVisionService:
                 raise result
             return deepcopy(result or {})
 
-    def _browser_outcome(self, sequence: int) -> Record | Exception | None:
+    def _browser_outcome(self, sequence: int) -> JsonObject | Exception | None:
         completed = self._browser_completed
         return completed[1] if completed is not None and completed[0] == sequence else None
 
@@ -498,7 +503,7 @@ class LocalVisionService:
             logger.exception("Could not publish unavailable camera metadata")
 
     def _run(self, index: int, view: str, requested_delegate: str, input_mode: str = "python_backend",
-             calibration: Record | None = None, restore_persisted: bool = True) -> None:
+             calibration: JsonObject | None = None, restore_persisted: bool = True) -> None:
         camera: FrameSource | None = None
         inference: PoseInference | None = None
         failed = False
@@ -550,7 +555,7 @@ class LocalVisionService:
             previous_transition: tuple[object, ...] | None = None
             misses = 0
             last_output = TrackerOutput("IDLE", "none")
-            last_calibration: Record | None = None  # progress to keep reporting while the camera moves
+            last_calibration: JsonObject | None = None  # progress to keep reporting while the camera moves
             calibration_message = ("Saved upright calibration restored for this view." if previous_calibration_status == "ready"
                                    else "Calibrate while sitting upright.")
             self._update(status="running", delegate=delegate,
@@ -629,7 +634,7 @@ class LocalVisionService:
                     result = classifier.update({"landmarks": landmarks, "worldLandmarks": pose.get("worldLandmarks", []),
                                                 "timestampMs": timestamp, "width": width, "height": height})
                     last_calibration = deepcopy(_section(result, "calibration"))
-                extras: Record | None = None
+                extras: JsonObject | None = None
                 if tracker is not None:
                     subject = None if already_moving else _section(result, "subject").get("index")
                     if not isinstance(subject, int) or not 0 <= subject < len(landmarks):
@@ -649,7 +654,7 @@ class LocalVisionService:
                 while len(times) > 1 and captured - times[0] > 3:
                     times.popleft()
                 fps = (len(times) - 1) / (times[-1] - times[0]) if len(times) > 1 and times[-1] > times[0] else 0.0
-                observation: Record = {"type": "result", "result": result, "landmarks": [], "people": len(landmarks),
+                observation: JsonObject = {"type": "result", "result": result, "landmarks": [], "people": len(landmarks),
                                        "fps": round(fps, 2), "inferenceMs": round(elapsed, 2), "width": width, "height": height}
                 with self._lock:
                     if self._stop.is_set():
@@ -658,8 +663,9 @@ class LocalVisionService:
                         if sequence is not None:
                             self._complete_browser_frame(sequence)
                         continue
+                    frames = self._state["frames"]
                     self._state.update(observation=observation, fps=observation["fps"], inferenceMs=observation["inferenceMs"],
-                                       frames=self._state["frames"] + 1, updatedAt=datetime.now(timezone.utc).isoformat())
+                                       frames=(frames if isinstance(frames, int) else 0) + 1, updatedAt=datetime.now(timezone.utc).isoformat())
                     preview = self._preview
                     if result["calibration"]["status"] == "ready" and hasattr(classifier, "export_calibration"):
                         self._calibration = classifier.export_calibration()

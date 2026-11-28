@@ -248,14 +248,15 @@ class RuntimeWiringTests(unittest.TestCase):
         tracker, servo = PanTracker(), LoggingServo()
         hardware = Mock(profile="pi", tracker=tracker, servo=servo)
         runtime = Runtime(db_path=":memory:", hardware_factory=lambda: hardware)
+        self.addCleanup(runtime.store.close)
         vision = runtime.vision
         self.assertEqual((vision._profile, vision._tracker, vision._servo), ("pi", tracker, servo))
-        runtime.store.close() if hasattr(runtime.store, "close") else None
 
     def test_custom_vision_factory_receives_only_the_callback(self):
         from backend.main import Runtime
         factory = Mock()
         runtime = Runtime(db_path=":memory:", vision_factory=factory)
+        self.addCleanup(runtime.store.close)
         factory.assert_called_once_with(runtime._receive_vision_metadata)
 
 
