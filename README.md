@@ -2,11 +2,11 @@
 
 A local-first smart study desk prototype based on [the project design](FocusGuard_Privacy_Aware_Smart_Study_Desk.md). Its dashboard brings together binary occupancy, camera posture, noise in dB, temperature, humidity, and gyroscope readings. The [Study Condition Score v2](docs/ARCHITECTURE.md#study-condition-score-v2) shows how current conditions contribute to the score and how much sensor data is available.
 
-The application runs immediately with a sensor simulator. The same decision engine accepts real MQTT telemetry from the included ESP32 firmware and Raspberry Pi gateway. Simulated values are visibly labeled and kept separate from hardware readings. Python performs MediaPipe inference, calibration and all posture logic on the backend PC or Raspberry Pi. The default input captures a camera attached to that backend. An optional **PC camera mode** captures the browser computer's webcam for demos and sends bounded JPEG frames to the same Python pipeline. Frames are not recorded or sent to cloud AI; backend debug preview is off by default.
+The application runs immediately with a sensor simulator. The same decision engine accepts real MQTT telemetry from the included ESP32 Node B firmware and Raspberry Pi gateway. The chair is the separate [Smart Chair](https://github.com/Okumans/chair) project, pinned as the `chair/` git submodule and installed into the backend as the `chair-mqtt` uv dependency; FocusGuard must reach it only through that library (`chair_mqtt.ChairClient`), never by subscribing to chair MQTT topics. That adapter is not implemented yet, so in hardware mode chair occupancy and movement are unavailable and presence falls back to camera plus PIR. Simulated values are visibly labeled and kept separate from hardware readings. Python performs MediaPipe inference, calibration and all posture logic on the backend PC or Raspberry Pi. The default input captures a camera attached to that backend. An optional **PC camera mode** captures the browser computer's webcam for demos and sends bounded JPEG frames to the same Python pipeline. Frames are not recorded or sent to cloud AI; backend debug preview is off by default.
 
 ## Run it
 
-Install **uv**, **Python 3.11 or newer**, and **Node.js 24 LTS (24.15 or newer)**. Use the Raspberry Pi instructions below for physical camera and GPIO setup. [Install uv](https://docs.astral.sh/uv/getting-started/installation/)
+Clone with submodules (`git clone --recurse-submodules ...`, or run `git submodule update --init` in an existing checkout); the backend's uv environment installs `chair-mqtt` from `chair/`. Install **uv**, **Python 3.11 or newer**, and **Node.js 24 LTS (24.15 or newer)**. Use the Raspberry Pi instructions below for physical camera and GPIO setup. [Install uv](https://docs.astral.sh/uv/getting-started/installation/)
 
 Build the dashboard from `frontend/`:
 
@@ -72,7 +72,8 @@ The latest edge-case rules compare the head/shoulder level and reliable upper-bo
 | Local service | Python with uv, FastAPI, Pydantic, Uvicorn | Locked backend environment, validated HTTP API, WebSocket feed, deterministic decision engine |
 | Local journal | SQLite with timestamped records | Zero-service demo, settings/sessions/history persistence |
 | IoT transport | Mosquitto MQTT 3.1.1, Paho, PubSubClient | Distributed sensor metadata, events, configuration, expiring actuator commands |
-| Sensor nodes | ESP32, PlatformIO/Arduino | FSR occupancy and optional MPU-6050 + ToF on Node A, PIR and reference-calibrated noise on Node B |
+| Sensor nodes | ESP32, PlatformIO/Arduino | PIR and reference-calibrated noise on Node B |
+| Smart Chair | `chair/` submodule: ESP32-C3 + ESP32-S3, ESP-NOW, Pi bridge, `chair_mqtt` library (MQTT 5) | Digital seat-contact occupancy and raw MPU6050 movement; consumed only through `ChairClient` (integration pending) |
 | Edge gateway | Python 3.11, OpenCV, MediaPipe Tasks, Blinka, gpiozero | Local pose inference, BME280/BH1750 sensing, PWM lamp, buzzer, fan |
 | Time-series stack | InfluxDB v2 + provisioned Grafana dashboard | Local time-series storage and course-required historical monitoring |
 | Optional AI | AWS Bedrock Converse via boto3 | Aggregate-only session interpretation, with local fallback |
@@ -103,7 +104,7 @@ Switch **Devices & network → Data source → Real hardware**, or set `FOCUSGUA
 - Cloud AI is disabled by default. Configure `BEDROCK_MODEL_ID` and AWS credentials on the server, then enable consent in settings. Session summaries send an allowlisted aggregate object. Failed or unconfigured AI falls back to an explicitly labeled local summary.
 - The dashboard and API are intended for a trusted local network. Keep the default loopback binding or put authenticated access in front of a shared deployment. The MQTT authentication overlay is included.
 
-The Study Condition Score is a configurable engineering heuristic for observed desk conditions. Hardware dB requires microphone reference calibration, and hardware movement requires a configured gyroscope. Camera placement and occlusion affect posture geometry. See [hardware setup](docs/HARDWARE.md).
+The Study Condition Score is a configurable engineering heuristic for observed desk conditions. Hardware dB requires microphone reference calibration, and hardware chair occupancy and movement require the pending `chair_mqtt` integration. Camera placement and occlusion affect posture geometry. See [hardware setup](docs/HARDWARE.md).
 
 ## Verify and evaluate
 
@@ -122,7 +123,7 @@ Tests exercise rule timing, cooldowns, occupancy, staleness, sensor fusion, brea
 
 See the **[verification record](docs/VERIFICATION.md)** for the software checks and their limits. React behavior tests use Vitest, React Testing Library, and jsdom; Python tests cover backend and hardware-adapter behavior. Browser layout, real services, and physical hardware require separate validation.
 
-Use **[evaluation/README.md](evaluation/README.md)** to collect and report real data. Its CLI computes posture precision/recall/F1/confusion matrix, observed FPS, ToF MAE, and latency statistics. The included CSV is marked synthetic and requires an explicit flag; it does not represent measured performance.
+Use **[evaluation/README.md](evaluation/README.md)** to collect and report real data. Its CLI computes posture precision/recall/F1/confusion matrix, observed FPS, distance MAE (legacy; no distance hardware remains), and latency statistics. The included CSV is marked synthetic and requires an explicit flag; it does not represent measured performance.
 
 The software demo and integrations are implemented. Physical sensor accuracy, Raspberry Pi inference speed, lamp/buzzer behavior, and end-to-end hardware latency must be verified on the assembled desk. No physical measurements are claimed here.
 
@@ -131,7 +132,8 @@ The software demo and integrations are implemented. Physical sensor accuracy, Ra
 ```text
 frontend/           React / TypeScript / Tailwind dashboard, Node build, component tests
 backend/            API, shared Python vision, rules, journal, MQTT/Influx/Bedrock
-esp32/              Node A and B firmware + shared configuration
+chair/              Smart Chair git submodule: chair firmware, protocol and chair_mqtt library
+esp32/              Node B firmware + shared configuration
 raspberry_pi/       Shared-vision gateway adapter, I2C sensors, GPIO outputs
 infrastructure/     Compose stack, credentials setup, MQTT, Grafana provisioning
 evaluation/         Metrics CLI, synthetic example, latency capture, protocol

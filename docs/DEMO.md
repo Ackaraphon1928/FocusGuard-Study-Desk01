@@ -46,20 +46,19 @@ Follow [HARDWARE.md](HARDWARE.md) for the wiring, PlatformIO configuration, and 
 ```sh
 python infrastructure/setup.py
 docker compose --env-file infrastructure/.env -f infrastructure/compose.yaml up --build -d
-pio run -d esp32/node_a
 pio run -d esp32/node_b
 ```
 
-The PlatformIO commands compile the configured firmware. Flash it to the corresponding ESP32 using the hardware guide. After installing the Raspberry Pi dependencies and configuring `raspberry_pi/.env`, run from `raspberry_pi/`:
+The PlatformIO command compiles the Node B firmware. Flash it using the hardware guide. The Smart Chair firmware and its Pi bridge are built and run from the `chair/` submodule (see `chair/README.md`); FocusGuard does not yet consume chair data in hardware mode because the `chair_mqtt` adapter is pending. After installing the Raspberry Pi dependencies and configuring `raspberry_pi/.env`, run from `raspberry_pi/`:
 
 ```sh
 uv run --locked focusguard-pi-download-model
 uv run --locked --extra vision focusguard-pi --calibrate --preview --metrics-csv ../evaluation/capture.csv
 ```
 
-The local stack exposes the app at port 8000, Grafana at port 3001, and InfluxDB at port 8086. Broker/API ports initially bind to loopback; follow the guide's authenticated LAN setup before connecting remote nodes. Start the broker, configure the backend integration, flash both ESP32 publishers, then run gateway environment acquisition, pose estimation, and the actuator adapter. Keep broker credentials out of committed files.
+The local stack exposes the app at port 8000, Grafana at port 3001, and InfluxDB at port 8086. Broker/API ports initially bind to loopback; follow the guide's authenticated LAN setup before connecting remote nodes. Start the broker, configure the backend integration, flash the Node B publisher, then run gateway environment acquisition, pose estimation, and the actuator adapter. Keep broker credentials out of committed files.
 
-Switch to **hardware** mode before evaluating real devices. Confirm each source reports fresh data. Then repeat steps 1–10 above with a seated participant, covered BH1750, measured ToF distances, deliberate posture changes, and actual departure from the chair. Observe physical lamp/buzzer/fan output as well as the dashboard command state.
+Switch to **hardware** mode before evaluating real devices. Confirm each source reports fresh data. Then repeat steps 1–10 above with a seated participant, covered BH1750, deliberate posture changes, and actual departure from the chair. Observe physical lamp/buzzer/fan output as well as the dashboard command state.
 
 Unplug the camera for a failure case. Verify the vision source becomes unavailable after the configured freshness interval, existing posture stops influencing warnings, and independent environment sensing continues. Disconnect the Internet or leave the AI provider unconfigured; local rules must remain usable. Disconnect one ESP32 and verify its data becomes stale instead of remaining silently current.
 

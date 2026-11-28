@@ -55,12 +55,12 @@ a trusted LAN with an authenticated reverse proxy. Broker credentials stay serve
 | GET | `/api/export?kind=history&minutes=1440` | CSV download; `kind=history\|sessions\|events`; spreadsheet formula text escaped |
 | WebSocket | `/api/live` | State snapshot every second; same-origin browser connections |
 
-History rows contain `timestamp, score, distance_cm, seat_pressure, seat_occupied,
+History rows contain `timestamp, score, distance_cm,
 motion, lux, noise_level, temperature_c, humidity_percent, pressure_hpa, posture,
 person_detected, vision_available, mode, vision_source, occupied, fps, vision_confidence,
 lamp_percent, fan, buzzer, session_active, session_seconds`, plus `score_version`,
 `score_coverage_percent`, `occupancy_input`, `noise_db`, `gyro_x`, `gyro_y`, and `gyro_z`.
-`occupancy_input` preserves the numeric `0`/`1` from the sensor, with null for unavailable readings.
+`occupancy_input` preserves the numeric `0`/`1` chair occupancy, with null for unavailable readings. `distance_cm` is simulator-only legacy data.
 `occupied` remains the boolean used by session rules. Existing history without `score_version` used the original formula.
 Timestamps are ISO 8601 UTC, not the browser's display timezone. History is sampled
 at most once per second and retained locally for 30 days. Events and sessions stay
@@ -91,8 +91,8 @@ changing the camera index; a conflicting owner/configuration returns 409. Contro
 operations are serialized and camera/model/classifier resources have one worker
 owner. Native initialization failures appear in the snapshot and terminal logs.
 
-In demo mode, Start selects `pc_camera`; environment, ToF, presence signals and
-outputs remain explicitly simulated. Simulated FSR/PIR presence follows fresh
+In demo mode, Start selects `pc_camera`; environment, distance, presence signals and
+outputs remain explicitly simulated. Simulated chair/PIR presence follows fresh
 reliable camera presence, rather than manufacturing occupancy from unavailable
 vision. In hardware mode, direct Python camera observations feed `gateway` vision
 alongside real sensors. A mode change stops the old capture and clears evidence.
@@ -202,7 +202,7 @@ model provenance and PC/Pi limitations.
   "scenario": "normal",
   "occupancy": "USER_PRESENT",
   "sensors": {
-    "occupied": 1, "distance_cm": 57.5, "seat_pressure": 718, "seat_occupied": true,
+    "occupied": 1, "distance_cm": 57.5,
     "motion": true, "noise_db": 42.5, "noise_level": 0.24, "noise_state": "QUIET",
     "gyro_x": 0.2, "gyro_y": -0.1, "gyro_z": 0.3,
     "temperature_c": 25.4, "humidity_percent": 53,
@@ -220,7 +220,7 @@ model provenance and PC/Pi limitations.
   "session": {"id": "example", "state": "ACTIVE", "elapsed_seconds": 0,
     "sitting_seconds": 0, "breaks": 0, "good_posture_percent": null, "average_score": null},
   "actuators": {"lamp_percent": 0, "fan": false, "buzzer": false, "lamp_mode": "auto", "fan_mode": "auto"},
-  "devices": [{"id": "nodeA", "name": "Seat & distance", "status": "online", "last_seen": "2026-10-24T01:00:00Z", "topic": "focusguard/nodeA/user", "simulated": true}],
+  "devices": [{"id": "chair", "name": "Smart Chair", "status": "online", "last_seen": "2026-10-24T01:00:00Z", "topic": null, "simulated": true}],
   "events": [{"id": "example", "event_type": "SESSION_STARTED", "severity": "info", "message": "Study session started.", "timestamp": "2026-10-24T01:00:00Z"}],
   "settings": {}, "rules": [],
   "privacy": {"video_upload": false, "audio_recording": false, "cloud_ai_consent": false},
@@ -287,9 +287,9 @@ triggers a one-second bounded buzzer pulse. The rules array exposes elapsed,
 threshold and cooldown seconds to explain the behavior. A stale camera or long
 unobserved hardware tick gap resets posture evidence.
 
-Fresh `occupied` has priority for session and automatic output rules. In its
-absence, legacy setup can establish presence using two agreeing fresh signals
-among FSR, confident camera person detection and PIR. Absence turns automatic outputs off immediately, pauses after the absence
+Fresh chair `occupied` has priority for session and automatic output rules. In its
+absence, presence requires a confident fresh camera person detection and PIR
+motion to agree. Absence turns automatic outputs off immediately, pauses after the absence
 grace, resumes an automatically paused session on return, and ends after the
 configured absence timeout. Manual pause remains paused. Manual end suppresses a
 new automatic session until the user leaves or explicitly starts another.
@@ -334,13 +334,21 @@ engineering rules, not universal medical thresholds or a measure of mental focus
 | AWS_REGION | `us-east-1`; use model's enabled region |
 | AWS_PROFILE or standard AWS credential variables | Boto3 standard credential chain, server-side only |
 
-Subscriptions: `focusguard/nodeA/user`, `focusguard/nodeB/environment`,
+Subscriptions: `focusguard/nodeB/environment`,
 `focusguard/gateway/environment`, `focusguard/gateway/vision`, and
-`focusguard/gateway/actuator_state`. Node A accepts integer `occupied` (`0` or `1`).
-Node B accepts `noise_db` (0–160). Both nodes accept `gyro_x`, `gyro_y`, and `gyro_z`
-in °/s (−2000 to 2000 per axis).
-The backend prefers a fresh complete vector from Node A and uses a complete Node B
-vector when Node A is unavailable. The gateway environment accepts `temperature_c`
+`focusguard/gateway/actuator_state`. Node B accepts `noise_db` (0–160).
+
+Chair occupancy and movement are not MQTT telemetry of this API. The Smart Chair
+(`chair/` git submodule) publishes on its own MQTT 5 namespace through its Pi
+bridge, and the backend must consume it only through the `chair_mqtt` library
+(`ChairClient`, installed as the `chair-mqtt` uv dependency). The engine keeps an
+internal chair source (`backend.engine.CHAIR_SOURCE`: integer `occupied` `0`/`1`
+and a `gyro_x`, `gyro_y`, `gyro_z` triad in °/s) that MQTT and `/api/telemetry`
+reject. The `ChairClient` adapter that will feed it is not implemented yet, so in
+hardware mode chair occupancy and movement remain unavailable. The former
+`focusguard/nodeA/user` topic is removed and rejected.
+
+The gateway environment accepts `temperature_c`
 and `humidity_percent`. The gateway vision accepts metadata with one of `GOOD`,
 `SLOUCH`, `LEAN_FORWARD`, `LEAN_LEFT_RIGHT`, `NO_PERSON`, and `UNKNOWN` as the posture.
 Common `device_id`, `timestamp` and `sequence` metadata are accepted. A
@@ -349,7 +357,7 @@ do not contribute a hardware latency measurement. Out-of-order captures are
 rejected. Captures over 30 seconds ahead are rejected; synchronized clocks are
 required for meaningful latency. Null sensor readings remain unavailable.
 
-Known firmware diagnostics (`uptime_ms`, `rssi_dbm`, `distance_valid`, `tof_status`,
+Known firmware diagnostics (`uptime_ms`, `rssi_dbm`,
 `pir_warming_up`, `sample_count`, `sensor_status`, `calibrating`,
 `ambiguous_people`, `inference_ms`) are validated and discarded from sensor values.
 Other metadata keys are rejected at the ingest boundary. Raw video and speech are
@@ -372,8 +380,8 @@ SQLite records every local sampled point. Optional InfluxDB v2 writes use
 `POST /api/v2/write`, measurement `desk_conditions`, tags `mode=demo|hardware`
 and `score_version`, and numeric fields `score,score_coverage_percent,occupancy_input,
 noise_db,gyro_x,gyro_y,gyro_z,distance_cm,lux,noise_level,temperature_c,humidity_percent,
-pressure_hpa,seat_pressure,fps,vision_confidence,lamp_percent,session_seconds`,
-string fields `posture,vision_source`, and boolean fields `occupied,good_posture,seat_occupied,
+pressure_hpa,fps,vision_confidence,lamp_percent,session_seconds`,
+string fields `posture,vision_source`, and boolean fields `occupied,good_posture,
 motion,person_detected,vision_available,fan,buzzer,session_active` with millisecond
 precision. Null measurements are omitted rather than written as false or zero.
 New local events also write measurement `desk_events`, tags `mode,event_type,
@@ -406,12 +414,12 @@ prototype does not invent an external AI response.
 ## Deterministic testing seam
 
 ```python
-from backend.engine import FocusGuardEngine
+from backend.engine import CHAIR_SOURCE, FocusGuardEngine
 from backend.storage import Store
 
 engine = FocusGuardEngine(Store(":memory:"), mode="hardware", now=1000)
 engine.step(1001, {
-    "focusguard/nodeA/user": {"distance_cm": 55, "seat_occupied": True},
+    CHAIR_SOURCE: {"occupied": 1},  # internal source; not accepted by ingest()
     "focusguard/gateway/vision": {
         "person_detected": True, "posture": "GOOD", "confidence": .95, "fps": 18
     }

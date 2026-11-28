@@ -4,8 +4,8 @@ The dashboard defaults to simulated telemetry. Camera capture, MediaPipe inferen
 
 ## Selected stack and hardware
 
-- Two **ESP32 DevKit / ESP32-WROOM-32** boards running Arduino via pinned PlatformIO `espressif32@6.10.0`.
-- Node A: **FSR** voltage divider for occupancy, **VL53L0X** I2C range sensor, and an optional **MPU-6050** for angular rate. VL53L1X needs its own driver.
+- One **ESP32 DevKit / ESP32-WROOM-32** board (Node B) running Arduino via pinned PlatformIO `espressif32@6.10.0`.
+- **Smart Chair** (separate project, pinned as the `chair/` git submodule): ESP32-C3 SuperMini with a two-wire digital seat-occupancy contact and an MPU6050, encrypted ESP-NOW to an ESP32-S3 gateway, UART to a Pi bridge, MQTT 5. Its wiring, firmware, protocol and bridge deployment are documented in `chair/`, not here. FocusGuard consumes it only through the `chair_mqtt` library; that adapter is not implemented yet. The former Node A (FSR divider, VL53L0X ToF, optional MPU-6050 over Wi-Fi MQTT) has been removed.
 - Node B: **HC-SR501 PIR** and a **3.3 V analog microphone amplifier** with waveform output, such as MAX4466. A sound module with an envelope-only output needs a different amplitude calculation; RMS in this firmware expects an AC waveform around a DC bias.
 - **Raspberry Pi 4/5, 64-bit Raspberry Pi OS Bookworm, Python 3.11**, USB camera or Pi CSI camera, BME280 and BH1750.
 - A low-voltage LED lamp with a 3.3 V logic-compatible MOSFET driver, active buzzer with transistor driver, and optional low-voltage fan with MOSFET and flyback diode.
@@ -17,12 +17,6 @@ This is a single-desk prototype. GPIO drivers are active-high. Software does not
 
 | Device | Signal | Connection |
 |---|---|---|
-| Node A VL53L0X | SDA / SCL | ESP32 GPIO21 / GPIO22 |
-| Node A VL53L0X | VIN / GND | Breakout-compatible 3.3 V / GND |
-| Node A FSR | Analog divider junction | ESP32 GPIO34 (ADC1) |
-| Node A FSR divider | FSR high side / 10 kΩ resistor low side | 3.3 V / GND |
-| Node A MPU-6050 | SDA / SCL | ESP32 GPIO21 / GPIO22, shared I2C bus |
-| Node A MPU-6050 | Supply / GND | 3.3 V-compatible breakout and I2C pull-ups / common GND |
 | Node B PIR | OUT | ESP32 GPIO27 |
 | Node B PIR | VCC / GND | Module-rated supply / common GND; verify OUT is 3.3 V |
 | Node B analog microphone | OUT | ESP32 GPIO35 (ADC1) |
@@ -33,9 +27,9 @@ This is a single-desk prototype. GPIO drivers are active-high. Software does not
 | Fan MOSFET driver | Gate/control | Pi BCM23 physical pin 16 |
 | Active buzzer driver | Control | Pi BCM24 physical pin 18 |
 
-Use MOSFET gate resistors/pull-downs appropriate to the selected driver. FSR divider orientation here causes ADC readings to increase under pressure. Firmware uses different on/off thresholds to prevent chatter. I2C defaults: VL53L0X `0x29`, BME280 `0x76` (some boards use `0x77`), BH1750 `0x23` (or `0x5c`). Enable Pi I2C using `sudo raspi-config` and confirm sensor addresses using `i2cdetect -y 1`. The Pi user needs `gpio`, `i2c` and `video` group access.
+Use MOSFET gate resistors/pull-downs appropriate to the selected driver. I2C defaults: BME280 `0x76` (some boards use `0x77`), BH1750 `0x23` (or `0x5c`). Enable Pi I2C using `sudo raspi-config` and confirm sensor addresses using `i2cdetect -y 1`. The Pi user needs `gpio`, `i2c` and `video` group access.
 
-The ToF sensor must point at the user's torso from a fixed screen/desk mounting position. It measures distance to the return target, not eye-to-screen distance. Mount the camera steadily. Front view requires the head and both shoulders; hips may remain hidden behind the desk. Side view needs a reliable shoulder/hip pair. Select `CAMERA_VIEW=front` or `side`, recalibrate after moving the camera and report the view during evaluation. Relative image geometry is not measured depth or spinal curvature.
+No distance (ToF) hardware remains; distance readings are simulator-only. Mount the camera steadily. Front view requires the head and both shoulders; hips may remain hidden behind the desk. Side view needs a reliable shoulder/hip pair. Select `CAMERA_VIEW=front` or `side`, recalibrate after moving the camera and report the view during evaluation. Relative image geometry is not measured depth or spinal curvature.
 
 ## Start the complete local server
 
@@ -63,17 +57,14 @@ Use the native Raspberry Pi OS setup for Picamera2 and libcamera. Linux USB capt
 
 ## Connect ESP32 boards
 
-Install PlatformIO Core or the VS Code PlatformIO extension. Copy `esp32/shared/config.example.h` to `esp32/shared/config.h` and set the Wi-Fi SSID/password, server LAN address and each board's MQTT credentials. This ignored file is the only place firmware credentials belong. Build/upload each board independently:
+Install PlatformIO Core or the VS Code PlatformIO extension. Copy `esp32/shared/config.example.h` to `esp32/shared/config.h` and set the Wi-Fi SSID/password, server LAN address and each board's MQTT credentials. This ignored file is the only place firmware credentials belong. Build/upload Node B:
 
 ```powershell
-pio run -d esp32/node_a
-pio run -d esp32/node_a -t upload --upload-port COM5
-pio device monitor -p COM5 -b 115200
 pio run -d esp32/node_b
 pio run -d esp32/node_b -t upload --upload-port COM6
 ```
 
-Use the actual serial ports on your system. ADC1 pins avoid ESP32 Wi-Fi contention with ADC2. Calibrate `FSR_ON_THRESHOLD` and `FSR_OFF_THRESHOLD` using empty/seated serial readings, with on > off. Node A publishes `occupied: 1` while the sensor detects a load on the seat and `occupied: 0` otherwise. A heavy object on the seat can activate the pressure sensor. PIR ignores motion during its initial 60-second stabilization period. Node A publishes `distance_cm: null` when the range is unavailable.
+Use the actual serial port on your system. ADC1 pins avoid ESP32 Wi-Fi contention with ADC2. PIR ignores motion during its initial 60-second stabilization period.
 
 ### Microphone reference calibration
 
@@ -83,11 +74,16 @@ Use the actual serial ports on your system. ADC1 pins avoid ESP32 Wi-Fi contenti
 
 Microphone samples stay on the ESP32. MQTT carries numeric levels.
 
-### Optional gyroscope
+### Smart Chair
 
-Set `ENABLE_MPU6050_GYRO` to `1` in Node A's `config.h`, set `MPU6050_ADDRESS` to `0x68` for AD0 low or `0x69` for AD0 high, then reflash. Fasten the breakout to the object you intend to observe, such as the chair for seat movement. The firmware reads at up to 50 Hz and publishes the signed x, y, and z vector of the strongest rotation each publish interval in °/s, with a range of ±250°/s per axis. The axes follow sensor orientation. Check the resting baseline and rotate the mounted sensor about each labeled axis before collecting data. The dashboard leaves axes unavailable when the sensor is disabled or missing. [TDK MPU-6050 register map](https://invensense.tdk.com/wp-content/uploads/2015/02/MPU-6000-Register-Map.pdf)
+Chair occupancy and movement come from the Smart Chair, not from FocusGuard firmware. Follow `chair/README.md` and `chair/docs/` to provision, flash and run the chair, its ESP32-S3 gateway and the Pi bridge (`python -m chair_mqtt.service`). Facts that matter to FocusGuard:
 
-Firmware sends current readings once per second, retries Wi-Fi/MQTT with bounded exponential reconnect delays, and publishes retained online/offline status with MQTT Last Will. Sensor values are not retained. NTP gives UTC timestamps when available; unsynchronized devices send null timestamps and the backend uses receive time. Do not use those packets to claim a synchronized sensor-to-actuator latency measurement.
+- Occupancy is a debounced digital seat contact reported as reliable events (`OCCUPIED`, `VACATED`, `STATE_SYNC`, `HEARTBEAT`), not a 1 Hz stream. A vacant chair deep-sleeps and can be silent for up to its heartbeat interval (900 s by default).
+- Movement is raw MPU6050 accelerometer and gyroscope counts (±2 g, ±250 °/s), sampled at 25 Hz only while occupied and sent only while the chair is moving. There is no movement data for an empty chair.
+- The chair has no wall clock; the Pi bridge records receipt times.
+- FocusGuard must use `chair_mqtt.ChairClient` (installed from `chair/` by uv) and must not subscribe to the chair's `smartchair/v1/...` topics directly. That adapter is not implemented yet, so hardware mode shows chair occupancy and movement as unavailable.
+
+Node B firmware sends current readings once per second, retries Wi-Fi/MQTT with bounded exponential reconnect delays, and publishes retained online/offline status with MQTT Last Will. Sensor values are not retained. NTP gives UTC timestamps when available; unsynchronized devices send null timestamps and the backend uses receive time. Do not use those packets to claim a synchronized sensor-to-actuator latency measurement.
 
 ## Install the Raspberry Pi runtime
 
@@ -175,7 +171,6 @@ GPIO commands require an ID, a timezone-aware `expires_at`, finite `lamp_percent
 
 | Topic | Source | Metadata |
 |---|---|---|
-| `focusguard/nodeA/user` | ESP32 A | occupied, gyro_x/y/z (optional), distance_cm, seat_pressure, seat_occupied, diagnostic flags |
 | `focusguard/nodeB/environment` | ESP32 B | noise_db, motion, noise_level, noise_state, PIR/sample diagnostics |
 | `focusguard/gateway/environment` | Pi | temperature_c, humidity_percent, pressure_hpa, lux, sensor_status |
 | `focusguard/gateway/vision` | Pi | person_detected, posture, confidence, fps, inference_ms, vision_available, calibration/ambiguity flags |
@@ -183,7 +178,7 @@ GPIO commands require an ID, a timezone-aware `expires_at`, finite `lamp_percent
 | `focusguard/gateway/actuator_state` | Pi | applied outputs, command_id, watchdog state |
 | `focusguard/system/event` | Local rule service | warning/session event metadata |
 | `focusguard/config` | Local rule service | persisted dashboard rule thresholds; retained for subscribers |
-| `focusguard/{nodeA,nodeB,gateway}/status` | Devices | retained online/offline availability |
+| `focusguard/{nodeB,gateway}/status` | Devices | retained online/offline availability |
 
 Commands are QoS 1 without retain; snapshots are current QoS 0 metadata; availability uses retained Last Will. Acknowledgements confirm GPIO software application, not a light meter's confirmation that a lamp actually emitted light. Document that distinction in the physical demonstration.
 
@@ -191,13 +186,12 @@ Commands are QoS 1 without retain; snapshots are current QoS 0 metadata; availab
 
 Keep ports local for software-only use. If you're using the bundled Mosquitto service, set `FOCUSGUARD_DIR` as above and run `python3 "$FOCUSGUARD_DIR/infrastructure/setup.py"` once. Before connecting real boards over LAN:
 
-1. Create `infrastructure/secrets/` and a Mosquitto password file with users `gateway`, `nodeA`, `nodeB`, `backend`. The supplied ACL restricts each publisher. Use Mosquitto's interactive password utility; passwords never appear in shell arguments:
+1. Create `infrastructure/secrets/` and a Mosquitto password file with users `gateway`, `nodeB`, `backend`. (The Smart Chair bridge uses its own MQTT 5 broker settings; see `chair/docs/MQTT_BRIDGE_SERVICE.md`.) The supplied ACL restricts each publisher. Use Mosquitto's interactive password utility; passwords never appear in shell arguments:
 
    ```sh
    secrets_dir="$FOCUSGUARD_DIR/infrastructure/secrets"
    mkdir -p "$secrets_dir"
    docker run --rm -it -v "$secrets_dir:/secrets" eclipse-mosquitto:2.0.20 mosquitto_passwd -c /secrets/mosquitto-passwords gateway
-   docker run --rm -it -v "$secrets_dir:/secrets" eclipse-mosquitto:2.0.20 mosquitto_passwd /secrets/mosquitto-passwords nodeA
    docker run --rm -it -v "$secrets_dir:/secrets" eclipse-mosquitto:2.0.20 mosquitto_passwd /secrets/mosquitto-passwords nodeB
    docker run --rm -it -v "$secrets_dir:/secrets" eclipse-mosquitto:2.0.20 mosquitto_passwd /secrets/mosquitto-passwords backend
    ```

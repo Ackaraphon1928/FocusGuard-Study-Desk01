@@ -36,7 +36,7 @@ For the current classifier, evaluate actual `predicted_posture` captures or repl
 
 ## Distance accuracy
 
-At several measured target distances (for example 25, 35, 50, 75 and 100 cm), compare the ToF value against a ruler/tape reference from the sensor plane to the target. Record at least ten actual repeats at each distance, including target surface and lighting. Measure the torso target rather than claiming eye-to-screen ground truth. Add `distance_reference_cm,distance_cm` columns. The evaluator reports mean absolute error in centimeters from valid paired readings. Separately report invalid-reading rate; do not silently remove failed target detections from the qualitative result.
+No distance hardware remains since the Node A ToF sensor was removed; this protocol applies only if a distance sensor is added again. At several measured target distances (for example 25, 35, 50, 75 and 100 cm), compare the distance value against a ruler/tape reference from the sensor plane to the target. Record at least ten actual repeats at each distance, including target surface and lighting. Measure the torso target rather than claiming eye-to-screen ground truth. Add `distance_reference_cm,distance_cm` columns. The evaluator reports mean absolute error in centimeters from valid paired readings. Separately report invalid-reading rate; do not silently remove failed target detections from the qualitative result.
 
 ```bash
 python -m evaluation.evaluate evaluation/distance_trials.csv --output evaluation/results/distance.json
@@ -65,15 +65,13 @@ For complete end-to-end measurement, use a visible physical stimulus and a camer
 
 | Case | Expected behavior | Evidence to capture |
 |---|---|---|
-| Sit down, reliable vision + FSR | Active session, occupancy established | Sensor messages + session timeline |
+| Sit down, reliable vision + Smart Chair seat contact | Active session, occupancy established | Chair `OCCUPIED` fact (via `chair_mqtt`, once integrated) + session timeline |
 | Cover BH1750 during presence | Lamp brightness increases | Lux series, command, ack, visible light |
 | Sustained bad posture | Warning after configured dwell, short buzzer | Predicted label, event, command/ack, physical beep |
-| Lean forward and approach ToF | Fused high-confidence distance alert | Independent distance reference + both metadata sources |
-| Leave chair | Pause after configured grace; lamp off | FSR/camera absence and state timeline |
-| Motionless seated user | FSR/vision preserve occupancy despite quiet PIR | All three presence channels |
+| Leave chair | Pause after configured grace; lamp off | Chair `VACATED` fact / camera absence and state timeline |
+| Motionless seated user | Chair occupancy preserves presence despite quiet PIR; with no chair data, camera + PIR must agree | All three presence channels |
 | Camera unplugged/covered | UNKNOWN or unavailable; no fabricated healthy posture | Availability diagnostic and recovery |
 | Background person / two comparable people / required body points occluded | A clearly dominant desk subject may remain usable when competitors are much smaller. Comparable bodies or large unreliable in-frame competitors stay UNKNOWN/ambiguous. Cropped hips alone allow front upper-body tracking | Selected/ambiguous metadata plus observer log; do not infer identity or measured separation |
-| ToF target missing/out of range | Null reading, confidence/coverage reflects missing data | Raw metadata diagnostics and failure count |
 | MQTT lost | Reconnect; Pi watchdog switches outputs off | Broker logs, physical outputs, recovered messages |
 | Bedrock unavailable/consent off | Local summary; monitoring continues | Summary source/fallback note |
 | Invalid/expired/retained command | GPIO unchanged, command rejected | Local log and applied-state observation |

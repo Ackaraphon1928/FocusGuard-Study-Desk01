@@ -27,7 +27,7 @@ uv installs the vision extra in `backend/.venv`. From another directory, add `--
 6. Optionally enable **Enable local debug preview** to see an MJPEG image with a skeleton drawn by Python. The preview is **off by default**. Without it, the dashboard receives labels and derived diagnostics without camera images or body landmark arrays. Mirror preview changes display orientation only.
 7. Click **Stop camera** to release it. A capture started from this panel also stops when the page is hidden or left. A pre-existing headless Python pipeline is only observed and is not stopped merely by leaving this dashboard. Stopping does not silently replace observed vision with generated posture; in demo mode, use **Use simulated vision** explicitly.
 
-In **Demo workspace**, the camera replaces vision only. Environment, ToF distance, seat/motion signals and outputs remain simulated. Simulated presence follows fresh reliable camera presence; this is not an independent physical sensor measurement. In **Real hardware**, Python camera metadata joins actual gateway sensors and missing sensor values remain unavailable. Switching mode stops the previous camera owner and clears its evidence.
+In **Demo workspace**, the camera replaces vision only. Environment, distance, chair occupancy/motion and PIR signals and outputs remain simulated. Simulated presence follows fresh reliable camera presence; this is not an independent physical sensor measurement. In **Real hardware**, Python camera metadata joins actual gateway sensors and missing sensor values remain unavailable. Switching mode stops the previous camera owner and clears its evidence.
 
 ## PC camera mode for tests and demos
 
