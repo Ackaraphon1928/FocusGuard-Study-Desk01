@@ -36,8 +36,8 @@ dev = ["httpx>=0.28,<1", "pillow>=11,<14"]
 required-environments = ["sys_platform == 'linux' and platform_machine == 'aarch64' and python_version == '3.11'"]
 
 [tool.uv.sources]
-# Smart Chair library, the wheel attached to https://github.com/Okumans/chair/releases/tag/v1.0
-chair-mqtt = { url = "https://github.com/Okumans/chair/releases/download/v1.0/chair_mqtt-1.0.0-py3-none-any.whl" }
+# Smart Chair library, the wheel attached to https://github.com/Okumans/chair/releases/tag/v1.1
+chair-mqtt = { url = "https://github.com/Okumans/chair/releases/download/v1.1/chair_mqtt-1.1.0-py3-none-any.whl" }
 
 [tool.setuptools]
 packages = ["backend", "backend.vision"]

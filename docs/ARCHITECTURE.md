@@ -27,7 +27,7 @@ flowchart LR
     AI -->|Interpretation| F
 ```
 
-The chair is the separate Smart Chair project, installed into the backend as the `chair-mqtt` uv dependency from its pinned v1.0 release wheel. Its own protocol, Pi bridge and MQTT 5 topics belong to that project; FocusGuard consumes chair data only through `chair_mqtt.ChairClient` and never subscribes to chair topics itself. The engine keeps chair data as an internal source (`CHAIR_SOURCE`) that MQTT and `/api/telemetry` reject. The `ChairClient` adapter that will feed it in hardware mode is not implemented yet; until then only the simulator and tests feed it.
+The chair is the separate Smart Chair project, installed into the backend as the `chair-mqtt` uv dependency from its pinned v1.1 release wheel. Its own protocol, Pi bridge and MQTT 5 topics belong to that project; FocusGuard consumes chair data only through `chair_mqtt.ChairClient` and never subscribes to chair topics itself. The engine keeps chair data as an internal source (`CHAIR_SOURCE`) that MQTT and `/api/telemetry` reject. The `ChairClient` adapter that will feed it in hardware mode is not implemented yet; until then only the simulator and tests feed it.
 
 The backend is the only camera owner. The former standalone `raspberry_pi/` gateway (an alternative camera owner plus environment/GPIO adapters) has been removed; a replacement Pi process for the DHT11, I2S microphone and buzzer, publishing the same gateway topics, is pending. The Pi also drives a pan servo (hardware PWM, BCM13) for the camera; it is not commanded by the backend, and its gateway integration is pending.
 

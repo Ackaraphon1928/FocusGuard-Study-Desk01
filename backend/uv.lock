@@ -200,8 +200,8 @@ wheels = [
 
 [[package]]
 name = "chair-mqtt"
-version = "1.0.0"
-source = { url = "https://github.com/Okumans/chair/releases/download/v1.0/chair_mqtt-1.0.0-py3-none-any.whl" }
+version = "1.1.0"
+source = { url = "https://github.com/Okumans/chair/releases/download/v1.1/chair_mqtt-1.1.0-py3-none-any.whl" }
 dependencies = [
     { name = "jsonschema" },
     { name = "paho-mqtt" },
@@ -209,7 +209,7 @@ dependencies = [
     { name = "pyserial" },
 ]
 wheels = [
-    { url = "https://github.com/Okumans/chair/releases/download/v1.0/chair_mqtt-1.0.0-py3-none-any.whl", hash = "sha256:671a63bc6e3fd2be6530db2fd43ea831ac65f4f5838137de64d11bb9e06ae983" },
+    { url = "https://github.com/Okumans/chair/releases/download/v1.1/chair_mqtt-1.1.0-py3-none-any.whl", hash = "sha256:088a39ba9cedcee00103f4800f224e947efbf7e31bbe4de7a444c9f305aa8958" },
 ]
 
 [package.metadata]
@@ -385,7 +385,7 @@ dev = [
 requires-dist = [
     { name = "anyio", specifier = ">=4,<5" },
     { name = "boto3", specifier = ">=1.35,<2" },
-    { name = "chair-mqtt", url = "https://github.com/Okumans/chair/releases/download/v1.0/chair_mqtt-1.0.0-py3-none-any.whl" },
+    { name = "chair-mqtt", url = "https://github.com/Okumans/chair/releases/download/v1.1/chair_mqtt-1.1.0-py3-none-any.whl" },
     { name = "fastapi", specifier = ">=0.115,<1" },
     { name = "mediapipe", marker = "python_full_version < '3.13' and platform_machine == 'aarch64' and sys_platform == 'linux' and extra == 'vision'", specifier = "==0.10.18" },
     { name = "mediapipe", marker = "(platform_machine != 'aarch64' and extra == 'vision') or (sys_platform != 'linux' and extra == 'vision')", specifier = "==0.10.32" },
