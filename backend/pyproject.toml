@@ -20,28 +20,50 @@ dependencies = [
 
 [project.optional-dependencies]
 vision = [
-    "mediapipe==0.10.18; sys_platform == 'linux' and platform_machine == 'aarch64' and python_version < '3.13'",
-    "numpy==1.26.4; sys_platform == 'linux' and platform_machine == 'aarch64' and python_version < '3.13'",
-    "opencv-contrib-python==4.10.0.84; sys_platform == 'linux' and platform_machine == 'aarch64' and python_version < '3.13'",
+    "mediapipe==1.2.3; sys_platform == 'linux' and platform_machine == 'aarch64'",
+    "numpy>=2.2; sys_platform == 'linux' and platform_machine == 'aarch64'",
+    "opencv-contrib-python>=4.12,<5; sys_platform == 'linux' and platform_machine == 'aarch64'",
     "mediapipe==0.10.32; sys_platform != 'linux' or platform_machine != 'aarch64'",
     "numpy>=2,<3; sys_platform != 'linux' or platform_machine != 'aarch64'",
     "opencv-contrib-python>=4.12,<6; sys_platform != 'linux' or platform_machine != 'aarch64'",
     "pillow>=11,<14",
 ]
+# lgpio and picamera2 come from apt (see the hardware docs).
+hardware = [
+    "numpy>=2.2",
+    "sounddevice",
+    "adafruit-circuitpython-dht; sys_platform == 'linux' and platform_machine == 'aarch64'",
+    "Adafruit-Blinka; sys_platform == 'linux' and platform_machine == 'aarch64'",
+    "gpiozero; sys_platform == 'linux' and platform_machine == 'aarch64'",
+]
 
 [dependency-groups]
-dev = ["httpx>=0.28,<1", "pillow>=11,<14"]
+dev = ["httpx>=0.28,<1", "numpy>=2.2", "pillow>=11,<14", "pyright==1.1.414"]
 
 [tool.uv]
-required-environments = ["sys_platform == 'linux' and platform_machine == 'aarch64' and python_version == '3.11'"]
+required-environments = ["sys_platform == 'linux' and platform_machine == 'aarch64' and python_version == '3.13'"]
 
 [tool.uv.sources]
 # Smart Chair library, the wheel attached to https://github.com/Okumans/chair/releases/tag/v1.2
 chair-mqtt = { url = "https://github.com/Okumans/chair/releases/download/v1.2/chair_mqtt-1.2.0-py3-none-any.whl" }
 
 [tool.setuptools]
-packages = ["backend", "backend.vision"]
+packages = [
+    "backend",
+    "backend.vision",
+    "backend.hardware",
+    "backend.hardware.sensors",
+    "backend.hardware.actuators",
+    "backend.hardware.camera",
+]
 package-dir = { backend = "." }
 
 [tool.setuptools.package-data]
 "backend.vision" = ["LICENSE-MEDIAPIPE.txt", "NOTICE.txt"]
+
+[tool.pyright]
+typeCheckingMode = "strict"
+pythonVersion = "3.11"
+extraPaths = [".."]
+include = ["_narrow.py", "models.py", "hardware", "vision/tracker.py", "vision/pan_subject.py"]
+exclude = ["**/__pycache__", ".venv"]

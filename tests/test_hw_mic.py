@@ -1,0 +1,118 @@
+import unittest
+from unittest import mock
+
+import numpy as np
+
+from backend.hardware.sensors.mic import I2SMicSensor, compute_dbfs, find_input_device
+
+
+def sine(amp, n=48000, rate=48000, freq=1000):
+    t = np.arange(n) / rate
+    return amp * np.sin(2 * np.pi * freq * t)
+
+
+class MicTests(unittest.TestCase):
+    def test_full_scale_sine_is_about_minus_3_dbfs(self):
+        s = np.stack([sine(1.0), sine(1.0)], axis=1)
+        _, dbfs = compute_dbfs(s)
+        self.assertAlmostEqual(dbfs, -3.01, delta=0.1)
+
+    def test_silence_is_very_low_not_zero(self):
+        rms, dbfs = compute_dbfs(np.zeros((48000, 2)))
+        self.assertEqual(rms, 0.0)
+        self.assertTrue(np.isfinite(dbfs))
+        self.assertLess(dbfs, -150)
+        self.assertAlmostEqual(dbfs, -180.0, places=1)
+
+    def test_uses_stronger_channel_and_removes_dc(self):
+        s = np.stack([np.full(48000, 0.5), sine(0.1)], axis=1)
+        rms, _ = compute_dbfs(s)
+        self.assertAlmostEqual(rms, 0.0707, delta=0.001)
+
+    def test_find_input_device_matches_i2s_names(self):
+        devs = [
+            {"name": "HDA Intel", "max_input_channels": 2},
+            {"name": "snd_rpi_i2s_card", "max_input_channels": 2},
+        ]
+        self.assertEqual(find_input_device(devs, None), 1)
+        out_only = [
+            {"name": "HDA Intel", "max_input_channels": 2},
+            {"name": "snd_rpi_i2s_card", "max_input_channels": 0},
+        ]
+        self.assertIsNone(find_input_device(out_only, None))
+        self.assertEqual(find_input_device(devs, "3"), 3)
+
+    def test_record_failure_returns_error_reading(self):
+        def boom(frames, rate, channels, device):
+            raise RuntimeError("no device")
+
+        r = I2SMicSensor(device=None, recorder=boom).read()
+        self.assertFalse(r.ok)
+        self.assertIn("no device", r.error)
+        self.assertIsNone(r.values["noise_dbfs"])
+        self.assertIsNone(r.values["noise_rms"])
+
+    def test_auto_resolves_once_and_reads(self):
+        calls = []
+
+        def rec(frames, rate, channels, device):
+            calls.append((frames, rate, channels, device))
+            return np.stack([sine(0.5)] * 2, axis=1)
+
+        lister_calls = []
+
+        def lister():
+            lister_calls.append(1)
+            return [{"name": "googlevoicehat", "max_input_channels": 2}]
+
+        m = I2SMicSensor(recorder=rec, device_lister=lister)
+        r1, r2 = m.read(), m.read()
+        self.assertTrue(r1.ok and r2.ok)
+        self.assertEqual(len(lister_calls), 1)
+        self.assertEqual(calls[0], (48000, 48000, 2, 0))
+        self.assertEqual(r1.values["noise_rms"], round(0.5 / 2**0.5, 6))
+
+    def test_default_pattern_matches_voicehat_and_sndrpi(self):
+        for name in ("Google voiceHAT", "sndrpigooglevoi"):
+            devs = [{"name": "HDA Intel", "max_input_channels": 2}, {"name": name, "max_input_channels": 2}]
+            self.assertEqual(find_input_device(devs, None), 1, name)
+
+    def test_unmatched_override_raises(self):
+        devs = [{"name": "HDA Intel", "max_input_channels": 2}]
+        with self.assertRaises(RuntimeError) as cm:
+            find_input_device(devs, "nope")
+        self.assertIn("MIC_DEVICE 'nope' matches no input device", str(cm.exception))
+        with mock.patch.dict("os.environ", {"MIC_DEVICE": "nope"}):
+            r = I2SMicSensor(recorder=lambda *a: np.zeros((10, 2)), device_lister=lambda: devs).read()
+        self.assertFalse(r.ok)
+        self.assertIn("matches no input device", r.error)
+
+    def test_device_name_and_index_exposed(self):
+        devs = [{"name": "HDA Intel", "max_input_channels": 2},
+                {"name": "snd_rpi_i2s_card", "max_input_channels": 2}]
+        m = I2SMicSensor(recorder=lambda *a: np.stack([sine(0.5)] * 2, axis=1), device_lister=lambda: devs)
+        self.assertTrue(m.read().ok)
+        self.assertEqual((m.device_name, m.device_index), ("snd_rpi_i2s_card", 1))
+
+    def test_no_match_uses_default_and_warns_with_name(self):
+        devs = [{"name": "HDA Intel", "max_input_channels": 2}]
+        m = I2SMicSensor(recorder=lambda *a: np.stack([sine(0.5)] * 2, axis=1), device_lister=lambda: devs)
+        fake_sd = mock.Mock()
+        fake_sd.default.device = (0, 1)
+        with mock.patch.dict("sys.modules", {"sounddevice": fake_sd}), \
+                self.assertLogs("backend.hardware.sensors.mic", "WARNING") as cm:
+            r = m.read()
+        self.assertTrue(r.ok)
+        self.assertIn("HDA Intel", cm.output[0])
+        self.assertEqual(m.device_name, "HDA Intel")
+
+    def test_empty_or_nan_recording_is_not_ok(self):
+        for rec in (np.zeros((0, 2)), np.full((100, 2), np.nan)):
+            r = I2SMicSensor(device=None, recorder=lambda *a, rec=rec: rec).read()
+            self.assertFalse(r.ok)
+            self.assertIsNone(r.values["noise_dbfs"])
+            self.assertTrue(r.error)
+
+
+if __name__ == "__main__":
+    unittest.main()
