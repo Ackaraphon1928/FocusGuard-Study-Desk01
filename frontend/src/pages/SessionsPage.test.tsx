@@ -11,8 +11,8 @@ const clients: QueryClient[] = [];
 const session: StudySession = {
   id: 'demo-session', mode: 'demo', state: 'ENDED', started_at: '2026-10-24T01:00:00Z', ended_at: '2026-10-24T01:10:00Z', started_epoch: 1792803600,
   elapsed_seconds: 600, duration_seconds: 600, sitting_seconds: 600, continuous_sitting_seconds: 600, screen_seconds: 600, breaks: 0,
-  good_posture_percent: null, average_score: null, slouch_events: 0, too_close_events: 0, noise_warning_seconds: 0,
-  average_lux: null, average_temperature: null, sample_count: 0, summary: null, pause_reason: null,
+  good_posture_percent: null, average_score: null, slouch_events: 0, noise_warning_seconds: 0,
+  average_temperature: null, sample_count: 0, summary: null, pause_reason: null,
 };
 const desk = makeDesk({ mode: 'demo', settings: { ...deskFixture.settings, cloud_ai_consent: true } });
 

@@ -2,7 +2,6 @@
 **/.venv
 .venv-pio
 **/.venv-pi
-esp32/.platformio
 **/.pio
 **/__pycache__
 **/*.egg-info
@@ -11,7 +10,6 @@ esp32/.platformio
 **/config.h
 backend/data
 infrastructure/secrets
-raspberry_pi/models
 backend/vision/models
 evaluation/results
 .tools

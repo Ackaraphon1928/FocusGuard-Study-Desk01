@@ -3,6 +3,8 @@
 
 > **Project concept:** A privacy-aware smart study desk that combines distributed IoT sensors, on-device computer vision, automated environmental control, MQTT messaging, time-series storage, dashboarding, and an AI service to improve study ergonomics and desk conditions without continuously uploading raw video to the cloud.
 
+> **Superseded chair design:** this original design places an FSR (and ToF distance) on ESP32 Node A publishing over Wi-Fi MQTT. The chair is now the separate Smart Chair project ([github.com/Okumans/chair](https://github.com/Okumans/chair): ESP32-C3 digital seat contact + MPU6050, ESP-NOW to an ESP32-S3 gateway, Pi bridge, MQTT 5), consumed only through its `chair_mqtt` library. Node A and its FSR/ToF sensors are removed. The Node A sections below are kept as the historical course design, not the current hardware.
+
 ---
 
 ## 1. Project Overview

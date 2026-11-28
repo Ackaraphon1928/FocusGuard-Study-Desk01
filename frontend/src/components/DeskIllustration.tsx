@@ -5,7 +5,7 @@ import type { DeskState } from '../lib/types';
 import { Badge, Card } from './ui';
 
 export function DeskIllustration({ state }: {state: DeskState}) {
-  const { sensors, actuators } = state;
+  const { sensors } = state;
   const valid = sensors.posture !== 'UNKNOWN' && sensors.posture !== 'NO_PERSON';
   const transform = sensors.posture === 'SLOUCH' ? 'translate(9 9) rotate(7 125 100)' : sensors.posture === 'LEAN_FORWARD' ? 'translate(15 3) rotate(13 125 100)' : sensors.posture === 'LEAN_LEFT_RIGHT' ? 'translate(-10 0) rotate(-12 125 100)' : '';
   const PoseIcon = valid ? Check : Info;
@@ -15,7 +15,6 @@ export function DeskIllustration({ state }: {state: DeskState}) {
       <svg viewBox="0 0 280 185" className="h-36 min-w-28 flex-1 fill-none stroke-[1.3]" role="img" aria-label={`${postureNames[sensors.posture]} illustration`}>
         <ellipse cx="139" cy="164" rx="105" ry="10" fill="#f3f4ee" />
         <path d="M132 30v120M80 95h104" stroke="#cad5c1" strokeDasharray="3 4" />
-        {actuators.lamp_percent > 0 && <path d="m218 72-32 46h67l-26-46Z" fill="#f5efd2" opacity=".7" />}
         <path d="m49 113 113-16 79 17-114 20-78-21Z" fill="#e9ebdf" stroke="#c8cebc" />
         <path d="M57 117v43m172-43v43m-100-25v35" stroke="#b7c0aa" strokeWidth="4" />
         <path d="M169 58h44v39h-44z" fill="#f5f6ee" stroke="#a8b79c" /><path d="M173 62h36v30h-36z" fill="#dce8d0" stroke="#8fa47f" />

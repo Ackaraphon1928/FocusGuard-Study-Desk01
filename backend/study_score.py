@@ -6,7 +6,11 @@ from math import isclose
 VERSION = 2
 WEIGHTS = {"noise": .30, "temperature": .20, "humidity": .15, "posture": .35}
 MINIMUM_COVERAGE_PERCENT = 50
-QUIET_DB = 45
+# Provisional noise curve for the uncalibrated I2S microphone, in dBFS (0 is
+# digital full scale). Full points at or below QUIET_DBFS, falling linearly to
+# zero over NOISE_FALLOFF_DB. Placeholders until the microphone is re-baselined.
+QUIET_DBFS = -50
+NOISE_FALLOFF_DB = 30
 POSTURE_POINTS = {"GOOD": 100, "SLOUCH": 35, "LEAN_FORWARD": 35, "LEAN_LEFT_RIGHT": 35}
 
 
@@ -25,9 +29,9 @@ def calculate(sensors, weights):
     total = None
     status = "EMPTY" if occupied == 0 else "UNAVAILABLE"
     if occupied == 1:
-        noise = sensors["noise_db"]
+        noise = sensors["noise_dbfs"]
         components = {
-            "noise": 100 * max(0, 1 - max(0, noise - QUIET_DB) / 30) if noise is not None else None,
+            "noise": 100 * max(0, 1 - max(0, noise - QUIET_DBFS) / NOISE_FALLOFF_DB) if noise is not None else None,
             "temperature": _range_points(sensors["temperature_c"], 23, 27, 10),
             "humidity": _range_points(sensors["humidity_percent"], 40, 60, 30),
             "posture": POSTURE_POINTS.get(sensors["posture"]),

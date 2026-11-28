@@ -18,8 +18,8 @@ For a stronger every-native-frame check, run `python -m evaluation.probe_pc_pipe
 ## Collect and label posture observations
 
 1. Record the Pi model, 64-bit OS, Python/package versions, requested/actual delegate, camera backend/resolution/view, model SHA256, room light and calibration with each experiment. Choose one camera owner: direct Python API or standalone Pi gateway. The gateway publishes metadata only; the API can optionally transmit a local MJPEG preview when explicitly enabled, without recording it.
-2. Calibrate upright in the direct-backend dashboard, or run `uv run --locked --extra vision focusguard-pi --calibrate` from `raspberry_pi/`. Both require at least 30 reliable observations spanning 1.2 seconds and use the same rules. Keep calibration data separate from final test samples.
-3. From the gateway directory, collect numeric metadata with `uv run --locked --extra vision focusguard-pi --metrics-csv ../evaluation/capture.csv`. It records one row per processed frame with monotonic timestamps, inference time, predicted labels and local geometry.
+2. Calibrate upright in the direct-backend dashboard. Calibration requires at least 30 reliable observations spanning 1.2 seconds and uses the shared rules. Keep calibration data separate from final test samples.
+3. Collect numeric metadata per processed frame (monotonic timestamps, inference time, predicted labels and local geometry). The former Pi gateway's `--metrics-csv` capture was removed with `raspberry_pi/`; until a replacement exists, use `evaluation.evaluate_pc_posture` replays.
 4. Independently label the instructed or observed trials using a synchronized trial log or in-person observer. Add `expected_posture` to the CSV. Use GOOD, SLOUCH, LEAN_FORWARD, LEAN_LEFT_RIGHT, NO_PERSON. UNKNOWN is a valid abstention/prediction under unreliable visibility; count those against the correct expected class rather than silently discarding failures.
 5. Include multiple people/sessions/body types and conditions. A suggested minimum protocol is 20 independent trials per supported posture class, spread across three consenting participants, with normal light, low light, occlusion and a second-person condition. For each participant, deliberately test upright and slouched postures at several measured near/far positions with the camera fixed, retaining the same personal baseline where appropriate. Add camera/seat movement trials to test the recalibration boundary. These are collection targets, not measured achievements. Sample independent trial observations when reporting classification, and explain if you also report correlated frame-level results. Do not treat adjacent video frames as independent people/trials.
 6. A side camera and a front camera have different observable geometry. Front upper-body rules estimate relative forward approach, head/neck deviation and lateral tilt against calibration; side geometry requires a reliable shoulder/hip pair. Test the supported classes for each view and report the limitations. Relative image features are not absolute depth, spinal curvature or a health diagnosis.
@@ -32,17 +32,7 @@ python -m evaluation.evaluate evaluation/labeled_capture.csv --output evaluation
 
 The report includes accuracy, per-class precision/recall/F1/support, macro precision/recall/F1, and a confusion matrix with actual labels as rows and predicted labels as columns. Macro averaging includes the union of actual and predicted labels; undefined precision/recall is zero. UNKNOWN predictions therefore remain visible in the report.
 
-For the current classifier, evaluate actual `predicted_posture` captures or replay full landmarks using `evaluation.evaluate_pc_posture`. The older evaluator's scalar-geometry `--calibration` path is compatibility support for legacy ear-based CSV/calibration files; it does not implement the canonical upper-body rules and cannot consume the new versioned calibration baseline. Do not use it to report current pipeline performance.
-
-## Distance accuracy
-
-At several measured target distances (for example 25, 35, 50, 75 and 100 cm), compare the ToF value against a ruler/tape reference from the sensor plane to the target. Record at least ten actual repeats at each distance, including target surface and lighting. Measure the torso target rather than claiming eye-to-screen ground truth. Add `distance_reference_cm,distance_cm` columns. The evaluator reports mean absolute error in centimeters from valid paired readings. Separately report invalid-reading rate; do not silently remove failed target detections from the qualitative result.
-
-```bash
-python -m evaluation.evaluate evaluation/distance_trials.csv --output evaluation/results/distance.json
-```
-
-Optional CSV columns may be blank or omitted. Missing readings are unknown; they are never replaced with zeros. The CLI rejects negative distance, non-finite numeric data and invalid labels.
+For the current classifier, evaluate actual `predicted_posture` captures or replay full landmarks using `evaluation.evaluate_pc_posture`. `evaluation.evaluate` scores rows that already carry `predicted_posture`; its legacy scalar-geometry `--calibration` path was removed with `raspberry_pi/`.
 
 ## FPS and inference time
 
@@ -57,7 +47,7 @@ python -m evaluation.latency_capture --seconds 60 --output evaluation/latency.cs
 python -m evaluation.evaluate evaluation/latency.csv --output evaluation/results/latency.json
 ```
 
-Install `paho-mqtt`/`python-dotenv` or use the Pi venv. It loads `raspberry_pi/.env`; use an account allowed to read both topics (the supplied `backend` ACL allows this). Measurements are based on matching `command_id` and one collector's monotonic clock, avoiding cross-machine clock subtraction. The scope is **the collector observing a broker command to observing the Pi's GPIO acknowledgement**. Network scheduling at the collector can affect this estimate. It does not include upstream sensing/pose inference, sustained-alert dwell, or physical lamp/buzzer response time. Commands with no matching ack are not latency samples; record their count and investigate them rather than interpreting missing pairs as zero delay.
+Install `paho-mqtt`/`python-dotenv` or use the backend venv. It loads `backend/.env`; use an account allowed to read both topics (the supplied `backend` ACL allows this). Measurements are based on matching `command_id` and one collector's monotonic clock, avoiding cross-machine clock subtraction. The scope is **the collector observing a broker command to observing the Pi's GPIO acknowledgement** (no acknowledgements arrive until the replacement Pi gateway exists). Network scheduling at the collector can affect this estimate. It does not include upstream sensing/pose inference, sustained-alert dwell, or physical buzzer response time. Commands with no matching ack are not latency samples; record their count and investigate them rather than interpreting missing pairs as zero delay.
 
 For complete end-to-end measurement, use a visible physical stimulus and a camera/logic analyzer sharing one clock, or timestamp sensor publication and physical response with synchronized devices. Document clock synchronization error, configured temporal debounce and deliberate warning duration. Report command transport latency separately from intentionally sustained rule thresholds. A GPIO ack confirms the software output was applied; physically inspect the response too.
 
@@ -65,15 +55,12 @@ For complete end-to-end measurement, use a visible physical stimulus and a camer
 
 | Case | Expected behavior | Evidence to capture |
 |---|---|---|
-| Sit down, reliable vision + FSR | Active session, occupancy established | Sensor messages + session timeline |
-| Cover BH1750 during presence | Lamp brightness increases | Lux series, command, ack, visible light |
+| Sit down, reliable vision + Smart Chair seat contact | Active session, occupancy established | Chair `OCCUPIED` fact (via `chair_mqtt`, once integrated) + session timeline |
 | Sustained bad posture | Warning after configured dwell, short buzzer | Predicted label, event, command/ack, physical beep |
-| Lean forward and approach ToF | Fused high-confidence distance alert | Independent distance reference + both metadata sources |
-| Leave chair | Pause after configured grace; lamp off | FSR/camera absence and state timeline |
-| Motionless seated user | FSR/vision preserve occupancy despite quiet PIR | All three presence channels |
+| Leave chair | Pause after configured grace | Chair `VACATED` fact / camera absence and state timeline |
+| Motionless seated user | Chair occupancy preserves presence; with no chair data, presence rests on the camera alone | Both presence channels |
 | Camera unplugged/covered | UNKNOWN or unavailable; no fabricated healthy posture | Availability diagnostic and recovery |
 | Background person / two comparable people / required body points occluded | A clearly dominant desk subject may remain usable when competitors are much smaller. Comparable bodies or large unreliable in-frame competitors stay UNKNOWN/ambiguous. Cropped hips alone allow front upper-body tracking | Selected/ambiguous metadata plus observer log; do not infer identity or measured separation |
-| ToF target missing/out of range | Null reading, confidence/coverage reflects missing data | Raw metadata diagnostics and failure count |
 | MQTT lost | Reconnect; Pi watchdog switches outputs off | Broker logs, physical outputs, recovered messages |
 | Bedrock unavailable/consent off | Local summary; monitoring continues | Summary source/fallback note |
 | Invalid/expired/retained command | GPIO unchanged, command rejected | Local log and applied-state observation |

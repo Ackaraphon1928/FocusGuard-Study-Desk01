@@ -84,9 +84,9 @@ describe('React workspace routes and privacy', () => {
     expect(screen.queryByText('Mixed vision sources')).not.toBeInTheDocument();
   });
 
-  it('excludes legacy and empty samples from the score while retaining distinct occupancy and camera tracks', async () => {
+  it('excludes unknown-occupancy and empty samples from the score while retaining distinct occupancy and camera tracks', async () => {
     const history = [
-      { ...historyFixture[0]!, score_version: undefined, occupancy_input: undefined, score: 100 },
+      { ...historyFixture[0]!, occupancy_input: null, score: 100 },
       { ...historyFixture[1]!, occupancy_input: 0 as const, posture: 'NO_PERSON' as const, score: 100 },
       { ...historyFixture[2]!, score: 72, score_coverage_percent: 65 },
       { ...historyFixture[3]!, timestamp: '1970-01-01T00:16:50Z', posture: 'UNKNOWN' as const, score: null },

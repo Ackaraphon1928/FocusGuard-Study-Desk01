@@ -4,10 +4,7 @@ import type { Settings } from './types';
 
 // Independent API contract fixture: backend/API.md default settings.
 const defaults: Settings = {
-  distance_min_cm: 40,
-  distance_max_cm: 80,
   posture_warning_seconds: 30,
-  distance_warning_seconds: 5,
   noise_warning_seconds: 10,
   warning_cooldown_seconds: 60,
   break_interval_minutes: 45,
@@ -16,10 +13,7 @@ const defaults: Settings = {
   occupancy_pause_seconds: 15,
   occupancy_end_minutes: 15,
   sensor_stale_seconds: 15,
-  light_target_lux: 400,
-  temperature_fan_c: 28,
-  noise_threshold: 0.65,
-  noise_warning_db: 65,
+  noise_warning_dbfs: -20,
   confidence_min: 0.6,
   auto_session: true,
   adaptive_reminders: true,
@@ -29,10 +23,7 @@ const defaults: Settings = {
 };
 
 const contractBounds = [
-  ['distance_min_cm', 10, 150],
-  ['distance_max_cm', 20, 250],
   ['posture_warning_seconds', 1, 600],
-  ['distance_warning_seconds', 1, 300],
   ['noise_warning_seconds', 1, 600],
   ['warning_cooldown_seconds', 1, 3600],
   ['break_interval_minutes', 0.1, 180],
@@ -41,10 +32,7 @@ const contractBounds = [
   ['occupancy_pause_seconds', 1, 300],
   ['occupancy_end_minutes', 0.5, 240],
   ['sensor_stale_seconds', 2, 300],
-  ['light_target_lux', 50, 2000],
-  ['temperature_fan_c', 18, 40],
-  ['noise_threshold', 0.05, 1],
-  ['noise_warning_db', 45, 100],
+  ['noise_warning_dbfs', -90, 0],
   ['confidence_min', 0.1, 1],
 ] as const;
 
@@ -69,14 +57,8 @@ describe('settings API contract validation', () => {
     }
   });
 
-  it.each([40, 39])('rejects a maximum distance of %s when the minimum is 40', (distance_max_cm) => {
-    const result = settingsSchema.safeParse({ ...defaults, distance_max_cm });
-    expect(result.success).toBe(false);
-    if (!result.success) expect(result.error.issues).toEqual(expect.arrayContaining([expect.objectContaining({ path: ['distance_max_cm'] })]));
-  });
-
-  it.each([Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY])('rejects missing or nonfinite numeric inputs (%s)', (distance_min_cm) => {
-    expect(settingsSchema.safeParse({ ...defaults, distance_min_cm }).success).toBe(false);
+  it.each([Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY])('rejects missing or nonfinite numeric inputs (%s)', (posture_warning_seconds) => {
+    expect(settingsSchema.safeParse({ ...defaults, posture_warning_seconds }).success).toBe(false);
   });
 
   it('requires all four weights and a total within the API tolerance', () => {

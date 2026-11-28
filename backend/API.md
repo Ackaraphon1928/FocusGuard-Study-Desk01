@@ -33,10 +33,8 @@ a trusted LAN with an authenticated reverse proxy. Broker credentials stay serve
 | GET | `/api/settings` | Flat settings object |
 | PATCH | `/api/settings` | Partial flat settings; validates and persists atomically |
 | POST | `/api/control` | `{ "action": "start" \| "pause" \| "resume" \| "end" \| "break" \| "finish_break" }` |
-| POST | `/api/actuators` | Partial `{ "lamp_mode": "auto" \| "manual", "lamp_percent": 0..100, "fan_mode": "auto" \| "manual", "fan": true }`; specify manual mode for explicit levels |
-| POST | `/api/demo` | `{ "scenario": "normal" \| "slouch" \| "too_close" \| "lean_side" \| "movement" \| "dark" \| "noisy" \| "hot" \| "away" \| "camera_offline" \| "occluded" \| "network_offline" }` |
+| POST | `/api/demo` | `{ "scenario": "normal" \| "slouch" \| "lean_forward" \| "lean_side" \| "movement" \| "noisy" \| "hot" \| "away" \| "camera_offline" \| "occluded" \| "network_offline" }` |
 | POST | `/api/demo/vision-source` | `{ "source": "simulated" \| "pc_camera" }`; demo only, returns current state |
-| POST | `/api/demo/vision` | Deprecated metadata-only compatibility input; blocked while Python owns vision |
 | GET | `/api/vision/status` | Python camera snapshot, derived observation and runtime diagnostics |
 | POST | `/api/vision/input` | `{ "mode": "pc_camera", "view": "front" }` activates browser demo capture and returns a private `browserToken`; `{ "mode": "python_backend", "token": "..." }` restores prior backend profile |
 | WebSocket | `/api/vision/pc-camera` | Same-origin binary JPEG input; protocols `['focusguard-pc', browserToken]`, JSON snapshot acknowledgement per frame |
@@ -50,28 +48,26 @@ a trusted LAN with an authenticated reverse proxy. Broker credentials stay serve
 | POST | `/api/telemetry` | `{ "topic": "focusguard/...", "payload": { ...derived metadata... } }`; hardware mode only |
 | POST | `/api/sessions/{id}/summary` | `{session_id,summary,summary_source,source,cloud_sent,aggregates,note}`; local fallback unless consent and Bedrock configured |
 | GET | `/api/health` | Adapter health strings and pending Influx point count |
-| GET | `/api/metrics` | Actual observed FPS, telemetry/rejected-message counts, publisher-to-gateway latency mean/p95, warning counts; unknown accuracy/MAE remain null |
+| GET | `/api/metrics` | Actual observed FPS, telemetry/rejected-message counts, publisher-to-gateway latency mean/p95, warning counts; unknown posture accuracy remains null |
 | GET | `/api/evaluation` | Alias of `/api/metrics`; ground truth metrics come from evaluation tools |
 | GET | `/api/export?kind=history&minutes=1440` | CSV download; `kind=history\|sessions\|events`; spreadsheet formula text escaped |
 | WebSocket | `/api/live` | State snapshot every second; same-origin browser connections |
 
-History rows contain `timestamp, score, distance_cm, seat_pressure, seat_occupied,
-motion, lux, noise_level, temperature_c, humidity_percent, pressure_hpa, posture,
+History rows contain `timestamp, score,
+temperature_c, humidity_percent, posture,
 person_detected, vision_available, mode, vision_source, occupied, fps, vision_confidence,
-lamp_percent, fan, buzzer, session_active, session_seconds`, plus `score_version`,
-`score_coverage_percent`, `occupancy_input`, `noise_db`, `gyro_x`, `gyro_y`, and `gyro_z`.
-`occupancy_input` preserves the numeric `0`/`1` from the sensor, with null for unavailable readings.
-`occupied` remains the boolean used by session rules. Existing history without `score_version` used the original formula.
+buzzer, session_active, session_seconds`, plus `score_version`,
+`score_coverage_percent`, `occupancy_input`, `noise_dbfs`, `gyro_x`, `gyro_y`, and `gyro_z`.
+`occupancy_input` preserves the numeric `0`/`1` chair occupancy, with null for unavailable readings.
+`occupied` remains the boolean used by session rules. The desk has no distance sensor, so there is no distance field.
 Timestamps are ISO 8601 UTC, not the browser's display timezone. History is sampled
 at most once per second and retained locally for 30 days. Events and sessions stay
 available until the local database is removed by its owner. The CSV routes cap
 exports to 10000 history points, 1000 sessions, or 5000 events per request.
 History, sessions, events and CSV export accept an optional `mode=demo|hardware`
-query to filter at the database boundary. Every new event carries its source mode;
-legacy events with no source label are returned as `mode:unknown` and are excluded
-from mode-filtered queries. `/api/state` includes only current-mode events.
-New history points, sessions and events also contain `vision_source` and `vision_input` (`python_backend|pc_camera`, null for simulation). Camera input changes split live-camera sessions and clear sustained evidence. Legacy records may omit these fields;
-do not interpret an absent source as a verified PC-camera observation.
+query to filter at the database boundary. Every event carries its source mode,
+and `/api/state` includes only current-mode events.
+History points, sessions and events also contain `vision_source` and `vision_input` (`python_backend|pc_camera`, null for simulation). Camera input changes split live-camera sessions and clear sustained evidence.
 
 ## Python camera processing
 
@@ -91,8 +87,8 @@ changing the camera index; a conflicting owner/configuration returns 409. Contro
 operations are serialized and camera/model/classifier resources have one worker
 owner. Native initialization failures appear in the snapshot and terminal logs.
 
-In demo mode, Start selects `pc_camera`; environment, ToF, presence signals and
-outputs remain explicitly simulated. Simulated FSR/PIR presence follows fresh
+In demo mode, Start selects `pc_camera`; chair, environment and the buzzer
+remain explicitly simulated. Simulated chair presence follows fresh
 reliable camera presence, rather than manufacturing occupancy from unavailable
 vision. In hardware mode, direct Python camera observations feed `gateway` vision
 alongside real sensors. A mode change stops the old capture and clears evidence.
@@ -173,20 +169,14 @@ Stop makes camera input unavailable and never silently resumes generated vision.
 In demo mode, `POST /api/demo/vision-source` with `source:simulated` explicitly
 stops local capture and restores simulation. Source changes split sessions;
 history, sessions, events and CSV preserve `vision_source`. With PC vision
-selected, scenario inputs are limited to `normal`, `dark`, `noisy`, `hot`, `movement`, and
+selected, scenario inputs are limited to `normal`, `noisy`, `hot`, `movement`, and
 `network_offline` so synthetic postures cannot overwrite observed camera data.
 Stopped/expired input yields `UNKNOWN` and null engine FPS. Explicit available
 `NO_PERSON` remains distinct from unavailability. `sensor_stale_seconds` controls
 engine freshness (default 15 seconds).
 
-The old `POST /api/demo/vision` remains a **deprecated compatibility/testing seam**.
-It requires demo mode and selected `pc_camera`, and returns 409 while the Python
-service is loading/running. Its allowlist is `person_detected` (boolean), `posture`
-(six-label enum), `confidence` (0–1), `fps` (0–240), `vision_available` (boolean),
-optional `inference_ms` (0–60000) and `ambiguous_people` (boolean). The first five
-are required. Raw frames, image/audio fields, keypoints and arbitrary geometry
-return 422. The React app does not call this route. The response is
-`{accepted,topic,timestamp}`; the internal topic is not evidence of MQTT delivery.
+PC-camera pose metadata reaches the engine only from the Python vision service;
+no HTTP route accepts external pose metadata.
 
 See [PC_CAMERA.md](../docs/PC_CAMERA.md) for installation, labels, terminal logs,
 model provenance and PC/Pi limitations.
@@ -202,11 +192,10 @@ model provenance and PC/Pi limitations.
   "scenario": "normal",
   "occupancy": "USER_PRESENT",
   "sensors": {
-    "occupied": 1, "distance_cm": 57.5, "seat_pressure": 718, "seat_occupied": true,
-    "motion": true, "noise_db": 42.5, "noise_level": 0.24, "noise_state": "QUIET",
+    "occupied": 1,
+    "noise_dbfs": -48.0,
     "gyro_x": 0.2, "gyro_y": -0.1, "gyro_z": 0.3,
     "temperature_c": 25.4, "humidity_percent": 53,
-    "pressure_hpa": 1009.8, "lux": 460,
     "person_detected": true, "posture": "GOOD",
     "confidence": 0.94, "fps": 18.8, "vision_available": true
   },
@@ -219,20 +208,20 @@ model provenance and PC/Pi limitations.
   },
   "session": {"id": "example", "state": "ACTIVE", "elapsed_seconds": 0,
     "sitting_seconds": 0, "breaks": 0, "good_posture_percent": null, "average_score": null},
-  "actuators": {"lamp_percent": 0, "fan": false, "buzzer": false, "lamp_mode": "auto", "fan_mode": "auto"},
-  "devices": [{"id": "nodeA", "name": "Seat & distance", "status": "online", "last_seen": "2026-10-24T01:00:00Z", "topic": "focusguard/nodeA/user", "simulated": true}],
+  "actuators": {"buzzer": false},
+  "devices": [{"id": "chair", "name": "Smart Chair", "status": "online", "last_seen": "2026-10-24T01:00:00Z", "topic": null, "simulated": true}],
   "events": [{"id": "example", "event_type": "SESSION_STARTED", "severity": "info", "message": "Study session started.", "timestamp": "2026-10-24T01:00:00Z"}],
   "settings": {}, "rules": [],
   "privacy": {"video_upload": false, "audio_recording": false, "cloud_ai_consent": false},
-  "health": {"mqtt": "demo", "influxdb": "not_configured", "ai": "consent_required", "storage": "local_sqlite", "vision": "online", "service": "running"}
+  "health": {"mqtt": "demo", "influxdb": "not_configured", "ai": "consent_required", "storage": "local_sqlite", "vision": "online", "service": "running", "chair": "disabled"}
 }
 ```
 
 `session` is null when no session exists. Session states are `ACTIVE`, `PAUSED`,
 `BREAK`, and historical `ENDED`. Additional statistics include `started_at`,
 `ended_at`, `mode`, `continuous_sitting_seconds`, `wall_seconds`,
-`duration_seconds` (active elapsed time), `sample_count`, `average_lux`,
-`average_temperature`, `slouch_events`, `too_close_events`, `score_version`,
+`duration_seconds` (active elapsed time), `sample_count`,
+`average_temperature`, `slouch_events`, `score_version`,
 `average_score_coverage_percent`, `summary`,
 `summary_source`, plus weighted integrals used for accurate session aggregation.
 Active snapshots also expose break and eye-break countdowns.
@@ -253,10 +242,7 @@ insufficient coverage yields `UNAVAILABLE` and `total: null`. See the [score des
 
 | Key | Default | Accepted range |
 | --- | ---: | --- |
-| distance_min_cm | 40 | 10–150 |
-| distance_max_cm | 80 | 20–250, greater than minimum |
 | posture_warning_seconds | 30 | 1–600 |
-| distance_warning_seconds | 5 | 1–300 |
 | noise_warning_seconds | 10 | 1–600 |
 | warning_cooldown_seconds | 60 | 1–3600 |
 | break_interval_minutes | 45 | 0.1–180 |
@@ -265,10 +251,7 @@ insufficient coverage yields `UNAVAILABLE` and `total: null`. See the [score des
 | occupancy_pause_seconds | 15 | 1–300 |
 | occupancy_end_minutes | 15 | 0.5–240 |
 | sensor_stale_seconds | 15 | 2–300 |
-| light_target_lux | 400 | 50–2000 |
-| temperature_fan_c | 28 | 18–40 |
-| noise_warning_db | 65 | 45–100 |
-| noise_threshold | 0.65 | 0.05–1 |
+| noise_warning_dbfs | -20 (provisional) | -90–0 dBFS; revisit after re-baselining the uncalibrated microphone |
 | confidence_min | 0.6 | 0.1–1 |
 | auto_session | true | boolean |
 | adaptive_reminders | true | boolean |
@@ -277,19 +260,18 @@ insufficient coverage yields `UNAVAILABLE` and `total: null`. See the [score des
 
 `weights` requires all four keys and must sum to one. The defaults are
 `{"noise":0.30,"temperature":0.20,"humidity":0.15,"posture":0.35}`.
-On upgrade the old weight structure is replaced by the v2 defaults.
+Saved settings keep only known keys; saved weights with other components fall back to these defaults.
 
-Posture, distance and noise warnings require continuous observed conditions,
-an active session, and presence. Noise warnings use `noise_warning_db` when dB
-is available and `noise_threshold` for legacy relative readings otherwise.
+Posture (including forward lean) and noise warnings require continuous observed conditions,
+an active session, and presence. Noise warnings use `noise_warning_dbfs`.
 Each rule has an independent cooldown and
 triggers a one-second bounded buzzer pulse. The rules array exposes elapsed,
 threshold and cooldown seconds to explain the behavior. A stale camera or long
 unobserved hardware tick gap resets posture evidence.
 
-Fresh `occupied` has priority for session and automatic output rules. In its
-absence, legacy setup can establish presence using two agreeing fresh signals
-among FSR, confident camera person detection and PIR. Absence turns automatic outputs off immediately, pauses after the absence
+Fresh chair `occupied` has priority for session and warning rules. In its
+absence, presence rests on a confident fresh camera person detection alone (there
+is no PIR). Absence stops warnings immediately, pauses after the absence
 grace, resumes an automatically paused session on return, and ends after the
 configured absence timeout. Manual pause remains paused. Manual end suppresses a
 new automatic session until the user leaves or explicitly starts another.
@@ -301,12 +283,8 @@ actual absence also resets sitting and screen counters. Eye breaks use a separat
 screen timer. When enabled, adaptation brings a movement reminder 20% earlier
 while the current project score is below 60.
 
-Automatic lamp brightness is proportional to the shortfall below target lux and
-requires presence and an active session. Fan automation uses the configured
-temperature threshold with a 1°C hysteresis. Missing environmental readings turn
-the corresponding automatic output off. Manual overrides are explicit, remain
-until returned to auto, and are cleared on mode changes. These are configurable
-engineering rules, not universal medical thresholds or a measure of mental focus.
+There is no lamp or fan, so no automatic or manual output rules exist beyond the
+bounded warning buzzer. These are configurable engineering rules, not universal medical thresholds or a measure of mental focus.
 
 ## Hardware, database and AI configuration
 
@@ -334,14 +312,28 @@ engineering rules, not universal medical thresholds or a measure of mental focus
 | AWS_REGION | `us-east-1`; use model's enabled region |
 | AWS_PROFILE or standard AWS credential variables | Boto3 standard credential chain, server-side only |
 
-Subscriptions: `focusguard/nodeA/user`, `focusguard/nodeB/environment`,
-`focusguard/gateway/environment`, `focusguard/gateway/vision`, and
-`focusguard/gateway/actuator_state`. Node A accepts integer `occupied` (`0` or `1`).
-Node B accepts `noise_db` (0–160). Both nodes accept `gyro_x`, `gyro_y`, and `gyro_z`
-in °/s (−2000 to 2000 per axis).
-The backend prefers a fresh complete vector from Node A and uses a complete Node B
-vector when Node A is unavailable. The gateway environment accepts `temperature_c`
-and `humidity_percent`. The gateway vision accepts metadata with one of `GOOD`,
+Subscriptions: `focusguard/gateway/environment`, `focusguard/gateway/vision`, and
+`focusguard/gateway/actuator_state`. There is no Node B; the former
+`focusguard/nodeB/environment` topic is removed.
+
+Chair occupancy and movement are not MQTT telemetry of this API. The Smart Chair
+([github.com/Okumans/chair](https://github.com/Okumans/chair)) publishes on its own MQTT 5 namespace through its Pi
+bridge, and the backend must consume it only through the `chair_mqtt` library
+(`ChairClient`, installed as the `chair-mqtt` uv dependency), which
+`backend/chair.py` runs when `CHAIR_ENABLED=true` (see the hardware guide for the
+`CHAIR_*` settings). The engine keeps two internal chair sources that MQTT and
+`/api/telemetry` reject: `backend.engine.CHAIR_SOURCE` (integer `occupied`
+`0`/`1`) and `CHAIR_MOVEMENT_SOURCE` (a `gyro_x`, `gyro_y`, `gyro_z` triad in °/s,
+shown only while the chair reports occupied). The adapter feeds them through
+`engine.ingest_internal(source, payload, now, captured=..., valid_until=...)`, so
+occupancy stays valid for `2 × heartbeat + 60 s` rather than `sensor_stale_seconds`,
+and clears them with `engine.clear_internal(source)` when the bridge or broker is
+lost. `health.chair` reports the client status and `chair` in `/api/state` holds
+the latest fact, battery and health flags as reported, and fact counters. The former
+`focusguard/nodeA/user` topic is removed and rejected.
+
+The gateway environment accepts `temperature_c`
+and `humidity_percent` (DHT11) and `noise_dbfs` (I2S microphone, at most 0). The gateway vision accepts metadata with one of `GOOD`,
 `SLOUCH`, `LEAN_FORWARD`, `LEAN_LEFT_RIGHT`, `NO_PERSON`, and `UNKNOWN` as the posture.
 Common `device_id`, `timestamp` and `sequence` metadata are accepted. A
 timestamp must include a timezone; null timestamps use gateway receipt time and
@@ -349,16 +341,15 @@ do not contribute a hardware latency measurement. Out-of-order captures are
 rejected. Captures over 30 seconds ahead are rejected; synchronized clocks are
 required for meaningful latency. Null sensor readings remain unavailable.
 
-Known firmware diagnostics (`uptime_ms`, `rssi_dbm`, `distance_valid`, `tof_status`,
-`pir_warming_up`, `sample_count`, `sensor_status`, `calibrating`,
+Known gateway diagnostics (`uptime_ms`, `sample_count`, `sensor_status`, `calibrating`,
 `ambiguous_people`, `inference_ms`) are validated and discarded from sensor values.
 Other metadata keys are rejected at the ingest boundary. Raw video and speech are
 never accepted, persisted, forwarded to Influx, or included in the AI request.
 
 The backend publishes:
 
-- `focusguard/actuator` QoS 1, **not retained**, containing `lamp_percent`, `fan`,
-  `buzzer`, modes, `command_id`, `issued_at`, and `expires_at`. A heartbeat arrives
+- `focusguard/actuator` QoS 1, **not retained**, containing `buzzer`,
+  `command_id`, `issued_at`, and `expires_at`. A heartbeat arrives
   every three seconds, commands expire after eight seconds. Run the included
   gateway watchdog so network/service failure turns physical outputs off.
 - `focusguard/config` QoS 1 retained, containing validated settings (excluding
@@ -371,10 +362,10 @@ The backend publishes:
 SQLite records every local sampled point. Optional InfluxDB v2 writes use
 `POST /api/v2/write`, measurement `desk_conditions`, tags `mode=demo|hardware`
 and `score_version`, and numeric fields `score,score_coverage_percent,occupancy_input,
-noise_db,gyro_x,gyro_y,gyro_z,distance_cm,lux,noise_level,temperature_c,humidity_percent,
-pressure_hpa,seat_pressure,fps,vision_confidence,lamp_percent,session_seconds`,
-string fields `posture,vision_source`, and boolean fields `occupied,good_posture,seat_occupied,
-motion,person_detected,vision_available,fan,buzzer,session_active` with millisecond
+noise_dbfs,gyro_x,gyro_y,gyro_z,temperature_c,humidity_percent,
+fps,vision_confidence,session_seconds`,
+string fields `posture,vision_source`, and boolean fields `occupied,good_posture,
+person_detected,vision_available,buzzer,session_active` with millisecond
 precision. Null measurements are omitted rather than written as false or zero.
 New local events also write measurement `desk_events`, tags `mode,event_type,
 severity` and string fields `message,session_id,vision_source` (session ID when available).
@@ -392,9 +383,9 @@ summary. Session end (manual end, automatic absence timeout, or a mode change)
 also schedules a summary in a separate worker so monitoring and actuation continue
 without waiting for the model. Pending summaries are drained on normal shutdown;
 the dashboard endpoint remains available to regenerate one explicitly.
-**Cloud AI is opt-in and sends an allowlist of nine aggregate statistics
+**Cloud AI is opt-in and sends an allowlist of seven aggregate statistics
 only**: session minutes, average score, good-posture percentage, slouch count,
-too-close count, breaks, average lux, noisy minutes and average temperature.
+breaks, noisy minutes and average temperature.
 No user/session identifier, source samples, event timeline or media enters the
 Bedrock prompt. Bedrock uses the server-side Boto3 Converse API; timeout/error or
 missing configuration returns a labeled local summary while monitoring continues.
@@ -406,12 +397,12 @@ prototype does not invent an external AI response.
 ## Deterministic testing seam
 
 ```python
-from backend.engine import FocusGuardEngine
+from backend.engine import CHAIR_SOURCE, FocusGuardEngine
 from backend.storage import Store
 
 engine = FocusGuardEngine(Store(":memory:"), mode="hardware", now=1000)
 engine.step(1001, {
-    "focusguard/nodeA/user": {"distance_cm": 55, "seat_occupied": True},
+    CHAIR_SOURCE: {"occupied": 1},  # internal source; not accepted by ingest()
     "focusguard/gateway/vision": {
         "person_detected": True, "posture": "GOOD", "confidence": .95, "fps": 18
     }

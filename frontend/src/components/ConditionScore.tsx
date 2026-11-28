@@ -18,7 +18,7 @@ export function ConditionScore({ state }: { state: DeskState }) {
   const total = score.total;
   const partial = total != null && score.coverage_percent < 100;
   const readings = {
-    noise: measurement(sensors.noise_db, 'dB'),
+    noise: measurement(sensors.noise_dbfs, 'dBFS'),
     temperature: measurement(sensors.temperature_c, '°C'),
     humidity: measurement(sensors.humidity_percent, '% RH'),
     posture: postureNames[sensors.posture],

@@ -18,6 +18,7 @@ from fastapi.responses import HTMLResponse, JSONResponse, Response, StreamingRes
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field
 
+from .chair import ChairAdapter
 from .config import BACKEND_DIR, configured_path, database_path, load_backend_env
 from .engine import FocusGuardEngine
 from .integrations import InfluxWriter, MqttBridge, SummaryService
@@ -44,7 +45,7 @@ class ControlRequest(StrictModel):
 
 
 class DemoRequest(StrictModel):
-    scenario: Literal["normal", "slouch", "too_close", "lean_side", "movement", "dark", "noisy", "hot", "away", "camera_offline", "occluded", "network_offline"]
+    scenario: Literal["normal", "slouch", "lean_forward", "lean_side", "movement", "noisy", "hot", "away", "camera_offline", "occluded", "network_offline"]
 
 
 class ModeRequest(StrictModel):
@@ -53,19 +54,6 @@ class ModeRequest(StrictModel):
 
 class VisionSourceRequest(StrictModel):
     source: Literal["simulated", "pc_camera"]
-
-
-class PcVisionRequest(StrictModel):
-    """The entire browser/server vision boundary; media is never accepted."""
-    model_config = ConfigDict(extra="forbid", strict=True)
-
-    person_detected: bool
-    posture: Literal["GOOD", "SLOUCH", "LEAN_FORWARD", "LEAN_LEFT_RIGHT", "NO_PERSON", "UNKNOWN"]
-    confidence: float = Field(ge=0, le=1, allow_inf_nan=False)
-    fps: float = Field(ge=0, le=240, allow_inf_nan=False)
-    vision_available: bool
-    inference_ms: float = Field(default=0, ge=0, le=60000, allow_inf_nan=False)
-    ambiguous_people: bool = False
 
 
 class VisionStartRequest(StrictModel):
@@ -102,6 +90,8 @@ class Runtime:
         self.mqtt = MqttBridge(self.engine)
         self.influx = InfluxWriter()
         self.summary = SummaryService(self.engine)
+        # The Smart Chair is reached only through chair_mqtt.ChairClient.
+        self.chair = ChairAdapter.from_env(self.engine, self.influx.enqueue)
         self.tick_count = 0
         self.last_error = None
         self.event_cursor = self.store.latest_event_cursor()
@@ -196,6 +186,8 @@ class Runtime:
         state["health"].update(mqtt="demo" if self.engine.mode == "demo" else self.mqtt.status, influxdb=self.influx.status, ai="consent_required" if not self.engine.settings["cloud_ai_consent"] else self.summary.last_status, service="running" if not self.last_error else "degraded")
         state["health"]["influx_pending"] = len(self.influx.pending)
         state["health"]["influx_dropped"] = self.influx.dropped
+        state["health"]["chair"] = self.chair.status
+        state["chair"] = self.chair.snapshot()
         state["actuator_ack"] = self.mqtt.last_ack
         snapshot = self.vision_input.snapshot()
         state["vision_runtime"] = {key: snapshot[key] for key in ("status", "delegate", "cameraIndex", "view", "previewEnabled")}
@@ -205,6 +197,7 @@ class Runtime:
     async def loop(self):
         while True:
             try:
+                self.chair.tick(time.time())
                 point = self.engine.step(time.time())
                 if point:
                     self.influx.enqueue(point)
@@ -230,6 +223,7 @@ def create_app(db_path=None, mode=None, background=True, frontend_dir=None, visi
         application.state.runtime = runtime
         runtime.mqtt.start()
         runtime.influx.start()
+        await runtime.chair.start()
         point = runtime.engine.step(time.time())
         if point:
             runtime.influx.enqueue(point)
@@ -252,6 +246,7 @@ def create_app(db_path=None, mode=None, background=True, frontend_dir=None, visi
                 with suppress(asyncio.CancelledError):
                     await task
             runtime.mqtt.stop()
+            await runtime.chair.stop()
             await runtime.process_events()
             await runtime.wait_summaries()
             await runtime.process_events()
@@ -407,12 +402,6 @@ def create_app(db_path=None, mode=None, background=True, frontend_dir=None, visi
         await runtime().process_events()
         return result
 
-    @application.post("/api/actuators")
-    async def actuators(changes: dict[str, Any]):
-        result = runtime().engine.set_actuators(changes, time.time())
-        runtime().mqtt.publish(time.time())
-        return result
-
     @application.post("/api/demo")
     async def demo(data: DemoRequest):
         return runtime().engine.set_scenario(data.scenario, time.time())
@@ -429,21 +418,6 @@ def create_app(db_path=None, mode=None, background=True, frontend_dir=None, visi
             await runtime().process_events()
             return result
 
-    @application.post("/api/demo/vision", deprecated=True)
-    async def pc_vision(data: PcVisionRequest):
-        if runtime().vision.snapshot()["status"] in {"loading", "running"}:
-            raise HTTPException(409, "The Python camera owns vision input; external posture updates are disabled")
-        engine = runtime().engine
-        if engine.mode != "demo" or engine.vision_source != "pc_camera":
-            raise HTTPException(409, "Select PC camera vision in demo mode before sending pose metadata")
-        now = time.time()
-        result = engine.ingest_pc_vision(data.model_dump(), now)
-        point = engine.step(now)
-        if point:
-            runtime().influx.enqueue(point)
-        await runtime().process_events()
-        return result
-
     @application.post("/api/mode")
     async def mode_change(data: ModeRequest):
         async with runtime().vision_controls:
@@ -452,9 +426,12 @@ def create_app(db_path=None, mode=None, background=True, frontend_dir=None, visi
                 await asyncio.to_thread(runtime().stop_vision)
             # An explicit safe command clears physical outputs before demo mode.
             if runtime().engine.mode == "hardware" and data.mode == "demo":
-                runtime().engine.actuators.update(lamp_percent=0, fan=False, buzzer=False)
+                runtime().engine.actuators.update(buzzer=False)
                 runtime().mqtt.publish(time.time())
             result = runtime().engine.set_mode(data.mode, time.time())
+            if data.mode == "hardware":
+                runtime().chair.resync(time.time())
+                result = runtime().engine.state(time.time())
             await runtime().process_events()
             return result
 

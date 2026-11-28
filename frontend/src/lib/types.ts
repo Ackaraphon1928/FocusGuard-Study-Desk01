@@ -2,7 +2,7 @@ export type DataMode = 'demo' | 'hardware';
 export type VisionSource = 'simulated' | 'pc_camera' | 'gateway';
 export type VisionInput = 'python_backend' | 'pc_camera';
 export type Posture = 'GOOD' | 'SLOUCH' | 'LEAN_FORWARD' | 'LEAN_LEFT_RIGHT' | 'NO_PERSON' | 'UNKNOWN';
-export type Scenario = 'normal' | 'slouch' | 'too_close' | 'lean_side' | 'movement' | 'dark' | 'noisy' | 'hot' | 'away' | 'camera_offline' | 'occluded' | 'network_offline';
+export type Scenario = 'normal' | 'slouch' | 'lean_forward' | 'lean_side' | 'movement' | 'noisy' | 'hot' | 'away' | 'camera_offline' | 'occluded' | 'network_offline';
 export type ControlAction = 'start' | 'pause' | 'resume' | 'end' | 'break' | 'finish_break';
 export type ScoreComponent = 'noise' | 'temperature' | 'humidity' | 'posture';
 export type OccupancyInput = 0 | 1 | null;
@@ -19,21 +19,14 @@ export interface StudyConditionScore {
 }
 
 export interface Sensors {
-  distance_cm: number | null;
-  seat_pressure: number | null;
-  seat_occupied: boolean | null;
-  motion: boolean | null;
   occupied: OccupancyInput;
-  noise_db: number | null;
+  /** Uncalibrated I2S microphone level, dBFS (0 is digital full scale). Not dB SPL. */
+  noise_dbfs: number | null;
   gyro_x: number | null;
   gyro_y: number | null;
   gyro_z: number | null;
-  noise_level: number | null;
-  noise_state: 'QUIET' | 'MODERATE' | 'NOISY' | 'UNKNOWN';
   temperature_c: number | null;
   humidity_percent: number | null;
-  pressure_hpa: number | null;
-  lux: number | null;
   person_detected: boolean | null;
   posture: Posture;
   confidence: number | null;
@@ -42,10 +35,7 @@ export interface Sensors {
 }
 
 export interface Settings {
-  distance_min_cm: number;
-  distance_max_cm: number;
   posture_warning_seconds: number;
-  distance_warning_seconds: number;
   noise_warning_seconds: number;
   warning_cooldown_seconds: number;
   break_interval_minutes: number;
@@ -54,10 +44,7 @@ export interface Settings {
   occupancy_pause_seconds: number;
   occupancy_end_minutes: number;
   sensor_stale_seconds: number;
-  light_target_lux: number;
-  temperature_fan_c: number;
-  noise_threshold: number;
-  noise_warning_db: number;
+  noise_warning_dbfs: number;
   confidence_min: number;
   auto_session: boolean;
   adaptive_reminders: boolean;
@@ -66,12 +53,9 @@ export interface Settings {
   weights: Record<ScoreComponent, number>;
 }
 
+/** The warning buzzer is the desk's only output; the rules engine drives it. */
 export interface ActuatorState {
-  lamp_percent: number;
-  fan: boolean;
   buzzer: boolean;
-  lamp_mode: 'auto' | 'manual';
-  fan_mode: 'auto' | 'manual';
 }
 
 export interface StudySession {
@@ -81,7 +65,7 @@ export interface StudySession {
   ended_at?: string;
   state: 'ACTIVE' | 'PAUSED' | 'BREAK' | 'ENDED';
   mode: DataMode;
-  vision_source?: VisionSource | 'unknown';
+  vision_source?: VisionSource;
   vision_input?: VisionInput | null;
   elapsed_seconds: number;
   sitting_seconds: number;
@@ -99,11 +83,7 @@ export interface StudySession {
   score_integral?: number;
   score_seconds?: number;
   slouch_events: number;
-  too_close_events: number;
   noise_warning_seconds: number;
-  average_lux: number | null;
-  lux_integral?: number;
-  lux_seconds?: number;
   average_temperature: number | null;
   temperature_integral?: number;
   temperature_seconds?: number;
@@ -126,8 +106,8 @@ export interface DeskEvent {
   severity: 'info' | 'warning' | 'critical';
   message: string;
   timestamp: string;
-  mode: DataMode | 'unknown';
-  vision_source?: VisionSource | 'unknown';
+  mode: DataMode;
+  vision_source?: VisionSource;
   vision_input?: VisionInput | null;
   session_id?: string;
   source?: string;
@@ -138,7 +118,7 @@ export interface Device {
   name: string;
   status: 'online' | 'offline';
   last_seen: string | null;
-  topic: string;
+  topic: string | null;
   simulated: boolean;
   source?: VisionSource;
 }
@@ -185,14 +165,31 @@ export interface DeskState {
     service?: string;
     influx_pending?: number;
     influx_dropped?: number;
+    chair?: ChairStatus;
   };
+  chair?: ChairSnapshot;
   actuator_ack: {
     timestamp: string;
     command_id: string;
-    lamp_percent: number | null;
-    fan: boolean | null;
     buzzer: boolean | null;
   } | null;
+}
+
+export type ChairStatus = 'disabled' | 'misconfigured' | 'starting' | 'connecting' | 'connected' | 'bridge_offline' | 'error';
+
+/** Smart Chair adapter diagnostics (backend/chair.py); values are as the chair reports them. */
+export interface ChairSnapshot {
+  status: ChairStatus;
+  bridge_online: boolean | null;
+  last_fact: { type: string; occupied: boolean; boot_id: string; seq: number } | null;
+  battery_mv: number | null;
+  health_flags: number | null;
+  occupancy_valid_until: number | null;
+  facts: number;
+  ignored_facts: number;
+  movement_batches: number;
+  movement_batches_lost: number;
+  command_errors: number;
 }
 
 export interface HistoryPoint {
@@ -203,28 +200,19 @@ export interface HistoryPoint {
   score: number | null;
   score_version?: number;
   score_coverage_percent?: number;
-  distance_cm: number | null;
-  seat_pressure: number | null;
-  seat_occupied: boolean | null;
-  motion: boolean | null;
   occupancy_input?: OccupancyInput;
-  noise_db?: number | null;
+  noise_dbfs?: number | null;
   gyro_x?: number | null;
   gyro_y?: number | null;
   gyro_z?: number | null;
-  lux: number | null;
-  noise_level: number | null;
   temperature_c: number | null;
   humidity_percent: number | null;
-  pressure_hpa: number | null;
   posture: Posture;
   person_detected: boolean | null;
   vision_available: boolean;
   occupied: boolean;
   fps: number | null;
   vision_confidence: number | null;
-  lamp_percent: number;
-  fan: boolean;
   buzzer: boolean;
   session_active: boolean;
   session_seconds: number;
@@ -241,7 +229,6 @@ export interface Metrics {
   ingestion_latency_ms: {mean: number | null; p95: number | null; samples: number; note: string};
   warning_counts: Record<string, number>;
   posture_accuracy: number | null;
-  distance_mae_cm: number | null;
   note: string;
 }
 

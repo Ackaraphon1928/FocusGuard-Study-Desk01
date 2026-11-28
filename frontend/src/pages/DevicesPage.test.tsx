@@ -13,8 +13,8 @@ function stateFixture(): DeskState {
   return makeDesk({
     mode: 'demo', now: '2026-10-24T01:00:20Z', devices: [], actuator_ack: null,
     health: { mqtt: 'demo', influxdb: 'not_configured', ai: 'consent_required', storage: 'local_sqlite', vision: 'offline' },
-    actuators: { lamp_percent: 75, fan: true, buzzer: false, lamp_mode: 'manual', fan_mode: 'manual' },
-    sensors: { occupied: null, noise_db: null, gyro_x: null, gyro_y: null, gyro_z: null, distance_cm: null, seat_pressure: null, seat_occupied: null, motion: null, noise_level: null, noise_state: 'UNKNOWN', temperature_c: null, humidity_percent: null, pressure_hpa: null, lux: null, person_detected: null, posture: 'UNKNOWN', confidence: null, fps: null, vision_available: false },
+    actuators: { buzzer: true },
+    sensors: { occupied: null, noise_dbfs: null, gyro_x: null, gyro_y: null, gyro_z: null, temperature_c: null, humidity_percent: null, person_detected: null, posture: 'UNKNOWN', confidence: null, fps: null, vision_available: false },
   });
 }
 
@@ -47,20 +47,24 @@ describe('devices and network', () => {
     await waitFor(() => expect(source).toHaveValue('hardware'));
     expect(fetchMock).toHaveBeenCalledWith('/api/mode', expect.objectContaining({ method: 'POST', body: JSON.stringify({ mode: 'hardware' }) }));
     expect(await screen.findByText('Awaiting gateway report')).toBeInTheDocument();
-    expect(screen.getAllByText('No packets yet')).toHaveLength(4);
-    expect(screen.getAllByText('Unavailable').length).toBeGreaterThanOrEqual(3);
-    expect(screen.getAllByText('Unknown').length).toBeGreaterThanOrEqual(3);
+    expect(screen.getAllByText('No packets yet')).toHaveLength(3);
+    // Chair, environment and the vision posture label.
+    expect(screen.getAllByText('Unavailable')).toHaveLength(3);
+    expect(screen.getByText('Sound level unavailable')).toBeInTheDocument();
+    expect(screen.getByText('Unknown')).toBeInTheDocument();
     expect(screen.queryByText('57 cm')).not.toBeInTheDocument();
-    expect(screen.getByText('75% · Manual')).toBeInTheDocument();
+    expect(screen.getByText('Active')).toBeInTheDocument();
+    // Removed hardware is not shown at all.
+    for (const removed of [/Desk lamp/, /Desk fan/, /\blux\b/, /hPa/, /Motion/, /nodeB/]) expect(screen.queryByText(removed)).not.toBeInTheDocument();
   });
 
   it('shows stale gateway output reports separately from requested control values', async () => {
-    const state = { ...stateFixture(), mode: 'hardware' as const, actuator_ack: { timestamp: '2026-10-24T01:00:00Z', command_id: 'old-command', lamp_percent: 20, fan: false, buzzer: false } };
+    const state = { ...stateFixture(), mode: 'hardware' as const, actuator_ack: { timestamp: '2026-10-24T01:00:00Z', command_id: 'old-command', buzzer: false } };
     vi.stubGlobal('fetch', vi.fn(async () => Response.json(state)));
     mountPage();
     expect(await screen.findByText('Gateway report stale')).toBeInTheDocument();
-    expect(screen.getByText('75% · Manual')).toBeInTheDocument();
-    expect(screen.getByText('20%')).toBeInTheDocument();
+    expect(screen.getByText('Active')).toBeInTheDocument();
+    expect(screen.getByText('Off')).toBeInTheDocument();
     expect(screen.getByText(/This report is older than the eight-second command expiry/)).toBeInTheDocument();
   });
 
@@ -76,7 +80,7 @@ describe('devices and network', () => {
     expect(vision.getByText('/api/vision/status')).toBeInTheDocument();
     expect(vision.queryByText('Internal simulator')).not.toBeInTheDocument();
     expect(vision.queryByText('Simulated')).not.toBeInTheDocument();
-    expect(screen.getAllByText('Internal simulator')).toHaveLength(3);
+    expect(screen.getAllByText('Internal simulator')).toHaveLength(2);
     expect(screen.getByText(/Python captures the PC webcam/)).toBeInTheDocument();
   });
 
@@ -87,7 +91,10 @@ describe('devices and network', () => {
     expect(await screen.findByText('Raspberry Pi · OpenCV + MediaPipe')).toBeInTheDocument();
     expect(screen.queryByText('PC webcam · Python + MediaPipe')).not.toBeInTheDocument();
     expect(screen.queryByText(/PC camera online|PC camera unavailable/)).not.toBeInTheDocument();
-    expect(screen.getAllByText('MQTT · local network')).toHaveLength(4);
-    expect(screen.getAllByText('No packets yet')).toHaveLength(4);
+    expect(screen.getAllByText('MQTT · local network')).toHaveLength(2);
+    // The Smart Chair is reached through the chair_mqtt library, not a FocusGuard topic.
+    expect(screen.getByText('chair_mqtt library')).toBeInTheDocument();
+    expect(screen.queryByText('focusguard/nodeA/user')).not.toBeInTheDocument();
+    expect(screen.getAllByText('No packets yet')).toHaveLength(3);
   });
 });

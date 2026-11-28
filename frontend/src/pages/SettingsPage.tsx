@@ -1,16 +1,15 @@
-﻿import { useRef, useState, type ReactNode } from 'react';
-import { ArrowRight, Camera, Check, Fan, LampDesk, LockKeyhole, SlidersHorizontal } from 'lucide-react';
+﻿import { type ReactNode } from 'react';
+import { ArrowRight, Camera, Check, LockKeyhole, SlidersHorizontal } from 'lucide-react';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useForm, useWatch, type FieldErrors, type UseFormRegister } from 'react-hook-form';
 import { api } from '../lib/api';
 import { useDesk, useDeskMutation } from '../lib/queries';
-import type { ActuatorState, DeskState, Settings } from '../lib/types';
+import type { DeskState, Settings } from '../lib/types';
 import { numericSettingFields, settingsSchema, type NumericSettingName, type SettingsForm } from '../lib/settings-schema';
 import { useToast } from '../components/ToastProvider';
 import { Badge, Button, Card, ErrorNotice, LoadingState } from '../components/ui';
 
 const inputClassName = 'mt-2 block w-full rounded-xl border border-stone-200 bg-stone-50/60 px-3 py-2.5 text-sm text-stone-900 outline-none transition focus:border-emerald-600 focus:ring-2 focus:ring-emerald-100 disabled:cursor-not-allowed disabled:opacity-50';
-type ActuatorCommand = Partial<Pick<ActuatorState, 'lamp_mode' | 'lamp_percent' | 'fan_mode' | 'fan'>>;
 const weightFields = [
   { name: 'noise', label: 'Noise', color: 'bg-teal-600' },
   { name: 'temperature', label: 'Temperature', color: 'bg-amber-400' },
@@ -58,65 +57,6 @@ function SettingsSection({ title, description, children }: { title: string; desc
   return <Card className="p-5 sm:p-6"><h2 className="text-lg font-semibold tracking-tight text-stone-900">{title}</h2><p className="mb-6 mt-2 text-sm leading-relaxed text-stone-500">{description}</p>{children}</Card>;
 }
 
-function DeskControls({ actuators, mode }: { actuators: ActuatorState; mode: DeskState['mode'] }) {
-  const { notify } = useToast();
-  const [brightnessDraft, setBrightnessDraft] = useState<number | null>(null);
-  const brightness = brightnessDraft ?? actuators.lamp_percent;
-  const inFlight = useRef(false);
-  const change = useDeskMutation<ActuatorCommand, ActuatorState>((values) => api<ActuatorState>('/actuators', { method: 'POST', body: JSON.stringify(values) }));
-
-  const update = async (values: ActuatorCommand) => {
-    if (inFlight.current) return;
-    inFlight.current = true;
-    try {
-      await change.mutateAsync(values);
-      notify(mode === 'demo' ? 'Simulated desk controls updated.' : 'Desk control request sent.', 'success');
-    } catch (error) {
-      notify(error instanceof Error ? error.message : 'Could not update desk controls.', 'error');
-    } finally {
-      setBrightnessDraft(null);
-      inFlight.current = false;
-    }
-  };
-  const commitBrightness = (value: number) => {
-    if (inFlight.current) return;
-    if (value === actuators.lamp_percent) {
-      setBrightnessDraft(null);
-      return;
-    }
-    void update({ lamp_mode: 'manual', lamp_percent: value });
-  };
-
-  return (
-    <SettingsSection title="Desk controls" description="Let your desk adapt, or choose the settings for this moment.">
-      <div className="space-y-6">
-        <div>
-          <div className="mb-3 flex items-center justify-between text-sm"><span className="flex items-center gap-2 font-semibold text-stone-800"><LampDesk className="size-4 text-emerald-700" />Desk lamp</span><output htmlFor="lamp-level" className="tabular-nums text-stone-500">{mode === 'hardware' ? 'Requested ' : ''}{Math.round(brightness)}%</output></div>
-          <div className="flex items-center gap-4">
-            <select id="lamp-mode" aria-label="Lamp mode" className={`${inputClassName} mt-0 w-36 shrink-0`} value={actuators.lamp_mode} disabled={change.isPending} onChange={(event) => void update({ lamp_mode: event.target.value as ActuatorState['lamp_mode'] })}>
-              <option value="auto">Automatic</option><option value="manual">Manual</option>
-            </select>
-            <input id="lamp-level" type="range" min="0" max="100" step="5" value={brightness} aria-label="Lamp brightness" aria-valuetext={`${Math.round(brightness)} percent`} className="min-w-0 flex-1 accent-emerald-700 disabled:cursor-not-allowed disabled:opacity-40" disabled={actuators.lamp_mode === 'auto' || change.isPending}
-              onChange={(event) => setBrightnessDraft(Number(event.target.value))}
-              onPointerUp={(event) => commitBrightness(Number(event.currentTarget.value))} onPointerCancel={(event) => commitBrightness(Number(event.currentTarget.value))} onKeyUp={(event) => commitBrightness(Number(event.currentTarget.value))} onBlur={(event) => commitBrightness(Number(event.currentTarget.value))} />
-          </div>
-        </div>
-        <div className="border-t border-stone-100 pt-5">
-          <div className="mb-3 flex items-center justify-between text-sm"><span className="flex items-center gap-2 font-semibold text-stone-800"><Fan className="size-4 text-emerald-700" />Desk fan</span><span className="text-stone-500">{mode === 'hardware' ? 'Requested ' : ''}{actuators.fan ? 'On' : 'Off'}</span></div>
-          <div className="flex items-center justify-between gap-4">
-            <select id="fan-mode" aria-label="Fan mode" className={`${inputClassName} mt-0 w-36 shrink-0`} value={actuators.fan_mode} disabled={change.isPending} onChange={(event) => void update({ fan_mode: event.target.value as ActuatorState['fan_mode'] })}>
-              <option value="auto">Automatic</option><option value="manual">Manual</option>
-            </select>
-            <label htmlFor="fan-power" className="inline-flex items-center gap-2 text-sm text-stone-600"><input id="fan-power" type="checkbox" className="size-4 rounded accent-emerald-700" checked={actuators.fan} disabled={actuators.fan_mode === 'auto' || change.isPending} onChange={(event) => void update({ fan_mode: 'manual', fan: event.target.checked })} />Fan power</label>
-          </div>
-        </div>
-      </div>
-      <ErrorNotice error={change.error} />
-      <p className="mt-5 text-xs leading-relaxed text-stone-400" aria-live="polite">{change.isPending ? 'Applying desk controls…' : mode === 'demo' ? 'Controls apply immediately to the simulated desk. Brightness applies when you release the slider.' : 'Requests are sent to the local gateway. Devices shows the latest hardware acknowledgment. Brightness sends when you release the slider.'}</p>
-    </SettingsSection>
-  );
-}
-
 function PreferencesForm({ state }: { state: DeskState }) {
   const { notify } = useToast();
   const { register, handleSubmit, reset, control, formState: { errors, isDirty } } = useForm<SettingsForm>({ resolver: zodResolver(settingsSchema), mode: 'onBlur', defaultValues: state.settings });
@@ -146,19 +86,14 @@ function PreferencesForm({ state }: { state: DeskState }) {
         <legend className="sr-only">Desk preferences</legend>
         <div className="space-y-6">
           <SettingsSection title="Your ergonomic boundaries" description="Starting points for your prototype. Calibrate for the person and camera position at your desk.">
-            {fields(['distance_min_cm', 'distance_max_cm', 'posture_warning_seconds', 'distance_warning_seconds', 'confidence_min', 'warning_cooldown_seconds'])}
+            {fields(['posture_warning_seconds', 'confidence_min', 'warning_cooldown_seconds'])}
           </SettingsSection>
           <SettingsSection title="Make time to step away" description="Reminders that fit your rhythm. A full movement break resets continuous sitting time.">
             {fields(['break_interval_minutes', 'eye_break_interval_minutes', 'break_duration_seconds', 'occupancy_pause_seconds', 'occupancy_end_minutes', 'sensor_stale_seconds'])}
-            <div className="mt-6"><SettingToggle name="auto_session" title="Automatic session detection" description="Start and pause using desk occupancy. Older devices can also supply seat, vision, and motion signals." register={register} /><SettingToggle name="adaptive_reminders" title="Adaptive reminders" description="Shorten the movement reminder interval by 20% while the condition score is below 60." register={register} /></div>
+            <div className="mt-6"><SettingToggle name="auto_session" title="Automatic session detection" description="Start and pause using Smart Chair occupancy, or a confident camera person when the chair is unavailable." register={register} /><SettingToggle name="adaptive_reminders" title="Adaptive reminders" description="Shorten the movement reminder interval by 20% while the condition score is below 60." register={register} /></div>
           </SettingsSection>
-          <SettingsSection title="A comfortable environment" description="Lighting, noise, and temperature rules are configurable engineering parameters.">
-            {fields(['light_target_lux', 'temperature_fan_c', 'noise_warning_db', 'noise_warning_seconds'])}
-            <details className="mt-5 text-sm text-stone-600">
-              <summary className="cursor-pointer font-medium">Older sound sensors</summary>
-              <p className="my-3 text-xs leading-relaxed">Relative amplitude can trigger a warning when a dB reading is unavailable.</p>
-              {fields(['noise_threshold'])}
-            </details>
+          <SettingsSection title="A comfortable environment" description="Noise rules use the Pi microphone level in dBFS: 0 is full scale and quieter rooms are more negative. The microphone is uncalibrated, so the threshold is provisional.">
+            {fields(['noise_warning_dbfs', 'noise_warning_seconds'])}
             <div className="mt-6"><SettingToggle name="buzzer_enabled" title="Gentle audible reminders" description="Allow short buzzer pulses, with a cooldown between warnings." register={register} /></div>
           </SettingsSection>
           <SettingsSection title="Study Condition Score weights" description="Adjust the influence of noise, temperature, humidity, and posture. Weights must add up to 1.">
@@ -181,13 +116,10 @@ function PreferencesForm({ state }: { state: DeskState }) {
             <SettingToggle name="cloud_ai_consent" title="Optional AI session summaries" description="Allow aggregate session statistics to be sent to AWS Bedrock. Off by default. Requires server credentials." register={register} />
             <p className="mt-5 text-xs leading-relaxed text-stone-400">Without cloud AI, your session statistics and local rule-based summaries remain available.</p>
           </SettingsSection>
-          <DeskControls key={state.mode} actuators={state.actuators} mode={state.mode} />
           <SettingsSection title="Camera calibration" description="Sit upright at your usual distance with your head and shoulders visible. Hips are optional for the front PC webcam.">
             <p className="mb-4 text-xs leading-relaxed text-stone-500">Open the Python camera lab, choose Front or Side and the backend camera index, then start and select Calibrate upright posture. Hold still until calibration completes. Front view supports an upper-body frame at a desk; a side view benefits from a visible shoulder and hip. The neutral baseline stays in Python memory.</p>
             <a href="#/overview" className="mb-5 inline-flex text-xs font-semibold text-pine underline underline-offset-4">Open Python camera lab</a>
-            <p className="mb-2 text-xs text-stone-500">To calibrate from the Raspberry Pi gateway directory, <code>raspberry_pi/</code></p>
-            <code className="block overflow-x-auto rounded-xl bg-stone-900 p-4 text-xs leading-relaxed text-stone-100">uv run --locked --extra vision focusguard-pi --calibrate --preview</code>
-            <p className="mt-4 text-xs leading-relaxed text-stone-400">Recalibrate after changing camera position, view or your normal seating position. Front-view forward lean and slouch use relative size and head/shoulder geometry; they do not measure absolute depth or spine curvature.</p>
+            <p className="text-xs leading-relaxed text-stone-400">Recalibrate after changing camera position, view or your normal seating position. Front-view forward lean and slouch use relative size and head/shoulder geometry; they do not measure absolute depth or spine curvature.</p>
           </SettingsSection>
           <div className="flex items-start gap-3 px-2 py-1 text-xs leading-relaxed text-stone-500"><LockKeyhole className="mt-0.5 size-4 shrink-0 text-emerald-700" /><p>These settings are stored locally and applied by the same decision engine in both demo and hardware modes.</p></div>
         </div>

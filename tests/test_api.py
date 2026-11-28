@@ -12,7 +12,7 @@ from unittest.mock import Mock, patch
 from fastapi.testclient import TestClient
 from starlette.websockets import WebSocketDisconnect
 
-from backend.engine import iso
+from backend.engine import TOPICS, iso
 from backend.main import create_app
 from test_engine import observed_desk
 
@@ -41,6 +41,10 @@ class ApiTests(unittest.TestCase):
     def observe(self, **changes):
         self.now += 1
         for topic, payload in observed_desk(**changes).items():
+            if topic not in TOPICS:
+                # Chair data is not HTTP/MQTT telemetry; inject it directly.
+                self.runtime.engine.step(self.now, {topic: payload})
+                continue
             response = self.client.post("/api/telemetry", json={"topic": topic, "payload": payload})
             self.assertEqual(response.status_code, 200, response.text)
         return self.client.get("/api/state").json()
@@ -105,7 +109,7 @@ class ApiTests(unittest.TestCase):
         self.assertEqual([p["timestamp"] for p in history], sorted(p["timestamp"] for p in history))
         self.assertEqual(history[-1]["score_version"], 2)
         self.assertEqual(history[-1]["occupancy_input"], 1)
-        self.assertEqual(history[-1]["noise_db"], 42)
+        self.assertEqual(history[-1]["noise_dbfs"], -55)
         session = self.client.get("/api/sessions").json()[0]
         self.assertEqual(session["id"], state["session"]["id"])
         self.assertEqual(session["score_version"], 2)
@@ -119,7 +123,9 @@ class ApiTests(unittest.TestCase):
             ("post", "/api/telemetry", {"topic": "focusguard/gateway/vision", "payload": {"posture": "GOOD", "frame": "bytes"}}),
             ("post", "/api/telemetry", {"topic": "focusguard/nodeA/user", "payload": {"distance_cm": -1}}),
             ("patch", "/api/settings", {"weights": {"lighting": 1}}),
-            ("post", "/api/actuators", {"lamp_percent": 75}),
+            ("post", "/api/telemetry", {"topic": "focusguard/nodeB/environment", "payload": {"motion": True}}),
+            ("post", "/api/telemetry", {"topic": "focusguard/gateway/environment", "payload": {"lux": 300}}),
+            ("post", "/api/demo", {"scenario": "dark"}),
         ]
         for method, url, body in requests:
             with self.subTest(url=url, body=body):
@@ -127,6 +133,8 @@ class ApiTests(unittest.TestCase):
                 self.assertEqual(response.status_code, 422, response.text)
                 self.assertIn("detail", response.json())
         self.assertIsNone(self.client.get("/api/state").json()["session"])
+        # Lamp/fan control is removed; the warning buzzer is driven only by the rules.
+        self.assertIn(self.client.post("/api/actuators", json={"buzzer": True}).status_code, {404, 405})
 
     def test_query_limits_missing_sessions_and_export_kind_are_validated(self):
         for url in ["/api/history?limit=0", "/api/history?minutes=0", "/api/history?minutes=nan", "/api/events?limit=5001", "/api/sessions?limit=1001", "/api/export?kind=frames", "/api/export?minutes=999999"]:
@@ -166,7 +174,8 @@ class ApiTests(unittest.TestCase):
         exported = next(row for row in rows if row["id"] == "export-test")
         self.assertTrue(exported["message"].startswith("'="))
         telemetry = self.client.get("/api/export?kind=history")
-        self.assertIn("distance_cm", telemetry.text)
+        self.assertIn("noise_dbfs", telemetry.text)
+        self.assertNotIn("distance_cm", telemetry.text)
         sessions = self.client.get("/api/export?kind=sessions")
         self.assertIn("started_at", sessions.text)
 
@@ -210,14 +219,14 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200, response.text)
         self.assertEqual(response.json()["source"], "local")
         self.assertIn("monitoring continues", response.json()["note"])
-        state = self.observe(lux=123)
-        self.assertEqual(state["sensors"]["lux"], 123)
+        state = self.observe(noise_dbfs=-61)
+        self.assertEqual(state["sensors"]["noise_dbfs"], -61)
         self.assertEqual(state["health"]["ai"], "offline")
 
     def test_evaluation_does_not_invent_hardware_measurements(self):
         metrics = self.client.get("/api/evaluation").json()
         self.assertIsNone(metrics["posture_accuracy"])
-        self.assertIsNone(metrics["distance_mae_cm"])
+        self.assertNotIn("distance_mae_cm", metrics)
         self.assertIsNone(metrics["ingestion_latency_ms"]["mean"])
         self.assertEqual(metrics["ingestion_latency_ms"]["samples"], 0)
 

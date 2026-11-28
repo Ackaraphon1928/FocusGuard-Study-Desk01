@@ -29,7 +29,7 @@ export function HistoryChart({ points, metric, height = 210 }: { points: History
   }, [points, metric]);
 
   if (!data.some((point) => point.value !== null)) {
-    return <div className="flex items-center justify-center px-5 text-center text-sm text-stone-500" style={{ height }}>{metric === 'score' ? 'No scored occupied readings in this window.' : metric === 'noise_db' ? 'No calibrated sound-level readings in this window.' : 'No observed values in this window.'}</div>;
+    return <div className="flex items-center justify-center px-5 text-center text-sm text-stone-500" style={{ height }}>{metric === 'score' ? 'No scored occupied readings in this window.' : metric === 'noise_dbfs' ? 'No sound-level readings in this window.' : 'No observed values in this window.'}</div>;
   }
 
   return <div role="img" aria-label={`${definition.label} history in ${definition.unit}. Missing readings and interrupted telemetry appear as gaps.`} style={{ height }}>

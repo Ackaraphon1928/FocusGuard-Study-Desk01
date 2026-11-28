@@ -31,10 +31,9 @@ def summary(values: list[float]) -> dict | None:
     return {"samples": len(values), "mean": mean(values), "std_population": pstdev(values), "p95": p95}
 
 
-def evaluate(rows: list[dict], calibration=None) -> dict:
+def evaluate(rows: list[dict]) -> dict:
     allowed_labels = {"GOOD", "SLOUCH", "LEAN_FORWARD", "LEAN_LEFT_RIGHT", "NO_PERSON", "UNKNOWN"}
     pairs = []
-    distances = []
     latencies = []
     inference_times = []
     timestamps = []
@@ -42,21 +41,10 @@ def evaluate(rows: list[dict], calibration=None) -> dict:
         try:
             expected = row.get("expected_posture", "").strip().upper()
             predicted = row.get("predicted_posture", "").strip().upper()
-            if expected and not predicted and calibration:
-                from raspberry_pi.posture import classify
-                feature = {key: number(row, key) for key in ("torso_angle", "shoulder_angle", "neck_offset", "head_height")}
-                if any(value is None for value in feature.values()):
-                    raise ValueError("Missing geometry for prediction")
-                predicted = classify(feature, calibration)
             if expected:
                 if expected not in allowed_labels or predicted not in allowed_labels:
-                    raise ValueError("Unknown/missing posture label; supply prediction or --calibration with geometry")
+                    raise ValueError("Unknown/missing posture label; supply predicted_posture")
                 pairs.append((expected, predicted))
-            reference, distance = number(row, "distance_reference_cm"), number(row, "distance_cm")
-            if reference is not None and distance is not None:
-                if reference < 0 or distance < 0:
-                    raise ValueError("Distances must be nonnegative")
-                distances.append(abs(reference - distance))
             latency = number(row, "latency_ms")
             if latency is not None:
                 if latency < 0:
@@ -98,7 +86,6 @@ def evaluate(rows: list[dict], calibration=None) -> dict:
         raise ValueError("frame_timestamp must be strictly increasing within one capture; do not combine runs")
     return {
         "rows": len(rows), "classification": classification,
-        "distance": {"samples": len(distances), "mae_cm": mean(distances)} if distances else None,
         "latency_ms": summary(latencies), "inference_ms": summary(inference_times),
         "capture_fps": (len(timestamps) - 1) / (timestamps[-1] - timestamps[0]) if len(timestamps) > 1 else None,
         "capture_frames": len(timestamps),
@@ -109,7 +96,6 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("csv_file", type=Path)
     parser.add_argument("--output", type=Path)
-    parser.add_argument("--calibration", type=Path, help="Predict from numeric geometry instead of precomputed labels")
     parser.add_argument("--allow-synthetic", action="store_true", help="Allow fixture data; report remains marked synthetic")
     args = parser.parse_args()
     with args.csv_file.open(newline="", encoding="utf-8-sig") as stream:
@@ -119,12 +105,8 @@ def main() -> None:
     synthetic = any(row.get("provenance", "").lower() == "synthetic" for row in rows)
     if synthetic and not args.allow_synthetic:
         parser.error("This CSV is a synthetic format example. Use your recorded data or --allow-synthetic for tool validation.")
-    calibration = None
-    if args.calibration:
-        from raspberry_pi.posture import Calibration
-        calibration = Calibration.load(str(args.calibration))
     try:
-        result = evaluate(rows, calibration)
+        result = evaluate(rows)
     except ValueError as error:
         parser.error(str(error))
     result["data_kind"] = "synthetic_fixture_not_hardware_results" if synthetic else "user_supplied_observations_not_independently_verified"

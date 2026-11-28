@@ -3,10 +3,7 @@ from copy import deepcopy
 import json
 import math
 from pathlib import Path
-import tempfile
 import unittest
-from unittest.mock import MagicMock, patch
-from types import SimpleNamespace
 
 from backend.vision.posture import PostureClassifier, TemporalPosture, extract_pose_geometry
 
@@ -432,60 +429,6 @@ class SavedCalibrationTests(unittest.TestCase):
             mutate(saved)
             with self.assertRaises(ValueError):
                 PostureClassifier().load_calibration(saved)
-
-
-class PiRuntimeTests(unittest.TestCase):
-    def test_pi_runtime_uses_shared_rules_and_publishes_only_derived_metadata(self):
-        from raspberry_pi.vision import run_vision
-
-        frame_data = SimpleNamespace(shape=(480, 640, 3))
-        camera = MagicMock()
-        counter = {"frames": 0}
-
-        def read():
-            counter["frames"] += 1
-            return True, frame_data
-
-        camera.read.side_effect = read
-        stop = SimpleNamespace(is_set=lambda: counter["frames"] >= 55, set=lambda: None)
-        cv2 = MagicMock()
-        cv2.VideoCapture.return_value = camera
-        cv2.cvtColor.return_value = frame_data
-        mp = MagicMock()
-        python = SimpleNamespace(BaseOptions=MagicMock())
-        python.BaseOptions.Delegate.CPU = "CPU"
-        landmarker = MagicMock()
-        landmarker.__enter__.return_value = landmarker
-        detected = SimpleNamespace(pose_landmarks=[[SimpleNamespace(**p) for p in upper_pose()]], pose_world_landmarks=[])
-        landmarker.detect_for_video.return_value = detected
-        vision = SimpleNamespace(PoseLandmarkerOptions=MagicMock(), RunningMode=SimpleNamespace(VIDEO="VIDEO"),
-                                 PoseLandmarker=SimpleNamespace(create_from_options=MagicMock(return_value=landmarker)))
-        python.vision = vision
-        tasks = SimpleNamespace(python=python)
-        mqtt = MagicMock()
-        with tempfile.TemporaryDirectory() as temporary:
-            model = Path(temporary) / "pose.task"
-            model.write_bytes(b"model loader is mocked")
-            calibration = Path(temporary) / "calibration.json"
-            with patch.dict("sys.modules", {"cv2": cv2, "mediapipe": mp, "mediapipe.tasks": tasks,
-                                             "mediapipe.tasks.python": python, "mediapipe.tasks.python.vision": vision}), \
-                 patch.dict("os.environ", {"POSE_MODEL": str(model), "CALIBRATION_FILE": str(calibration), "CAMERA_VIEW": "front", "CAMERA_BACKEND": "opencv"}), \
-                 patch("raspberry_pi.vision.time.monotonic", side_effect=[i * 0.067 for i in range(55)]), \
-                 self.assertLogs("focusguard.vision.pi", level="INFO") as logs:
-                run_vision(mqtt, stop)
-            published = [call.args[1] for call in mqtt.publish.call_args_list]
-            self.assertTrue(any(item["posture"] == "GOOD" for item in published))
-            self.assertEqual(published[-1]["vision_available"], False)
-            self.assertTrue(all("landmarks" not in item and "frame" not in item for item in published))
-            self.assertTrue(any("reason=tracking_upper_body" in item for item in logs.output))
-            self.assertTrue(any("inference_ms=" in item and "fps=" in item for item in logs.output))
-            self.assertEqual(json.loads(calibration.read_text())["schema"], "focusguard.pose-calibration.v1")
-        camera.release.assert_called_once()
-
-    def test_pi_landmark_adapter_supports_older_sdk_missing_presence(self):
-        from raspberry_pi.vision import landmark_dict
-        point = SimpleNamespace(x=0.4, y=0.2, z=-0.1, visibility=0.9)
-        self.assertEqual(landmark_dict(point), {"x": 0.4, "y": 0.2, "z": -0.1, "visibility": 0.9})
 
 
 DATASET_PATH = Path(__file__).resolve().parents[1] / "evaluation/fixtures/pc-dataset.landmarks.json"

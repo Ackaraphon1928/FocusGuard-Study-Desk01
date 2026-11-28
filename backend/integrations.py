@@ -77,7 +77,8 @@ class MqttBridge:
             payload = json.loads(message.payload)
             if message.topic == "focusguard/gateway/actuator_state":
                 if isinstance(payload, dict):
-                    self.last_ack = {"timestamp": iso(time.time()), "command_id": str(payload.get("command_id", ""))[:80], "lamp_percent": payload.get("lamp_percent"), "fan": payload.get("fan"), "buzzer": payload.get("buzzer")}
+                    buzzer = payload.get("buzzer")
+                    self.last_ack = {"timestamp": iso(time.time()), "command_id": str(payload.get("command_id", ""))[:80], "buzzer": buzzer if isinstance(buzzer, bool) else None}
                 return
             self.engine.ingest(message.topic, payload, time.time())
         except (ValueError, TypeError, UnicodeDecodeError):
@@ -108,7 +109,8 @@ class MqttBridge:
     def stop(self):
         if self.client:
             if self.status == "connected" and self.engine.mode == "hardware":
-                self.client.publish("focusguard/actuator", json.dumps({"lamp_percent": 0, "fan": False, "buzzer": False, "command_id": uuid.uuid4().hex[:16], "expires_at": iso(time.time() + 8)}), qos=1, retain=False)
+                now = time.time()
+                self.client.publish("focusguard/actuator", json.dumps({"buzzer": False, "command_id": uuid.uuid4().hex[:16], "issued_at": iso(now), "expires_at": iso(now + 8)}), qos=1, retain=False)
             self.client.disconnect()
             self.client.loop_stop()
 
@@ -162,7 +164,7 @@ class InfluxWriter:
             ("mode", mode), ("event_type", event["event_type"]), ("severity", event.get("severity", "info")),
         ))
         fields = "message=" + InfluxWriter._quoted(event["message"])
-        if event.get("vision_source") in {"simulated", "pc_camera", "gateway", "unknown"}:
+        if event.get("vision_source") in {"simulated", "pc_camera", "gateway"}:
             fields += ",vision_source=" + InfluxWriter._quoted(event["vision_source"])
         if event.get("vision_input") in {"python_backend", "pc_camera"}:
             fields += ",vision_input=" + InfluxWriter._quoted(event["vision_input"])
@@ -177,20 +179,20 @@ class InfluxWriter:
             return InfluxWriter.event_line(point)
         fields = []
         for key in (
-            "score", "score_coverage_percent", "occupancy_input", "distance_cm", "lux", "noise_db", "noise_level",
-            "temperature_c", "humidity_percent", *GYRO_AXES, "pressure_hpa", "seat_pressure", "fps",
-            "vision_confidence", "lamp_percent", "session_seconds",
+            "score", "score_coverage_percent", "occupancy_input", "noise_dbfs", *GYRO_AXES,
+            "temperature_c", "humidity_percent", "fps",
+            "vision_confidence", "session_seconds",
         ):
             value = point.get(key)
             if value is not None and isinstance(value, (float, int)) and not isinstance(value, bool) and math.isfinite(value):
                 fields.append(f"{key}={float(value)}")
         posture = str(point.get("posture", "UNKNOWN"))
         fields.extend(["posture=" + InfluxWriter._quoted(posture), "good_posture=" + str(posture == "GOOD").lower()])
-        if point.get("vision_source") in {"simulated", "pc_camera", "gateway", "unknown"}:
+        if point.get("vision_source") in {"simulated", "pc_camera", "gateway"}:
             fields.append("vision_source=" + InfluxWriter._quoted(point["vision_source"]))
         if point.get("vision_input") in {"python_backend", "pc_camera"}:
             fields.append("vision_input=" + InfluxWriter._quoted(point["vision_input"]))
-        for key in ["occupied", "seat_occupied", "motion", "person_detected", "vision_available", "fan", "buzzer", "session_active"]:
+        for key in ["occupied", "person_detected", "vision_available", "buzzer", "session_active"]:
             value = point.get(key)
             if isinstance(value, bool):
                 fields.append(f"{key}={str(value).lower()}")
@@ -254,12 +256,8 @@ class SummaryService:
         if posture is not None:
             opening += f"Good posture was observed for {posture:g}% of reliable pose observations. "
         suggestions = []
-        if stats.get("too_close_events", 0):
-            suggestions.append("Move the screen or chair to maintain your configured viewing distance.")
         if stats.get("slouch_events", 0):
             suggestions.append("Use posture reminders as a cue to adjust your position and take short movement breaks.")
-        if stats.get("average_lux") is not None and stats["average_lux"] < 300:
-            suggestions.append("Increase desk lighting for your next session.")
         if stats.get("noise_warning_minutes", 0) >= 1:
             suggestions.append("Consider a quieter study space when possible.")
         if stats.get("average_temperature") is not None and stats["average_temperature"] > 28:

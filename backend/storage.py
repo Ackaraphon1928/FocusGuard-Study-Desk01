@@ -63,10 +63,7 @@ class Store:
     def events(self, limit=200, mode=None):
         with self.lock:
             rows = self.connection.execute("SELECT data FROM events WHERE (? IS NULL OR json_extract(data,'$.mode')=?) ORDER BY ts DESC, rowid DESC LIMIT ?", (mode, mode, limit)).fetchall()
-        data = [json.loads(row[0]) for row in rows]
-        for event in data:
-            event.setdefault("mode", "unknown")
-        return data
+        return [json.loads(row[0]) for row in rows]
 
     def latest_event_cursor(self):
         with self.lock:
