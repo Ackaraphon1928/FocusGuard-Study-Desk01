@@ -7,6 +7,7 @@ from backend.hardware import factory
 from backend.hardware.fakes import LoggingBuzzer, LoggingServo, ScriptedFrameSource, UnavailableSensor
 from backend.hardware.factory import Hardware, build_hardware, detect_profile
 from backend.hardware.sensors.mic import I2SMicSensor
+from backend.hardware_runtime import HardwareRuntime
 
 
 class Closer:
@@ -28,6 +29,22 @@ class FactoryTests(unittest.TestCase):
         self.assertIsInstance(hw.buzzer, LoggingBuzzer)
         self.assertIsInstance(hw.sensors["dht11"], UnavailableSensor)
         self.assertIsInstance(hw.sensors["mic"], UnavailableSensor)
+
+    def test_pi_buzzer_init_failure_lands_in_errors_and_falls_back(self):
+        from backend.hardware.actuators.buzzer import PWMBuzzer
+
+        def boom(self):
+            raise ModuleNotFoundError("No module named 'gpiozero'")
+
+        with mock.patch.object(PWMBuzzer, "open", boom), \
+                mock.patch.object(factory, "HardwarePWMServo", LoggingServo), \
+                self.assertLogs("backend.hardware.factory", "WARNING"):
+            hw = build_hardware("pi", {}, skip={"camera"}, tolerant=True)
+        self.assertIn("gpiozero", hw.errors["buzzer"])
+        self.assertIsInstance(hw.buzzer, LoggingBuzzer)
+        runtime = HardwareRuntime(hw, tracking=False)
+        self.assertEqual(runtime.snapshot()["parts"]["buzzer"]["status"], "unavailable")
+        self.assertIn("gpiozero", runtime.snapshot()["parts"]["buzzer"]["error"])
 
     def test_laptop_mic_is_default_device(self):
         hw = build_hardware("laptop", {}, skip={"camera"})

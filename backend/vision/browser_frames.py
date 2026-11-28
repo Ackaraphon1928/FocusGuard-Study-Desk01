@@ -48,7 +48,7 @@ def validate_jpeg(data: bytes) -> tuple[int, int]:
 
 def decode_jpeg(data: bytes, dimensions: tuple[int, int]) -> NDArray[np.uint8]:
     """Decode an already checked frame to the canonical OpenCV BGR array."""
-    # cv2 is an optional vision extra without stubs in the type-check environment.
+    # cv2 is an optional vision extra: it is not installed here, so pyright has no stubs and Any is unavoidable.
     cv2: Any = importlib.import_module("cv2")
     # numpy's frombuffer stub leaves its buffer parameter Unknown, so call it through Any.
     encoded: NDArray[np.uint8] = cast(Any, np).frombuffer(data, dtype=np.uint8)

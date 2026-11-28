@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import logging
 import os
+import threading
 import time
 from collections.abc import Callable, Mapping
 from typing import TYPE_CHECKING
@@ -25,6 +26,8 @@ _SENSOR_FEEDS: dict[str, tuple[str, tuple[str, ...]]] = {
     "dht11": (ENVIRONMENT_SOURCE, ("temperature_c", "humidity_percent")),
     "mic": (AUDIO_SOURCE, ("noise_dbfs",)),
 }
+# A running sensor is reported unavailable after this many failed reads in a row.
+SENSOR_FAILURE_LIMIT = 3
 _TRUTHY = {"1", "true", "yes", "on"}
 
 
@@ -49,6 +52,7 @@ class HardwareRuntime:
         self._seen: dict[str, float] = {}  # captured_at of the last reading pumped
         self._open = False
         self._running = False
+        self._mode_lock = threading.Lock()  # sync_mode runs from the loop thread and /api/mode
         self._tracking = False
         self.tracker: PanTracker | None = None
         if hardware is None:
@@ -110,20 +114,22 @@ class HardwareRuntime:
 
     def sync_mode(self, mode: str) -> None:
         """Run the sensor workers only in hardware mode."""
-        want = self._open and mode == "hardware"
-        if want == self._running:
-            return
-        self._running = want
-        for worker in self._workers.values():
-            if want:
-                worker.start()
-            else:
-                worker.stop()
-        if not want:
-            self._seen.clear()
+        with self._mode_lock:
+            want = self._open and mode == "hardware"
+            if want == self._running:
+                return
+            self._running = want
+            for worker in self._workers.values():
+                if want:
+                    worker.start()
+                else:
+                    worker.stop()
+            if not want:
+                self._seen.clear()
 
     def stop(self) -> None:
-        self._open = False
+        with self._mode_lock:
+            self._open = False
         self.sync_mode("stopped")
         if self._hardware is not None:
             self.buzzer_off()
@@ -197,4 +203,12 @@ class HardwareRuntime:
         }.get(name) or hardware.sensors.get(name)
         if isinstance(part, (LoggingServo, LoggingBuzzer, UnavailableSensor)):
             return {"status": "stand_in", "error": None}
+        worker = self._workers.get(name)
+        if worker is not None and self._running:
+            health = worker.health()
+            failures = health["consecutive_failures"]
+            never_read = health["age_s"] is None
+            if isinstance(failures, int) and failures > 0 and (never_read or failures >= SENSOR_FAILURE_LIMIT):
+                error = health["last_error"]
+                return {"status": "unavailable", "error": error if isinstance(error, str) else "read failed"}
         return {"status": "ok", "error": None}

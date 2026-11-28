@@ -37,6 +37,10 @@ def _timer_schedule(delay_s: float, fn: Callable[[], None]) -> _Cancellable:
     return t
 
 
+_PERMISSION_RETRIES = 20
+_PERMISSION_RETRY_S = 0.05
+
+
 class HardwarePWMServo:
     def __init__(
         self,
@@ -75,11 +79,22 @@ class HardwarePWMServo:
                 raise RuntimeError(
                     f"PWM channel did not appear after export: {self.pwm_dir}/period"
                 )
+        # Right after export, udev may not have granted access yet (first boot).
         try:
-            self._write("enable", "0")
+            self._write_after_export("enable", "0")
         except OSError:
             pass
-        self._write("period", _PERIOD_NS)
+        self._write_after_export("period", _PERIOD_NS)
+
+    def _write_after_export(self, attr: str, data: str) -> None:
+        """Write, retrying PermissionError for about a second while udev applies permissions."""
+        for _ in range(_PERMISSION_RETRIES):
+            try:
+                self._write(attr, data)
+                return
+            except PermissionError:
+                time.sleep(_PERMISSION_RETRY_S)
+        self._write(attr, data)
 
     @property
     def busy_until(self) -> float:

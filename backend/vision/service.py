@@ -585,7 +585,12 @@ class LocalVisionService:
                     if frame is None:
                         misses += 1
                         if misses >= _MAX_READ_MISSES:
-                            raise OSError("Camera frame read failed or the camera was disconnected. Stop other camera apps and restart the camera.")
+                            detail = getattr(camera, "last_error", None)
+                            suffix = f" Last error: {detail}" if isinstance(detail, str) and detail else ""
+                            raise OSError(
+                                "Camera frame read failed or the camera was disconnected. "
+                                f"Stop other camera apps and restart the camera.{suffix}"
+                            )
                         continue
                     misses = 0
                     rgb, captured, lux = frame.image, frame.captured_at, frame.lux_estimate

@@ -127,6 +127,32 @@ class ServoTests(unittest.TestCase):
                 self.make()
         self.assertIn("pwm1", str(cm.exception))
 
+    def test_post_export_permission_error_is_retried(self):
+        real = HardwarePWMServo._write
+        denied = []
+
+        def flaky(self, attr, data):
+            if attr == "period" and len(denied) < 2:
+                denied.append(attr)
+                raise PermissionError("udev not done")
+            real(self, attr, data)
+
+        with mock.patch.object(HardwarePWMServo, "_write", flaky), \
+                mock.patch("backend.hardware.actuators.servo.time.sleep") as sleep:
+            self.make()
+        self.assertEqual(len(denied), 2)
+        self.assertEqual(sleep.call_count, 2)
+        self.assertEqual(self.read("period"), "20000000")
+
+    def test_persistent_post_export_permission_error_is_raised(self):
+        def deny(self, attr, data):
+            raise PermissionError("never")
+
+        with mock.patch.object(HardwarePWMServo, "_write", deny), \
+                mock.patch("backend.hardware.actuators.servo.time.sleep"):
+            with self.assertRaises(PermissionError):
+                self.make()
+
     def test_schedule_failure_disables_and_propagates(self):
         def boom(delay, fn):
             raise RuntimeError("can't start new thread")

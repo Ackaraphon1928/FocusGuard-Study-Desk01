@@ -1,3 +1,4 @@
+import logging
 import threading
 import time
 import unittest
@@ -35,6 +36,11 @@ class FakeSensor:
 
 
 class SensorWorkerTests(unittest.TestCase):
+    def setUp(self):
+        quiet = logging.NullHandler()  # keep expected sensor-failure warnings off stderr
+        logging.getLogger("backend.hardware.worker").addHandler(quiet)
+        self.addCleanup(logging.getLogger("backend.hardware.worker").removeHandler, quiet)
+
     def test_latest_keeps_last_good_reading(self):
         worker = SensorWorker(FakeSensor([good(24.0), bad()]), clock=lambda: 0.0)
         worker.poll_once()

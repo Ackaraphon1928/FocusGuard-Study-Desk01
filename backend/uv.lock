@@ -25,13 +25,13 @@ name = "adafruit-blinka"
 version = "10.4.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "adafruit-circuitpython-typing" },
-    { name = "adafruit-platformdetect" },
-    { name = "adafruit-pureio" },
-    { name = "binho-host-adapter" },
-    { name = "packaging" },
-    { name = "pyftdi" },
-    { name = "sysv-ipc", marker = "platform_machine != 'mips' and sys_platform == 'linux'" },
+    { name = "adafruit-circuitpython-typing", marker = "platform_machine == 'aarch64' and sys_platform == 'linux'" },
+    { name = "adafruit-platformdetect", marker = "platform_machine == 'aarch64' and sys_platform == 'linux'" },
+    { name = "adafruit-pureio", marker = "platform_machine == 'aarch64' and sys_platform == 'linux'" },
+    { name = "binho-host-adapter", marker = "platform_machine == 'aarch64' and sys_platform == 'linux'" },
+    { name = "packaging", marker = "platform_machine == 'aarch64' and sys_platform == 'linux'" },
+    { name = "pyftdi", marker = "platform_machine == 'aarch64' and sys_platform == 'linux'" },
+    { name = "sysv-ipc", marker = "platform_machine == 'aarch64' and sys_platform == 'linux'" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/26/4b/c8a3d1e301bfe7de12ef47334cb1acbef704112b388d9e90434ccd6be612/adafruit_blinka-10.4.0.tar.gz", hash = "sha256:e559c70bfd865c623e6e5664796f3402a6689fda499e5df304ba1453c7cdda2e", size = 1070304, upload-time = "2026-11-24T21:05:17.754Z" }
 wheels = [
@@ -43,8 +43,8 @@ name = "adafruit-circuitpython-busdevice"
 version = "5.2.17"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "adafruit-blinka" },
-    { name = "adafruit-circuitpython-typing" },
+    { name = "adafruit-blinka", marker = "platform_machine == 'aarch64' and sys_platform == 'linux'" },
+    { name = "adafruit-circuitpython-typing", marker = "platform_machine == 'aarch64' and sys_platform == 'linux'" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/40/c0/f789bfc16d2e7eed23171f264b961ceb25314ba92d733be5bd47a4ecb23e/adafruit_circuitpython_busdevice-5.2.17.tar.gz", hash = "sha256:01887ba0056d3635536f0bf1e580a2969c67fc2c4c7b42a4093bcf7a3308bc9b", size = 24423, upload-time = "2026-04-23T21:18:13.438Z" }
 wheels = [
@@ -56,7 +56,7 @@ name = "adafruit-circuitpython-connectionmanager"
 version = "3.1.8"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "adafruit-blinka" },
+    { name = "adafruit-blinka", marker = "platform_machine == 'aarch64' and sys_platform == 'linux'" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/a0/29/1653838bc0e5c6119fa2b03edb58b592a2475e7cf99810064a99e5eb8994/adafruit_circuitpython_connectionmanager-3.1.8.tar.gz", hash = "sha256:ce7436d62ac26312fbd2fc7d8f70ab0582a7c7807d7033ae5bd5cb53e4f66f3b", size = 33828, upload-time = "2026-04-23T21:18:42.138Z" }
 wheels = [
@@ -68,7 +68,7 @@ name = "adafruit-circuitpython-dht"
 version = "4.0.12"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "adafruit-blinka" },
+    { name = "adafruit-blinka", marker = "platform_machine == 'aarch64' and sys_platform == 'linux'" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/05/35/6d6b3ceb3befe2832d9610b17ace2702fb0b6481ec498855117f44bde1d3/adafruit_circuitpython_dht-4.0.12.tar.gz", hash = "sha256:a20575d8e9d191e26802f0d432cf2bdee1b646d4d16650cb63e848c590a9cced", size = 27364, upload-time = "2026-04-23T20:56:00.703Z" }
 wheels = [
@@ -80,8 +80,8 @@ name = "adafruit-circuitpython-requests"
 version = "4.1.18"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "adafruit-blinka" },
-    { name = "adafruit-circuitpython-connectionmanager" },
+    { name = "adafruit-blinka", marker = "platform_machine == 'aarch64' and sys_platform == 'linux'" },
+    { name = "adafruit-circuitpython-connectionmanager", marker = "platform_machine == 'aarch64' and sys_platform == 'linux'" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/1b/3b/a2ba5a1cb0b78c97b62d32828bebcacae7000c38f81472e33434e07188a0/adafruit_circuitpython_requests-4.1.18.tar.gz", hash = "sha256:0bee3ea5d9bc0b5e5dc326712a97524b739f57c2199ff2e966b37ec18b51f20b", size = 69456, upload-time = "2026-10-30T13:46:37.756Z" }
 wheels = [
@@ -93,10 +93,10 @@ name = "adafruit-circuitpython-typing"
 version = "1.13.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "adafruit-blinka" },
-    { name = "adafruit-circuitpython-busdevice" },
-    { name = "adafruit-circuitpython-requests" },
-    { name = "typing-extensions" },
+    { name = "adafruit-blinka", marker = "platform_machine == 'aarch64' and sys_platform == 'linux'" },
+    { name = "adafruit-circuitpython-busdevice", marker = "platform_machine == 'aarch64' and sys_platform == 'linux'" },
+    { name = "adafruit-circuitpython-requests", marker = "platform_machine == 'aarch64' and sys_platform == 'linux'" },
+    { name = "typing-extensions", marker = "platform_machine == 'aarch64' and sys_platform == 'linux'" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/9e/13/b66acdc7439bc8c03650d01d7f5a01f1a73d4a3cbde7e4d9ac8996dcb1b8/adafruit_circuitpython_typing-1.13.0.tar.gz", hash = "sha256:7a70f8f97d1273084397e854bbf9c254e1ae7e397f5473526e9bd6f56d8a4ea3", size = 26476, upload-time = "2026-10-20T20:58:37.007Z" }
 wheels = [
@@ -166,7 +166,7 @@ name = "binho-host-adapter"
 version = "0.1.6"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "pyserial" },
+    { name = "pyserial", marker = "platform_machine == 'aarch64' and sys_platform == 'linux'" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/68/36/29b7b896e83e195fac6d64ccff95c0f24a18ee86e7437a22e60e0331d90a/binho-host-adapter-0.1.6.tar.gz", hash = "sha256:1e6da7a84e208c13b5f489066f05774bff1d593d0f5bf1ca149c2b8e83eae856", size = 10068, upload-time = "2020-06-04T19:38:11.789Z" }
 wheels = [
@@ -346,7 +346,7 @@ name = "colorzero"
 version = "2.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "setuptools" },
+    { name = "setuptools", marker = "platform_machine == 'aarch64' and sys_platform == 'linux'" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/b3/ca/688824a06e8c4d04c7d2fd2af2d8da27bed51af20ee5f094154e1d680334/colorzero-2.0.tar.gz", hash = "sha256:e7d5a5c26cd0dc37b164ebefc609f388de24f8593b659191e12d85f8f9d5eb58", size = 25382, upload-time = "2021-03-15T23:42:23.261Z" }
 wheels = [
@@ -480,6 +480,8 @@ dependencies = [
     { name = "boto3" },
     { name = "chair-mqtt" },
     { name = "fastapi" },
+    { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
+    { name = "numpy", version = "2.5.5", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
     { name = "paho-mqtt" },
     { name = "pydantic" },
     { name = "python-dotenv" },
@@ -525,6 +527,7 @@ requires-dist = [
     { name = "gpiozero", marker = "platform_machine == 'aarch64' and sys_platform == 'linux' and extra == 'hardware'" },
     { name = "mediapipe", marker = "platform_machine == 'aarch64' and sys_platform == 'linux' and extra == 'vision'", specifier = "==1.2.3" },
     { name = "mediapipe", marker = "(platform_machine != 'aarch64' and extra == 'vision') or (sys_platform != 'linux' and extra == 'vision')", specifier = "==0.10.32" },
+    { name = "numpy", specifier = ">=2.2,<3" },
     { name = "numpy", marker = "platform_machine == 'aarch64' and sys_platform == 'linux' and extra == 'vision'", specifier = ">=2.2" },
     { name = "numpy", marker = "(platform_machine != 'aarch64' and extra == 'vision') or (sys_platform != 'linux' and extra == 'vision')", specifier = ">=2,<3" },
     { name = "numpy", marker = "extra == 'hardware'", specifier = ">=2.2" },
@@ -624,7 +627,7 @@ name = "gpiozero"
 version = "2.0.1.post3"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "colorzero" },
+    { name = "colorzero", marker = "platform_machine == 'aarch64' and sys_platform == 'linux'" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/67/63/864a3c36842cf7b05808aadf906763a024a1b13f2a4c8144e3163de91255/gpiozero-2.0.1.post3.tar.gz", hash = "sha256:745feab6df463ac2e9de10c67e2dd9f396e668ba4e281e92381d6c460100a8f7", size = 168403, upload-time = "2026-07-27T10:03:32.628Z" }
 wheels = [
@@ -1556,8 +1559,8 @@ name = "pyftdi"
 version = "0.57.2"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "pyserial" },
-    { name = "pyusb" },
+    { name = "pyserial", marker = "platform_machine == 'aarch64' and sys_platform == 'linux'" },
+    { name = "pyusb", marker = "platform_machine == 'aarch64' and sys_platform == 'linux'" },
 ]
 wheels = [
     { url = "https://files.pythonhosted.org/packages/7b/de/260694fa63dab6629c6ba7c2315de64dbd766eb761198b61fba96cbe7ea4/pyftdi-0.57.2-py3-none-any.whl", hash = "sha256:dec3acdc262594d8b1850a6aee608b861c2973f90011faf5cccae3107d3c67a4", size = 146319, upload-time = "2026-06-02T16:14:37.818Z" },

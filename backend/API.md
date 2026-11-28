@@ -46,7 +46,7 @@ a trusted LAN with an authenticated reverse proxy. Broker credentials stay serve
 | POST | `/api/mode` | `{ "mode": "demo" \| "hardware" }`; ends current session and clears source readings |
 | POST | `/api/sessions/{id}/summary` | `{session_id,summary,summary_source,source,cloud_sent,aggregates,note}`; local fallback unless consent and Bedrock configured |
 | GET | `/api/health` | Adapter health strings and pending Influx point count |
-| GET | `/api/metrics` | Actual observed FPS, accepted/rejected-reading counts, ingestion latency mean/p95 (null without publisher timestamps), warning counts; unknown posture accuracy remains null |
+| GET | `/api/metrics` | Actual observed FPS, accepted/rejected-reading counts, ingestion latency mean/p95 (only for sources that send an ISO timestamp; in-process sources send none, so it is null), warning counts; unknown posture accuracy remains null |
 | GET | `/api/evaluation` | Alias of `/api/metrics`; ground truth metrics come from evaluation tools |
 | GET | `/api/export?kind=history&minutes=1440` | CSV download; `kind=history\|sessions\|events`; spreadsheet formula text escaped |
 | WebSocket | `/api/live` | State snapshot every second; same-origin browser connections |

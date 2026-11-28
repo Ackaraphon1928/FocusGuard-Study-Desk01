@@ -67,6 +67,7 @@ class SinkTests(unittest.TestCase):
             event = engine.event(EventType.SUMMARY_CREATED, "x", self.now)
         self.assertEqual(recorder.events[-1], event)
         self.assertTrue(any("sink=Exploding" in line for line in logs.output))
+        self.assertTrue(any("error=RuntimeError: boom" in line and "\n" not in line for line in logs.output))
         self.assertIn(event["id"], [e["id"] for e in self.store.events()])
 
     def test_sinks_see_events_after_they_are_stored(self):

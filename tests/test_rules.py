@@ -57,6 +57,7 @@ class RuleTableTests(unittest.TestCase):
         settings = Settings(adaptive_reminders=True, break_interval_minutes=50)
         low = {"total": 55}
         ok = {"total": 65}
+        # type: ignore reason: the function reads only ["total"], so a partial score dict stands in for ScoreResult.
         self.assertEqual(break_interval_seconds(settings, low), 0.8 * 50 * 60)  # type: ignore[arg-type]
         self.assertEqual(break_interval_seconds(settings, ok), 50 * 60)  # type: ignore[arg-type]
 

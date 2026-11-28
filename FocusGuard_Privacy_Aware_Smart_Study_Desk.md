@@ -5,7 +5,7 @@
 
 > **Superseded chair design:** this original design places an FSR (and ToF distance) on ESP32 Node A publishing over Wi-Fi MQTT. The chair is now the separate Smart Chair project ([github.com/Okumans/chair](https://github.com/Okumans/chair): ESP32-C3 digital seat contact + MPU6050, ESP-NOW to an ESP32-S3 gateway, Pi bridge, MQTT 5), consumed only through its `chair_mqtt` library. Node A and its FSR/ToF sensors are removed. The Node A sections below are kept as the historical course design, not the current hardware.
 
-> **Status of this document:** it is the original team design. Sections on Node A/B, the lamp, the fan, adaptive lighting, BME280/BH1750 and the gateway MQTT topics are marked *Historical*; they describe hardware and interfaces that were not built. The implemented system is described in `README.md`, `docs/ARCHITECTURE.md` and `docs/HARDWARE.md`.
+> **Status of this document:** it is the original team design. Several sections on Node A/B, the lamp, the fan, adaptive lighting, BME280/BH1750 and the gateway MQTT topics are marked *Historical*, but others (the §5 diagram, §28, the integration table, the MVP/phase checklists, the Member A tasks and the §46 repo tree) are not and still describe the original design; they describe hardware and interfaces that were not built. The implemented system is described in `README.md`, `docs/ARCHITECTURE.md` and `docs/HARDWARE.md`.
 
 ---
 

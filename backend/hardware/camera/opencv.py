@@ -39,14 +39,17 @@ class OpenCVCameraSource:
         capture.set(_CAP_PROP_FRAME_WIDTH, width)
         capture.set(_CAP_PROP_FRAME_HEIGHT, height)
         self._capture = capture
+        self.last_error: str | None = None  # text of the latest failed read, for the disconnect message
 
     def read(self) -> Frame | None:
         try:
             ok, bgr = self._capture.read()
-        except Exception:
-            log.debug("opencv read failed", exc_info=True)
+        except Exception as exc:
+            self.last_error = f"read failed: {exc}" if str(exc) else f"read failed: {type(exc).__name__}"
+            log.debug("opencv %s", self.last_error, exc_info=True)
             return None
         if not ok or bgr is None:
+            self.last_error = "read returned no frame"
             log.debug("opencv read returned no frame")
             return None
         rgb = bgr[..., ::-1]

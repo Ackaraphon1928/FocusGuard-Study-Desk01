@@ -1,11 +1,15 @@
 """SensorWorker: one background thread per sensor, keeps the last good reading."""
 from __future__ import annotations
 
+import logging
 import threading
 import time
 from typing import Callable
 
 from backend.hardware.interfaces import Reading, Sensor
+
+
+log = logging.getLogger(__name__)
 
 
 class SensorWorker:
@@ -24,16 +28,24 @@ class SensorWorker:
         try:
             reading = self._sensor.read()
         except Exception as e:  # noqa: BLE001 - any driver error is a failed read
-            reading = Reading(values={}, captured_at=self._clock(), ok=False, error=str(e))
+            reading = Reading(values={}, captured_at=self._clock(), ok=False, error=str(e) or type(e).__name__)
+        first_failure = recovered = False
         with self._lock:
             self._last_ok = reading.ok
             if reading.ok:
+                recovered = self._failures > 0
                 self._latest = reading
                 self._failures = 0
                 self._last_error = None
             else:
+                first_failure = self._failures == 0
                 self._failures += 1
-                self._last_error = reading.error
+                self._last_error = reading.error or "read failed"
+        # Log transitions only, so a dead sensor does not flood the log.
+        if first_failure:
+            log.warning("%s read failing: %s", self._sensor.name, reading.error or "read failed")
+        elif recovered:
+            log.info("%s read recovered", self._sensor.name)
         return reading
 
     def start(self) -> None:

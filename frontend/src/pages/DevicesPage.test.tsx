@@ -69,6 +69,7 @@ describe('devices and network', () => {
     for (const title of ['Smart Chair', 'Pi DHT11', 'Pi I2S microphone', 'Local vision', 'Pan servo', 'Buzzer']) expect(await screen.findByRole('heading', { name: title })).toBeInTheDocument();
     expect(screen.getByText('Light (estimate) 312 lux')).toBeInTheDocument();
     expect(screen.getByText('Tracker: Settling · camera moving')).toBeInTheDocument();
+    expect(screen.getByText('Camera · Picamera2 + MediaPipe')).toBeInTheDocument();
     const servo = within(screen.getByRole('heading', { name: 'Pan servo' }).parentElement!.parentElement!.parentElement!);
     expect(servo.getAllByText('Unavailable')).toHaveLength(2);
     expect(servo.getByText('PWM overlay missing')).toBeInTheDocument();

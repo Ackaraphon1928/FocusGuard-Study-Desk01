@@ -103,6 +103,13 @@ def camera_settings(env: Mapping[str, str]) -> CameraSettings:
     return CameraSettings(index, width, height, rotate, bool(full_fov), sensor_mode)
 
 
+def _open_buzzer() -> PWMBuzzer:
+    """Open the GPIO output now so an init failure lands in Hardware.errors, not in the first beep."""
+    buzzer = PWMBuzzer()
+    buzzer.open()
+    return buzzer
+
+
 def build_hardware(
     profile: str | None = None,
     env: Mapping[str, str] = os.environ,
@@ -154,7 +161,7 @@ def build_hardware(
             (lambda: HardwarePWMServo(neutral_trim=trim)) if pi else LoggingServo,
             LoggingServo,
         )
-        buzzer = make("buzzer", PWMBuzzer if pi else LoggingBuzzer, LoggingBuzzer)
+        buzzer = make("buzzer", _open_buzzer if pi else LoggingBuzzer, LoggingBuzzer)
         dht = make(
             "dht11",
             DHT11Sensor if pi else (lambda: UnavailableSensor("dht11")),

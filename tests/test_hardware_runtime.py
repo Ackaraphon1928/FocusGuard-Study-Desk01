@@ -1,6 +1,8 @@
 """The hardware runtime feeds sensors to the engine and reports each part's status."""
 
+import logging
 import os
+import threading
 import unittest
 from tempfile import TemporaryDirectory
 from pathlib import Path
@@ -13,7 +15,7 @@ from backend.hardware import factory
 from backend.hardware.factory import Hardware
 from backend.hardware.fakes import LoggingBuzzer, LoggingServo, ScriptedFrameSource
 from backend.hardware.interfaces import Reading
-from backend.hardware_runtime import PART_NAMES, HardwareRuntime
+from backend.hardware_runtime import PART_NAMES, SENSOR_FAILURE_LIMIT, HardwareRuntime
 from backend.main import create_app
 from backend.storage import Store
 
@@ -68,6 +70,9 @@ def make_runtime(profile="pi", errors=None, tracking=True, servo=None, clock=Non
 
 class HardwareRuntimeTests(unittest.TestCase):
     def setUp(self):
+        quiet = logging.NullHandler()  # keep expected sensor-failure warnings off stderr
+        logging.getLogger("backend.hardware.worker").addHandler(quiet)
+        self.addCleanup(logging.getLogger("backend.hardware.worker").removeHandler, quiet)
         self.store = Store(":memory:")
         self.engine = FocusGuardEngine(self.store, mode="hardware", now=1_000_000.0)
 
@@ -125,6 +130,75 @@ class HardwareRuntimeTests(unittest.TestCase):
         self.assertIsNone(runtime.tracker)
         runtime.workers["mic"].poll_once()
         self.assertTrue(runtime.pump(self.engine, 1_000_000.0))
+
+    def running(self, runtime):
+        runtime.start()
+        self.addCleanup(runtime.stop)
+        runtime._running = True  # workers stay idle; the tests poll by hand
+
+    def test_failing_sensor_is_unavailable_with_error_and_one_warning(self):
+        runtime, _, dht, _, _ = make_runtime()
+        self.running(runtime)
+        dht.fail = True
+        with self.assertLogs("backend.hardware.worker", "WARNING") as logs:
+            runtime.workers["dht11"].poll_once()
+            self.assertEqual(runtime.snapshot()["parts"]["dht11"], {"status": "unavailable", "error": "boom"})
+            runtime.workers["dht11"].poll_once()
+            runtime.workers["dht11"].poll_once()
+        self.assertEqual(len(logs.output), 1)
+        self.assertIn("boom", logs.output[0])
+        self.assertEqual(runtime.snapshot()["parts"]["mic"]["status"], "ok")
+
+    def test_sensor_unavailable_after_repeated_failures_following_a_good_read(self):
+        runtime, _, dht, _, _ = make_runtime()
+        self.running(runtime)
+        worker = runtime.workers["dht11"]
+        worker.poll_once()
+        dht.fail = True
+        with self.assertLogs("backend.hardware.worker", "WARNING"):
+            for _ in range(SENSOR_FAILURE_LIMIT - 1):
+                worker.poll_once()
+                self.assertEqual(runtime.snapshot()["parts"]["dht11"]["status"], "ok")
+            worker.poll_once()
+        self.assertEqual(runtime.snapshot()["parts"]["dht11"], {"status": "unavailable", "error": "boom"})
+
+    def test_sensor_recovery_is_ok_and_logs_info(self):
+        runtime, _, dht, _, _ = make_runtime()
+        self.running(runtime)
+        dht.fail = True
+        with self.assertLogs("backend.hardware.worker", "WARNING"):
+            runtime.workers["dht11"].poll_once()
+        dht.fail = False
+        with self.assertLogs("backend.hardware.worker", "INFO") as logs:
+            runtime.workers["dht11"].poll_once()
+        self.assertIn("recovered", logs.output[0])
+        self.assertEqual(runtime.snapshot()["parts"]["dht11"], {"status": "ok", "error": None})
+
+    def test_failures_outside_hardware_mode_keep_status(self):
+        runtime, _, dht, _, _ = make_runtime()
+        dht.fail = True
+        with self.assertLogs("backend.hardware.worker", "WARNING"):
+            runtime.workers["dht11"].poll_once()
+        self.assertEqual(runtime.snapshot()["parts"]["dht11"]["status"], "ok")
+
+    def test_concurrent_sync_mode_starts_each_worker_once(self):
+        runtime, *_ = make_runtime()
+        runtime.start()
+        self.addCleanup(runtime.stop)
+        starts = []
+        gate = threading.Event()
+        for name, worker in runtime.workers.items():
+            def slow_start(name=name):
+                starts.append(name)
+                gate.wait(0.2)
+            worker.start = slow_start
+        threads = [threading.Thread(target=runtime.sync_mode, args=("hardware",)) for _ in range(2)]
+        for t in threads:
+            t.start()
+        gate.set()
+        for t in threads:
+            t.join()
+        self.assertEqual(sorted(starts), ["dht11", "mic"])
 
     def test_empty_error_message_falls_back(self):
         runtime, *_ = make_runtime(errors={"buzzer": ""})

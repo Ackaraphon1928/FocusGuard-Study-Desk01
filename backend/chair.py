@@ -31,7 +31,7 @@ import logging
 import math
 import os
 import time
-from typing import Any, Literal, Protocol
+from typing import Literal, Protocol
 
 from chair_mqtt import (
     BridgeStatus,
@@ -59,6 +59,7 @@ from pydantic import SecretStr, ValidationError
 
 from .config import path_from_backend
 from .engine import CHAIR_MOVEMENT_SOURCE, CHAIR_SOURCE
+from .models import JsonObject
 
 log = logging.getLogger("focusguard.chair")
 
@@ -77,7 +78,7 @@ class EngineLike(Protocol):
     """The part of ``FocusGuardEngine`` the adapter uses."""
 
     @property
-    def lock(self) -> AbstractContextManager[Any]: ...
+    def lock(self) -> AbstractContextManager[object]: ...
 
     mode: str
     last_step: float
@@ -282,7 +283,7 @@ class ChairAdapter:
             return "bridge_offline"
         return "connected" if self.client.ready else "connecting"
 
-    def snapshot(self) -> dict[str, Any]:
+    def snapshot(self) -> JsonObject:
         fact = self.last_fact
         return {
             "status": self.status,

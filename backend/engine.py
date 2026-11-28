@@ -143,6 +143,7 @@ class FocusGuardEngine:
         self.mode = mode
         # Camera selection is deliberately runtime-only. Restarting never turns
         # on a browser camera or resumes a previous person's observations.
+        # "gateway" is a legacy persisted id for the in-process backend camera; rename with a data migration in P3.
         self.vision_source = "simulated" if mode == "demo" else "gateway"
         self.vision_input: str = "python_backend"
         self.scenario = "normal"
@@ -219,7 +220,8 @@ class FocusGuardEngine:
             try:
                 sink.handle(data)
             except Exception as exc:
-                logger.warning("event sink failed sink=%s error=%s", type(sink).__name__, type(exc).__name__)
+                detail = " ".join(f"{type(exc).__name__}: {exc}".split())
+                logger.warning("event sink failed sink=%s error=%s", type(sink).__name__, detail)
         logger.log(logging.WARNING if severity in {"warning", "critical"} else logging.INFO,
                    "event=%s mode=%s vision=%s input=%s session=%s message=%s", event_type, self.mode,
                    vision_source, vision_input or "-", metadata.get("session_id", "-"), message)
@@ -850,4 +852,4 @@ class FocusGuardEngine:
     def observed_metrics(self) -> JsonObject:
         with self.lock:
             latencies = sorted(self.metrics["latencies_ms"])
-            return {"telemetry_messages": self.metrics["telemetry_messages"], "invalid_messages": self.metrics["invalid_messages"], "observed_fps": self.sensors["fps"], "vision_source": self.vision_source, "vision_input": self._effective_vision_input(), "vision_confidence": self.sensors["confidence"], "ingestion_latency_ms": {"mean": round(sum(latencies) / len(latencies), 2) if latencies else None, "p95": round(latencies[max(0, math.ceil(.95 * len(latencies)) - 1)], 2) if latencies else None, "samples": len(latencies), "note": "Publisher timestamp to gateway receipt; synchronized clocks required. Simulator has no measured hardware latency."}, "warning_counts": deepcopy(self.metrics["warning_counts"]), "posture_accuracy": None, "note": ("PC camera FPS is measured by the Python backend; environment and chair remain simulated. " if self.vision_source == "pc_camera" else "") + "Accuracy and MAE require labeled ground truth; no benchmark values are fabricated.", "mode": self.mode}
+            return {"telemetry_messages": self.metrics["telemetry_messages"], "invalid_messages": self.metrics["invalid_messages"], "observed_fps": self.sensors["fps"], "vision_source": self.vision_source, "vision_input": self._effective_vision_input(), "vision_confidence": self.sensors["confidence"], "ingestion_latency_ms": {"mean": round(sum(latencies) / len(latencies), 2) if latencies else None, "p95": round(latencies[max(0, math.ceil(.95 * len(latencies)) - 1)], 2) if latencies else None, "samples": len(latencies), "note": "Measured only for sources that send an ISO timestamp (in-process sources send none); synchronized clocks required. Simulator has no measured hardware latency."}, "warning_counts": deepcopy(self.metrics["warning_counts"]), "posture_accuracy": None, "note": ("PC camera FPS is measured by the Python backend; environment and chair remain simulated. " if self.vision_source == "pc_camera" else "") + "Accuracy and MAE require labeled ground truth; no benchmark values are fabricated.", "mode": self.mode}

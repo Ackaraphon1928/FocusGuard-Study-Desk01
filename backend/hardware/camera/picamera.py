@@ -172,20 +172,25 @@ class PiCameraSource:
                     log.debug("camera close failed", exc_info=True)
                 raise
         self._camera = camera
+        self.last_error: str | None = None  # text of the latest failed read, for the disconnect message
+
+    def _note_error(self, step: str, exc: Exception) -> None:
+        self.last_error = f"{step} failed: {exc}" if str(exc) else f"{step} failed: {type(exc).__name__}"
+        log.debug("camera %s", self.last_error, exc_info=True)
 
     def read(self) -> Frame | None:
         try:
             req = self._camera.capture_request()
-        except Exception:
-            log.debug("capture_request failed", exc_info=True)
+        except Exception as exc:
+            self._note_error("capture_request", exc)
             return None
         try:
             # "RGB888" is BGR in memory; flip to RGB and copy before release() recycles the buffer.
             image = np.ascontiguousarray(req.make_array("main")[..., ::-1])
             lux = _lux(req.get_metadata().get("Lux"))
             return Frame(image, self._clock(), lux)
-        except Exception:
-            log.debug("camera read failed", exc_info=True)
+        except Exception as exc:
+            self._note_error("frame conversion", exc)
             return None
         finally:
             try:

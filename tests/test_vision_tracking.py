@@ -29,8 +29,9 @@ def eventually(predicate, timeout=3):
 class Source:
     """FrameSource fake: `misses` leading None reads, then frames (or None forever when `failing`)."""
 
-    def __init__(self, *, misses=0, failing=False, lux=300.0):
+    def __init__(self, *, misses=0, failing=False, lux=300.0, last_error=None):
         self.misses, self.failing, self.lux = misses, failing, lux
+        self.last_error = last_error
         self.reads = 0
         self.closed = 0
 
@@ -237,6 +238,14 @@ class VisionTrackingTests(unittest.TestCase):
             eventually(lambda: source.closed == 1)
         self.assertEqual(source.reads, 10)
         self.assertIn("disconnected", vision.snapshot()["error"])
+
+    def test_disconnect_message_carries_the_last_camera_error(self):
+        source = Source(failing=True, last_error="capture_request failed: pipeline stopped")
+        vision, _ = self.make(source)
+        with self.assertLogs("focusguard.vision", level="ERROR"):
+            vision.start()
+            eventually(lambda: vision.snapshot()["status"] == "error")
+        self.assertIn("pipeline stopped", vision.snapshot()["error"])
 
     def test_nine_failed_reads_are_skipped(self):
         vision, _ = self.make(Source(misses=9))

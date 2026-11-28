@@ -8,7 +8,7 @@ import logging
 import os
 from pathlib import Path
 import time
-from typing import Any, Awaitable, Callable, Literal, cast, get_args
+from typing import Awaitable, Callable, Literal, cast, get_args
 from urllib.parse import urlsplit
 
 from anyio import CancelScope
@@ -421,7 +421,7 @@ def create_app(db_path: str | Path | None = None, mode: str | None = None, backg
         return runtime().engine.settings.model_dump()
 
     @application.patch("/api/settings")
-    async def patch_settings(changes: dict[str, Any]):
+    async def patch_settings(changes: dict[str, object]):
         return runtime().engine.patch_settings(changes, time.time()).model_dump()
 
     @application.post("/api/control")

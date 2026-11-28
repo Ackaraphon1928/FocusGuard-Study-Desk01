@@ -40,6 +40,11 @@ class PWMBuzzer:
             )
         return self._output
 
+    def open(self) -> None:
+        """Open the GPIO output now, so a missing driver or pin fails at build time."""
+        with self._lock:
+            self._out()
+
     def beep(self, count: int = 1, on_s: float = 0.15, off_s: float = 0.10) -> bool:
         count = int(_clamp(count, 1, self.max_beeps))
         on_s = _clamp(on_s, 0.02, 0.5)
