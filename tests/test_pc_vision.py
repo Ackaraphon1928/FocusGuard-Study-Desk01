@@ -3,7 +3,7 @@
 import csv
 import io
 import unittest
-from unittest.mock import Mock, patch
+from unittest.mock import patch
 
 from fastapi.testclient import TestClient
 
