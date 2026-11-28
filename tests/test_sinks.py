@@ -89,13 +89,31 @@ class SinkTests(unittest.TestCase):
                     engine.event(EventType.POSTURE_WARNING, "plain", self.now)
                 else:
                     self.run_slouch(engine)
-                    self.assertTrue(self.store.events())
+                    warnings = [e for e in self.store.events() if e["event_type"] == "POSTURE_WARNING"]
+                    self.assertTrue(warnings)
+                    if name == "demo_mode":
+                        # The engine flags the beep; only the sink's mode filter withholds it.
+                        self.assertTrue(all(e["beep"] is True for e in warnings))
                 buzzer.beep.assert_not_called()
-        # No active session: a warning event cannot be flagged.
+        # Real engine path with no beep-eligible desk: absent chair, then a paused session.
         buzzer = Mock()
         engine = self.engine("hardware", [BuzzerSink(buzzer)])
-        engine.step(self.now + 1, {CHAIR_SOURCE: {"occupied": 0}})
-        engine.event(EventType.POSTURE_WARNING, "no session", self.now + 1, beep=False)
+        absent = desk("SLOUCH")
+        absent[CHAIR_SOURCE] = {"occupied": 0}
+        for _ in range(8):
+            self.now += 1
+            engine.step(self.now, absent)
+        self.assertIsNone(engine.session)
+        self.assertFalse(any(e.get("beep") is True for e in self.store.events()))
+        for _ in range(3):
+            self.now += 1
+            engine.step(self.now, desk())
+        self.assertEqual(engine.session["state"], "ACTIVE")
+        for _ in range(8):
+            self.now += 1
+            engine.step(self.now, absent)
+        self.assertEqual(engine.session["state"], "PAUSED")
+        self.assertFalse(any(e.get("beep") is True for e in self.store.events()))
         buzzer.beep.assert_not_called()
         # Hardware, active and present: exactly one two-beep alert.
         buzzer = Mock()
