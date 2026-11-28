@@ -4,7 +4,7 @@ No media, cloud client, network, or GPIO is used here. Hardware adapters publish
 metadata; the same rules run in both simulator and hardware modes.
 """
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from copy import deepcopy
 from datetime import datetime, timezone
 import math
@@ -44,6 +44,7 @@ from .models import (
     describe,
 )
 from .rules import WARNING_RULES, RuleContext, WarningRule, break_interval_seconds, is_noisy
+from .sinks import EventSink
 from .storage import Store
 from .study_score import POSTURE_POINTS, VERSION as SCORE_VERSION, calculate as study_score
 
@@ -129,10 +130,12 @@ def _new_metrics() -> Metrics:
 
 
 class FocusGuardEngine:
-    def __init__(self, store: Store | None = None, mode: str = "demo", now: float = 0.0) -> None:
+    def __init__(self, store: Store | None = None, mode: str = "demo", now: float = 0.0,
+                 sinks: Sequence[EventSink] = ()) -> None:
         if mode not in {"demo", "hardware"}:
             raise ValueError("Mode must be demo or hardware")
         self.store = store or Store()
+        self.sinks: list[EventSink] = list(sinks)
         self.lock = threading.RLock()
         # Unknown saved keys (settings for hardware the desk does not have) are
         # dropped, and a saved value that no longer validates reverts to its default.
@@ -183,6 +186,10 @@ class FocusGuardEngine:
             "gyro_x": None, "gyro_y": None, "gyro_z": None,
         }
 
+    def add_sink(self, sink: EventSink) -> None:
+        with self.lock:
+            self.sinks.append(sink)
+
     def event(self, event_type: EventType, message: str, now: float, severity: str = "info",
               **metadata: Unpack[EventMetadata]) -> EventRecord:
         vision_source = metadata.get("vision_source", self.vision_source)
@@ -208,6 +215,11 @@ class FocusGuardEngine:
             data["beep"] = metadata["beep"]
         self.store.save_event(data, now)
         logger = logging.getLogger("focusguard.engine")
+        for sink in self.sinks:
+            try:
+                sink.handle(data)
+            except Exception as exc:
+                logger.warning("event sink failed sink=%s error=%s", type(sink).__name__, type(exc).__name__)
         logger.log(logging.WARNING if severity in {"warning", "critical"} else logging.INFO,
                    "event=%s mode=%s vision=%s input=%s session=%s message=%s", event_type, self.mode,
                    vision_source, vision_input or "-", metadata.get("session_id", "-"), message)
@@ -678,8 +690,10 @@ class FocusGuardEngine:
         if not condition or elapsed < duration or now - self.last_warning.get(key, -1e20) < cooldown:
             return False
         self.last_warning[key] = now
-        self.buzzer_until = now + 1.0
-        self.event(key, rule.message, now, "warning", session_id=self.session["id"] if self.session else None)
+        beep = rule.beeps and ctx.settings.buzzer_enabled and ctx.active
+        if beep:
+            self.buzzer_until = now + 1.0
+        self.event(key, rule.message, now, "warning", session_id=self.session["id"] if self.session else None, beep=beep)
         self.metrics["warning_counts"][key] = self.metrics["warning_counts"].get(key, 0) + 1
         if self.session and rule.session_counter is not None:
             self.session[rule.session_counter] += 1

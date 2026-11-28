@@ -23,6 +23,7 @@ from .config import BACKEND_DIR, configured_path, database_path, load_backend_en
 from .engine import VISION_SOURCE, FocusGuardEngine
 from .hardware_runtime import HardwareRuntime
 from .integrations import InfluxWriter, MqttBridge, SummaryService
+from .sinks import BuzzerSink, MqttEventSink
 from .storage import Store
 from .logging_config import configure_logging
 from .vision.service import LocalVisionService, unavailable_metadata
@@ -81,12 +82,15 @@ class Runtime:
     def __init__(self, db_path=None, mode=None, vision_factory=None, hardware_factory=None):
         self.store = Store(db_path or database_path())
         self.engine = FocusGuardEngine(self.store, mode=mode or os.getenv("FOCUSGUARD_MODE", "demo"), now=time.time())
-        self.mqtt = MqttBridge(self.engine)
+        self.mqtt = MqttBridge()
         self.influx = InfluxWriter()
         self.summary = SummaryService(self.engine)
         # The Smart Chair is reached only through chair_mqtt.ChairClient.
         self.chair = ChairAdapter.from_env(self.engine, self.influx.enqueue)
         self.hardware = (hardware_factory or HardwareRuntime.from_env)()
+        self.engine.add_sink(MqttEventSink(self.mqtt))
+        if self.hardware.buzzer is not None:
+            self.engine.add_sink(BuzzerSink(self.hardware.buzzer))
         self.tick_count = 0
         self.last_error = None
         self.event_cursor = self.store.latest_event_cursor()
@@ -188,7 +192,6 @@ class Runtime:
         state["health"]["chair"] = self.chair.status
         state["chair"] = self.chair.snapshot()
         state["hardware"] = self.hardware.snapshot()
-        state["actuator_ack"] = self.mqtt.last_ack
         snapshot = self.vision_input.snapshot()
         state["vision_runtime"] = {key: snapshot[key] for key in ("status", "delegate", "cameraIndex", "view", "previewEnabled")}
         state["vision_runtime"]["inputMode"] = snapshot["inputMode"]
@@ -203,7 +206,6 @@ class Runtime:
                 point = self.engine.step(time.time())
                 if point:
                     self.influx.enqueue(point)
-                self.mqtt.publish(time.time())
                 await self.process_events()
                 self.tick_count += 1
                 if self.tick_count % 3600 == 0:
@@ -432,7 +434,6 @@ def create_app(db_path=None, mode=None, background=True, frontend_dir=None, visi
             # An explicit safe command clears physical outputs before demo mode.
             if runtime().engine.mode == "hardware" and data.mode == "demo":
                 runtime().engine.actuators.update(buzzer=False)
-                runtime().mqtt.publish(time.time())
                 runtime().hardware.buzzer_off()
             result = runtime().engine.set_mode(data.mode, time.time())
             await asyncio.to_thread(runtime().hardware.sync_mode, data.mode)

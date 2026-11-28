@@ -8,7 +8,6 @@ from unittest.mock import Mock, patch
 from fastapi.testclient import TestClient
 
 from backend.engine import FocusGuardEngine, VISION_SOURCE, iso
-from backend.integrations import MqttBridge
 from backend.main import create_app
 from backend.storage import Store
 
@@ -96,11 +95,6 @@ class PcVisionEngineTests(unittest.TestCase):
         self.assertEqual(len(self.warnings()), 1)
         self.assertTrue(state["actuators"]["buzzer"])
         self.assertEqual(self.warnings()[0]["mode"], "demo")
-        bridge = MqttBridge(self.engine)
-        bridge.client = Mock()
-        bridge.status = "connected"
-        bridge.publish(self.now)
-        bridge.client.publish.assert_not_called()
 
     def test_low_confidence_and_multiple_people_cannot_create_posture_evidence(self):
         for changes in [{"confidence": .2}, {"ambiguous_people": True}]:
