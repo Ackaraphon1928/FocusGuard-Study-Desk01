@@ -51,7 +51,9 @@ class ScoreWeights(FiniteModel):
         return self
 
 
-class Settings(FiniteModel):
+class _SettingsFields(FiniteModel):
+    """Every setting with its own range; the cross-field rule lives in Settings."""
+
     posture_warning_seconds: float = Field(default=30.0, ge=1, le=600)
     noise_warning_seconds: float = Field(default=10.0, ge=1, le=600)
     warning_cooldown_seconds: float = Field(default=60.0, ge=1, le=3600)
@@ -72,6 +74,8 @@ class Settings(FiniteModel):
     cloud_ai_consent: bool = False
     weights: ScoreWeights = ScoreWeights(noise=0.30, temperature=0.20, humidity=0.15, posture=0.35)
 
+
+class Settings(_SettingsFields):
     @model_validator(mode="after")
     def _quiet_below_warning(self) -> "Settings":
         if self.quiet_dbfs >= self.noise_warning_dbfs:
@@ -89,11 +93,22 @@ class Settings(FiniteModel):
         for key, value in saved.items():
             if key not in cls.model_fields:
                 continue
+            # Each key is checked against its own constraints only; the
+            # cross-field rule is applied once below, so key order is irrelevant.
             try:
-                cls.model_validate({**accepted, key: value})
+                accepted[key] = getattr(_SettingsFields.model_validate({key: value}), key)
             except ValidationError:
                 continue
-            accepted[key] = value
+        warning = accepted.get("noise_warning_dbfs", cls.model_fields["noise_warning_dbfs"].default)
+        quiet = accepted.get("quiet_dbfs", cls.model_fields["quiet_dbfs"].default)
+        if isinstance(warning, float) and isinstance(quiet, float) and quiet >= warning:
+            # Older databases allowed a warning level at or below the new quiet
+            # default: keep the saved warning level and move the quiet level under it.
+            if warning > -90.0:
+                accepted["quiet_dbfs"] = max(-90.0, warning - 30.0)
+            else:
+                accepted.pop("noise_warning_dbfs", None)
+                accepted.pop("quiet_dbfs", None)
         return cls.model_validate(accepted)
 
 

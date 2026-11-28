@@ -38,6 +38,19 @@ class SettingsTests(unittest.TestCase):
     def test_saved_quiet_above_warning_falls_back(self):
         self.assertEqual(Settings.load({"quiet_dbfs": -10}).quiet_dbfs, -50.0)
 
+    def test_saved_low_warning_keeps_warning_and_moves_quiet(self):
+        for saved, warning, quiet in (({"noise_warning_dbfs": -60}, -60.0, -90.0), ({"noise_warning_dbfs": -50}, -50.0, -80.0), ({"noise_warning_dbfs": -40}, -40.0, -50.0),
+                                      ({"noise_warning_dbfs": -90}, -20.0, -50.0)):
+            with self.subTest(saved=saved):
+                loaded = Settings.load(saved)
+                self.assertEqual((loaded.noise_warning_dbfs, loaded.quiet_dbfs), (warning, quiet))
+
+    def test_saved_quiet_and_warning_are_independent_of_key_order(self):
+        for saved in ({"quiet_dbfs": -10, "noise_warning_dbfs": -5}, {"noise_warning_dbfs": -5, "quiet_dbfs": -10}):
+            with self.subTest(saved=saved):
+                loaded = Settings.load(saved)
+                self.assertEqual((loaded.noise_warning_dbfs, loaded.quiet_dbfs), (-5.0, -10.0))
+
     def test_weights_must_sum_to_one(self):
         with self.assertRaises(ValidationError):
             ScoreWeights(noise=.5, temperature=.5, humidity=.5, posture=.5)
