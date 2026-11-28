@@ -13,6 +13,7 @@ from urllib.request import Request, urlopen
 import uuid
 
 from .engine import GYRO_AXES, iso
+from .events import EventType
 from .study_score import VERSION as SCORE_VERSION
 
 log = logging.getLogger("focusguard")
@@ -295,5 +296,5 @@ class SummaryService:
             self.engine.store.save_session(latest, latest.get("started_epoch", now))
             if self.engine.session and self.engine.session["id"] == session_id:
                 self.engine.session.update(summary=text, summary_source=source, summary_generated_at=iso(now), summary_note=reason)
-            self.engine.event("SUMMARY_CREATED", "Session summary created " + ("with AWS Bedrock." if source == "aws_bedrock" else "locally."), now, session_id=session_id, source=source, mode=session.get("mode", self.engine.mode), vision_source=session.get("vision_source", "unknown"), vision_input=session.get("vision_input"))
+            self.engine.event(EventType.SUMMARY_CREATED, "Session summary created " + ("with AWS Bedrock." if source == "aws_bedrock" else "locally."), now, session_id=session_id, source=source, mode=session.get("mode", self.engine.mode), vision_source=session.get("vision_source", "unknown"), vision_input=session.get("vision_input"))
         return {"session_id": session_id, "summary": text, "summary_source": source, "source": source, "cloud_sent": sent, "aggregates": stats, "note": reason}

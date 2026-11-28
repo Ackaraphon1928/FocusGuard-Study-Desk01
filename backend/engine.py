@@ -16,6 +16,7 @@ import uuid
 from pydantic import ValidationError
 
 from ._narrow import json_object
+from .events import EventType
 from .models import (
     AUDIO_SOURCE as AUDIO_SOURCE,
     CHAIR_MOVEMENT_SOURCE as CHAIR_MOVEMENT_SOURCE,
@@ -42,6 +43,7 @@ from .models import (
     SourceObservation,
     describe,
 )
+from .rules import WARNING_RULES, RuleContext, WarningRule, break_interval_seconds, is_noisy
 from .storage import Store
 from .study_score import POSTURE_POINTS, VERSION as SCORE_VERSION, calculate as study_score
 
@@ -181,7 +183,7 @@ class FocusGuardEngine:
             "gyro_x": None, "gyro_y": None, "gyro_z": None,
         }
 
-    def event(self, event_type: str, message: str, now: float, severity: str = "info",
+    def event(self, event_type: EventType, message: str, now: float, severity: str = "info",
               **metadata: Unpack[EventMetadata]) -> EventRecord:
         vision_source = metadata.get("vision_source", self.vision_source)
         if vision_source not in {"simulated", "pc_camera", "gateway"}:
@@ -315,7 +317,7 @@ class FocusGuardEngine:
                 raise ValueError(describe(exc)) from exc
             self.settings = merged
             self.store.save_settings(merged.model_dump())
-            self.event("SETTINGS_UPDATED", "Desk preferences updated locally.", now, changed=list(changes))
+            self.event(EventType.SETTINGS_UPDATED, "Desk preferences updated locally.", now, changed=list(changes))
             return merged
 
     def set_scenario(self, scenario: str, now: float) -> EngineState:
@@ -328,7 +330,7 @@ class FocusGuardEngine:
                 raise ValueError("This scenario simulates vision; choose Use simulated vision before selecting it")
             self.scenario = scenario
             self.condition_since.clear()
-            self.event("DEMO_SCENARIO", f"Simulator scenario: {scenario.replace('_', ' ')}.", now, scenario=scenario)
+            self.event(EventType.DEMO_SCENARIO, f"Simulator scenario: {scenario.replace('_', ' ')}.", now, scenario=scenario)
             self.step(now)
             return self.state(now)
 
@@ -358,7 +360,7 @@ class FocusGuardEngine:
             if source == "pc_camera" and self.scenario not in PC_CAMERA_SCENARIOS:
                 self.scenario = "normal"
             self.last_sample = None
-            self.event("VISION_SOURCE_CHANGED", f"Demo vision source: {source}.", now, vision_source=source)
+            self.event(EventType.VISION_SOURCE_CHANGED, f"Demo vision source: {source}.", now, vision_source=source)
             self.step(now)
             return self.state(now)
 
@@ -391,7 +393,7 @@ class FocusGuardEngine:
                 self.auto_suppressed = False
                 self.last_sample = None
             self.vision_input = mode
-            self.event("VISION_INPUT_CHANGED", f"Python vision input: {mode}.", now,
+            self.event(EventType.VISION_INPUT_CHANGED, f"Python vision input: {mode}.", now,
                        vision_input=mode)
             self.step(now)
             return self.state(now)
@@ -441,7 +443,7 @@ class FocusGuardEngine:
             self.auto_suppressed = False
             self.metrics = _new_metrics()
             self.actuators["buzzer"] = False
-            self.event("MODE_CHANGED", f"Switched to {mode} mode.", now)
+            self.event(EventType.MODE_CHANGED, f"Switched to {mode} mode.", now)
             self.step(now)
             return self.state(now)
 
@@ -534,8 +536,7 @@ class FocusGuardEngine:
         self.sensors = sensors
 
     def _noisy(self) -> bool:
-        noise = self.sensors["noise_dbfs"]
-        return noise is not None and noise >= self.settings.noise_warning_dbfs
+        return is_noisy(self.sensors, self.settings)
 
     def _fuse_presence(self) -> bool:
         s = self.sensors
@@ -561,7 +562,7 @@ class FocusGuardEngine:
             "average_score_coverage_percent": None,
         }
         self.auto_suppressed = False
-        self.event("SESSION_STARTED", "Study session started.", now)
+        self.event(EventType.SESSION_STARTED, "Study session started.", now)
 
     def _end_session(self, now: float, reason: str = "user") -> SessionRecord:
         if not self.session:
@@ -575,7 +576,7 @@ class FocusGuardEngine:
         self.condition_since.clear()
         self.auto_suppressed = True
         self._actuate(now)
-        self.event("SESSION_ENDED", "Session saved. Your aggregate summary is ready.", now, session_id=ended["id"])
+        self.event(EventType.SESSION_ENDED, "Session saved. Your aggregate summary is ready.", now, session_id=ended["id"])
         return ended
 
     def _persist_session(self, now: float) -> None:
@@ -633,20 +634,20 @@ class FocusGuardEngine:
                     raise ValueError("Only an active session can be paused")
                 self.session["state"] = "PAUSED"
                 self.session["pause_reason"] = "manual"
-                self.event("SESSION_PAUSED", "Session paused.", now)
+                self.event(EventType.SESSION_PAUSED, "Session paused.", now)
             elif action == "resume":
                 if self.session["state"] != "PAUSED":
                     raise ValueError("Only a paused session can be resumed")
                 self.session["state"] = "ACTIVE"
                 self.session["pause_reason"] = None
-                self.event("SESSION_RESUMED", "Session resumed.", now)
+                self.event(EventType.SESSION_RESUMED, "Session resumed.", now)
             elif action == "break":
                 if self.session["state"] != "ACTIVE":
                     raise ValueError("Start a break from an active session")
                 self.session["state"] = "BREAK"
                 self.session["break_started"] = now
                 self.session["breaks"] += 1
-                self.event("BREAK_STARTED", "Take a moment away from your screen.", now)
+                self.event(EventType.BREAK_STARTED, "Take a moment away from your screen.", now)
             elif action == "finish_break":
                 if self.session["state"] != "BREAK":
                     raise ValueError("No break is in progress")
@@ -656,29 +657,33 @@ class FocusGuardEngine:
                 self.session["screen_seconds"] = 0.0
                 if actual >= self.settings.break_duration_seconds:
                     self.session["continuous_sitting_seconds"] = 0.0
-                self.event("BREAK_FINISHED", f"Break completed ({round(actual)} seconds).", now, restorative=actual >= self.settings.break_duration_seconds)
+                self.event(EventType.BREAK_FINISHED, f"Break completed ({round(actual)} seconds).", now, restorative=actual >= self.settings.break_duration_seconds)
             self.condition_since.clear()
             self._persist_session(now)
             self._actuate(now)
             return self.state(now)
 
-    def _warn(self, key: str, condition: bool, duration: float, now: float, message: str, severity: str = "warning") -> None:
+    def _warn(self, rule: WarningRule, ctx: RuleContext, now: float) -> bool:
+        """Evaluate one rule with debounce and cooldown; return whether it fired."""
+        key = rule.key
+        condition = rule.condition(ctx)
+        duration = 0.0 if rule.duration_setting is None else float(getattr(ctx.settings, rule.duration_setting))
         if not condition:
             self.condition_since.pop(key, None)
             elapsed = 0.0
         else:
             elapsed = now - self.condition_since.setdefault(key, now)
-        cooldown = self.settings.warning_cooldown_seconds
+        cooldown = ctx.settings.warning_cooldown_seconds
         self.rules.append({"id": key, "active": bool(condition), "elapsed_seconds": round(elapsed, 1), "threshold_seconds": round(duration, 1), "cooldown_remaining_seconds": max(0, round(cooldown - (now - self.last_warning.get(key, -1e20)), 1))})
         if not condition or elapsed < duration or now - self.last_warning.get(key, -1e20) < cooldown:
-            return
+            return False
         self.last_warning[key] = now
         self.buzzer_until = now + 1.0
-        self.event(key, message, now, severity, session_id=self.session["id"] if self.session else None)
+        self.event(key, rule.message, now, "warning", session_id=self.session["id"] if self.session else None)
         self.metrics["warning_counts"][key] = self.metrics["warning_counts"].get(key, 0) + 1
-        if self.session:
-            if key == "POSTURE_WARNING":
-                self.session["slouch_events"] += 1
+        if self.session and rule.session_counter is not None:
+            self.session[rule.session_counter] += 1
+        return True
 
     def _actuate(self, now: float) -> None:
         # The bounded warning buzzer is the only output; there is no lamp or fan.
@@ -722,14 +727,14 @@ class FocusGuardEngine:
                 if self.session and self.session["state"] == "PAUSED" and self.session["pause_reason"] == "away":
                     self.session["state"] = "ACTIVE"
                     self.session["pause_reason"] = None
-                    self.event("SESSION_RESUMED", "Welcome back. Session resumed automatically.", now)
+                    self.event(EventType.SESSION_RESUMED, "Welcome back. Session resumed automatically.", now)
             else:
                 self.absent_since = now if self.absent_since is None else self.absent_since
                 self.occupancy = "TEMPORARILY_AWAY" if self.session else "EMPTY"
                 if self.session and self.session["state"] == "ACTIVE" and now - self.absent_since >= settings.occupancy_pause_seconds:
                     self.session["state"] = "PAUSED"
                     self.session["pause_reason"] = "away"
-                    self.event("SESSION_PAUSED", "Desk unoccupied. Session paused automatically.", now)
+                    self.event(EventType.SESSION_PAUSED, "Desk unoccupied. Session paused automatically.", now)
                 if self.session and now - self.absent_since >= settings.occupancy_end_minutes * 60:
                     self._end_session(now, "absence_timeout")
                     self.occupancy = "EMPTY"
@@ -738,21 +743,16 @@ class FocusGuardEngine:
                     self.session["screen_seconds"] = 0.0
                 self.auto_suppressed = False
             if previous_vision and not self.sensors["vision_available"]:
-                self.event("VISION_OFFLINE", "Vision unavailable. Chair and environmental sensing continue.", now, "warning")
+                self.event(EventType.VISION_OFFLINE, "Vision unavailable. Chair and environmental sensing continue.", now, "warning")
             elif not previous_vision and self.sensors["vision_available"]:
-                self.event("VISION_ONLINE", "Local pose metadata is available.", now)
+                self.event(EventType.VISION_ONLINE, "Local pose metadata is available.", now)
             self.score = self._score()
             active = self.session is not None and self.session["state"] == "ACTIVE" and self.present
             self.rules = []
-            bad_posture = self.sensors["posture"] in POSTURE_POINTS and self.sensors["posture"] != "GOOD"
-            self._warn("POSTURE_WARNING", active and bad_posture, settings.posture_warning_seconds, now, "Your posture has drifted. Reset your shoulders and sit comfortably upright.")
-            self._warn("NOISE_WARNING", active and self._noisy(), settings.noise_warning_seconds, now, "Sustained noise may make studying less comfortable. Consider a quieter spot.")
-            adaptation = self._adaptation()
-            if self.session:
-                break_due = active and self.session["continuous_sitting_seconds"] >= settings.break_interval_minutes * 60 * adaptation
-                eye_due = active and self.session["screen_seconds"] >= settings.eye_break_interval_minutes * 60
-                self._warn("BREAK_REMINDER", break_due, 0, now, "Time for a short movement break. Stand up and stretch comfortably.")
-                self._warn("EYE_BREAK_REMINDER", eye_due, 0, now, "Give your eyes a screen break. Look at something farther away for a moment.")
+            ctx = RuleContext(self.sensors, self.session, settings, self.present, active, self.score)
+            for rule in WARNING_RULES:
+                if self.session is not None or not rule.requires_session:
+                    self._warn(rule, ctx, now)
             self._actuate(now)
             if self.last_sample is None or now - self.last_sample >= 1:
                 self.last_sample = now
@@ -781,10 +781,6 @@ class FocusGuardEngine:
             self._persist_session(now)
             return None
 
-    def _adaptation(self) -> float:
-        total = self.score["total"]
-        return .8 if self.settings.adaptive_reminders and total is not None and total < 60 else 1.0
-
     def state(self, now: float) -> EngineState:
         with self.lock:
             settings = self.settings
@@ -809,7 +805,7 @@ class FocusGuardEngine:
             if session:
                 session["wall_seconds"] = max(0, now - session["started_epoch"])
                 session["break_remaining_seconds"] = max(0, settings.break_duration_seconds - (now - session.get("break_started", now))) if session["state"] == "BREAK" else 0
-                effective = settings.break_interval_minutes * 60 * self._adaptation()
+                effective = break_interval_seconds(settings, self.score)
                 session["break_due_in_seconds"] = max(0, effective - session["continuous_sitting_seconds"])
                 session["break_interval_effective_seconds"] = effective
                 session["eye_break_due_in_seconds"] = max(0, settings.eye_break_interval_minutes * 60 - session["screen_seconds"])
