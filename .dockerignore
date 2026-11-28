@@ -2,7 +2,6 @@
 **/.venv
 .venv-pio
 **/.venv-pi
-esp32/.platformio
 **/.pio
 **/__pycache__
 **/*.egg-info
