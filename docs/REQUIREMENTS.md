@@ -1,6 +1,6 @@
 # FocusGuard requirements and delivery boundaries
 
-The source design is [FocusGuard_Privacy_Aware_Smart_Study_Desk.md](../FocusGuard_Privacy_Aware_Smart_Study_Desk.md). Its examples are project inputs. Configurable thresholds are engineering defaults for observable desk conditions. Reference-based sound estimates require validation on the assembled desk.
+The source design is [FocusGuard_Privacy_Aware_Smart_Study_Desk.md](../FocusGuard_Privacy_Aware_Smart_Study_Desk.md). Its examples are project inputs. Configurable thresholds are engineering defaults for observable desk conditions. The hardware sound level is uncalibrated dBFS and requires validation on the assembled desk.
 
 This repository delivers a software prototype with a deterministic sensor simulator and integration code for the distributed hardware architecture. The simulator makes the full decision flow reviewable without attached devices. It is not evidence of sensor accuracy, Raspberry Pi inference speed, electrical behavior, or a completed physical deployment.
 
@@ -9,17 +9,17 @@ This repository delivers a software prototype with a deterministic sensor simula
 | Source sections | Requirement | Prototype behavior / verification |
 |---|---|---|
 | 4, 33 | Privacy and edge-first operation | Decisions run locally. Camera integration publishes derived pose metadata; no frame/audio upload is required. The optional cloud summary receives aggregate session statistics. Local summaries and monitoring remain available without cloud credentials. |
-| 5–6, 38–41 | Distributed sensors, including I2C | The Smart Chair ([Okumans/chair](https://github.com/Okumans/chair): ESP32-C3 digital seat contact + MPU6050, ESP-NOW to an ESP32-S3 gateway and Pi bridge) reports seat occupancy and raw chair movement through the `chair_mqtt` library; the FocusGuard `ChairClient` adapter is pending. The former Node A (FSR, ToF, optional MPU-6050) is removed, so no distance hardware remains. Node B measures motion and estimates dB after reference calibration. Raspberry Pi integration reads BME280 and BH1750. Hardware installation and calibration are required to validate actual readings. |
-| 7, 13, 15, 18 | Physical outputs and direct vision effect | Rules set lamp brightness and fan state; temporally sustained posture/distance conditions create warning events and buzzer commands. A simulator command is not physical actuation; the gateway actuator adapter must be connected. |
+| 5–6, 38–41 | Distributed sensors, including I2C | The Smart Chair ([Okumans/chair](https://github.com/Okumans/chair): ESP32-C3 digital seat contact + MPU6050, ESP-NOW to an ESP32-S3 gateway and Pi bridge) reports seat occupancy and raw chair movement through the `chair_mqtt` library; the FocusGuard `ChairClient` adapter is pending. The former Node A (FSR, ToF, optional MPU-6050) is removed, so no distance hardware remains. There are no separate ESP32 sensor nodes and no PIR. The Raspberry Pi carries the desk sensors: a DHT11 (temperature, humidity) on BCM4 and an I2S microphone reporting uncalibrated dBFS; gateway support for both is pending. Hardware installation and calibration are required to validate actual readings. |
+| 7, 13, 15, 18 | Physical outputs and direct vision effect | The only physical outputs are a bounded buzzer and a camera pan servo; there is no lamp or fan. Temporally sustained posture/distance conditions create warning events and buzzer commands. A simulator command is not physical actuation; the gateway actuator adapter must be connected. |
 | 8, 11, 26 | Occupancy and automatic sessions | Multiple presence signals drive present/away/empty states, active versus paused session time, break reminders, and inactivity termination. Stale sensor state must not masquerade as fresh evidence. |
 | 9 | Local pose estimation | OpenCV/MediaPipe integration derives posture categories and inference FPS locally. Camera mounting, model assets, visibility thresholds, and personal geometry require calibration. The dashboard's simulated pose is illustrative, not a video stream. |
 | 9.5, 17 | Temporal filtering and cooldowns | A single abnormal sample does not trigger a posture warning. Sustained violations create events; cooldowns suppress continuous repetitions. Empty desks, unavailable vision, and unobserved gaps suppress pose-based warnings. |
 | 10 | Viewing distance and fusion | Distance threshold monitoring is combined with forward-lean metadata when available. Distance is simulator-only since Node A's ToF sensor was removed; physical distance would only approximate viewing distance. |
 | 12 | Eye-break assistance | A configurable reminder is based on session duration; the system does not inspect eye health or prove that a person looked away. |
-| 13–15 | Environment monitoring | Noise in dB, temperature, humidity, lux, and pressure are ingested. Binary occupancy gates scoring and takes precedence for automatic controls. The sound sensor publishes numeric levels. |
+| 13–15 | Environment monitoring | Noise level (dBFS), temperature, and humidity are ingested. There is no light or pressure sensor; a camera-estimated light level is undecided. Binary occupancy gates scoring and warnings. The sound sensor publishes numeric levels. |
 | 16 | Study Condition Score | [Score v2](ARCHITECTURE.md#study-condition-score-v2) weights posture 35%, noise 30%, temperature 20%, and humidity 15%. An occupied desk and at least 50% available weight are required. The dashboard displays the available weight. |
 | 19 | Session interpretation | Structured aggregate statistics support an optional external AI summary. Credentials are server-side. Provider failure uses a local explanation and never controls an actuator. |
-| 20 | MQTT, at least three topics | Node B, gateway environment, gateway vision, system event, and actuator topics follow the source naming. The optional broker integration connects real publishers to the same decision engine used by the simulator. Chair data uses the Smart Chair's own MQTT 5 contract, consumed only through `chair_mqtt`. |
+| 20 | MQTT, at least three topics | Gateway environment, gateway vision, system event, and actuator topics follow the source naming. The optional broker integration connects real publishers to the same decision engine used by the simulator. Chair data uses the Smart Chair's own MQTT 5 contract, consumed only through `chair_mqtt`. |
 | 21–22 | Local server and time-series history | FastAPI is the design document's code-first server alternative. SQLite preserves the standalone prototype's timestamped history; the deployment stack supplies Mosquitto, InfluxDB, and Grafana for the course architecture. These external services require separate startup and integration configuration. |
 | 23 | Current and historical dashboard | The web dashboard shows desk conditions, occupancy, score, devices, session state, events, and history. Simulated values are labeled. API history/export supports examination outside the interface. |
 | 24–25 | Timeline and event heatmap | The web Analytics page uses timestamped telemetry and warning events for its timeline and warning heatmap. Grafana supplies additional current/historical sensor panels. Views are empty until observations are collected. |
@@ -32,11 +32,10 @@ This repository delivers a software prototype with a deterministic sensor simula
 
 | Topic | Allowed content | Owner |
 |---|---|---|
-| `focusguard/nodeB/environment` | `noise_db`, `motion`, legacy relative sound level and state | ESP32 Node B |
-| `focusguard/gateway/environment` | `temperature_c`, `humidity_percent`, `pressure_hpa`, `lux` | Raspberry Pi environment reader |
+| `focusguard/gateway/environment` | `temperature_c`, `humidity_percent`, `noise_dbfs` | Raspberry Pi environment reader |
 | `focusguard/gateway/vision` | `person_detected`, `posture`, `confidence`, `fps` | Local vision process |
 | `focusguard/system/event` | Warning/reminder type, severity, timestamp | Decision engine |
-| `focusguard/actuator` | Lamp percentage, fan state, bounded buzzer request | Decision engine / actuator gateway |
+| `focusguard/actuator` | Bounded buzzer request | Decision engine / actuator gateway |
 
 Chair occupancy and movement are not FocusGuard topics: the Smart Chair publishes on its own `smartchair/v1/...` namespace through its Pi bridge, and FocusGuard must use `chair_mqtt.ChairClient` rather than subscribing to it.
 
@@ -44,17 +43,17 @@ Publishers may attach device identity and timestamps as supported by the adapter
 
 ## What must be validated on real hardware
 
-1. Bring up Node B and the Smart Chair (per the Smart Chair repository's documentation), and verify the sensor types, I2C addresses, supply voltage, ground, and calibration against references.
+1. Bring up the Pi sensors (DHT11, I2S microphone) and the Smart Chair (per the Smart Chair repository's documentation), and verify the sensor types, supply voltage, ground, and readings against references.
 2. Mount the camera, install the pose model, and label independent examples of all five posture states, including failure cases.
-3. Verify that a fresh vision result changes a real output through MQTT. Confirm the buzzer is bounded and the gateway's command-expiry/watchdog prevents an old command remaining active after connection loss. Manual lamp/fan overrides persist until automatic mode is restored or operating mode changes; they do not have an automatic UI timeout.
-4. Start the local broker and time-series deployment. Confirm actual Node B, environment, and vision publishers, and chair data through `chair_mqtt`, are logged and visible in Grafana.
+3. Verify that a fresh vision result changes a real output through MQTT. Confirm the buzzer is bounded and the gateway's command-expiry/watchdog prevents an old command remaining active after connection loss. Confirm the pan servo stays within its mechanical limits.
+4. Start the local broker and time-series deployment. Confirm actual gateway environment and vision publishers, and chair data through `chair_mqtt`, are logged and visible in Grafana.
 5. Measure accuracy/precision/recall/F1 on held-out labels, FPS on the named Pi and camera configuration, distance MAE over repeated reference trials, and end-to-end detection-to-actuation latency. Report trial count, units, setup, and failures.
 6. Configure the chosen AI provider and demonstrate a generated summary of aggregate statistics. Disconnect the provider and show monitoring continues.
 7. Produce the commercial comparison, SDG discussion, project presentation, and recorded end-to-end demo.
 
 ## Optional scope and remaining extensions
 
-The prototype includes fan rules, configurable thresholds, screen/sitting reminders, an explainable score, session history, and summary integration where exposed by its API/UI. These are software features until the relevant device/provider is configured.
+The prototype includes configurable thresholds, screen/sitting reminders, an explainable score, session history, and summary integration where exposed by its API/UI. These are software features until the relevant device/provider is configured.
 
 The design's face-free identity/card flow, mobile push notifications, advanced learned posture classifier, anomaly detection, multi-desk/multi-user tenancy, OTA ESP32 configuration, and cloud synchronization are future extensions. A configurable threshold is not an automatically learned personalized threshold. The implemented adaptive reminder is the simple score-based rule above; the design's richer long-term behavior adaptation remains an extension. A live aggregate dashboard is not evidence of a medical or productivity benefit.
 

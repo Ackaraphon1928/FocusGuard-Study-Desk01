@@ -6,8 +6,7 @@ This prototype follows the [source design](../FocusGuard_Privacy_Aware_Smart_Stu
 flowchart LR
     SC[Smart Chair: ESP32-C3 seat contact + MPU6050] -->|ESP-NOW → ESP32-S3 → UART → Pi bridge → MQTT 5| CL[chair_mqtt.ChairClient: integration pending]
     CL -.->|Occupancy events, movement batches| F
-    B[ESP32 B: PIR + noise dB with reference] -->|Metadata| M
-    E[Pi BME280 + BH1750] -->|Metadata| M
+    E[Pi DHT11 temp/humidity + I2S mic dBFS] -->|Metadata| M
     PC[PC webcam or Pi camera] --> V[Python camera service: OpenCV or Picamera2]
     BC[Browser PC webcam: demo input] -->|Bounded JPEG WebSocket| V
     V --> P[MediaPipe Tasks: local landmarks]
@@ -17,7 +16,7 @@ flowchart LR
     S[Demo environment simulator] --> F
     F --> Q[SQLite: settings + sessions + events + samples]
     F -->|Expiring commands| M
-    M --> G[Pi GPIO: lamp + fan + bounded buzzer]
+    M --> G[Pi GPIO: bounded buzzer]
     G -->|Applied-state acknowledgement| M
     F -->|Buffered writes| I[InfluxDB v2]
     I --> R[Grafana]
@@ -30,7 +29,7 @@ flowchart LR
 
 The chair is the separate Smart Chair project, installed into the backend as the `chair-mqtt` uv dependency from its pinned v1.0 release wheel. Its own protocol, Pi bridge and MQTT 5 topics belong to that project; FocusGuard consumes chair data only through `chair_mqtt.ChairClient` and never subscribes to chair topics itself. The engine keeps chair data as an internal source (`CHAIR_SOURCE`) that MQTT and `/api/telemetry` reject. The `ChairClient` adapter that will feed it in hardware mode is not implemented yet; until then only the simulator and tests feed it.
 
-The backend is the only camera owner. The former standalone `raspberry_pi/` gateway (an alternative camera owner plus environment/GPIO adapters) has been removed; a replacement Pi process for the DHT11, I2S microphone and buzzer, publishing the same gateway topics, is pending.
+The backend is the only camera owner. The former standalone `raspberry_pi/` gateway (an alternative camera owner plus environment/GPIO adapters) has been removed; a replacement Pi process for the DHT11, I2S microphone and buzzer, publishing the same gateway topics, is pending. The Pi also drives a pan servo (hardware PWM, BCM13) for the camera; it is not commanded by the backend, and its gateway integration is pending.
 
 ## Runtime responsibilities
 
@@ -51,24 +50,24 @@ The score describes the conditions at an occupied desk on a 0–100 scale. Postu
 | Input | Weight | Component out of 100 |
 |---|---:|---|
 | Camera posture | 35% | `GOOD` earns 100. `SLOUCH`, `LEAN_FORWARD`, and `LEAN_LEFT_RIGHT` each earn 35. They have equal deductions because the label alone does not give severity. `NO_PERSON`, `UNKNOWN`, and ambiguous or low-confidence results provide no posture evidence. |
-| Noise (dB) | 30% | At or below 45 dB earns 100. It drops linearly to 0 at 75 dB. A dB reading is required for this component. |
+| Noise | 30% | At or below 45 dB earns 100. It drops linearly to 0 at 75 dB. A noise reading is required for this component. These bands are written for dB SPL; the hardware microphone reports uncalibrated dBFS, so the hardware bands still need re-baselining against the room (pending). |
 | Temperature (°C) | 20% | 23–27 °C earns 100. It drops linearly outside that range to 0 at 13 °C and at 37 °C. |
 | Humidity (% RH) | 15% | 40–60% RH earns 100. It drops linearly outside that range to 0 at 10% and at 90% RH. |
 
 - **Occupancy decides when to score.** A current `occupied=1` allows scoring. `0` shows an empty desk. Missing or stale input shows unavailable. Occupancy has its own timeline so time away stays visible without dragging down the score.
-- **Coverage decides how much evidence is available.** Coverage is the percentage of configured weight with current usable observations. With at least 50% coverage, divide the sum of weighted component scores by the sum of the available weights. A dB reading of 60 with all other components ideal gives `0.30 × 50 + 0.70 × 100 = 85`. If the camera is unavailable and the other three components are ideal, the result is 100 with 65% coverage. Below 50%, the score is unavailable. Display coverage alongside the result so missing data stays visible.
+- **Coverage decides how much evidence is available.** Coverage is the percentage of configured weight with current usable observations. With at least 50% coverage, divide the sum of weighted component scores by the sum of the available weights. A noise reading of 60 dB with all other components ideal gives `0.30 × 50 + 0.70 × 100 = 85`. If the camera is unavailable and the other three components are ideal, the result is 100 with 65% coverage. Below 50%, the score is unavailable. Display coverage alongside the result so missing data stays visible.
 - **Gyroscope adds movement context.** Show x, y and z angular rates and the magnitude `√(x² + y² + z²)` in °/s, from the chair source only. The Smart Chair samples its MPU6050 only while occupied and reports raw accelerometer and gyroscope batches only while the chair is moving, so the adapter must convert them (131 counts per °/s); no movement exists while the seat is vacant. It shows when the chair moved and in which axis. Its mounting and orientation determine the reading, and ordinary movement can be useful while studying. It carries no score weight or alert.
-- **Dashboard gives live context and historical evidence.** Overview shows presence, the score, the factors behind it and the live gyroscope. Analytics plots score, environmental readings, occupancy, camera labels and movement across the selected range. Time series preserve gaps, and the score version identifies the applicable formula. Legacy lighting and distance still serve their existing controls and warnings; distance is simulator-only because its only hardware was the removed Node A ToF sensor.
+- **Dashboard gives live context and historical evidence.** Overview shows presence, the score, the factors behind it and the live gyroscope. Analytics plots score, environmental readings, occupancy, camera labels and movement across the selected range. Time series preserve gaps, and the score version identifies the applicable formula. Distance is simulator-only because its only hardware was the removed Node A ToF sensor. There is no light sensor and no lamp; whether to estimate light from the camera is undecided.
 
 ## Boundaries and state
 
 - **Modes:** observations, sessions and events carry their mode. Demo never publishes physical actuator commands. Mode switching ends the current session, stops its camera owner and clears readings.
-- **Demo camera:** real Python camera posture replaces generated vision; environment, distance and outputs remain simulated. Simulated chair occupancy and PIR motion follow reliable camera presence. Stopped, uncalibrated, uncertain or stale camera data does not manufacture a healthy posture or an occupied desk. Simulation resumes only through explicit selection.
+- **Demo camera:** real Python camera posture replaces generated vision; environment, distance and outputs remain simulated. Simulated chair occupancy follows reliable camera presence. Stopped, uncalibrated, uncertain or stale camera data does not manufacture a healthy posture or an occupied desk. Simulation resumes only through explicit selection.
 - **Capture ownership:** native capture directly started by the dashboard stops when that page is hidden or left. Merely observing a pre-existing headless camera does not give the browser ownership. PC camera mode temporarily releases native capture and owns an exclusive token-bound browser lease; off/disconnect restores the prior native running/idle profile and its separate numeric calibration. That restored pipeline becomes backend-managed and keeps running after navigation. Explicit global stop, simulation or workspace changes cancel the lease without restart. Hardware-only `VISION_AUTOSTART` supports continuous Pi operation without a dashboard.
-- **Occupancy:** fresh chair occupancy controls current presence. Without it, a confident camera person plus PIR motion must agree. The Smart Chair is event-driven and deep-sleeps while vacant (silent up to its heartbeat interval, 900 s by default), so the future adapter must hold its last occupancy fact instead of applying `sensor_stale_seconds`. Temporary absence pauses after its grace interval, and prolonged absence ends the session.
+- **Occupancy:** fresh chair occupancy controls current presence. Without it, presence comes from a confident camera person alone (there is no PIR). The Smart Chair is event-driven and deep-sleeps while vacant (silent up to its heartbeat interval, 900 s by default), so the future adapter must hold its last occupancy fact instead of applying `sensor_stale_seconds`. Temporary absence pauses after its grace interval, and prolonged absence ends the session.
 - **Session timing:** active time, continuous sitting, screen time and break time have separate counters. A completed movement break resets continuous sitting; an early return does not earn a completed break.
 - **Warnings:** sustained observed conditions and per-rule cooldowns govern reminders. Vision reliability gates posture alerts. Camera failure does not disable independent environmental sensing.
-- **Actuation:** automatic lamp/fan actions require presence and fresh inputs. Manual overrides remain explicit. GPIO verifies command expiry and its watchdog turns outputs off when commands stop arriving.
+- **Actuation:** the only backend-commanded output is the bounded buzzer; warnings require presence and fresh inputs. GPIO verifies command expiry and its watchdog turns outputs off when commands stop arriving.
 - **Privacy:** JSON telemetry APIs reject image/audio/landmark payloads. The dedicated PC-camera WebSocket accepts same-origin, leased binary JPEG input only, capped at 512 KiB and 1280×960 before native decode. Browser capture is at most 640×480/10 FPS with one frame in flight. Python retains frames/points only in memory. Normal status JSON contains labels and derived geometry, with `landmarks: []`. Optional local MJPEG preview transmits images to the dashboard while enabled; no images are persisted, logged or sent to Bedrock.
 - **Debugging:** terminal INFO logs report camera lifecycle, actual delegate, calibration, posture transitions/reasons and rate-limited FPS/inference timings. DEBUG adds numerical derived geometry without media.
 - **AI:** consent and configured credentials are required for cloud summaries. Only aggregate session statistics enter the prompt. Local fallback is labeled; model output never controls an actuator.

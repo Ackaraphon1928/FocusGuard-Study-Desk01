@@ -57,7 +57,7 @@ python -m evaluation.latency_capture --seconds 60 --output evaluation/latency.cs
 python -m evaluation.evaluate evaluation/latency.csv --output evaluation/results/latency.json
 ```
 
-Install `paho-mqtt`/`python-dotenv` or use the backend venv. It loads `backend/.env`; use an account allowed to read both topics (the supplied `backend` ACL allows this). Measurements are based on matching `command_id` and one collector's monotonic clock, avoiding cross-machine clock subtraction. The scope is **the collector observing a broker command to observing the Pi's GPIO acknowledgement** (no acknowledgements arrive until the replacement Pi gateway exists). Network scheduling at the collector can affect this estimate. It does not include upstream sensing/pose inference, sustained-alert dwell, or physical lamp/buzzer response time. Commands with no matching ack are not latency samples; record their count and investigate them rather than interpreting missing pairs as zero delay.
+Install `paho-mqtt`/`python-dotenv` or use the backend venv. It loads `backend/.env`; use an account allowed to read both topics (the supplied `backend` ACL allows this). Measurements are based on matching `command_id` and one collector's monotonic clock, avoiding cross-machine clock subtraction. The scope is **the collector observing a broker command to observing the Pi's GPIO acknowledgement** (no acknowledgements arrive until the replacement Pi gateway exists). Network scheduling at the collector can affect this estimate. It does not include upstream sensing/pose inference, sustained-alert dwell, or physical buzzer response time. Commands with no matching ack are not latency samples; record their count and investigate them rather than interpreting missing pairs as zero delay.
 
 For complete end-to-end measurement, use a visible physical stimulus and a camera/logic analyzer sharing one clock, or timestamp sensor publication and physical response with synchronized devices. Document clock synchronization error, configured temporal debounce and deliberate warning duration. Report command transport latency separately from intentionally sustained rule thresholds. A GPIO ack confirms the software output was applied; physically inspect the response too.
 
@@ -66,10 +66,9 @@ For complete end-to-end measurement, use a visible physical stimulus and a camer
 | Case | Expected behavior | Evidence to capture |
 |---|---|---|
 | Sit down, reliable vision + Smart Chair seat contact | Active session, occupancy established | Chair `OCCUPIED` fact (via `chair_mqtt`, once integrated) + session timeline |
-| Cover BH1750 during presence | Lamp brightness increases | Lux series, command, ack, visible light |
 | Sustained bad posture | Warning after configured dwell, short buzzer | Predicted label, event, command/ack, physical beep |
-| Leave chair | Pause after configured grace; lamp off | Chair `VACATED` fact / camera absence and state timeline |
-| Motionless seated user | Chair occupancy preserves presence despite quiet PIR; with no chair data, camera + PIR must agree | All three presence channels |
+| Leave chair | Pause after configured grace | Chair `VACATED` fact / camera absence and state timeline |
+| Motionless seated user | Chair occupancy preserves presence; with no chair data, presence rests on the camera alone | Both presence channels |
 | Camera unplugged/covered | UNKNOWN or unavailable; no fabricated healthy posture | Availability diagnostic and recovery |
 | Background person / two comparable people / required body points occluded | A clearly dominant desk subject may remain usable when competitors are much smaller. Comparable bodies or large unreliable in-frame competitors stay UNKNOWN/ambiguous. Cropped hips alone allow front upper-body tracking | Selected/ambiguous metadata plus observer log; do not infer identity or measured separation |
 | MQTT lost | Reconnect; Pi watchdog switches outputs off | Broker logs, physical outputs, recovered messages |

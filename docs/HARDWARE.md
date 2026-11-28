@@ -4,30 +4,28 @@ The dashboard defaults to simulated telemetry. Camera capture, MediaPipe inferen
 
 ## Selected stack and hardware
 
-- One **ESP32 DevKit / ESP32-WROOM-32** board (Node B) running Arduino via pinned PlatformIO `espressif32@6.10.0`.
 - **Smart Chair** (separate project, [github.com/Okumans/chair](https://github.com/Okumans/chair); the backend installs its v1.0 `chair-mqtt` wheel): ESP32-C3 SuperMini with a two-wire digital seat-occupancy contact and an MPU6050, encrypted ESP-NOW to an ESP32-S3 gateway, UART to a Pi bridge, MQTT 5. Its wiring, firmware, protocol and bridge deployment are documented in that repository, not here. FocusGuard consumes it only through the `chair_mqtt` library; that adapter is not implemented yet. The former Node A (FSR divider, VL53L0X ToF, optional MPU-6050 over Wi-Fi MQTT) has been removed.
-- Node B: **HC-SR501 PIR** and a **3.3 V analog microphone amplifier** with waveform output, such as MAX4466. A sound module with an envelope-only output needs a different amplitude calculation; RMS in this firmware expects an AC waveform around a DC bias.
-- **Raspberry Pi 4/5, 64-bit Raspberry Pi OS Bookworm, Python 3.11**, USB camera or Pi CSI camera, BME280 and BH1750.
-- A low-voltage LED lamp with a 3.3 V logic-compatible MOSFET driver, active buzzer with transistor driver, and optional low-voltage fan with MOSFET and flyback diode.
+- **Raspberry Pi 4/5, 64-bit Raspberry Pi OS Bookworm, Python 3.11**, USB camera or Pi CSI camera, a **DHT11** temperature/humidity sensor and an **I2S MEMS microphone**. All desk sensing other than the chair is on the Pi; there are no separate ESP32 sensor nodes, no PIR, no pressure sensor and no light sensor.
+- Outputs: a **buzzer** with a transistor driver and a **pan servo** for the camera on hardware PWM. There is no lamp and no fan.
 - **Mosquitto 2, FastAPI, SQLite, InfluxDB 2.7 and Grafana 11** hosted locally. SQLite retains sessions/settings during time-series outages. AWS Bedrock is an optional summary provider after the dashboard's aggregate-sharing setting is enabled.
 
-This is a single-desk prototype. GPIO drivers are active-high. Software does not switch mains appliances. Lamp, fan and buzzer loads use their own suitably rated power supply and driver; connect driver and Pi grounds. Never power motors or a lamp directly from a GPIO pin. Keep all ESP32 ADC inputs at 0–3.3 V.
+This is a single-desk prototype. GPIO drivers are active-high. Software does not switch mains appliances. The buzzer and servo use their own suitably rated supply and driver; connect their grounds to the Pi's. Never power the servo directly from a GPIO pin.
 
 ## Wiring
 
 | Device | Signal | Connection |
 |---|---|---|
-| Node B PIR | OUT | ESP32 GPIO27 |
-| Node B PIR | VCC / GND | Module-rated supply / common GND; verify OUT is 3.3 V |
-| Node B analog microphone | OUT | ESP32 GPIO35 (ADC1) |
-| Node B microphone | VCC / GND | 3.3 V / GND |
-| Pi BME280 and BH1750 | SDA / SCL | BCM2 physical pin 3 / BCM3 physical pin 5 |
-| Pi I2C sensors | VCC / GND | 3.3 V physical pin 1 / GND physical pin 6 |
-| Lamp MOSFET driver | Gate/control | Pi BCM18 physical pin 12 |
-| Fan MOSFET driver | Gate/control | Pi BCM23 physical pin 16 |
-| Active buzzer driver | Control | Pi BCM24 physical pin 18 |
+| Pi DHT11 | DATA | BCM4 physical pin 7 (pull-up resistor unless the module has one) |
+| Pi DHT11 | VCC / GND | 3.3 V / GND |
+| Pi I2S microphone | BCLK / LRCLK / DOUT | BCM18 physical pin 12 / BCM19 physical pin 35 / BCM20 physical pin 38 (the Pi's PCM pins) |
+| Pi I2S microphone | VDD / GND | 3.3 V / GND |
+| Buzzer driver | Control | Pi BCM24 physical pin 18 |
+| Pan servo | Signal | Pi BCM13 physical pin 33 (hardware PWM channel 1) |
+| Pan servo | V+ / GND | Separate 5 V servo supply / common GND with the Pi |
 
-Use MOSFET gate resistors/pull-downs appropriate to the selected driver. I2C defaults: BME280 `0x76` (some boards use `0x77`), BH1750 `0x23` (or `0x5c`). Enable Pi I2C using `sudo raspi-config` and confirm sensor addresses using `i2cdetect -y 1`. The Pi user needs `gpio`, `i2c` and `video` group access.
+The servo uses kernel hardware PWM rather than software PWM, to avoid jitter. Enable it with `dtoverlay=pwm,pin=13,func=4` in `/boot/firmware/config.txt`. The I2S microphone also needs an I2S capture overlay matching the microphone module; check that it appears with `arecord -l`. The DHT11 sometimes fails a read on checksum or timing, so read it with retries. The Pi user needs `gpio`, `audio` and `video` group access.
+
+The former `raspberry_pi/` gateway, which targeted the old BME280/BH1750 sensors and lamp/fan outputs, has been removed. A replacement with DHT11, I2S microphone, buzzer and servo support is pending; until it lands, nothing reads this hardware.
 
 No distance (ToF) hardware remains; distance readings are simulator-only. Mount the camera steadily. Front view requires the head and both shoulders; hips may remain hidden behind the desk. Side view needs a reliable shoulder/hip pair. Select `CAMERA_VIEW=front` or `side`, recalibrate after moving the camera and report the view during evaluation. Relative image geometry is not measured depth or spinal curvature.
 
@@ -49,11 +47,17 @@ The first run initializes persistent volumes. The setup script keeps existing cr
 docker compose --env-file infrastructure/.env -f infrastructure/compose.yaml down
 ```
 
-The API defaults to demo mode. Switch to Hardware in the dashboard once devices are online, or set `FOCUSGUARD_MODE=hardware` in `infrastructure/.env` before starting. Physical actuator commands are produced only in hardware mode. Backend data lives at `/app/data/focusguard.sqlite3` in a named Docker volume; InfluxDB/Grafana have separate named volumes. Ports are bound to loopback by default. The anonymous MQTT default is usable for local development; it is not reachable from ESP32 boards until LAN access is configured below.
+The API defaults to demo mode. Switch to Hardware in the dashboard once devices are online, or set `FOCUSGUARD_MODE=hardware` in `infrastructure/.env` before starting. Physical actuator commands are produced only in hardware mode. Backend data lives at `/app/data/focusguard.sqlite3` in a named Docker volume; InfluxDB/Grafana have separate named volumes. Ports are bound to loopback by default. The anonymous MQTT default is usable for local development; it is not reachable from other LAN devices until LAN access is configured below.
 
 The model and Docker images require an initial download. After installation, core acquisition, rules, alerts, storage, dashboard and GPIO control run on the local network without an AI/cloud connection. Keep the API/rule service running on the Pi or local server for automatic actuation.
 
 Use the native Raspberry Pi OS setup for Picamera2 and libcamera. Linux USB capture in a container requires explicit device passthrough such as `/dev/video0`, permissions and a validated container camera stack. For a Windows webcam, use the native PC camera setup. [PC camera guide](PC_CAMERA.md)
+
+## Pi sensors
+
+The DHT11 reports temperature in °C and relative humidity in %. It has no pressure reading.
+
+The I2S microphone reports a numeric sound level in **dBFS**: decibels relative to the microphone's digital full scale, computed from the RMS of a short capture. It is uncalibrated: 0 dBFS is full scale, quieter sound is more negative, and the value is not dB SPL. Comparing it with a sound meter or the score's dB SPL bands needs a reference calibration, which has not been done. Audio samples stay on the Pi. MQTT carries only numeric levels.
 
 ## Smart Chair
 
@@ -63,8 +67,6 @@ Chair occupancy and movement come from the Smart Chair, not from FocusGuard firm
 - Movement is raw MPU6050 accelerometer and gyroscope counts (±2 g, ±250 °/s), sampled at 25 Hz only while occupied and sent only while the chair is moving. There is no movement data for an empty chair.
 - The chair has no wall clock; the Pi bridge records receipt times.
 - FocusGuard must use `chair_mqtt.ChairClient` (installed by uv from the pinned release wheel) and must not subscribe to the chair's `smartchair/v1/...` topics directly. That adapter is not implemented yet, so hardware mode shows chair occupancy and movement as unavailable.
-
-Node B firmware sends current readings once per second, retries Wi-Fi/MQTT with bounded exponential reconnect delays, and publishes retained online/offline status with MQTT Last Will. Sensor values are not retained. NTP gives UTC timestamps when available; unsynchronized devices send null timestamps and the backend uses receive time. Do not use those packets to claim a synchronized sensor-to-actuator latency measurement.
 
 ## Install the Raspberry Pi runtime
 
@@ -114,16 +116,15 @@ To open the dashboard on another computer while the Pi API stays on loopback, ru
 
 | Topic | Source | Metadata |
 |---|---|---|
-| `focusguard/nodeB/environment` | ESP32 B | noise_db, motion, noise_level, noise_state, PIR/sample diagnostics |
-| `focusguard/gateway/environment` | Pi | temperature_c, humidity_percent, pressure_hpa, lux, sensor_status |
+| `focusguard/gateway/environment` | Pi | temperature_c, humidity_percent (DHT11), noise_dbfs (I2S microphone), sensor_status |
 | `focusguard/gateway/vision` | Pi | person_detected, posture, confidence, fps, inference_ms, vision_available, calibration/ambiguity flags |
-| `focusguard/actuator` | Local rule service | lamp_percent, fan, buzzer, command_id, expires_at |
+| `focusguard/actuator` | Local rule service | buzzer, command_id, expires_at |
 | `focusguard/gateway/actuator_state` | Pi | applied outputs, command_id, watchdog state |
 | `focusguard/system/event` | Local rule service | warning/session event metadata |
 | `focusguard/config` | Local rule service | persisted dashboard rule thresholds; retained for subscribers |
-| `focusguard/{nodeB,gateway}/status` | Devices | retained online/offline availability |
+| `focusguard/gateway/status` | Pi | retained online/offline availability |
 
-Commands are QoS 1 without retain; snapshots are current QoS 0 metadata; availability uses retained Last Will. Acknowledgements confirm GPIO software application, not a light meter's confirmation that a lamp actually emitted light. Document that distinction in the physical demonstration.
+Commands are QoS 1 without retain; snapshots are current QoS 0 metadata; availability uses retained Last Will. Acknowledgements confirm GPIO software application, not that the buzzer actually sounded. Document that distinction in the physical demonstration.
 
 ## Authenticated LAN setup
 
@@ -147,19 +148,18 @@ Keep ports local for software-only use. If you're using the bundled Mosquitto se
      -f "$FOCUSGUARD_DIR/infrastructure/compose.auth.yaml" up --build -d
    ```
 
-4. For the native uv deployment, use the same Compose command with `up -d mosquitto` to start just the broker. Set its `backend` account in `backend/.env` and the `gateway` account in the replacement Pi gateway's configuration once it exists. Permit inbound TCP1883 from the intended LAN devices. For a broker outside a trusted local network, configure TLS and use a TLS-capable firmware transport.
+4. For the native uv deployment, use the same Compose command with `up -d mosquitto` to start just the broker. Set its `backend` account in `backend/.env` and the `gateway` account in the replacement Pi gateway's configuration once it exists. Permit inbound TCP1883 from the intended LAN devices. For a broker outside a trusted local network, configure TLS on every client.
 
 AWS Bedrock is optional: set `BEDROCK_MODEL_ID`, `AWS_REGION` and an AWS credential chain with permission to invoke that model. Docker can receive temporary AWS environment credentials from your local environment; do not commit them. Enable aggregate sharing in the dashboard and request a session summary. A local summary remains available if credentials, model access or internet fail. Raw imagery/audio is not part of the summary request.
 
 ## Verification and known boundaries
 
-Use [the evaluation protocol](../evaluation/README.md) for posture labels, distance reference measurements, actual FPS and command-to-ack latency. Verify the full physical path by inducing a sustained pose violation, observing its event, seeing an actuator command and matching acknowledgement, and recording the buzzer/lamp response. Also test camera unplug/reconnect, covered light sensor, stationary user, out-of-range ToF, ambiguous second person, MQTT outage and unavailable AI.
+Use [the evaluation protocol](../evaluation/README.md) for posture labels, actual FPS and command-to-ack latency. Verify the full physical path by inducing a sustained pose violation, observing its event, seeing an actuator command and matching acknowledgement, and recording the buzzer response. Also test camera unplug/reconnect, stationary user, ambiguous second person, MQTT outage and unavailable AI.
 
 The browser can demonstrate rules with simulated values or display native Python camera results. The frozen-landmark tuning regression matches 7/7 supplied screenshots. A separate native CPU pipeline probe matches 6/7, abstaining on extreme SLOUCH1 because newly extracted required evidence is cropped or unreliable. Live-camera accuracy, Pi throughput, physical actuation, and microphone and gyroscope accuracy require validation on the assembled desk. Thresholds and score weights remain prototype heuristics. [Tuning evidence](../evaluation/pc_dataset.md)
 
 ## Primary implementation references
 
 - [Google MediaPipe Tasks Pose Landmarker Python guide](https://developers.google.com/edge/mediapipe/solutions/vision/pose_landmarker/python) and [official MediaPipe 0.10.18 release files](https://pypi.org/project/mediapipe/0.10.18/#files).
-- [Adafruit BME280 driver](https://docs.circuitpython.org/projects/bme280/en/latest/) and [BH1750 driver](https://docs.circuitpython.org/projects/bh1750/en/latest/).
-- [Adafruit VL53L0X Arduino library](https://github.com/adafruit/Adafruit_VL53L0X), [PubSubClient](https://github.com/knolleary/pubsubclient), [PlatformIO ESP32 platform](https://registry.platformio.org/platforms/platformio/espressif32).
+- [Adafruit CircuitPython DHT driver](https://docs.circuitpython.org/projects/dht/en/latest/) and [python-sounddevice](https://python-sounddevice.readthedocs.io/).
 - [Paho MQTT client API](https://eclipse.dev/paho/files/paho.mqtt.python/html/client.html), [GPIO Zero output devices](https://gpiozero.readthedocs.io/en/stable/api_output.html), [InfluxDB Docker Compose setup](https://docs.influxdata.com/influxdb/v2/install/use-docker-compose/).

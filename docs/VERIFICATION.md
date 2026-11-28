@@ -120,7 +120,7 @@ The previous prototype verification established the following baseline. The Reac
 | Backend dependency compatibility | `pip check` passed |
 | Session persistence and reflection | Local HTTP flow ended/saved a simulated session, created a local summary with cloud consent off, then started a new session |
 | ESP32 Node A firmware | PlatformIO build succeeded for `esp32dev` (historical; Node A has since been removed and the chair is the separate Smart Chair project) |
-| ESP32 Node B firmware | PlatformIO build succeeded for `esp32dev` |
+| ESP32 Node B firmware | PlatformIO build succeeded for `esp32dev` (historical; Node B is not part of the hardware, and its firmware has been removed) |
 | Docker Compose | Base and authenticated configurations validated; backend lock resolved for Linux/Python 3.11 |
 | Model asset | Official MediaPipe lite model downloaded and checked against its pinned SHA256 |
 
