@@ -2,7 +2,7 @@
 
 No hardware measurements are claimed in this repository. `example.synthetic.csv` is a labeled format fixture for checking the metric calculations. It is explicitly synthetic and the CLI refuses it unless `--allow-synthetic` is supplied. Its output must never be presented as project performance.
 
-For the supplied screenshots, use the [local posture tuning workflow](pc_dataset.md). The PC backend and Pi gateway share `backend/vision/posture.py`, including front upper-body tracking when hips are hidden. The preserved original fixture remains **7/7**. The expanded 16-image matched-person regression improves from **9/16 to 16/16**, both for original-pixel native MediaPipe observations and a separately extracted 640×480/JPEG-quality-70 approximation of PC browser input. These are tuning samples, not held-out accuracy or live-camera measurements. Filename labels are the truth; old posture overlays visible in screenshots are earlier predictions.
+For the supplied screenshots, use the [local posture tuning workflow](pc_dataset.md). The PC and Pi backends share `backend/vision/posture.py`, including front upper-body tracking when hips are hidden. The preserved original fixture remains **7/7**. The expanded 16-image matched-person regression improves from **9/16 to 16/16**, both for original-pixel native MediaPipe observations and a separately extracted 640×480/JPEG-quality-70 approximation of PC browser input. These are tuning samples, not held-out accuracy or live-camera measurements. Filename labels are the truth; old posture overlays visible in screenshots are earlier predictions.
 
 ```bash
 python -m evaluation.evaluate_pc_posture
@@ -17,9 +17,9 @@ For a stronger every-native-frame check, run `python -m evaluation.probe_pc_pipe
 
 ## Collect and label posture observations
 
-1. Record the Pi model, 64-bit OS, Python/package versions, requested/actual delegate, camera backend/resolution/view, model SHA256, room light and calibration with each experiment. Choose one camera owner: direct Python API or standalone Pi gateway. The gateway publishes metadata only; the API can optionally transmit a local MJPEG preview when explicitly enabled, without recording it.
+1. Record the Pi model, 64-bit OS, Python/package versions, requested/actual delegate, camera profile (`HARDWARE_PROFILE`)/resolution/view, model SHA256, room light and calibration with each experiment. The backend is the only camera owner. The API can optionally transmit a local MJPEG preview when explicitly enabled, without recording it.
 2. Calibrate upright in the direct-backend dashboard. Calibration requires at least 30 reliable observations spanning 1.2 seconds and uses the shared rules. Keep calibration data separate from final test samples.
-3. Collect numeric metadata per processed frame (monotonic timestamps, inference time, predicted labels and local geometry). The former Pi gateway's `--metrics-csv` capture was removed with `raspberry_pi/`; until a replacement exists, use `evaluation.evaluate_pc_posture` replays.
+3. Collect numeric metadata per processed frame (monotonic timestamps, inference time, predicted labels and local geometry). The former Pi gateway's `--metrics-csv` capture and `latency_capture.py` were removed with `raspberry_pi/`; use `evaluation.evaluate_pc_posture` replays.
 4. Independently label the instructed or observed trials using a synchronized trial log or in-person observer. Add `expected_posture` to the CSV. Use GOOD, SLOUCH, LEAN_FORWARD, LEAN_LEFT_RIGHT, NO_PERSON. UNKNOWN is a valid abstention/prediction under unreliable visibility; count those against the correct expected class rather than silently discarding failures.
 5. Include multiple people/sessions/body types and conditions. A suggested minimum protocol is 20 independent trials per supported posture class, spread across three consenting participants, with normal light, low light, occlusion and a second-person condition. For each participant, deliberately test upright and slouched postures at several measured near/far positions with the camera fixed, retaining the same personal baseline where appropriate. Add camera/seat movement trials to test the recalibration boundary. These are collection targets, not measured achievements. Sample independent trial observations when reporting classification, and explain if you also report correlated frame-level results. Do not treat adjacent video frames as independent people/trials.
 6. A side camera and a front camera have different observable geometry. Front upper-body rules estimate relative forward approach, head/neck deviation and lateral tilt against calibration; side geometry requires a reliable shoulder/hip pair. Test the supported classes for each view and report the limitations. Relative image features are not absolute depth, spinal curvature or a health diagnosis.
@@ -43,14 +43,15 @@ Use a continuous capture after warm-up at a documented resolution/model/delegate
 | Case | Expected behavior | Evidence to capture |
 |---|---|---|
 | Sit down, reliable vision + Smart Chair seat contact | Active session, occupancy established | Chair `OCCUPIED` fact (via `chair_mqtt`, once integrated) + session timeline |
-| Sustained bad posture | Warning after configured dwell, short buzzer | Predicted label, event, command/ack, physical beep |
+| Sustained bad posture | Warning after configured dwell, short buzzer | Predicted label, event, physical beep (two short beeps; no acknowledgement exists) |
 | Leave chair | Pause after configured grace | Chair `VACATED` fact / camera absence and state timeline |
 | Motionless seated user | Chair occupancy preserves presence; with no chair data, presence rests on the camera alone | Both presence channels |
 | Camera unplugged/covered | UNKNOWN or unavailable; no fabricated healthy posture | Availability diagnostic and recovery |
 | Background person / two comparable people / required body points occluded | A clearly dominant desk subject may remain usable when competitors are much smaller. Comparable bodies or large unreliable in-frame competitors stay UNKNOWN/ambiguous. Cropped hips alone allow front upper-body tracking | Selected/ambiguous metadata plus observer log; do not infer identity or measured separation |
-| MQTT lost | Reconnect; Pi watchdog switches outputs off | Broker logs, physical outputs, recovered messages |
+| MQTT lost | Reconnect; events retained in SQLite are redelivered; sensors and buzzer are in-process and unaffected | Broker logs, recovered events |
+| Person moves around the desk | Pan servo follows and stops when centred; posture is `UNKNOWN` while the camera moves | Tracker state, `cameraMoving`, observer log |
 | Bedrock unavailable/consent off | Local summary; monitoring continues | Summary source/fallback note |
-| Invalid/expired/retained command | GPIO unchanged, command rejected | Local log and applied-state observation |
+| DHT11 or microphone unplugged | Reading unavailable (never 0); other inputs continue | `state.hardware.parts` status and error |
 
 For every trial record actual versus expected, delay, pass/fail and likely cause. Keep failure demonstrations in the report. A successful simulation validates rules and interfaces; actual sensor accuracy, FPS and physical behavior require the hardware trials.
 

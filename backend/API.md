@@ -1,6 +1,6 @@
 ﻿# FocusGuard local API and decision rules
 
-The backend uses Python 3.11+, FastAPI, SQLite and Paho MQTT, with optional AWS Bedrock. Start it from `backend/`:
+The backend uses Python 3.11+ (Python 3.13 on the Pi), FastAPI, SQLite and Paho MQTT, with optional AWS Bedrock. It is type-checked with pyright in strict mode (`uv run --project backend --locked pyright -p backend` must report 0 errors). Start it from `backend/`:
 
 ```sh
 uv run --locked uvicorn backend.main:app --host 127.0.0.1 --port 8000
@@ -11,15 +11,14 @@ To launch from another directory, add `--project /path/to/focusguard/backend` af
 Interactive API documentation is at `/docs`. Build the dashboard with `npm ci` and `npm run build` from `frontend/`. FastAPI serves `/` from `frontend/dist/` by default. When the build is absent, `/` returns HTTP 503 with setup instructions and `/api` routes remain available.
 The default is **demo mode**, with explicitly simulated readings generated live.
 There are no fabricated past sessions or benchmark measurements. Switch to hardware
-mode in the dashboard or set `FOCUSGUARD_MODE=hardware` to accept actual telemetry.
-Never run two API processes against the same physical actuators: use one Uvicorn worker.
+mode in the dashboard or set `FOCUSGUARD_MODE=hardware` to use the Pi's hardware readers and the chair.
+Never run two API processes against the same Pi hardware: use one Uvicorn worker.
 
 ## Routes
 
-HTTP request bodies are JSON. The dedicated PC-camera WebSocket accepts binary JPEG frames as described below. Unknown values, invalid ranges, unsupported topics,
+HTTP request bodies are JSON. The dedicated PC-camera WebSocket accepts binary JPEG frames as described below. Unknown values, invalid ranges,
 raw image/audio fields, invalid booleans, and nonfinite numbers are rejected with
-HTTP 422. Unknown sessions return 404. Telemetry submitted in demo mode returns
-409. Browser controls require the same origin as the API (cross-origin writes 403).
+HTTP 422. Unknown sessions return 404. Browser controls require the same origin as the API (cross-origin writes 403).
 No authentication is configured in this prototype; use the loopback default or
 a trusted LAN with an authenticated reverse proxy. Broker credentials stay server-side.
 
@@ -45,10 +44,9 @@ a trusted LAN with an authenticated reverse proxy. Broker credentials stay serve
 | POST | `/api/vision/preview` | `{ "enabled": true }`; explicit opt-in for local debug images, default false |
 | GET | `/api/vision/preview.mjpeg` | Optional in-memory MJPEG stream; 409 while preview disabled; same-origin only |
 | POST | `/api/mode` | `{ "mode": "demo" \| "hardware" }`; ends current session and clears source readings |
-| POST | `/api/telemetry` | `{ "topic": "focusguard/...", "payload": { ...derived metadata... } }`; hardware mode only |
 | POST | `/api/sessions/{id}/summary` | `{session_id,summary,summary_source,source,cloud_sent,aggregates,note}`; local fallback unless consent and Bedrock configured |
 | GET | `/api/health` | Adapter health strings and pending Influx point count |
-| GET | `/api/metrics` | Actual observed FPS, telemetry/rejected-message counts, publisher-to-gateway latency mean/p95, warning counts; unknown posture accuracy remains null |
+| GET | `/api/metrics` | Actual observed FPS, accepted/rejected-reading counts, ingestion latency mean/p95 (null without publisher timestamps), warning counts; unknown posture accuracy remains null |
 | GET | `/api/evaluation` | Alias of `/api/metrics`; ground truth metrics come from evaluation tools |
 | GET | `/api/export?kind=history&minutes=1440` | CSV download; `kind=history\|sessions\|events`; spreadsheet formula text escaped |
 | WebSocket | `/api/live` | State snapshot every second; same-origin browser connections |
@@ -90,9 +88,9 @@ owner. Native initialization failures appear in the snapshot and terminal logs.
 In demo mode, Start selects `pc_camera`; chair, environment and the buzzer
 remain explicitly simulated. Simulated chair presence follows fresh
 reliable camera presence, rather than manufacturing occupancy from unavailable
-vision. In hardware mode, direct Python camera observations feed `gateway` vision
-alongside real sensors. A mode change stops the old capture and clears evidence.
-Do not also run an independent gateway camera owner against the same device.
+vision. In hardware mode, direct Python camera observations feed the `vision` source (reported as `vision_source: gateway`)
+alongside the in-process Pi sensors. A mode change stops the old capture and clears evidence.
+The backend is the only camera owner.
 
 `GET /api/vision/status` and every successful camera control return this shape:
 
@@ -175,8 +173,8 @@ Stopped/expired input yields `UNKNOWN` and null engine FPS. Explicit available
 `NO_PERSON` remains distinct from unavailability. `sensor_stale_seconds` controls
 engine freshness (default 15 seconds).
 
-PC-camera pose metadata reaches the engine only from the Python vision service;
-no HTTP route accepts external pose metadata.
+Pose metadata reaches the engine only from the Python vision service;
+no HTTP route or MQTT topic accepts external sensor or pose metadata. `POST /api/telemetry` no longer exists.
 
 See [PC_CAMERA.md](../docs/PC_CAMERA.md) for installation, labels, terminal logs,
 model provenance and PC/Pi limitations.
@@ -209,7 +207,18 @@ model provenance and PC/Pi limitations.
   "session": {"id": "example", "state": "ACTIVE", "elapsed_seconds": 0,
     "sitting_seconds": 0, "breaks": 0, "good_posture_percent": null, "average_score": null},
   "actuators": {"buzzer": false},
-  "devices": [{"id": "chair", "name": "Smart Chair", "status": "online", "last_seen": "2026-10-24T01:00:00Z", "topic": null, "simulated": true}],
+  "devices": [{"id": "chair", "name": "Smart Chair", "status": "online", "last_seen": "2026-10-24T01:00:00Z", "simulated": true}],
+  "hardware": {
+    "profile": "pi",
+    "parts": {
+      "servo": {"status": "ok", "error": null},
+      "buzzer": {"status": "ok", "error": null},
+      "dht11": {"status": "ok", "error": null},
+      "mic": {"status": "unavailable", "error": "no input device matches"}
+    },
+    "tracking": {"enabled": true}
+  },
+  "vision_runtime": {"status": "running", "trackerState": "CENTERED", "cameraMoving": false},
   "events": [{"id": "example", "event_type": "SESSION_STARTED", "severity": "info", "message": "Study session started.", "timestamp": "2026-10-24T01:00:00Z"}],
   "settings": {}, "rules": [],
   "privacy": {"video_upload": false, "audio_recording": false, "cloud_ai_consent": false},
@@ -225,7 +234,9 @@ model provenance and PC/Pi limitations.
 `average_score_coverage_percent`, `summary`,
 `summary_source`, plus weighted integrals used for accurate session aggregation.
 Active snapshots also expose break and eye-break countdowns.
-`vision_source` is `simulated`, `pc_camera` or `gateway`; `vision_last_seen` is
+`hardware.parts.*.status` is `ok`, `stand_in` (a logging stand-in replaces the real device, for example on a laptop), `unavailable` (it failed to start; `error` says why) or `disabled` (`HARDWARE_PROFILE=none` or hardware mode off). `hardware.profile` is `pi`, `laptop`, `none` or the unresolved value when the layer failed to import. The simulator state has no `actuator_ack` and devices carry no `topic`. `vision_runtime.trackerState` is `IDLE`, `TRACKING`, `SETTLING`, `CENTERED`, `LOST` or null, and `cameraMoving` is true while the pan servo moves; posture is `UNKNOWN` and `lux_estimate` is null then. `lux_estimate` is a camera-based estimate (0–100000, display only, null on the OpenCV camera) and is never a sensor reading.
+
+`vision_source` is `simulated`, `pc_camera` or `gateway` (the backend's own hardware camera); `vision_last_seen` is
 the latest vision receipt timestamp or null. Vision device entries also expose
 `source`, and their `simulated` flag is false for a PC camera. Metrics report the
 current `vision_source` and measured camera FPS separately from synthetic inputs. `/api/state` also contains `vision_runtime` with camera status, actual delegate, camera index, view and preview-enabled state.
@@ -252,7 +263,7 @@ insufficient coverage yields `UNAVAILABLE` and `total: null`. See the [score des
 | occupancy_end_minutes | 15 | 0.5–240 |
 | sensor_stale_seconds | 15 | 2–300 |
 | noise_warning_dbfs | -20 (provisional) | -90–0 dBFS; revisit after re-baselining the uncalibrated microphone |
-| quiet_dbfs | -50 (provisional) | -90–0 dBFS, must be below noise_warning_dbfs; the noise score is full at or below it and falls to 0 over 30 dB |
+| quiet_dbfs | -50 (provisional) | -90–0 dBFS, must be below noise_warning_dbfs; the noise score is full at or below it and falls to 0 over 30 dB. A saved database whose warning level is at or below the new default is migrated on load by moving `quiet_dbfs` under it |
 | confidence_min | 0.6 | 0.1–1 |
 | auto_session | true | boolean |
 | adaptive_reminders | true | boolean |
@@ -266,7 +277,7 @@ Saved settings keep only known keys; saved weights with other components fall ba
 Posture (including forward lean) and noise warnings require continuous observed conditions,
 an active session, and presence. Noise warnings use `noise_warning_dbfs`.
 Each rule has an independent cooldown and
-triggers a one-second bounded buzzer pulse. The rules array exposes elapsed,
+records a warning event; in hardware mode the buzzer beeps twice (0.12 s each) for events flagged `beep`. The rules array exposes elapsed,
 threshold and cooldown seconds to explain the behavior. A stale camera or long
 unobserved hardware tick gap resets posture evidence.
 
@@ -296,13 +307,17 @@ bounded warning buzzer. These are configurable engineering rules, not universal 
 | FOCUSGUARD_FRONTEND_DIST | `../frontend/dist` relative to `backend/`; override with an absolute or backend-relative path |
 | VISION_AUTOSTART | `false`; true starts direct camera capture at startup in hardware mode only |
 | CALIBRATION_FILE | Optional local numeric baseline file. Restore only when schema/view validate; save atomically after explicit calibration completes. Absent means memory-only calibration |
-| HARDWARE_PROFILE | `pi` uses the CSI camera (Picamera2); `laptop` (or `none`, which also disables the servo and tracker) uses the OpenCV camera. Auto-detected when unset |
+| HARDWARE_PROFILE | `pi` uses the CSI camera (Picamera2) and the real DHT11, microphone, buzzer and servo; `laptop` uses the OpenCV camera with logging stand-ins; `none` disables the whole hardware layer. Auto-detected from `/proc/device-tree/model` when unset |
+| PAN_TRACKING | `0` or `1`; default on only for `pi` with a working servo, never with a stand-in servo |
+| CAMERA_ROTATE / CAMERA_FULL_FOV / CAMERA_SENSOR_MODE | `0` (or `180`) / `1` / unset (`WxH`); Pi camera options, see the hardware guide |
+| SERVO_INVERT / SERVO_NEUTRAL_TRIM / SERVO_SPEED | `0` / `0.0` / `0.08`; servo direction, stop-point trim and pulse speed |
+| MIC_DEVICE | Microphone name or index; default matches common I2S names |
 | CAMERA_INDEX / CAMERA_VIEW | `0` / `front` for headless autostart; dashboard Start supplies its own choices |
 | CAMERA_WIDTH / CAMERA_HEIGHT | `640` / `480` capture request; actual dimensions depend on the driver |
 | VISION_DELEGATE | `cpu` default; `gpu` or `auto` attempts GPU with logged CPU fallback |
 | POSE_MODEL | Optional local model path; checked against the pinned SHA256 |
 | FOCUSGUARD_LOG_LEVEL | `INFO`; `DEBUG` adds derived geometry; also accepts WARNING, ERROR, CRITICAL |
-| MQTT_ENABLED | `false`; true enables optional broker bridge |
+| MQTT_ENABLED | `false`; true enables the outbound event bridge |
 | MQTT_HOST / MQTT_PORT | `127.0.0.1` / `1883` |
 | MQTT_USERNAME / MQTT_PASSWORD | Optional broker credentials; never returned to browser |
 | MQTT_TLS | `false`; true uses system trusted certificates |
@@ -313,17 +328,15 @@ bounded warning buzzer. These are configurable engineering rules, not universal 
 | AWS_REGION | `us-east-1`; use model's enabled region |
 | AWS_PROFILE or standard AWS credential variables | Boto3 standard credential chain, server-side only |
 
-Subscriptions: `focusguard/gateway/environment`, `focusguard/gateway/vision`, and
-`focusguard/gateway/actuator_state`. There is no Node B; the former
-`focusguard/nodeB/environment` topic is removed.
+The backend subscribes to no FocusGuard MQTT topics. Desk inputs are in-process sources: `vision` (camera), `pi_environment` (DHT11 `temperature_c` -40..85 and `humidity_percent` 0..100) and `pi_audio` (I2S microphone `noise_dbfs`, -200..0, at most 0), read by `backend/hardware_runtime.py` only in hardware mode, plus the chair below. The former `focusguard/gateway/*` topics, `focusguard/actuator`, `focusguard/config`, `actuator_state` and `focusguard/nodeB/environment` are removed.
 
 Chair occupancy and movement are not MQTT telemetry of this API. The Smart Chair
 ([github.com/Okumans/chair](https://github.com/Okumans/chair)) publishes on its own MQTT 5 namespace through its Pi
 bridge, and the backend must consume it only through the `chair_mqtt` library
 (`ChairClient`, installed as the `chair-mqtt` uv dependency), which
 `backend/chair.py` runs when `CHAIR_ENABLED=true` (see the hardware guide for the
-`CHAIR_*` settings). The engine keeps two internal chair sources that MQTT and
-`/api/telemetry` reject: `backend.engine.CHAIR_SOURCE` (integer `occupied`
+`CHAIR_*` settings). The engine keeps two internal chair sources that no external
+input can write: `backend.engine.CHAIR_SOURCE` (integer `occupied`
 `0`/`1`) and `CHAIR_MOVEMENT_SOURCE` (a `gyro_x`, `gyro_y`, `gyro_z` triad in °/s,
 shown only while the chair reports occupied). The adapter feeds them through
 `engine.ingest_internal(source, payload, now, captured=..., valid_until=...)`, so
@@ -333,32 +346,16 @@ lost. `health.chair` reports the client status and `chair` in `/api/state` holds
 the latest fact, battery and health flags as reported, and fact counters. The former
 `focusguard/nodeA/user` topic is removed and rejected.
 
-The gateway environment accepts `temperature_c`
-and `humidity_percent` (DHT11) and `noise_dbfs` (I2S microphone, at most 0). The gateway vision accepts metadata with one of `GOOD`,
-`SLOUCH`, `LEAN_FORWARD`, `LEAN_LEFT_RIGHT`, `NO_PERSON`, and `UNKNOWN` as the posture.
-Common `device_id`, `timestamp` and `sequence` metadata are accepted. A
-timestamp must include a timezone; null timestamps use gateway receipt time and
-do not contribute a hardware latency measurement. Out-of-order captures are
-rejected. Captures over 30 seconds ahead are rejected; synchronized clocks are
-required for meaningful latency. Null sensor readings remain unavailable.
+Missing readings stay `null`, never 0. Raw video and speech are never accepted, persisted, forwarded to Influx, or included in the AI request.
 
-Known gateway diagnostics (`uptime_ms`, `sample_count`, `sensor_status`, `calibrating`,
-`ambiguous_people`, `inference_ms`) are validated and discarded from sensor values.
-Other metadata keys are rejected at the ingest boundary. Raw video and speech are
-never accepted, persisted, forwarded to Influx, or included in the AI request.
+The backend publishes (only when `MQTT_ENABLED=true`, and the Mosquitto ACL allows only the `backend` user):
 
-The backend publishes:
-
-- `focusguard/actuator` QoS 1, **not retained**, containing `buzzer`,
-  `command_id`, `issued_at`, and `expires_at`. A heartbeat arrives
-  every three seconds, commands expire after eight seconds. Run the included
-  gateway watchdog so network/service failure turns physical outputs off.
-- `focusguard/config` QoS 1 retained, containing validated settings (excluding
-  cloud consent and credentials). Firmware applies keys it supports.
 - `focusguard/system/event` QoS 1, not retained, containing newly recorded local
   events, including warnings and session changes. Recent events retained in SQLite
   during broker interruption are delivered on reconnect; this is a bounded recent
   event bridge rather than an unbounded durable MQTT outbox.
+
+The buzzer is not driven over MQTT. In hardware mode the backend beeps it in-process (two 0.12 s beeps) for warning events flagged `beep`.
 
 SQLite records every local sampled point. Optional InfluxDB v2 writes use
 `POST /api/v2/write`, measurement `desk_conditions`, tags `mode=demo|hardware`
@@ -398,13 +395,13 @@ prototype does not invent an external AI response.
 ## Deterministic testing seam
 
 ```python
-from backend.engine import CHAIR_SOURCE, FocusGuardEngine
+from backend.engine import CHAIR_SOURCE, VISION_SOURCE, FocusGuardEngine
 from backend.storage import Store
 
 engine = FocusGuardEngine(Store(":memory:"), mode="hardware", now=1000)
 engine.step(1001, {
     CHAIR_SOURCE: {"occupied": 1},  # internal source; not accepted by ingest()
-    "focusguard/gateway/vision": {
+    VISION_SOURCE: {
         "person_detected": True, "posture": "GOOD", "confidence": .95, "fps": 18
     }
 })
@@ -412,7 +409,7 @@ assert engine.state(1001)["session"]["state"] == "ACTIVE"
 ```
 
 Every engine operation accepts injected UTC epoch seconds. The engine uses no
-wall clock, GPIO or network. `step` rejects clock regressions. API tests can use
+wall clock, GPIO or network; the buzzer sink and hardware runtime sit outside it. `step` rejects clock regressions. API tests can use
 `create_app(db_path=":memory:", mode="hardware", background=False)` and FastAPI's
 TestClient; the runtime is at `app.state.runtime` after entering its lifespan.
 

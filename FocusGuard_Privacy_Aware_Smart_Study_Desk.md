@@ -5,6 +5,8 @@
 
 > **Superseded chair design:** this original design places an FSR (and ToF distance) on ESP32 Node A publishing over Wi-Fi MQTT. The chair is now the separate Smart Chair project ([github.com/Okumans/chair](https://github.com/Okumans/chair): ESP32-C3 digital seat contact + MPU6050, ESP-NOW to an ESP32-S3 gateway, Pi bridge, MQTT 5), consumed only through its `chair_mqtt` library. Node A and its FSR/ToF sensors are removed. The Node A sections below are kept as the historical course design, not the current hardware.
 
+> **Status of this document:** it is the original team design. Sections on Node A/B, the lamp, the fan, adaptive lighting, BME280/BH1750 and the gateway MQTT topics are marked *Historical*; they describe hardware and interfaces that were not built. The implemented system is described in `README.md`, `docs/ARCHITECTURE.md` and `docs/HARDWARE.md`.
+
 ---
 
 ## 1. Project Overview
@@ -176,6 +178,8 @@ flowchart LR
 
 ## 6.1 Sensor Node A — User Interaction Node
 
+> **Historical:** Node A is superseded by the Smart Chair.
+
 **Platform:** ESP32
 
 ### Sensors
@@ -203,6 +207,8 @@ flowchart LR
 
 ## 6.2 Sensor Node B — Local Environment Node
 
+> **Historical:** Node B (PIR + analog microphone) does not exist.
+
 **Platform:** ESP32
 
 ### Sensors
@@ -228,6 +234,8 @@ flowchart LR
 ---
 
 ## 6.3 Raspberry Pi Gateway
+
+> **Historical:** the real Pi carries a DHT11 (BCM4), an I2S microphone, a CSI camera, a buzzer (BCM24) and a pan servo (BCM13), all run by the FocusGuard backend. BME280/BH1750 and the gateway-MQTT design below are not built.
 
 **Platform:** Raspberry Pi
 
@@ -261,6 +269,8 @@ flowchart LR
 At least one actuator is required. The recommended design includes more than one because they are inexpensive and make the demo more interactive.
 
 ## 7.1 Smart Desk Lamp — Recommended Main Actuator
+
+> **Historical:** there is no lamp.
 
 Possible hardware:
 
@@ -306,6 +316,8 @@ The warning should not trigger continuously every frame. A cooldown should be im
 ---
 
 ## 7.3 Mini Fan — Optional
+
+> **Historical:** there is no fan.
 
 Used when:
 
@@ -560,6 +572,8 @@ This feature is easy to implement after the session timer already exists.
 
 # 13. Adaptive Smart Lighting
 
+> **Historical:** there is no lamp and no light sensor; the dashboard only shows a display-only light estimate from the camera.
+
 Input:
 
 - BH1750 lux
@@ -714,6 +728,8 @@ Again, this is a project-defined engineering score, not a clinical health score.
 
 # 17. Context-Aware Warnings
 
+> **Historical:** Example 3 (lighting) is historical: there is no lamp or light sensor.
+
 Avoid noisy alerts by considering multiple signals.
 
 ### Example 1 — Posture
@@ -849,11 +865,15 @@ Session statistics remain available in the dashboard.
 
 # 20. MQTT Messaging Design
 
+> **Historical:** the topic design in section 20 is the original course design. Today only `focusguard/system/event` is used; see `docs/HARDWARE.md`.
+
 The project requires multiple MQTT topics for different IoT sources.
 
 Recommended topic structure:
 
 ## 20.1 Node A
+
+> **Historical:** Node A is superseded by the Smart Chair (`chair_mqtt`).
 
 ```text
 focusguard/nodeA/user
@@ -880,6 +900,8 @@ Purpose:
 
 ## 20.2 Node B
 
+> **Historical:** Node B does not exist. Noise comes from the Pi's I2S microphone (dBFS) and there is no PIR.
+
 ```text
 focusguard/nodeB/environment
 ```
@@ -905,6 +927,8 @@ Purpose:
 
 ## 20.3 Gateway Environment
 
+> **Historical:** the gateway topics below were replaced by in-process Pi sources (`pi_environment`, `pi_audio`); the sensors are the DHT11 and an I2S microphone, with no pressure or light sensor.
+
 ```text
 focusguard/gateway/environment
 ```
@@ -927,6 +951,8 @@ Purpose:
 ---
 
 ## 20.4 Gateway Vision
+
+> **Historical:** the gateway topics below were replaced by in-process Pi sources (`vision`, `pi_environment`, `pi_audio`); no gateway MQTT topics exist.
 
 ```text
 focusguard/gateway/vision
@@ -973,6 +999,8 @@ Purpose:
 ---
 
 ## 20.6 Actuator Commands / States
+
+> **Historical:** the actuator topics below were never built; the buzzer and pan servo are driven in-process by the backend.
 
 ```text
 focusguard/actuator

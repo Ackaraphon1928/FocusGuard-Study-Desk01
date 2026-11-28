@@ -128,12 +128,13 @@ React behavior tests run in jsdom. These do not establish browser layout, mobile
 
 The Docker engine was stopped during the earlier implementation. The new Dockerfile builds the frontend in a Node stage and copies compiled assets into the Python runtime; the containers, live InfluxDB queries, and Grafana runtime still require deployment verification. MQTT behavior and external AI boundaries are tested with controlled adapters.
 
-No physical ESP32/Pi sensor or actuator integration was exercised, and real PC camera inference remains unverified in this session. Compiled firmware does not establish successful flashing, electrical behavior, sensor accuracy, camera inference speed, or physical latency. Follow [HARDWARE.md](HARDWARE.md), then collect actual results with [the evaluation protocol](../evaluation/README.md).
+No physical ESP32/Pi sensor or actuator integration was exercised (the Pi hardware layer is covered only by fake-device unit tests; bench measurements belong in `../pi_hub/docs/BENCH_RESULTS.md`, which is empty), and real PC camera inference remains unverified in this session. Compiled firmware does not establish successful flashing, electrical behavior, sensor accuracy, camera inference speed, or physical latency. Follow [HARDWARE.md](HARDWARE.md), then collect actual results with [the evaluation protocol](../evaluation/README.md).
 
 Re-run checks from the project root:
 
 ```sh
 uv run --project backend --locked python -m unittest discover -s tests -v
+uv run --project backend --locked pyright -p backend   # strict, must report 0 errors
 npm --prefix frontend run typecheck
 npm --prefix frontend run lint
 npm --prefix frontend test
