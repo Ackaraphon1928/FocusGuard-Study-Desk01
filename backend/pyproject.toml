@@ -10,6 +10,7 @@ requires-python = ">=3.11"
 dependencies = [
     "anyio>=4,<5",
     "boto3>=1.35,<2",
+    "chair-mqtt",
     "fastapi>=0.115,<1",
     "paho-mqtt>=2.1,<3",
     "pydantic>=2,<3",
@@ -33,6 +34,9 @@ dev = ["httpx>=0.28,<1", "pillow>=11,<14"]
 
 [tool.uv]
 required-environments = ["sys_platform == 'linux' and platform_machine == 'aarch64' and python_version == '3.11'"]
+
+[tool.uv.sources]
+chair-mqtt = { path = "../chair", editable = true }
 
 [tool.setuptools]
 packages = ["backend", "backend.vision"]
