@@ -339,7 +339,7 @@ Subscriptions: `focusguard/nodeB/environment`,
 `focusguard/gateway/actuator_state`. Node B accepts `noise_db` (0–160).
 
 Chair occupancy and movement are not MQTT telemetry of this API. The Smart Chair
-(`chair/` git submodule) publishes on its own MQTT 5 namespace through its Pi
+([github.com/Okumans/chair](https://github.com/Okumans/chair)) publishes on its own MQTT 5 namespace through its Pi
 bridge, and the backend must consume it only through the `chair_mqtt` library
 (`ChairClient`, installed as the `chair-mqtt` uv dependency). The engine keeps an
 internal chair source (`backend.engine.CHAIR_SOURCE`: integer `occupied` `0`/`1`

@@ -5,7 +5,7 @@ The dashboard defaults to simulated telemetry. Camera capture, MediaPipe inferen
 ## Selected stack and hardware
 
 - One **ESP32 DevKit / ESP32-WROOM-32** board (Node B) running Arduino via pinned PlatformIO `espressif32@6.10.0`.
-- **Smart Chair** (separate project, pinned as the `chair/` git submodule): ESP32-C3 SuperMini with a two-wire digital seat-occupancy contact and an MPU6050, encrypted ESP-NOW to an ESP32-S3 gateway, UART to a Pi bridge, MQTT 5. Its wiring, firmware, protocol and bridge deployment are documented in `chair/`, not here. FocusGuard consumes it only through the `chair_mqtt` library; that adapter is not implemented yet. The former Node A (FSR divider, VL53L0X ToF, optional MPU-6050 over Wi-Fi MQTT) has been removed.
+- **Smart Chair** (separate project, [github.com/Okumans/chair](https://github.com/Okumans/chair); the backend installs its v1.0 `chair-mqtt` wheel): ESP32-C3 SuperMini with a two-wire digital seat-occupancy contact and an MPU6050, encrypted ESP-NOW to an ESP32-S3 gateway, UART to a Pi bridge, MQTT 5. Its wiring, firmware, protocol and bridge deployment are documented in that repository, not here. FocusGuard consumes it only through the `chair_mqtt` library; that adapter is not implemented yet. The former Node A (FSR divider, VL53L0X ToF, optional MPU-6050 over Wi-Fi MQTT) has been removed.
 - Node B: **HC-SR501 PIR** and a **3.3 V analog microphone amplifier** with waveform output, such as MAX4466. A sound module with an envelope-only output needs a different amplitude calculation; RMS in this firmware expects an AC waveform around a DC bias.
 - **Raspberry Pi 4/5, 64-bit Raspberry Pi OS Bookworm, Python 3.11**, USB camera or Pi CSI camera, BME280 and BH1750.
 - A low-voltage LED lamp with a 3.3 V logic-compatible MOSFET driver, active buzzer with transistor driver, and optional low-voltage fan with MOSFET and flyback diode.
@@ -76,12 +76,12 @@ Microphone samples stay on the ESP32. MQTT carries numeric levels.
 
 ### Smart Chair
 
-Chair occupancy and movement come from the Smart Chair, not from FocusGuard firmware. Follow `chair/README.md` and `chair/docs/` to provision, flash and run the chair, its ESP32-S3 gateway and the Pi bridge (`python -m chair_mqtt.service`). Facts that matter to FocusGuard:
+Chair occupancy and movement come from the Smart Chair, not from FocusGuard firmware. Follow the Smart Chair repository's `README.md` and `docs/` to provision, flash and run the chair, its ESP32-S3 gateway and the Pi bridge (`python -m chair_mqtt.service`). Facts that matter to FocusGuard:
 
 - Occupancy is a debounced digital seat contact reported as reliable events (`OCCUPIED`, `VACATED`, `STATE_SYNC`, `HEARTBEAT`), not a 1 Hz stream. A vacant chair deep-sleeps and can be silent for up to its heartbeat interval (900 s by default).
 - Movement is raw MPU6050 accelerometer and gyroscope counts (±2 g, ±250 °/s), sampled at 25 Hz only while occupied and sent only while the chair is moving. There is no movement data for an empty chair.
 - The chair has no wall clock; the Pi bridge records receipt times.
-- FocusGuard must use `chair_mqtt.ChairClient` (installed from `chair/` by uv) and must not subscribe to the chair's `smartchair/v1/...` topics directly. That adapter is not implemented yet, so hardware mode shows chair occupancy and movement as unavailable.
+- FocusGuard must use `chair_mqtt.ChairClient` (installed by uv from the pinned release wheel) and must not subscribe to the chair's `smartchair/v1/...` topics directly. That adapter is not implemented yet, so hardware mode shows chair occupancy and movement as unavailable.
 
 Node B firmware sends current readings once per second, retries Wi-Fi/MQTT with bounded exponential reconnect delays, and publishes retained online/offline status with MQTT Last Will. Sensor values are not retained. NTP gives UTC timestamps when available; unsynchronized devices send null timestamps and the backend uses receive time. Do not use those packets to claim a synchronized sensor-to-actuator latency measurement.
 
@@ -186,7 +186,7 @@ Commands are QoS 1 without retain; snapshots are current QoS 0 metadata; availab
 
 Keep ports local for software-only use. If you're using the bundled Mosquitto service, set `FOCUSGUARD_DIR` as above and run `python3 "$FOCUSGUARD_DIR/infrastructure/setup.py"` once. Before connecting real boards over LAN:
 
-1. Create `infrastructure/secrets/` and a Mosquitto password file with users `gateway`, `nodeB`, `backend`. (The Smart Chair bridge uses its own MQTT 5 broker settings; see `chair/docs/MQTT_BRIDGE_SERVICE.md`.) The supplied ACL restricts each publisher. Use Mosquitto's interactive password utility; passwords never appear in shell arguments:
+1. Create `infrastructure/secrets/` and a Mosquitto password file with users `gateway`, `nodeB`, `backend`. (The Smart Chair bridge uses its own MQTT 5 broker settings; see `docs/MQTT_BRIDGE_SERVICE.md` in the Smart Chair repository.) The supplied ACL restricts each publisher. Use Mosquitto's interactive password utility; passwords never appear in shell arguments:
 
    ```sh
    secrets_dir="$FOCUSGUARD_DIR/infrastructure/secrets"

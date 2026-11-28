@@ -10,7 +10,7 @@
 #define NTP_SERVER "pool.ntp.org"
 
 // ESP32 DevKit / esp32dev (Node B): ADC1 remains available while Wi-Fi is enabled.
-// The chair is the separate Smart Chair firmware (chair/ submodule), not configured here.
+// The chair is the separate Smart Chair project (github.com/Okumans/chair), not configured here.
 #define PIR_PIN 27
 #define SOUND_PIN 35
 // Legacy relative RMS amplitude scale. Adjust to your microphone module.

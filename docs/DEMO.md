@@ -49,7 +49,7 @@ docker compose --env-file infrastructure/.env -f infrastructure/compose.yaml up 
 pio run -d esp32/node_b
 ```
 
-The PlatformIO command compiles the Node B firmware. Flash it using the hardware guide. The Smart Chair firmware and its Pi bridge are built and run from the `chair/` submodule (see `chair/README.md`); FocusGuard does not yet consume chair data in hardware mode because the `chair_mqtt` adapter is pending. After installing the Raspberry Pi dependencies and configuring `raspberry_pi/.env`, run from `raspberry_pi/`:
+The PlatformIO command compiles the Node B firmware. Flash it using the hardware guide. The Smart Chair firmware and its Pi bridge are built and run from the [Smart Chair repository](https://github.com/Okumans/chair) (see its README); FocusGuard does not yet consume chair data in hardware mode because the `chair_mqtt` adapter is pending. After installing the Raspberry Pi dependencies and configuring `raspberry_pi/.env`, run from `raspberry_pi/`:
 
 ```sh
 uv run --locked focusguard-pi-download-model

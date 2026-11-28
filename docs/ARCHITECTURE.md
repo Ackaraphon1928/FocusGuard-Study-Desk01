@@ -28,7 +28,7 @@ flowchart LR
     AI -->|Interpretation| F
 ```
 
-The chair is the separate Smart Chair project, pinned as the `chair/` git submodule and installed into the backend as the `chair-mqtt` uv path dependency. Its own protocol, Pi bridge and MQTT 5 topics belong to that project; FocusGuard consumes chair data only through `chair_mqtt.ChairClient` and never subscribes to chair topics itself. The engine keeps chair data as an internal source (`CHAIR_SOURCE`) that MQTT and `/api/telemetry` reject. The `ChairClient` adapter that will feed it in hardware mode is not implemented yet; until then only the simulator and tests feed it.
+The chair is the separate Smart Chair project, installed into the backend as the `chair-mqtt` uv dependency from its pinned v1.0 release wheel. Its own protocol, Pi bridge and MQTT 5 topics belong to that project; FocusGuard consumes chair data only through `chair_mqtt.ChairClient` and never subscribes to chair topics itself. The engine keeps chair data as an internal source (`CHAIR_SOURCE`) that MQTT and `/api/telemetry` reject. The `ChairClient` adapter that will feed it in hardware mode is not implemented yet; until then only the simulator and tests feed it.
 
 The standalone `raspberry_pi.gateway` is an alternative camera owner. It imports `backend.vision.posture` and sends the same derived vision metadata over MQTT. Run either direct-backend camera capture or gateway capture for one physical camera. Environment/GPIO adapters can run independently where configured.
 

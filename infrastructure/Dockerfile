@@ -15,9 +15,6 @@ ENV UV_PYTHON_DOWNLOADS=never \
     PATH="/app/backend/.venv/bin:$PATH" \
     PYTHONUNBUFFERED=1
 RUN apt-get update && apt-get install -y --no-install-recommends libgl1 libglib2.0-0 libportaudio2 && rm -rf /var/lib/apt/lists/*
-# chair-mqtt is a uv path dependency (../chair, the Smart Chair git submodule).
-COPY chair/pyproject.toml chair/MANIFEST.in /app/chair/
-COPY chair/chair_mqtt /app/chair/chair_mqtt
 COPY backend/pyproject.toml backend/uv.lock ./
 RUN uv sync --locked --no-dev --extra vision --no-install-project
 COPY backend/ ./

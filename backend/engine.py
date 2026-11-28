@@ -31,7 +31,7 @@ TOPICS = {
 }
 
 # Internal sources are never MQTT topics of this application and are rejected by
-# ingest(). The Smart Chair (chair/ submodule) reports seat occupancy and raw
+# ingest(). The Smart Chair (chair-mqtt release wheel) reports seat occupancy and raw
 # MPU6050 movement through its own protocol; FocusGuard must receive it through
 # the chair_mqtt library (ChairClient), not by subscribing to chair topics. That
 # adapter is not implemented yet, so in hardware mode this source stays
