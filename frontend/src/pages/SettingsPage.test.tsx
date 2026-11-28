@@ -67,6 +67,11 @@ describe('desk preferences', () => {
     expect(postureDelay).toHaveValue(55);
   });
 
+  it('shows the quiet level control with its saved value', async () => {
+    mountPage();
+    expect(await screen.findByRole('spinbutton', { name: 'Quiet level (dBFS)' })).toHaveValue(-50);
+  });
+
   it('shows the invalid weight total and blocks the settings request', async () => {
     const user = userEvent.setup();
     const { writesTo } = mountPage();

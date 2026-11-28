@@ -6,13 +6,13 @@ describe('typed API boundary', () => {
     const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({ temperature_c: 25 }), { status: 200 }));
     vi.stubGlobal('fetch', fetchMock);
     const abort = new AbortController();
-    const result = await api<{temperature_c: number}>('/telemetry', { method: 'POST', signal: abort.signal, body: JSON.stringify({ topic: 'focusguard/gateway/environment', payload: { temperature_c: 25 } }) });
+    const result = await api<{temperature_c: number}>('/settings', { method: 'POST', signal: abort.signal, body: JSON.stringify({ topic: 'focusguard/system/example', payload: { temperature_c: 25 } }) });
     expect(result.temperature_c).toBe(25);
     const [url, options] = fetchMock.mock.calls[0]!;
-    expect(url).toBe('/api/telemetry');
+    expect(url).toBe('/api/settings');
     expect(options.signal).toBe(abort.signal);
     expect(options.headers.get('Content-Type')).toBe('application/json');
-    expect(JSON.parse(options.body)).toEqual({ topic: 'focusguard/gateway/environment', payload: { temperature_c: 25 } });
+    expect(JSON.parse(options.body)).toEqual({ topic: 'focusguard/system/example', payload: { temperature_c: 25 } });
   });
 
   it('surfaces domain validation instead of swallowing failed controls', async () => {

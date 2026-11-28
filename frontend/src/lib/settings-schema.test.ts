@@ -14,6 +14,7 @@ const defaults: Settings = {
   occupancy_end_minutes: 15,
   sensor_stale_seconds: 15,
   noise_warning_dbfs: -20,
+  quiet_dbfs: -50,
   confidence_min: 0.6,
   auto_session: true,
   adaptive_reminders: true,
@@ -36,6 +37,9 @@ const contractBounds = [
   ['confidence_min', 0.1, 1],
 ] as const;
 
+// quiet_dbfs shares the -90..0 range but must stay below the warning threshold, so it is bounded separately.
+const quietBounds = [['quiet_dbfs', -90, 0]] as const;
+
 describe('settings API contract validation', () => {
   it('accepts the documented defaults without changing consent or weights', () => {
     expect(settingsSchema.parse(defaults)).toEqual(defaults);
@@ -44,12 +48,12 @@ describe('settings API contract validation', () => {
   it('accepts documented lower and upper bounds, including fractional timing', () => {
     const lower = Object.fromEntries(contractBounds.map(([name, min]) => [name, min]));
     const upper = Object.fromEntries(contractBounds.map(([name, , max]) => [name, max]));
-    expect(settingsSchema.safeParse({ ...defaults, ...lower }).success).toBe(true);
+    expect(settingsSchema.safeParse({ ...defaults, ...lower, noise_warning_dbfs: -89, quiet_dbfs: -90 }).success).toBe(true);
     expect(settingsSchema.safeParse({ ...defaults, ...upper }).success).toBe(true);
     expect(settingsSchema.safeParse({ ...defaults, eye_break_interval_minutes: 0.33, break_interval_minutes: 0.5 }).success).toBe(true);
   });
 
-  it.each(contractBounds)('rejects %s outside the API range', (name, min, max) => {
+  it.each([...contractBounds, ...quietBounds])('rejects %s outside the API range', (name, min, max) => {
     for (const value of [min - 0.01, max + 0.01]) {
       const result = settingsSchema.safeParse({ ...defaults, [name]: value });
       expect(result.success).toBe(false);
@@ -59,6 +63,15 @@ describe('settings API contract validation', () => {
 
   it.each([Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY])('rejects missing or nonfinite numeric inputs (%s)', (posture_warning_seconds) => {
     expect(settingsSchema.safeParse({ ...defaults, posture_warning_seconds }).success).toBe(false);
+  });
+
+  it('accepts quiet_dbfs at its lower bound and requires it below the noise warning threshold', () => {
+    expect(settingsSchema.safeParse({ ...defaults, quiet_dbfs: -90 }).success).toBe(true);
+    for (const quiet_dbfs of [-20, -10]) {
+      const result = settingsSchema.safeParse({ ...defaults, quiet_dbfs });
+      expect(result.success).toBe(false);
+      if (!result.success) expect(result.error.issues.some((issue) => issue.path[0] === 'quiet_dbfs')).toBe(true);
+    }
   });
 
   it('requires all four weights and a total within the API tolerance', () => {
