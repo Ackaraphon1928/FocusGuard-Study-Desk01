@@ -12,7 +12,7 @@ from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 import uuid
 
-from .engine import GYRO_AXES, TOPICS, iso
+from .engine import GYRO_AXES, iso
 from .study_score import VERSION as SCORE_VERSION
 
 log = logging.getLogger("focusguard")
@@ -47,7 +47,6 @@ class MqttBridge:
             self.client.on_connect = self._connected
             self.client.on_disconnect = self._disconnected
             self.client.on_connect_fail = lambda client, userdata: setattr(self, "status", "offline")
-            self.client.on_message = self._message
             self.client.reconnect_delay_set(min_delay=1, max_delay=30)
             self.status = "connecting"
             self.client.connect_async(os.getenv("MQTT_HOST", "127.0.0.1"), int(os.getenv("MQTT_PORT", "1883")), 30)
@@ -60,29 +59,11 @@ class MqttBridge:
     def _connected(self, client, userdata, flags, reason_code, properties):
         self.status = "connected" if reason_code == 0 else "offline"
         if self.status == "connected":
-            for topic in TOPICS:
-                client.subscribe(topic, qos=1)
-            client.subscribe("focusguard/gateway/actuator_state", qos=1)
+            # Desk inputs are in-process now; the bridge only publishes.
             self.last_config = None
 
     def _disconnected(self, client, userdata, flags, reason_code, properties):
         self.status = "offline"
-
-    def _message(self, client, userdata, message):
-        if self.engine.mode != "hardware":
-            return
-        try:
-            if len(message.payload) > 8192:
-                raise ValueError("Telemetry payload exceeds metadata size limit")
-            payload = json.loads(message.payload)
-            if message.topic == "focusguard/gateway/actuator_state":
-                if isinstance(payload, dict):
-                    buzzer = payload.get("buzzer")
-                    self.last_ack = {"timestamp": iso(time.time()), "command_id": str(payload.get("command_id", ""))[:80], "buzzer": buzzer if isinstance(buzzer, bool) else None}
-                return
-            self.engine.ingest(message.topic, payload, time.time())
-        except (ValueError, TypeError, UnicodeDecodeError):
-            log.warning("Rejected invalid metadata on %s", message.topic)
 
     def publish(self, now):
         if self.status != "connected" or not self.client or self.engine.mode != "hardware":

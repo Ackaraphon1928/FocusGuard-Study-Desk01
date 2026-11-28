@@ -20,14 +20,12 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from .chair import ChairAdapter
 from .config import BACKEND_DIR, configured_path, database_path, load_backend_env
-from .engine import FocusGuardEngine
+from .engine import VISION_SOURCE, FocusGuardEngine
 from .integrations import InfluxWriter, MqttBridge, SummaryService
 from .storage import Store
 from .logging_config import configure_logging
 from .vision.service import LocalVisionService, unavailable_metadata
 from .vision.input_mode import InputModeCoordinator
-
-VISION_TOPIC = "focusguard/gateway/vision"
 
 log = logging.getLogger("focusguard")
 
@@ -78,11 +76,6 @@ class VisionInputRequest(StrictModel):
     token: str | None = Field(default=None, min_length=1, max_length=256)
 
 
-class TelemetryRequest(StrictModel):
-    topic: str
-    payload: dict[str, Any]
-
-
 class Runtime:
     def __init__(self, db_path=None, mode=None, vision_factory=None):
         self.store = Store(db_path or database_path())
@@ -112,7 +105,7 @@ class Runtime:
             if self.engine.mode == "demo":
                 self.engine.ingest_pc_vision(metadata, now)
             else:
-                self.engine.ingest(VISION_TOPIC, metadata, now)
+                self.engine.ingest_internal(VISION_SOURCE, metadata, now)
             point = self.engine.step(now)
             if point:
                 self.influx.enqueue(point)
@@ -144,7 +137,7 @@ class Runtime:
                 if owner == "demo":
                     self.engine.ingest_pc_vision(unavailable_metadata(), now)
                 else:
-                    self.engine.ingest(VISION_TOPIC, unavailable_metadata(), now)
+                    self.engine.ingest_internal(VISION_SOURCE, unavailable_metadata(), now)
                 point = self.engine.step(now)
                 if point:
                     self.influx.enqueue(point)
@@ -434,16 +427,6 @@ def create_app(db_path=None, mode=None, background=True, frontend_dir=None, visi
                 result = runtime().engine.state(time.time())
             await runtime().process_events()
             return result
-
-    @application.post("/api/telemetry")
-    async def telemetry(data: TelemetryRequest):
-        if runtime().engine.mode != "hardware":
-            raise HTTPException(409, "Switch to hardware mode before ingesting real telemetry")
-        result = runtime().engine.ingest(data.topic, data.payload, time.time())
-        point = runtime().engine.step(time.time())
-        if point:
-            runtime().influx.enqueue(point)
-        return result
 
     @application.post("/api/sessions/{session_id}/summary")
     async def summary(session_id: str):

@@ -10,7 +10,7 @@ from unittest.mock import patch
 
 from fastapi.testclient import TestClient
 
-from backend.engine import VISION_TOPIC
+from backend.engine import VISION_SOURCE
 from backend.main import create_app
 from backend.vision.service import LocalVisionService, unavailable_metadata
 
@@ -170,9 +170,9 @@ class VisionApiTests(unittest.TestCase):
             self.assertEqual(state["sensors"]["posture"], "SLOUCH")
             self.assertEqual(state["sensors"]["fps"], 14.2)
             client.post("/api/vision/stop", json={})
-            before = deepcopy(runtime.engine.sources[VISION_TOPIC])
+            before = deepcopy(runtime.engine.sources[VISION_SOURCE])
             vision.emit(metadata(posture="LEAN_FORWARD"))
-            self.assertEqual(runtime.engine.sources[VISION_TOPIC], before)
+            self.assertEqual(runtime.engine.sources[VISION_SOURCE], before)
             state = client.get("/api/state").json()
             self.assertEqual(state["vision_source"], "pc_camera")
             self.assertEqual(state["sensors"]["posture"], "UNKNOWN")

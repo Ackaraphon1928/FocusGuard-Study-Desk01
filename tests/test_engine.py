@@ -3,20 +3,20 @@
 from copy import deepcopy
 import unittest
 
-from backend.engine import CHAIR_MOVEMENT_SOURCE, CHAIR_SOURCE, FocusGuardEngine, iso
+from backend.engine import AUDIO_SOURCE, CHAIR_MOVEMENT_SOURCE, CHAIR_SOURCE, ENVIRONMENT_SOURCE, VISION_SOURCE, FocusGuardEngine, iso
 from backend.storage import Store
 
 
-ENVIRONMENT = "focusguard/gateway/environment"
-VISION = "focusguard/gateway/vision"
+OLD_ENVIRONMENT_TOPIC = "focusguard/gateway/environment"
 
 
 def observed_desk(**changes):
     """A fully observed desk; overrides are sensor fields, not simulator states."""
     telemetry = {
         CHAIR_SOURCE: {"occupied": 1},
-        ENVIRONMENT: {"temperature_c": 25, "humidity_percent": 50, "noise_dbfs": -55},
-        VISION: {"person_detected": True, "posture": "GOOD", "confidence": .95, "fps": 18, "vision_available": True},
+        ENVIRONMENT_SOURCE: {"temperature_c": 25, "humidity_percent": 50},
+        AUDIO_SOURCE: {"noise_dbfs": -55},
+        VISION_SOURCE: {"person_detected": True, "posture": "GOOD", "confidence": .95, "fps": 18, "vision_available": True},
     }
     for key, value in changes.items():
         matches = [payload for payload in telemetry.values() if key in payload]
@@ -142,7 +142,7 @@ class EngineTests(unittest.TestCase):
         for _ in range(6):
             self.now += 1
             other_sources = observed_desk()
-            del other_sources[VISION]
+            del other_sources[VISION_SOURCE]
             self.engine.step(self.now, other_sources)
         state = self.engine.state(self.now)
         self.assertEqual(state["health"]["vision"], "offline")
@@ -182,7 +182,7 @@ class EngineTests(unittest.TestCase):
     def test_partial_snapshot_does_not_keep_omitted_reading_fresh(self):
         self.observe()
         self.now += 1
-        self.engine.step(self.now, {ENVIRONMENT: {"noise_dbfs": -48, "humidity_percent": 53}})
+        self.engine.step(self.now, {ENVIRONMENT_SOURCE: {"humidity_percent": 53}, AUDIO_SOURCE: {"noise_dbfs": -48}})
         state = self.engine.state(self.now)
         self.assertEqual(state["sensors"]["noise_dbfs"], -48)
         self.assertIsNone(state["sensors"]["temperature_c"])
@@ -272,13 +272,58 @@ class EngineTests(unittest.TestCase):
 
     def test_internal_ingest_rejects_topics_and_future_observations(self):
         with self.assertRaises(ValueError):
-            self.engine.ingest_internal(ENVIRONMENT, {"temperature_c": 20}, self.now)
+            self.engine.ingest_internal(OLD_ENVIRONMENT_TOPIC, {"temperature_c": 20}, self.now)
         with self.assertRaises(ValueError):
             self.engine.ingest_internal(CHAIR_SOURCE, {"occupied": 1}, self.now, captured=self.now + 31)
         with self.assertRaises(ValueError):
             self.engine.ingest_internal(CHAIR_SOURCE, {"occupied": 1}, self.now, valid_until=float("nan"))
+
+    def test_ingest_only_accepts_internal_sources(self):
         with self.assertRaises(ValueError):
-            self.engine.ingest(CHAIR_MOVEMENT_SOURCE, {"gyro_x": 1}, self.now)
+            self.engine.ingest_internal("focusguard/gateway/environment", {"temperature_c": 20}, self.now)
+        self.assertFalse(hasattr(self.engine, "ingest"))
+
+    def test_environment_and_audio_expire_independently(self):
+        self.engine.ingest_internal("pi_environment", {"temperature_c": 24, "humidity_percent": 50}, self.now)
+        self.engine.ingest_internal("pi_audio", {"noise_dbfs": -45}, self.now + 10)
+        self.now += 16
+        self.engine.step(self.now)
+        self.assertIsNone(self.engine.sensors["temperature_c"])
+        self.assertIsNotNone(self.engine.sensors["noise_dbfs"])
+
+    def test_camera_moving_forces_unknown_posture(self):
+        self.engine.patch_settings({"posture_warning_seconds": 30}, self.now)
+        vision = {"posture": "SLOUCH", "confidence": .9, "person_detected": True, "vision_available": True, "fps": 15, "camera_moving": True}
+        for _ in range(32):
+            self.now += 1
+            self.engine.ingest_internal("vision", vision, self.now)
+            self.engine.step(self.now, {CHAIR_SOURCE: {"occupied": 1}})
+            self.assertEqual(self.engine.sensors["posture"], "UNKNOWN")
+        self.assertEqual(self.engine.session["state"], "ACTIVE")
+        self.assertEqual(self.events("POSTURE_WARNING"), [])
+
+    def test_lux_estimate_is_sampled_not_scored(self):
+        self.now += 1
+        point = self.engine.step(self.now, {**observed_desk(), "vision": {"person_detected": True, "posture": "GOOD", "confidence": .95,
+                                                                        "fps": 18, "vision_available": True, "lux_estimate": 320.0}})
+        self.assertEqual(point["lux_estimate"], 320.0)
+        self.assertNotIn("lux_estimate", self.engine.score["components"])
+        self.assertEqual(set(self.engine.score["components"]), {"noise", "temperature", "humidity", "posture"})
+
+    def test_devices_name_the_in_process_sources_without_topics(self):
+        self.observe()
+        devices = {d["id"]: d for d in self.engine.state(self.now)["devices"]}
+        self.assertEqual(set(devices), {"vision", "dht11", "microphone", "chair"})
+        self.assertEqual(devices["dht11"]["name"], "Pi DHT11")
+        self.assertEqual(devices["microphone"]["name"], "Pi I2S microphone")
+        self.assertTrue(all("topic" not in d for d in devices.values()))
+
+    def test_demo_simulator_labels_every_desk_source_simulated(self):
+        demo = FocusGuardEngine(Store(":memory:"), mode="demo", now=self.now)
+        state = demo.step(self.now + 1) and demo.state(self.now + 1)
+        self.assertTrue(all(d["simulated"] for d in state["devices"]))
+        self.assertEqual(demo.sensors["lux_estimate"], 320.0)
+        self.assertIsNotNone(demo.sensors["noise_dbfs"])
 
     def test_v1_settings_use_v2_defaults_when_loaded(self):
         self.store.save_settings({"posture_warning_seconds": 12, "distance_min_cm": 30, "noise_threshold": .7, "noise_warning_db": 65,
@@ -369,45 +414,55 @@ class EngineTests(unittest.TestCase):
 
     def test_invalid_telemetry_is_rejected_without_poisoning_fresh_state(self):
         self.observe()
+        ENV, AUD, VIS = ENVIRONMENT_SOURCE, AUDIO_SOURCE, VISION_SOURCE
         cases = [
             ("wrong/topic", {"temperature_c": 10}),
-            (ENVIRONMENT, {"temperature_c": float("nan")}),
-            (ENVIRONMENT, {"temperature_c": float("inf")}),
-            (ENVIRONMENT, {"temperature_c": True}),
+            (OLD_ENVIRONMENT_TOPIC, {"temperature_c": 10}),
+            ("focusguard/gateway/vision", {"posture": "GOOD"}),
+            (ENV, {"temperature_c": float("nan")}),
+            (ENV, {"temperature_c": float("inf")}),
+            (ENV, {"temperature_c": True}),
+            (ENV, {"temperature_c": 90}),
             # dBFS is relative to digital full scale, so it is never positive.
-            (ENVIRONMENT, {"noise_dbfs": 3}),
+            (AUD, {"noise_dbfs": 3}),
+            # The microphone and the DHT11 are separate sources.
+            (ENV, {"noise_dbfs": -40}),
+            (AUD, {"temperature_c": 20}),
             # Removed hardware: no BH1750, BME280 pressure, analog dB or Node B.
-            (ENVIRONMENT, {"lux": 10}),
-            (ENVIRONMENT, {"pressure_hpa": 1010}),
-            (ENVIRONMENT, {"noise_db": 40}),
-            (ENVIRONMENT, {"temperature_c": 20, "sensor_status": {"bme280": True}}),
+            (ENV, {"lux": 10}),
+            (ENV, {"pressure_hpa": 1010}),
+            (AUD, {"noise_db": 40}),
+            (ENV, {"temperature_c": 20, "sensor_status": {"dht11": True}}),
             ("focusguard/nodeB/environment", {"motion": True}),
-            # Node A is removed; chair data is internal and never MQTT/HTTP telemetry.
             ("focusguard/nodeA/user", {"occupied": 1}),
-            (CHAIR_SOURCE, {"occupied": 1}),
             ("legacy_distance", {"distance_cm": 60}),
-            (ENVIRONMENT, {"distance_cm": 60}),
-            (ENVIRONMENT, {"gyro_x": 3}),
-            (VISION, {"posture": "FOCUSED"}),
-            (VISION, {"posture": "GOOD", "frame": "bytes"}),
-            (ENVIRONMENT, {"noise_dbfs": -40, "audio": "bytes"}),
-            (VISION, {"posture": "GOOD", "timestamp": "2026-10-24T00:00:00"}),
-            (ENVIRONMENT, {"temperature_c": 10, "timestamp": iso(self.now + 31)}),
+            (ENV, {"distance_cm": 60}),
+            (ENV, {"gyro_x": 3}),
+            (VIS, {"posture": "FOCUSED"}),
+            (VIS, {"posture": "GOOD", "frame": "bytes"}),
+            (VIS, {"posture": "GOOD", "lux_estimate": -1}),
+            (VIS, {"posture": "GOOD", "tracker_state": "SPINNING"}),
+            (VIS, {"posture": "GOOD", "camera_moving": "yes"}),
+            (AUD, {"noise_dbfs": -40, "audio": "bytes"}),
+            (VIS, {"posture": "GOOD", "timestamp": "2026-10-24T00:00:00"}),
+            (ENV, {"temperature_c": 10, "timestamp": iso(self.now + 31)}),
         ]
         for topic, payload in cases:
             with self.subTest(topic=topic, payload=payload):
                 with self.assertRaises(ValueError):
-                    self.engine.ingest(topic, payload, self.now)
+                    self.engine.ingest_internal(topic, payload, self.now)
         self.assertEqual(self.engine.sensors["temperature_c"], 25)
         self.assertEqual(self.engine.metrics["invalid_messages"], len(cases))
 
-    def test_gateway_diagnostics_are_validated_and_discarded(self):
+    def test_vision_diagnostics_are_validated_and_kept_out_of_sensors(self):
         self.observe()
-        self.engine.ingest(ENVIRONMENT, {"temperature_c": 24, "humidity_percent": 50, "noise_dbfs": -40, "uptime_ms": 5,
-                                         "sample_count": 3, "sensor_status": {"dht11": True, "microphone": False}}, self.now)
+        self.engine.ingest_internal(VISION_SOURCE, {"person_detected": True, "posture": "GOOD", "confidence": .9, "fps": 10, "vision_available": True,
+                                                    "camera_moving": False, "tracker_state": "TRACKING", "inference_ms": 20.0, "lux_estimate": 150.0}, self.now)
         self.engine.step(self.now)
-        self.assertEqual(self.engine.sensors["noise_dbfs"], -40)
-        self.assertNotIn("sensor_status", self.engine.sensors)
+        self.assertEqual(self.engine.sensors["lux_estimate"], 150.0)
+        self.assertNotIn("camera_moving", self.engine.sensors)
+        self.assertNotIn("tracker_state", self.engine.sensors)
+        self.assertEqual(self.engine.sources[VISION_SOURCE]["diagnostics"]["tracker_state"], "TRACKING")
 
     def test_injected_chair_occupancy_is_validated(self):
         self.observe()
@@ -421,12 +476,12 @@ class EngineTests(unittest.TestCase):
             self.engine.step(self.now, {"legacy_distance": {"distance_cm": 60}})
 
     def test_old_captured_reading_cannot_become_fresh_on_receipt(self):
-        self.engine.ingest(ENVIRONMENT, {"temperature_c": 22, "timestamp": iso(self.now - 100)}, self.now)
+        self.engine.ingest_internal(ENVIRONMENT_SOURCE, {"temperature_c": 22, "timestamp": iso(self.now - 100)}, self.now)
         self.engine.step(self.now)
         self.assertIsNone(self.engine.sensors["temperature_c"])
-        self.engine.ingest(ENVIRONMENT, {"temperature_c": 25, "timestamp": iso(self.now)}, self.now)
+        self.engine.ingest_internal(ENVIRONMENT_SOURCE, {"temperature_c": 25, "timestamp": iso(self.now)}, self.now)
         with self.assertRaises(ValueError):
-            self.engine.ingest(ENVIRONMENT, {"temperature_c": 1, "timestamp": iso(self.now - 1)}, self.now)
+            self.engine.ingest_internal(ENVIRONMENT_SOURCE, {"temperature_c": 1, "timestamp": iso(self.now - 1)}, self.now)
 
     def test_settings_validate_atomically(self):
         original = deepcopy(self.engine.settings)

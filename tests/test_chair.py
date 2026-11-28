@@ -243,9 +243,9 @@ class ChairApiTests(unittest.TestCase):
                 state = client.get("/api/state").json()
                 self.assertEqual(state["chair"]["status"], "disabled")
                 self.assertIsNone(state["chair"]["last_fact"])
-                # Chair data stays internal: HTTP telemetry cannot impersonate the chair.
+                # Chair data stays internal: there is no HTTP telemetry route to impersonate it.
                 response = client.post("/api/telemetry", json={"topic": "smartchair", "payload": {"occupied": 1}})
-                self.assertEqual(response.status_code, 422)
+                self.assertIn(response.status_code, {404, 405})
 
 
 if __name__ == "__main__":
