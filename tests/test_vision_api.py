@@ -35,7 +35,8 @@ class FakeVision:
         self.overlaps = 0
         self.state = {"status": "idle", "error": None, "message": "Idle", "delegate": None,
                       "cameraIndex": 0, "view": "front", "observation": None,
-                      "fps": 0, "inferenceMs": 0, "frames": 0, "updatedAt": None, "previewEnabled": False}
+                      "fps": 0, "inferenceMs": 0, "frames": 0, "updatedAt": None, "previewEnabled": False,
+                      "trackerState": None, "cameraMoving": False}
 
     @contextmanager
     def control(self):
@@ -124,7 +125,10 @@ class VisionApiTests(unittest.TestCase):
             self.assertEqual(response.status_code, 200)
             self.assertEqual(response.json()["status"], "idle")
             self.assertEqual(vision.starts, [])
-            self.assertEqual(client.get("/api/state").json()["vision_runtime"]["status"], "idle")
+            vision_runtime = client.get("/api/state").json()["vision_runtime"]
+            self.assertEqual(vision_runtime["status"], "idle")
+            self.assertIsNone(vision_runtime["trackerState"])
+            self.assertIs(vision_runtime["cameraMoving"], False)
             self.assertEqual(response.headers["cache-control"], "no-store")
         self.assertEqual(vision.stops, 1)
 

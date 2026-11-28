@@ -172,8 +172,10 @@ export interface DeskState {
   chair?: ChairSnapshot;
   hardware: HardwareSnapshot;
   /** Local vision runtime diagnostics (status, delegate, camera index, view, preview). */
-  vision_runtime?: Record<string, unknown>;
+  vision_runtime?: Record<string, unknown> & { trackerState?: TrackerState | null; cameraMoving?: boolean };
 }
+
+export type TrackerState = 'IDLE' | 'TRACKING' | 'SETTLING' | 'CENTERED' | 'LOST';
 
 export type PartStatusValue = 'ok' | 'stand_in' | 'unavailable' | 'disabled';
 

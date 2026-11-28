@@ -8,7 +8,7 @@ import logging
 import os
 from pathlib import Path
 import time
-from typing import Any, Awaitable, Callable, Literal, cast
+from typing import Any, Awaitable, Callable, Literal, cast, get_args
 from urllib.parse import urlsplit
 
 from anyio import CancelScope
@@ -26,7 +26,7 @@ from .integrations import InfluxWriter, MqttBridge, SummaryService
 from .sinks import BuzzerSink, MqttEventSink
 from .storage import Store
 from .logging_config import configure_logging
-from .models import JsonObject, RuntimeState
+from .models import JsonObject, RuntimeState, TrackerState
 from .vision.service import LocalVisionService, unavailable_metadata
 from .vision.input_mode import InputModeCoordinator
 
@@ -196,6 +196,9 @@ class Runtime:
         snapshot = self.vision_input.snapshot()
         vision_runtime: JsonObject = {key: snapshot[key] for key in ("status", "delegate", "cameraIndex", "view", "previewEnabled")}
         vision_runtime["inputMode"] = snapshot["inputMode"]
+        tracker_state = snapshot["trackerState"]
+        vision_runtime["trackerState"] = tracker_state if tracker_state in get_args(TrackerState) else None
+        vision_runtime["cameraMoving"] = snapshot["cameraMoving"] is True
         return {
             **state,
             "health": {

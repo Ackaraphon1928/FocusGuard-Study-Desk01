@@ -136,6 +136,16 @@ class VisionTrackingTests(unittest.TestCase):
         for item in self.native():
             self.assertEqual((item["posture"], item["camera_moving"], item["lux_estimate"]), ("UNKNOWN", True, None))
 
+    def test_snapshot_exposes_tracker_state_while_running_and_clears_it_after_stop(self):
+        vision, _ = self.make(Source(), tracker=StubTracker(TrackerOutput("CENTERED", "none")), servo=LoggingServo(), profile="pi")
+        self.assertIsNone(vision.snapshot()["trackerState"])
+        vision.start()
+        eventually(lambda: vision.snapshot()["trackerState"] == "CENTERED")
+        self.assertIs(vision.snapshot()["cameraMoving"], False)
+        vision.stop()
+        eventually(lambda: vision.snapshot()["trackerState"] is None)
+        self.assertIs(vision.snapshot()["cameraMoving"], False)
+
     def test_tracker_moving_output_stops_classification_after_the_pulse_frame(self):
         output = TrackerOutput("SETTLING", "none", camera_moving=True)
         vision, _ = self.make(Source(), tracker=StubTracker(output), servo=LoggingServo(), profile="pi")

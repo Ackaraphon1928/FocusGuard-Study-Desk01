@@ -248,7 +248,8 @@ class LocalVisionService:
         self._state: JsonObject = {"status": "idle", "error": None, "message": "Start the backend camera to begin local processing.",
                        "delegate": None, "cameraIndex": 0, "view": "front", "observation": None,
                        "fps": 0.0, "inferenceMs": 0.0, "frames": 0, "updatedAt": None,
-                       "previewEnabled": False, "inputMode": "python_backend"}
+                       "previewEnabled": False, "inputMode": "python_backend",
+                       "trackerState": None, "cameraMoving": False}
 
     def snapshot(self) -> JsonObject:
         with self._lock:
@@ -628,6 +629,7 @@ class LocalVisionService:
                     moving = already_moving or last_output.camera_moving
                     extras = {"lux_estimate": None if moving or lux is None else _bounded(lux, 100000),
                               "camera_moving": moving, "tracker_state": last_output.state}
+                    self._update(trackerState=last_output.state, cameraMoving=moving)
                 elif input_mode == "python_backend":
                     extras = {"lux_estimate": None if lux is None else _bounded(lux, 100000)}
                 times.append(captured)
@@ -688,6 +690,7 @@ class LocalVisionService:
             self._update(status="error", error=str(error), message="Local camera processing failed. Check the terminal, then restart the camera.", observation=None, fps=0.0)
             logger.exception("Local camera processing failed")
         finally:
+            self._update(trackerState=None, cameraMoving=False)
             if tracker is not None:
                 # Stopping for any reason must leave the pan servo unpowered and the tracker idle.
                 try:
