@@ -11,6 +11,7 @@ from backend.engine import AUDIO_SOURCE, CHAIR_SOURCE, ENVIRONMENT_SOURCE, VISIO
 from backend.events import EventType
 from backend.integrations import MqttBridge
 from backend.main import create_app
+from backend.rules import RuleContext, WarningRule
 from backend.sinks import BuzzerSink, MqttEventSink
 from backend.storage import Store
 
@@ -122,6 +123,35 @@ class SinkTests(unittest.TestCase):
         buzzer.beep.assert_called_once_with(count=2, on_s=0.12, off_s=0.08)
         warning = [e for e in self.store.events(100, mode="hardware") if e["event_type"] == "POSTURE_WARNING"]
         self.assertTrue(warning and warning[0]["beep"] is True)
+
+    def test_warn_flags_beep_only_when_rule_setting_and_session_allow(self):
+        cases = [
+            ("inactive", True, True, True, False),
+            ("buzzer_disabled", True, False, True, False),
+            ("rule_does_not_beep", True, True, False, False),
+            ("control", True, True, True, True),
+        ]
+        for name, active, buzzer_enabled, beeps, expected in cases:
+            with self.subTest(name):
+                buzzer = Mock()
+                engine = self.engine("hardware", [BuzzerSink(buzzer)])
+                if name == "inactive":
+                    active = False
+                rule = WarningRule(EventType.POSTURE_WARNING, lambda ctx: True, None, "test rule", beeps=beeps)
+                settings = engine.settings.model_copy(update={"buzzer_enabled": buzzer_enabled})
+                ctx = RuleContext(engine.sensors, engine.session, settings, True, active, engine.score)
+                before = len(self.store.events(100))
+                self.assertTrue(engine._warn(rule, ctx, self.now))
+                stored = self.store.events(100)
+                self.assertEqual(len(stored), before + 1)
+                self.assertEqual(stored[0]["message"], "test rule")
+                self.assertIs(stored[0]["beep"], expected)
+                if expected:
+                    buzzer.beep.assert_called_once_with(count=2, on_s=0.12, off_s=0.08)
+                    self.assertEqual(engine.buzzer_until, self.now + 1.0)
+                else:
+                    buzzer.beep.assert_not_called()
+                    self.assertEqual(engine.buzzer_until, 0.0)
 
     def test_unflagged_warning_does_not_pulse_actuator(self):
         engine = self.engine(buzzer_enabled=False)
