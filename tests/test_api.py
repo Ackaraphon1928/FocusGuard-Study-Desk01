@@ -91,6 +91,11 @@ class ApiTests(unittest.TestCase):
                 self.assertIn("Custom dashboard", client.get("/").text)
                 self.assertTrue((backend / "data" / "test.sqlite3").is_file())
 
+    def test_settings_include_quiet_level_and_reject_inverted_range(self):
+        self.assertEqual(self.client.get("/api/settings").json()["quiet_dbfs"], -50.0)
+        self.assertEqual(self.client.patch("/api/settings", json={"quiet_dbfs": -40}).json()["quiet_dbfs"], -40.0)
+        self.assertEqual(self.client.patch("/api/settings", json={"quiet_dbfs": -10}).status_code, 422)
+
     def test_telemetry_reaches_rules_history_and_saved_session(self):
         self.client.patch("/api/settings", json={"posture_warning_seconds": 1})
         self.observe(posture="SLOUCH")

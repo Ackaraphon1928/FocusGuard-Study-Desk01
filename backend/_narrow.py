@@ -27,3 +27,8 @@ def known_int(value: object) -> int:
     """Return a value that validation already proved is a JSON integer."""
     assert isinstance(value, int), "validated JSON integer expected"
     return value
+
+
+def json_object(value: object) -> JsonObject | None:
+    """Return the value if it is a JSON object, otherwise None, for untrusted input."""
+    return cast(JsonObject, value) if isinstance(value, dict) else None

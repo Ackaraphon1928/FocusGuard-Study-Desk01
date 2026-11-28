@@ -330,12 +330,12 @@ class EngineTests(unittest.TestCase):
                                   "light_target_lux": 400, "temperature_fan_c": 28,
                                   "weights": {"lighting": .1, "noise": .1, "thermal": .1, "posture": .2, "distance": .5}})
         restarted = FocusGuardEngine(self.store, mode="hardware", now=self.now)
-        self.assertEqual(restarted.settings["posture_warning_seconds"], 12)
+        self.assertEqual(restarted.settings.posture_warning_seconds, 12)
         # Settings for hardware the desk does not have are dropped, not carried forward.
         for removed in ("distance_min_cm", "noise_threshold", "noise_warning_db", "light_target_lux", "temperature_fan_c"):
-            self.assertNotIn(removed, restarted.settings)
-        self.assertEqual(restarted.settings["noise_warning_dbfs"], -20)
-        self.assertEqual(restarted.settings["weights"], {"noise": .30, "temperature": .20, "humidity": .15, "posture": .35})
+            self.assertNotIn(removed, restarted.settings.model_dump())
+        self.assertEqual(restarted.settings.noise_warning_dbfs, -20)
+        self.assertEqual(restarted.settings.weights.model_dump(), {"noise": .30, "temperature": .20, "humidity": .15, "posture": .35})
 
     def test_manual_pause_is_not_undone_by_presence_and_time_excludes_pause(self):
         self.observe(5)
@@ -462,7 +462,7 @@ class EngineTests(unittest.TestCase):
         self.assertEqual(self.engine.sensors["lux_estimate"], 150.0)
         self.assertNotIn("camera_moving", self.engine.sensors)
         self.assertNotIn("tracker_state", self.engine.sensors)
-        self.assertEqual(self.engine.sources[VISION_SOURCE]["diagnostics"]["tracker_state"], "TRACKING")
+        self.assertEqual(self.engine.sources[VISION_SOURCE].diagnostics["tracker_state"], "TRACKING")
 
     def test_injected_chair_occupancy_is_validated(self):
         self.observe()
@@ -492,6 +492,33 @@ class EngineTests(unittest.TestCase):
                 self.engine.patch_settings(patch, self.now)
             self.assertEqual(self.engine.settings, original)
 
+    def test_quiet_must_be_below_warning(self):
+        with self.assertRaises(ValueError):
+            self.engine.patch_settings({"quiet_dbfs": -10}, self.now)
+        self.assertEqual(self.engine.settings.quiet_dbfs, -50.0)
+
+    def test_payload_rejects_unknown_bool_and_nan(self):
+        cases = [(VISION_SOURCE, {"posture": "GOOD", "frame": "bytes"}),
+                 (CHAIR_SOURCE, {"occupied": True}),
+                 (CHAIR_SOURCE, {"occupied": 0.0}),
+                 (ENVIRONMENT_SOURCE, {"temperature_c": float("nan")})]
+        for source, payload in cases:
+            with self.subTest(source=source, payload=payload), self.assertRaises(ValueError):
+                self.engine.ingest_internal(source, payload, self.now)
+
+    def test_score_uses_quiet_dbfs_setting(self):
+        self.engine.patch_settings({"quiet_dbfs": -40}, self.now)
+        for noise, expected in ((-40, 100), (-25, 50), (-10, 0)):
+            with self.subTest(noise=noise):
+                self.now += 1
+                state = self.observe(noise_dbfs=noise)
+                self.assertEqual(state["score"]["components"]["noise"], expected)
+
+    def test_state_keys_unchanged(self):
+        self.assertEqual(set(self.observe()), {
+            "actuators", "devices", "events", "health", "mode", "now", "occupancy", "privacy", "rules", "running",
+            "scenario", "score", "sensors", "session", "settings", "vision_input", "vision_last_seen", "vision_source"})
+
     def test_clock_regression_is_rejected_and_restart_closes_unfinished_session(self):
         self.observe(3)
         session_id = self.engine.session["id"]
@@ -500,7 +527,7 @@ class EngineTests(unittest.TestCase):
         restarted = FocusGuardEngine(self.store, mode="hardware", now=self.now + 10)
         self.assertIsNone(restarted.session)
         self.assertEqual(self.store.get_session(session_id)["end_reason"], "gateway_restart")
-        self.assertEqual(restarted.settings["posture_warning_seconds"], 3)
+        self.assertEqual(restarted.settings.posture_warning_seconds, 3)
 
 
 if __name__ == "__main__":

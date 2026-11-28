@@ -70,7 +70,7 @@ class MqttBridge:
             return
         with self.engine.lock:
             controls = dict(self.engine.actuators)
-            config = {k: v for k, v in self.engine.settings.items() if k not in {"cloud_ai_consent"}}
+            config = self.engine.settings.model_dump(exclude={"cloud_ai_consent"})
         config_json = json.dumps(config, sort_keys=True)
         if config_json != self.last_config:
             self.client.publish("focusguard/config", config_json, qos=1, retain=True)
@@ -255,7 +255,7 @@ class SummaryService:
             if not session:
                 raise KeyError("Session not found")
             stats = self.engine.session_aggregates(session)
-            consent = self.engine.settings["cloud_ai_consent"] and allow_cloud
+            consent = self.engine.settings.cloud_ai_consent and allow_cloud
         text = self.local_summary(stats)
         source = "local"
         sent = False
@@ -269,7 +269,7 @@ class SummaryService:
                 client = boto3.client("bedrock-runtime", region_name=os.getenv("AWS_REGION", "us-east-1"), config=Config(connect_timeout=3, read_timeout=20, retries={"total_max_attempts": 1}))
                 # Consent is checked again immediately before the external call.
                 with self.engine.lock:
-                    if not self.engine.settings["cloud_ai_consent"]:
+                    if not self.engine.settings.cloud_ai_consent:
                         raise PermissionError("Consent revoked")
                 sent = True
                 result = client.converse(modelId=self.model, system=[{"text": "You are FocusGuard's study desk assistant. In at most 120 words, summarize only the supplied aggregate statistics and offer 2 practical ergonomic or environmental suggestions. Never infer mental focus or medical outcomes. Missing values are unknown. Do not invent measurements."}], messages=[{"role": "user", "content": [{"text": json.dumps(stats)}]}], inferenceConfig={"maxTokens": 250, "temperature": .2})

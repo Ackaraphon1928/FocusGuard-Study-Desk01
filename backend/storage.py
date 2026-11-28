@@ -3,11 +3,15 @@
 import json
 import sqlite3
 import threading
+from collections.abc import Mapping
 from pathlib import Path
+from typing import cast
+
+from .models import EventRecord, JsonObject, SamplePoint, SessionRecord
 
 
 class Store:
-    def __init__(self, path: str = ":memory:"):
+    def __init__(self, path: str = ":memory:") -> None:
         if path != ":memory:":
             Path(path).parent.mkdir(parents=True, exist_ok=True)
         self.connection = sqlite3.connect(path, check_same_thread=False)
@@ -24,61 +28,61 @@ class Store:
                 CREATE INDEX IF NOT EXISTS events_ts ON events(ts);
             """)
 
-    def settings(self):
+    def settings(self) -> JsonObject:
         with self.lock:
             row = self.connection.execute("SELECT data FROM settings WHERE id=1").fetchone()
-        return json.loads(row[0]) if row else {}
+        return cast(JsonObject, json.loads(row[0])) if row else {}
 
-    def save_settings(self, settings):
+    def save_settings(self, settings: Mapping[str, object]) -> None:
         with self.lock, self.connection:
             self.connection.execute("INSERT INTO settings VALUES(1,?) ON CONFLICT(id) DO UPDATE SET data=excluded.data", (json.dumps(settings),))
 
-    def sample(self, timestamp, mode, session_id, data):
+    def sample(self, timestamp: float, mode: str, session_id: str | None, data: SamplePoint) -> None:
         with self.lock, self.connection:
             self.connection.execute("INSERT INTO samples(ts,mode,session_id,data) VALUES(?,?,?,?)", (timestamp, mode, session_id, json.dumps(data)))
 
-    def save_session(self, session, timestamp):
+    def save_session(self, session: SessionRecord, timestamp: float) -> None:
         with self.lock, self.connection:
             self.connection.execute("INSERT INTO sessions VALUES(?,?,?) ON CONFLICT(id) DO UPDATE SET data=excluded.data", (session["id"], timestamp, json.dumps(session)))
 
-    def save_event(self, event, timestamp):
+    def save_event(self, event: EventRecord, timestamp: float) -> None:
         with self.lock, self.connection:
             self.connection.execute("INSERT INTO events VALUES(?,?,?)", (event["id"], timestamp, json.dumps(event)))
 
-    def history(self, since=0.0, limit=10000, mode=None):
+    def history(self, since: float = 0.0, limit: int = 10000, mode: str | None = None) -> list[SamplePoint]:
         with self.lock:
             rows = self.connection.execute("SELECT data FROM (SELECT ts,data FROM samples WHERE ts>=? AND (? IS NULL OR mode=?) ORDER BY ts DESC LIMIT ?) ORDER BY ts", (since, mode, mode, limit)).fetchall()
-        return [json.loads(row[0]) for row in rows]
+        return [cast(SamplePoint, json.loads(row[0])) for row in rows]
 
-    def sessions(self, limit=200, mode=None):
+    def sessions(self, limit: int = 200, mode: str | None = None) -> list[SessionRecord]:
         with self.lock:
             rows = self.connection.execute("SELECT data FROM sessions WHERE (? IS NULL OR json_extract(data,'$.mode')=?) ORDER BY ts DESC LIMIT ?", (mode, mode, limit)).fetchall()
-        return [json.loads(row[0]) for row in rows]
+        return [cast(SessionRecord, json.loads(row[0])) for row in rows]
 
-    def get_session(self, session_id):
+    def get_session(self, session_id: str) -> SessionRecord | None:
         with self.lock:
             row = self.connection.execute("SELECT data FROM sessions WHERE id=?", (session_id,)).fetchone()
-        return json.loads(row[0]) if row else None
+        return cast(SessionRecord, json.loads(row[0])) if row else None
 
-    def events(self, limit=200, mode=None):
+    def events(self, limit: int = 200, mode: str | None = None) -> list[EventRecord]:
         with self.lock:
             rows = self.connection.execute("SELECT data FROM events WHERE (? IS NULL OR json_extract(data,'$.mode')=?) ORDER BY ts DESC, rowid DESC LIMIT ?", (mode, mode, limit)).fetchall()
-        return [json.loads(row[0]) for row in rows]
+        return [cast(EventRecord, json.loads(row[0])) for row in rows]
 
-    def latest_event_cursor(self):
+    def latest_event_cursor(self) -> int:
         with self.lock:
-            return self.connection.execute("SELECT COALESCE(MAX(rowid),0) FROM events").fetchone()[0]
+            return cast(int, self.connection.execute("SELECT COALESCE(MAX(rowid),0) FROM events").fetchone()[0])
 
-    def events_after(self, cursor=0, limit=500):
+    def events_after(self, cursor: int = 0, limit: int = 500) -> list[tuple[int, EventRecord]]:
         """Ordered internal outbox cursor; public event IDs remain opaque UUIDs."""
         with self.lock:
             rows = self.connection.execute("SELECT rowid,data FROM events WHERE rowid>? ORDER BY rowid LIMIT ?", (cursor, limit)).fetchall()
-        return [(row[0], json.loads(row[1])) for row in rows]
+        return [(cast(int, row[0]), cast(EventRecord, json.loads(row[1]))) for row in rows]
 
-    def prune(self, before):
+    def prune(self, before: float) -> None:
         with self.lock, self.connection:
             self.connection.execute("DELETE FROM samples WHERE ts<?", (before,))
 
-    def close(self):
+    def close(self) -> None:
         with self.lock:
             self.connection.close()

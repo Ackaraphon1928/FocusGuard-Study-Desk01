@@ -252,6 +252,7 @@ insufficient coverage yields `UNAVAILABLE` and `total: null`. See the [score des
 | occupancy_end_minutes | 15 | 0.5–240 |
 | sensor_stale_seconds | 15 | 2–300 |
 | noise_warning_dbfs | -20 (provisional) | -90–0 dBFS; revisit after re-baselining the uncalibrated microphone |
+| quiet_dbfs | -50 (provisional) | -90–0 dBFS, must be below noise_warning_dbfs; the noise score is full at or below it and falls to 0 over 30 dB |
 | confidence_min | 0.6 | 0.1–1 |
 | auto_session | true | boolean |
 | adaptive_reminders | true | boolean |

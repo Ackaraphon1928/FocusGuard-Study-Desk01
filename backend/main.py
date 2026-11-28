@@ -156,7 +156,7 @@ class Runtime:
                 session_id = event.get("session_id")
                 session = self.store.get_session(session_id) if session_id else None
                 if session and not session.get("summary") and session_id not in self.summary_tasks:
-                    allow_cloud = bool(self.engine.settings["cloud_ai_consent"] and self.summary.model)
+                    allow_cloud = bool(self.engine.settings.cloud_ai_consent and self.summary.model)
                     task = asyncio.create_task(self._automatic_summary(session_id, allow_cloud))
                     self.summary_tasks[session_id] = task
                     task.add_done_callback(lambda finished, key=session_id: self.summary_tasks.pop(key, None))
@@ -176,7 +176,7 @@ class Runtime:
 
     def state(self):
         state = self.engine.state(time.time())
-        state["health"].update(mqtt="demo" if self.engine.mode == "demo" else self.mqtt.status, influxdb=self.influx.status, ai="consent_required" if not self.engine.settings["cloud_ai_consent"] else self.summary.last_status, service="running" if not self.last_error else "degraded")
+        state["health"].update(mqtt="demo" if self.engine.mode == "demo" else self.mqtt.status, influxdb=self.influx.status, ai="consent_required" if not self.engine.settings.cloud_ai_consent else self.summary.last_status, service="running" if not self.last_error else "degraded")
         state["health"]["influx_pending"] = len(self.influx.pending)
         state["health"]["influx_dropped"] = self.influx.dropped
         state["health"]["chair"] = self.chair.status
@@ -383,11 +383,11 @@ def create_app(db_path=None, mode=None, background=True, frontend_dir=None, visi
 
     @application.get("/api/settings")
     async def settings():
-        return dict(runtime().engine.settings)
+        return runtime().engine.settings.model_dump()
 
     @application.patch("/api/settings")
     async def patch_settings(changes: dict[str, Any]):
-        return runtime().engine.patch_settings(changes, time.time())
+        return runtime().engine.patch_settings(changes, time.time()).model_dump()
 
     @application.post("/api/control")
     async def control(data: ControlRequest):
