@@ -8,13 +8,12 @@ by its length, so image scale and in-plane head roll do not create pitch cues.
 from __future__ import annotations
 
 import math
-from typing import Any, cast
+from typing import TypeGuard, cast
 
-from .subject import is_landmark
+from .records import ClassifierRecord, Landmarks, is_landmark
 
-# Landmark and evidence dicts keep the dashboard's camelCase wire shape; their
-# values are checked at runtime (finite numbers) rather than by static type.
-Record = dict[str, Any]
+# Landmark fields are validated (finite, in range) before they are indexed.
+# pyright: reportTypedDictNotRequiredAccess=false
 
 
 HEAD_BOW_FIELDS = ("noseEarPitchRatio", "eyeEarPitchRatio", "mouthPitchRatio", "headRollDeg", "noseOffsetRatio",
@@ -25,14 +24,14 @@ MIN_MOUTH_PITCH_CHANGE = .12
 MAX_ROLL_CHANGE_DEG = 15
 
 
-def _finite(value: object) -> bool:
+def _finite(value: object) -> TypeGuard[float]:
     return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
 
 
-def validate_head_bow(raw: Any) -> Record:
+def validate_head_bow(raw: object) -> ClassifierRecord:
     """Validate and copy numeric face evidence for optional saved calibration."""
-    # Untrusted input: the dict check below runs on the raw value, then it is read as a Record.
-    payload = cast(Record, raw)
+    # Untrusted input: the dict check below runs on the raw value, then it is read as a ClassifierRecord.
+    payload = cast(ClassifierRecord, raw)
     limits = {"noseEarPitchRatio": (-.5, 1.1), "eyeEarPitchRatio": (-.6, .7), "mouthPitchRatio": (.05, 1.2),
               "headRollDeg": (-90, 90), "noseOffsetRatio": (-.45, .45),
               "eyeOffsetRatio": (-.25, .25), "mouthOffsetRatio": (-.3, .3), "eyeSpanRatio": (.2, 1),
@@ -46,23 +45,21 @@ def validate_head_bow(raw: Any) -> Record:
     return {key: payload[key] for key in HEAD_BOW_FIELDS}
 
 
-def extract_head_bow(raw_points: Any, width: Any, height: Any) -> Record | None:
+def extract_head_bow(raw_points: object, width: float, height: float) -> ClassifierRecord | None:
     """Return reliable seven-point face geometry, without estimating shoulders."""
     if (not all(_finite(value) and value > 0 for value in (width, height))
-            or not isinstance(raw_points, (list, tuple)) or len(cast(list[Any], raw_points)) < 11):
+            or not isinstance(raw_points, (list, tuple)) or len(cast(list[object], raw_points)) < 11):
         return None
-    points = cast(list[Any], raw_points)
+    points = cast(Landmarks, raw_points)
     required = (0, 2, 5, 7, 8, 9, 10)
     qualities: list[float] = []
     for index in required:
         point = points[index]
         if not is_landmark(point):
             return None
-        x: Any = point.get("x")
-        y: Any = point.get("y")
-        visibility: Any = point.get("visibility", 0)
-        presence: Any = point.get("presence", 1)
-        if (not all(_finite(value) for value in (x, y, visibility, presence))
+        x, y = point.get("x"), point.get("y")
+        visibility, presence = point.get("visibility", 0), point.get("presence", 1)
+        if (not (_finite(x) and _finite(y) and _finite(visibility) and _finite(presence))
                 or not 0 <= x <= 1 or not 0 <= y <= 1
                 or not .75 <= visibility <= 1 or not .75 <= presence <= 1
                 or ("z" in point and not _finite(point["z"]))):
@@ -100,7 +97,7 @@ def extract_head_bow(raw_points: Any, width: Any, height: Any) -> Record | None:
         return None
 
 
-def pronounced_head_bow(current: Any, baseline: Any) -> bool:
+def pronounced_head_bow(current: object, baseline: object) -> bool:
     """Require corroborating, personally relative face changes; never infer GOOD.
 
     Body geometry must take precedence at the caller. These signals identify a

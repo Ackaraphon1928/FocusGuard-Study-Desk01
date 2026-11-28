@@ -7,44 +7,37 @@ participate in selection; raw detection counts remain available to diagnostics.
 from __future__ import annotations
 
 import math
-from typing import Any, TypeGuard, cast
+from typing import TypeGuard, cast
 
-# Landmarks keep the dashboard's wire shape: dicts of x/y/z/visibility/presence.
-Landmark = dict[str, Any]
-Landmarks = list[Landmark]
-Subject = dict[str, Any]
+from .records import Landmarks, Subject, is_landmark, is_record
 
+# Landmarks are validated (finite, in range) by _finite and the range checks
+# before their fields are indexed, which pyright cannot see.
+# pyright: reportTypedDictNotRequiredAccess=false
 
 MIN_SHOULDER_DOMINANCE = 1.5
 
 
-def is_landmark(value: object) -> TypeGuard[Landmark]:
-    """Narrow untrusted decoded data to a landmark dict; its fields are checked by the callers."""
-    return isinstance(value, dict)
-
-
-def _finite(value: object) -> bool:
+def _finite(value: object) -> TypeGuard[float]:
     return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
 
 
-def _core_point(point: Any) -> bool:
+def _core_point(point: object) -> bool:
     if not is_landmark(point):
         return False
-    x: Any = point.get("x")
-    y: Any = point.get("y")
-    visibility: Any = point.get("visibility", 0)
-    presence: Any = point.get("presence", 1)
-    return (all(_finite(v) for v in (x, y, visibility, presence))
+    x, y = point.get("x"), point.get("y")
+    visibility, presence = point.get("visibility", 0), point.get("presence", 1)
+    return (_finite(x) and _finite(y) and _finite(visibility) and _finite(presence)
             and 0 <= x <= 1 and 0 <= y <= 1 and .6 <= visibility <= 1 and .5 <= presence <= 1
             and math.sqrt(visibility * presence) >= .6
             and ("z" not in point or _finite(point["z"])))
 
 
-def _raw_core_span(raw_points: Any, width: Any, height: Any) -> float | None:
+def _raw_core_span(raw_points: object, width: float, height: float) -> float | None:
     """Recognize a competing visible body even when confidence has collapsed."""
-    if not isinstance(raw_points, (list, tuple)) or len(cast(list[Any], raw_points)) < 13:
+    if not isinstance(raw_points, (list, tuple)) or len(cast(Landmarks, raw_points)) < 13:
         return None
-    points = cast(list[Any], raw_points)
+    points = cast(Landmarks, raw_points)
     if not all(is_landmark(points[index])
                and all(_finite(points[index].get(k)) and 0 <= points[index][k] <= 1 for k in ("x", "y"))
                for index in (0, 11, 12)):
@@ -61,16 +54,16 @@ def _raw_core_span(raw_points: Any, width: Any, height: Any) -> float | None:
     return span
 
 
-def _shoulder_span(raw_points: Any, width: Any, height: Any) -> float | None:
-    if not isinstance(raw_points, (list, tuple)) or len(cast(list[Any], raw_points)) < 13:
+def _shoulder_span(raw_points: object, width: float, height: float) -> float | None:
+    if not isinstance(raw_points, (list, tuple)) or len(cast(Landmarks, raw_points)) < 13:
         return None
-    points = cast(list[Any], raw_points)
+    points = cast(Landmarks, raw_points)
     if not all(_core_point(points[index]) for index in (0, 11, 12)):
         return None
     return _raw_core_span(points, width, height)
 
 
-def select_subject(poses: list[Landmarks], width: Any, height: Any) -> Subject:
+def select_subject(poses: list[Landmarks], width: float, height: float) -> Subject:
     """Choose only an unambiguous, reliable foreground upper body.
 
     A single pose is left to the classifier's full front/side geometry checks.
@@ -85,7 +78,7 @@ def select_subject(poses: list[Landmarks], width: Any, height: Any) -> Subject:
         return {"index": None, "ambiguous": False, "detected": 0, "reason": "no_person"}
     if count == 1:
         return {"index": 0, "ambiguous": False, "detected": 1, "reason": "single_person"}
-    ambiguous = {"index": None, "ambiguous": True, "detected": count, "reason": "multiple_people"}
+    ambiguous: Subject = {"index": None, "ambiguous": True, "detected": count, "reason": "multiple_people"}
     if not all(_finite(v) and v > 0 for v in (width, height)):
         return ambiguous
     candidates = [(span, index) for index, points in enumerate(poses)
@@ -109,9 +102,9 @@ def select_subject(poses: list[Landmarks], width: Any, height: Any) -> Subject:
     return {"index": selected_index, "ambiguous": False, "detected": count, "reason": reason}
 
 
-def subject_ambiguous(result: Any, detected_people: int) -> bool:
+def subject_ambiguous(result: dict[str, object], detected_people: int) -> bool:
     """Use explicit selection ambiguity, with compatibility for older adapters."""
-    subject: Any = result.get("subject")
-    if is_landmark(subject) and isinstance(subject.get("ambiguous"), bool):
+    subject = result.get("subject")
+    if is_record(subject) and isinstance(subject.get("ambiguous"), bool):
         return bool(subject["ambiguous"])
     return detected_people > 1

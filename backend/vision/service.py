@@ -13,7 +13,7 @@ from pathlib import Path
 from queue import Empty, SimpleQueue
 from threading import Condition, Event, RLock, Thread, current_thread
 import time
-from typing import Any, Protocol, TypeAlias, TypedDict, cast
+from typing import Protocol, TypeAlias, TypedDict, cast
 
 import numpy as np
 from numpy.typing import NDArray
@@ -28,6 +28,7 @@ from .model import ensure_model
 from .calibration import load_calibration, save_calibration
 from .pan_subject import choose_subject, subject_center_x, tracking_error
 from .posture import PostureClassifier
+from .records import ClassifierLike, ClassifierRecord
 from .subject import subject_ambiguous
 from .browser_frames import decode_jpeg, validate_jpeg
 from .tracker import PanTracker, TrackerOutput
@@ -39,9 +40,6 @@ _CONNECTIONS = ((0, 7), (0, 8), (7, 11), (8, 12), (11, 12), (11, 13),
                 (23, 25), (25, 27), (24, 26), (26, 28))
 _MAX_READ_MISSES = 10  # consecutive empty reads before the camera counts as disconnected
 
-# The classifier modules are typed in a later task, so a raw classifier result is
-# the one place values stay Any. State and metadata are JsonObject.
-ClassifierRecord: TypeAlias = dict[str, Any]
 Landmarks: TypeAlias = list[list[dict[str, float]]]
 RGBFrame: TypeAlias = NDArray[np.uint8]
 
@@ -55,20 +53,6 @@ class PoseInference(Protocol):
     def detect(self, rgb: RGBFrame, timestamp_ms: int) -> PoseLandmarks: ...
 
     def close(self) -> None: ...
-
-
-class _Classifier(Protocol):
-    """The slice of PostureClassifier the worker uses."""
-
-    def update(self, frame: ClassifierRecord) -> ClassifierRecord: ...
-
-    def start_calibration(self) -> None: ...
-
-    def set_view(self, view: str) -> None: ...
-
-    def export_calibration(self) -> ClassifierRecord: ...
-
-    def load_calibration(self, payload: ClassifierRecord) -> None: ...
 
 
 CameraFactory: TypeAlias = Callable[[int, str], FrameSource]
@@ -90,8 +74,8 @@ def _section(record: ClassifierRecord, key: str) -> ClassifierRecord:
     return cast(ClassifierRecord, value) if isinstance(value, dict) else {}
 
 
-def _new_classifier(view: str) -> _Classifier:
-    return cast(_Classifier, PostureClassifier(view=view))
+def _new_classifier(view: str) -> ClassifierLike:
+    return cast(ClassifierLike, PostureClassifier(view=view))
 
 
 def unavailable_metadata() -> JsonObject:

@@ -9,15 +9,15 @@ from __future__ import annotations
 import math
 from copy import deepcopy
 from statistics import median
-from typing import Any, cast
+from typing import cast
 
-from .subject import Landmark, Landmarks, is_landmark, select_subject
+from .records import ClassifierRecord, Landmark, Landmarks, Subject, is_record
+from .subject import select_subject
 from .head_bow import HEAD_BOW_FIELDS, extract_head_bow, pronounced_head_bow, validate_head_bow
 
-# Geometry, baselines and results keep the dashboard's camelCase wire shape. Their
-# values are validated numerically at runtime, so the records are typed loosely.
-Record = dict[str, Any]
-Frame = dict[str, Any]
+# Geometry, baselines and results are ClassifierRecord (the declared typing exception).
+# Landmark fields are validated (finite, in range) before they are indexed.
+# pyright: reportTypedDictNotRequiredAccess=false
 
 MIN_VISIBILITY = 0.6
 MAX_FRAME_GAP_MS = 1_500
@@ -56,7 +56,7 @@ def _upper_reliability(point: Landmark) -> float:
 
 
 def _midpoint(a: Landmark, b: Landmark) -> Landmark:
-    return {k: (a[k] + b[k]) / 2 for k in ("x", "y", "z")}
+    return {"x": (a["x"] + b["x"]) / 2, "y": (a["y"] + b["y"]) / 2, "z": (a["z"] + b["z"]) / 2}
 
 
 def _image(point: Landmark, width: float, height: float) -> Landmark:
@@ -76,7 +76,7 @@ def _world_point(point: Landmark | None) -> bool:
                 and _reliability(point) >= MIN_VISIBILITY)
 
 
-def _upper_depth(points: Landmarks, world: Landmarks | None, width: float, height: float) -> Record:
+def _upper_depth(points: Landmarks, world: Landmarks | None, width: float, height: float) -> ClassifierRecord:
     """Shoulder-relative neck geometry; neither coordinate origin is camera distance.
 
     World shoulders remain useful when the hips are hidden. Normalized z has
@@ -88,9 +88,9 @@ def _upper_depth(points: Landmarks, world: Landmarks | None, width: float, heigh
     if world and all(_world_point(_point(world, i)) for i in required):
         sources.append(("world", [world[i] for i in required]))
     if all(_finite(points[i].get("z")) and abs(points[i]["z"]) < 5 for i in required):
-        sources.append(("normalized", [dict(points[i], y=points[i]["y"] * height / width) for i in required]))
+        sources.append(("normalized", [{**points[i], "y": points[i]["y"] * height / width} for i in required]))
     for source, (nose, left, right) in sources:
-        span = math.sqrt(sum((left[k] - right[k]) ** 2 for k in ("x", "y", "z")))
+        span = math.sqrt((left["x"] - right["x"]) ** 2 + (left["y"] - right["y"]) ** 2 + (left["z"] - right["z"]) ** 2)
         if not (0.15 <= span <= 0.8 if source == "world" else 0.08 <= span <= 1.5):
             continue
         shoulder = _midpoint(left, right)
@@ -104,7 +104,7 @@ def _upper_depth(points: Landmarks, world: Landmarks | None, width: float, heigh
             "neckInclinationDeg": None, "neckDepthSource": None}
 
 
-def _upper_geometry(points: Landmarks, width: float, height: float, world: Landmarks | None = None) -> Record | None:
+def _upper_geometry(points: Landmarks, width: float, height: float, world: Landmarks | None = None) -> ClassifierRecord | None:
     required = (0, 11, 12)
     if not all(_in_frame(_point(points, i), upper=True) and _upper_reliability(points[i]) >= MIN_VISIBILITY for i in required):
         return None
@@ -153,7 +153,7 @@ def _upper_geometry(points: Landmarks, width: float, height: float, world: Landm
 
 
 def extract_pose_geometry(landmarks: Landmarks, width: float, height: float, view: str = "front",
-                          world_landmarks: Landmarks | None = None) -> Record:
+                          world_landmarks: Landmarks | None = None) -> ClassifierRecord:
     """Extract reliable, aspect-corrected geometry; do not invent cropped hips."""
     if not _finite(width) or not _finite(height) or width <= 0 or height <= 0:
         return {"geometry": None, "reason": "invalid_frame"}
@@ -162,7 +162,7 @@ def extract_pose_geometry(landmarks: Landmarks, width: float, height: float, vie
     upper = _upper_geometry(landmarks, width, height, world_landmarks)
     head_bow = extract_head_bow(landmarks, width, height) if view == "front" else None
 
-    def upper_fallback() -> Record:
+    def upper_fallback() -> ClassifierRecord:
         if upper is None:
             return {"geometry": None, "reason": "invalid_geometry"}
         return {"geometry": {
@@ -212,7 +212,8 @@ def extract_pose_geometry(landmarks: Landmarks, width: float, height: float, vie
         world_nose = world_landmarks[0]
         world_shoulder = _midpoint(world_landmarks[11], world_landmarks[12]) if view == "front" else world_landmarks[side[1]]
         world_hip = _midpoint(world_landmarks[23], world_landmarks[24]) if view == "front" else world_landmarks[side[2]]
-        world_torso = math.sqrt(sum((world_shoulder[k] - world_hip[k]) ** 2 for k in ("x", "y", "z")))
+        world_torso = math.sqrt((world_shoulder["x"] - world_hip["x"]) ** 2 + (world_shoulder["y"] - world_hip["y"]) ** 2
+                                + (world_shoulder["z"] - world_hip["z"]) ** 2)
         if 0.12 <= world_torso <= 1.2 and world_hip["y"] - world_shoulder["y"] > 0.05:
             forward = (world_hip["z"] - world_shoulder["z"]) / world_torso
             neck_forward = (world_shoulder["z"] - world_nose["z"]) / world_torso
@@ -220,7 +221,7 @@ def extract_pose_geometry(landmarks: Landmarks, width: float, height: float, vie
                 forward = neck_forward = None
             else:
                 confidence = min(confidence, *(_reliability(world_landmarks[i]) for i in world_indices))
-    geometry = {
+    geometry: ClassifierRecord = {
         "trackingMode": "full_body", "headHeightRatio": head_height,
         "headOffsetRatio": (nose["x"] - shoulder["x"]) / torso,
         "torsoAngleDeg": torso_angle, "shoulderAngleDeg": shoulder_angle,
@@ -296,7 +297,7 @@ class TemporalPosture:
         return self.current
 
 
-def _upper_baseline(samples: list[Record]) -> Record | None:
+def _upper_baseline(samples: list[ClassifierRecord]) -> ClassifierRecord | None:
     if not samples:
         return None
     result = {k: median(s[k] for s in samples) for k in ("shoulderSpanRatio", "headHeightRatio", "headOffsetRatio", "shoulderAngleDeg", "confidence")}
@@ -316,7 +317,7 @@ def _upper_baseline(samples: list[Record]) -> Record | None:
     return result
 
 
-def _baseline_from(samples: list[Record]) -> Record:
+def _baseline_from(samples: list[ClassifierRecord]) -> ClassifierRecord:
     result = {k: median(s[k] for s in samples) for k in ("headHeightRatio", "headOffsetRatio", "torsoAngleDeg", "shoulderAngleDeg", "confidence")}
     for key in ("forwardRatio", "neckForwardRatio"):
         values = [s[key] for s in samples if s[key] is not None]
@@ -332,7 +333,7 @@ def _baseline_from(samples: list[Record]) -> Record:
     return result
 
 
-def _stable_against(sample: Record, baseline: Record) -> bool:
+def _stable_against(sample: ClassifierRecord, baseline: ClassifierRecord) -> bool:
     if sample.get("upperBody") and baseline.get("upperBody"):
         a, b = sample["upperBody"], baseline["upperBody"]
         return (abs(a["shoulderAngleDeg"] - b["shoulderAngleDeg"]) <= 8
@@ -348,7 +349,7 @@ def _stable_against(sample: Record, baseline: Record) -> bool:
             and all(sample[k] is None or baseline[k] is None or abs(sample[k] - baseline[k]) <= 0.12 for k in ("forwardRatio", "neckForwardRatio")))
 
 
-def _classify_upper(current: Record, baseline: Record) -> str:
+def _classify_upper(current: ClassifierRecord, baseline: ClassifierRecord) -> str:
     shoulder_scale = current["shoulderSpanRatio"] / baseline["shoulderSpanRatio"]
     height_drop = baseline["headHeightRatio"] - current["headHeightRatio"]
     comparable = current["faceReference"] is not None and current["faceReference"] == baseline["faceReference"]
@@ -404,7 +405,7 @@ def _classify_upper(current: Record, baseline: Record) -> str:
 class PostureClassifier:
     """Personal calibration, geometry rules and temporal smoothing in one place.
 
-    Frame/result dictionaries retain the dashboard's camelCase wire protocol.
+    ClassifierRecord/result dictionaries retain the dashboard's camelCase wire protocol.
     Call ``start_calibration`` only while deliberately sitting upright.
     """
 
@@ -418,13 +419,13 @@ class PostureClassifier:
 
     def reset(self) -> None:
         self.calibration_status = "needed"
-        self.samples: list[Record] = []
-        self.baseline: Record | None = None
+        self.samples: list[ClassifierRecord] = []
+        self.baseline: ClassifierRecord | None = None
         self.calibration_started_at: float | None = None
         self.last_timestamp: float | None = None
         self.last_reliable_at: float | None = None
         self.collection_interrupted = False
-        self.subject: Record = {"index": None, "ambiguous": False, "detected": 0, "reason": "no_person"}
+        self.subject: Subject = {"index": None, "ambiguous": False, "detected": 0, "reason": "no_person"}
         self.temporal.reset()
 
     def start_calibration(self) -> None:
@@ -438,27 +439,27 @@ class PostureClassifier:
             self.view = view
             self.reset()
 
-    def export_calibration(self) -> Record:
+    def export_calibration(self) -> ClassifierRecord:
         """Return only numeric neutral geometry, never images or landmarks."""
         if self.calibration_status != "ready" or self.baseline is None:
             raise ValueError("Calibration is not ready")
         return {"schema": "focusguard.pose-calibration.v1", "view": self.view,
                 "observations": max(self.required_frames, len(self.samples)), "baseline": deepcopy(self.baseline)}
 
-    def load_calibration(self, raw: Any) -> None:
+    def load_calibration(self, raw: object) -> None:
         """Restore a validated baseline for an unchanged camera/person setup.
 
         Legacy Pi ear-based calibrations are intentionally incompatible. A new
         setup must collect a fresh upright baseline rather than silently reuse
         geometry computed by different rules.
         """
-        payload = cast(Record, raw)
+        payload = cast(ClassifierRecord, raw)
         if not isinstance(raw, dict) or payload.get("schema") != "focusguard.pose-calibration.v1" or payload.get("view") != self.view:
             raise ValueError("Calibration schema/view mismatch; recalibrate upright")
-        baseline: Any = payload.get("baseline")
+        baseline = payload.get("baseline")
         numeric = ("headHeightRatio", "headOffsetRatio", "torsoAngleDeg", "shoulderAngleDeg", "confidence")
         optional = ("forwardRatio", "neckForwardRatio")
-        if not is_landmark(baseline) or not all(_finite(baseline.get(k)) for k in numeric):
+        if not is_record(baseline) or not all(_finite(baseline.get(k)) for k in numeric):
             raise ValueError("Calibration has missing or nonfinite geometry")
         if not all(k in baseline and (baseline[k] is None or _finite(baseline[k])) for k in optional):
             raise ValueError("Calibration has invalid depth geometry")
@@ -466,12 +467,12 @@ class PostureClassifier:
                 or baseline.get("forwardSource") not in ("world", "image-plane", "unavailable")
                 or not MIN_VISIBILITY <= baseline["confidence"] <= 1):
             raise ValueError("Calibration has invalid tracking metadata")
-        clean: Record = {k: baseline[k] for k in (*numeric, *optional, "trackingMode", "forwardSource")}
-        upper: Any = baseline.get("upperBody")
+        clean: ClassifierRecord = {k: baseline[k] for k in (*numeric, *optional, "trackingMode", "forwardSource")}
+        upper = baseline.get("upperBody")
         if upper is not None:
             required = ("shoulderSpanRatio", "headHeightRatio", "headOffsetRatio", "shoulderAngleDeg", "confidence")
             optional_upper = ("faceSpanRatio", "headRollDeg", "headPitchRatio", "facePitchRatio")
-            if (not is_landmark(upper) or not all(_finite(upper.get(k)) for k in required)
+            if (not is_record(upper) or not all(_finite(upper.get(k)) for k in required)
                     or upper["shoulderSpanRatio"] <= 0 or not MIN_VISIBILITY <= upper["confidence"] <= 1
                     or upper.get("faceReference") not in (None, "ears", "eyes")
                     or not all(k in upper and (upper[k] is None or _finite(upper[k])) for k in optional_upper)
@@ -503,7 +504,7 @@ class PostureClassifier:
         self.baseline = clean
         self.calibration_status = "ready"
 
-    def _result(self, candidate: str, frame: Frame, geometry: Record | None, reason: str) -> Record:
+    def _result(self, candidate: str, frame: ClassifierRecord, geometry: ClassifierRecord | None, reason: str) -> ClassifierRecord:
         if candidate == "UNKNOWN" and reason not in ("cropped_pose", "unreliable_landmarks", "invalid_geometry"):
             self.temporal.reset()
         posture = self.temporal.update(candidate, frame["timestampMs"])
@@ -528,7 +529,7 @@ class PostureClassifier:
             self.calibration_started_at = self.last_reliable_at = None
             self.collection_interrupted = False
 
-    def update(self, frame: Frame) -> Record:
+    def update(self, frame: ClassifierRecord) -> ClassifierRecord:
         timestamp = frame["timestampMs"]
         self.subject = select_subject(frame["landmarks"], frame["width"], frame["height"])
         if not _finite(timestamp):
@@ -546,7 +547,7 @@ class PostureClassifier:
         if self.subject["ambiguous"] or self.subject["index"] is None:
             self._clear_collection()
             return self._result("UNKNOWN", frame, None, "multiple_people")
-        worlds: Any = frame.get("worldLandmarks") or []
+        worlds = cast(list[Landmarks], frame.get("worldLandmarks") or [])
         index = self.subject["index"]
         extracted = extract_pose_geometry(frame["landmarks"][index], frame["width"], frame["height"], self.view,
                                            worlds[index] if len(worlds) > index else None)
@@ -555,9 +556,9 @@ class PostureClassifier:
             # A pronounced, personally calibrated head bow can remain directly
             # observable when shoulders crop out. This path never infers GOOD,
             # forward lean, torso geometry or a baseline from facial points.
-            if self.view == "front" and self.calibration_status == "ready" and cast(Record, self.baseline).get("headBow") is not None:
+            if self.view == "front" and self.calibration_status == "ready" and cast(ClassifierRecord, self.baseline).get("headBow") is not None:
                 head_bow = extract_head_bow(frame["landmarks"][index], frame["width"], frame["height"])
-                if head_bow is not None and pronounced_head_bow(head_bow, cast(Record, self.baseline)["headBow"]):
+                if head_bow is not None and pronounced_head_bow(head_bow, cast(ClassifierRecord, self.baseline)["headBow"]):
                     head_geometry = {"trackingMode": "head_only", "headBow": head_bow,
                                      "headHeightRatio": None, "headOffsetRatio": None,
                                      "torsoAngleDeg": None, "shoulderAngleDeg": None,
@@ -586,7 +587,7 @@ class PostureClassifier:
                 self.calibration_status = "ready"
             reason = "calibration_unstable" if unstable else "calibration_complete" if self.baseline else "calibrating"
             return self._result("UNKNOWN", frame, geometry, reason)
-        baseline = cast(Record, self.baseline)
+        baseline = cast(ClassifierRecord, self.baseline)
         if (self.view == "front" and (geometry["trackingMode"] == "upper_body" or baseline["trackingMode"] == "upper_body")
                 and geometry.get("upperBody") and baseline.get("upperBody")):
             return self._result(_classify_upper(geometry["upperBody"], baseline["upperBody"]), frame, geometry, "tracking_upper_body")
