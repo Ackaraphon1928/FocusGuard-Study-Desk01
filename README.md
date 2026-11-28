@@ -83,7 +83,7 @@ Node.js provides the standard frontend development and build runtime. FastAPI ke
 
 ## Hardware and full local stack
 
-For camera and GPIO deployment, use **64-bit Raspberry Pi OS Bookworm and Python 3.11**. The backend and Pi gateway use separate uv environments with ARM64-compatible vision pins. The gateway loads its own `raspberry_pi/.env`. The hardware guide covers USB and CSI cameras, GPIO permissions, and MQTT configuration. [Raspberry Pi setup](docs/HARDWARE.md)
+For camera and GPIO deployment, use **64-bit Raspberry Pi OS Bookworm and Python 3.11**. The backend runs there with ARM64-compatible vision pins and owns the camera; the former `raspberry_pi/` gateway has been removed and a replacement for the Pi sensors and outputs is pending. The hardware guide covers USB and CSI cameras, GPIO permissions, and MQTT configuration. [Raspberry Pi setup](docs/HARDWARE.md)
 
 To start Mosquitto, InfluxDB, Grafana, and the app with Docker:
 
@@ -112,7 +112,7 @@ From the checkout root:
 
 ```sh
 uv run --project backend --locked python -m unittest discover -s tests -v
-uv run --project backend --locked python -m compileall -q backend raspberry_pi evaluation infrastructure
+uv run --project backend --locked python -m compileall -q backend evaluation infrastructure
 npm --prefix frontend run typecheck
 npm --prefix frontend run lint
 npm --prefix frontend test
@@ -132,8 +132,6 @@ The software demo and integrations are implemented. Physical sensor accuracy, Ra
 ```text
 frontend/           React / TypeScript / Tailwind dashboard, Node build, component tests
 backend/            API, shared Python vision, rules, journal, MQTT/Influx/Bedrock
-esp32/              Node B firmware + shared configuration
-raspberry_pi/       Shared-vision gateway adapter, I2C sensors, GPIO outputs
 infrastructure/     Compose stack, credentials setup, MQTT, Grafana provisioning
 evaluation/         Metrics CLI, synthetic example, latency capture, protocol
 tests/              Deterministic behavior and integration checks

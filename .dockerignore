@@ -10,7 +10,6 @@
 **/config.h
 backend/data
 infrastructure/secrets
-raspberry_pi/models
 backend/vision/models
 evaluation/results
 .tools

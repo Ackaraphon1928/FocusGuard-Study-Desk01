@@ -33,7 +33,7 @@ def ensure_model(path: str | Path | None = None, *, download: bool = False) -> P
     """Validate an explicit path or reuse an existing verified project model.
 
     Runtime callers never set download=True. The CLI is the deliberate network
-    step; existing frontend/Pi assets can be reused without another download.
+    step; an existing frontend asset can be reused without another download.
     """
     configured = Path(path).expanduser() if path is not None else configured_path("POSE_MODEL")
     if configured is not None:
@@ -42,8 +42,7 @@ def ensure_model(path: str | Path | None = None, *, download: bool = False) -> P
             return verify_model(target)
     else:
         target = DEFAULT_MODEL
-        for candidate in (target, ROOT / "raspberry_pi/models/pose_landmarker_lite.task",
-                          ROOT / "frontend/public/vision/pose_landmarker_lite.task"):
+        for candidate in (target, ROOT / "frontend/public/vision/pose_landmarker_lite.task"):
             if candidate.is_file():
                 return verify_model(candidate)
         if not download:

@@ -55,26 +55,7 @@ The model and Docker images require an initial download. After installation, cor
 
 Use the native Raspberry Pi OS setup for Picamera2 and libcamera. Linux USB capture in a container requires explicit device passthrough such as `/dev/video0`, permissions and a validated container camera stack. For a Windows webcam, use the native PC camera setup. [PC camera guide](PC_CAMERA.md)
 
-## Connect ESP32 boards
-
-Install PlatformIO Core or the VS Code PlatformIO extension. Copy `esp32/shared/config.example.h` to `esp32/shared/config.h` and set the Wi-Fi SSID/password, server LAN address and each board's MQTT credentials. This ignored file is the only place firmware credentials belong. Build/upload Node B:
-
-```powershell
-pio run -d esp32/node_b
-pio run -d esp32/node_b -t upload --upload-port COM6
-```
-
-Use the actual serial port on your system. ADC1 pins avoid ESP32 Wi-Fi contention with ADC2. PIR ignores motion during its initial 60-second stabilization period.
-
-### Microphone reference calibration
-
-1. Keep microphone gain fixed. Place the reference sound meter and Node B microphone close to one another and expose both to a steady sound level. Open the Node B serial monitor and check that `clipped` is false.
-2. With both reference settings still commented out, record the median `rms_adc` across several publish intervals and the corresponding sound meter reading. Set `SOUND_REFERENCE_RMS` to that median and `SOUND_REFERENCE_DB` to the matching dB reading in Node B's `config.h`. Reflash the node.
-3. Repeat at a second level and check the result against the meter. The firmware estimates dB using `reference dB + 20 × log10(current RMS / reference RMS)`. The estimate follows the microphone and reference setup. It has no frequency weighting or certification. An unconfigured, zero-signal, or clipped window leaves `noise_db` unavailable. `SOUND_RMS_FULL_SCALE` only affects the legacy `noise_level` used for fallback warnings.
-
-Microphone samples stay on the ESP32. MQTT carries numeric levels.
-
-### Smart Chair
+## Smart Chair
 
 Chair occupancy and movement come from the Smart Chair, not from FocusGuard firmware. Follow the Smart Chair repository's `README.md` and `docs/` to provision, flash and run the chair, its ESP32-S3 gateway and the Pi bridge (`python -m chair_mqtt.service`). Facts that matter to FocusGuard:
 
@@ -89,33 +70,33 @@ Node B firmware sends current readings once per second, retries Wi-Fi/MQTT with 
 
 Use 64-bit Raspberry Pi OS Bookworm and its system Python 3.11 for the pinned camera stack. In Raspberry Pi Imager, choose the 64-bit Bookworm (Legacy) image. Install uv, then set the checkout path in each shell. The commands can run from any directory. [Raspberry Pi OS images](https://www.raspberrypi.com/software/operating-systems/) · [Install uv](https://docs.astral.sh/uv/getting-started/installation/)
 
+> **Pi gateway removed.** The former `raspberry_pi/` gateway (BME280/BH1750 sensors, lamp/fan/buzzer GPIO and an alternative camera owner) has been deleted. A new Pi-side process for the DHT11, I2S microphone, buzzer and pan servo is pending. Until it exists, hardware mode receives no environment telemetry and no actuator acknowledgements; the backend owns the camera, and the Smart Chair bridge (`python -m chair_mqtt.service`, from the Smart Chair repository) is the only other Pi service.
+
 ```bash
 export FOCUSGUARD_DIR="$HOME/focusguard" # Replace with the absolute checkout path.
 sudo apt update
-sudo apt install python3-venv libgl1 libglib2.0-0 libportaudio2 i2c-tools
-cp -n "$FOCUSGUARD_DIR/raspberry_pi/.env.example" "$FOCUSGUARD_DIR/raspberry_pi/.env"
+sudo apt install python3-venv libgl1 libglib2.0-0 libportaudio2
 cp -n "$FOCUSGUARD_DIR/backend/.env.example" "$FOCUSGUARD_DIR/backend/.env"
 ```
 
-The gateway uses `raspberry_pi/.venv` and reads `raspberry_pi/.env`. The API uses `backend/.venv` and reads `backend/.env`. Edit the MQTT host and credentials separately for each process. Use the gateway account for the Pi and the backend account for the API if broker authentication is enabled. In the API configuration, set `FOCUSGUARD_MODE=hardware`, `MQTT_ENABLED=true` and `MQTT_HOST` to your broker's address. Choose a single owner for the physical camera using Option A or B below.
+The API uses `backend/.venv` and reads `backend/.env`. Use the backend account if broker authentication is enabled. Set `FOCUSGUARD_MODE=hardware`, `MQTT_ENABLED=true` and `MQTT_HOST` to your broker's address.
 
-For a CSI camera, install Picamera2 with apt and create the camera owner's environment before its first sync. Use `camera_project=backend` for Option A or `camera_project=raspberry_pi` for Option B. If the camera owner's existing environment was created without system packages, recreate that environment with the same command. Set `CAMERA_BACKEND=picamera2` in the camera owner's `.env`. [Raspberry Pi Picamera2 manual](https://pip-assets.raspberrypi.com/categories/659-raspberry-pi-high-quality-camera/documents/RP-008156-DS-7-picamera2-manual.pdf)
+For a CSI camera, install Picamera2 with apt and create the backend environment with system packages before its first sync. If the existing environment was created without system packages, recreate it with the same command. Set `CAMERA_BACKEND=picamera2` in `backend/.env`. [Raspberry Pi Picamera2 manual](https://pip-assets.raspberrypi.com/categories/659-raspberry-pi-high-quality-camera/documents/RP-008156-DS-7-picamera2-manual.pdf)
 
 ```bash
 sudo apt install python3-picamera2
-camera_project=raspberry_pi
-uv venv --python /usr/bin/python3 --system-site-packages "$FOCUSGUARD_DIR/$camera_project/.venv"
+uv venv --python /usr/bin/python3 --system-site-packages "$FOCUSGUARD_DIR/backend/.venv"
 ```
 
-Use `CAMERA_BACKEND=opencv` for USB cameras. Frames are processed in Python memory. The direct backend can stream a local MJPEG debug preview when explicitly enabled.
+Use `CAMERA_BACKEND=opencv` for USB cameras. Frames are processed in Python memory. The backend can stream a local MJPEG debug preview when explicitly enabled.
 
 The project pins Pi OS Bookworm 64-bit/Python 3.11 to `mediapipe==0.10.18`, NumPy `1.26.4` and OpenCV `4.10.0.84`; that MediaPipe release provides a [CPython 3.11 ARM64 wheel](https://pypi.org/project/mediapipe/0.10.18/#files). Desktop dependencies use MediaPipe `0.10.32`. Both use the [Tasks PoseLandmarker API](https://developers.google.com/edge/mediapipe/solutions/vision/pose_landmarker/python) and the shared `backend/vision/posture.py` classifier. Revalidate package/wheel compatibility before changing OS or Python versions.
 
-Pi 5 has a [VideoCore VII GPU](https://www.raspberrypi.com/products/raspberry-pi-5/). Its presence does not establish that a particular Python MediaPipe package supports acceleration on that GPU. CPU is the default and the standalone gateway explicitly uses CPU. The direct backend accepts `VISION_DELEGATE=gpu` or `auto`, attempts initialization and logs CPU fallback when unavailable. Inspect the actual delegate and benchmark the target Pi; no Pi CPU/GPU throughput measurements are supplied.
+Pi 5 has a [VideoCore VII GPU](https://www.raspberrypi.com/products/raspberry-pi-5/). Its presence does not establish that a particular Python MediaPipe package supports acceleration on that GPU. CPU is the default. The backend accepts `VISION_DELEGATE=gpu` or `auto`, attempts initialization and logs CPU fallback when unavailable. Inspect the actual delegate and benchmark the target Pi; no Pi CPU/GPU throughput measurements are supplied.
 
-The explicit model setup commands verify the versioned Lite `.task` model against SHA256 `59929e1d1ee95287735ddd833b19cf4ac46d29bc7afddbbf6753c459690d574a`. Each command uses its project's configured `POSE_MODEL` path. The gateway resolves relative paths in its `.env` from `raspberry_pi/`.
+The explicit model setup command verifies the versioned Lite `.task` model against SHA256 `59929e1d1ee95287735ddd833b19cf4ac46d29bc7afddbbf6753c459690d574a` and uses the configured `POSE_MODEL` path.
 
-### Option A: API owns the Pi camera
+### Run the API with the Pi camera
 
 This uses the same Python camera controls, calibration and diagnostics as the PC demo. Build or deploy `frontend/dist` using the frontend setup. Set `VISION_AUTOSTART=true`, `CAMERA_VIEW=front`, and `CAMERA_INDEX=0` in `backend/.env` for unattended capture. Set `CALIBRATION_FILE=data/calibration.json` to persist your upright baseline across restarts, then calibrate from the dashboard. Autostart applies in hardware mode. [Frontend setup](../frontend/README.md)
 
@@ -125,47 +106,9 @@ uv run --project "$FOCUSGUARD_DIR/backend" --locked --no-dev --extra vision pyth
 uv run --project "$FOCUSGUARD_DIR/backend" --locked --no-dev --extra vision uvicorn backend.main:app --host 127.0.0.1 --port 8000
 ```
 
-Run sensors and actuators in a second terminal. Set `FOCUSGUARD_DIR` there as well:
-
-```bash
-uv sync --project "$FOCUSGUARD_DIR/raspberry_pi" --locked --python /usr/bin/python3
-uv run --project "$FOCUSGUARD_DIR/raspberry_pi" --locked focusguard-pi --no-vision
-```
-
 The dashboard's debug preview is opt-in; normal status responses contain derived labels/geometry without image or landmark arrays. Stop capture to release the camera. See [Python camera controls](PC_CAMERA.md).
 
-### Option B: gateway owns the Pi camera
-
-Set `VISION_AUTOSTART=false` in `backend/.env`. Build or deploy `frontend/dist` as in Option A. Start the API in hardware mode with MQTT enabled, then run the Pi gateway to publish vision metadata:
-
-```bash
-# API terminal
-uv sync --project "$FOCUSGUARD_DIR/backend" --locked --python /usr/bin/python3 --no-dev
-uv run --project "$FOCUSGUARD_DIR/backend" --locked --no-dev uvicorn backend.main:app --host 127.0.0.1 --port 8000
-
-# Gateway terminal
-uv sync --project "$FOCUSGUARD_DIR/raspberry_pi" --locked --python /usr/bin/python3 --extra vision
-uv run --project "$FOCUSGUARD_DIR/raspberry_pi" --locked focusguard-pi-download-model
-uv run --project "$FOCUSGUARD_DIR/raspberry_pi" --locked --extra vision focusguard-pi --calibrate
-```
-
-Use `CAMERA_SOURCE=0` or `/dev/video0` in `raspberry_pi/.env` for USB, and set the intended `CAMERA_VIEW`. Add `--preview` when a local Pi display is available. This route uses the same posture classifier as Option A.
-
 To open the dashboard on another computer while the Pi API stays on loopback, run `ssh -N -L 8000:127.0.0.1:8000 <user>@<pi-host>` on that computer, then open `http://127.0.0.1:8000` in its browser.
-
-For gateway calibration, sit upright and stay still for at least 30 reliable observations spanning 1.2 seconds. Front view accepts reliable head/shoulder evidence with hidden hips. The numeric median baseline is saved in `raspberry_pi/calibration.json` with schema `focusguard.pose-calibration.v1` and the selected view. `--calibrate` replaces it deliberately; compatible saved calibration is otherwise restored. Old ear-based files or a different view trigger a warning and fresh calibration. Recalibrate after changing camera/person setup. The rules and confidence gates remain prototype engineering heuristics.
-
-```bash
-# Record numeric metadata for later manual ground-truth labeling.
-uv run --project "$FOCUSGUARD_DIR/raspberry_pi" --locked --extra vision focusguard-pi --metrics-csv "$FOCUSGUARD_DIR/evaluation/capture.csv"
-# Bring up one component at a time.
-uv run --project "$FOCUSGUARD_DIR/raspberry_pi" --locked focusguard-pi --no-vision --no-actuators
-uv run --project "$FOCUSGUARD_DIR/raspberry_pi" --locked --extra vision focusguard-pi --no-sensors --no-actuators --preview
-```
-
-Sensor read errors trigger independent retries. The gateway reports an unplugged camera as `vision_available=false, posture=UNKNOWN` and retries every two seconds. Missing required head/shoulder evidence and multiple people become UNKNOWN; hidden hips alone do not block Front tracking. Logs show posture, candidate, reason, people, reliability, calibration progress, FPS and inference milliseconds on transitions and about every two seconds. Numeric logs omit frames and landmarks. Short stable-label filtering precedes the backend's sustained-warning duration. Loss of a component leaves other components running and reports its failed health state.
-
-GPIO commands require an ID, a timezone-aware `expires_at`, finite `lamp_percent` within 0–100, and boolean `fan`/`buzzer`. The Pi rejects retained, duplicate, malformed and expired commands. A beep lasts about 180 ms with a local five-second minimum gap. The backend refreshes commands every three seconds. If commands stop for ten seconds, all GPIO outputs switch off; shutdown also switches them off. An acknowledgement is published after GPIO application, so the UI and evaluation can distinguish a command from a hardware acknowledgement.
 
 ## MQTT topics
 
@@ -186,13 +129,12 @@ Commands are QoS 1 without retain; snapshots are current QoS 0 metadata; availab
 
 Keep ports local for software-only use. If you're using the bundled Mosquitto service, set `FOCUSGUARD_DIR` as above and run `python3 "$FOCUSGUARD_DIR/infrastructure/setup.py"` once. Before connecting real boards over LAN:
 
-1. Create `infrastructure/secrets/` and a Mosquitto password file with users `gateway`, `nodeB`, `backend`. (The Smart Chair bridge uses its own MQTT 5 broker settings; see `docs/MQTT_BRIDGE_SERVICE.md` in the Smart Chair repository.) The supplied ACL restricts each publisher. Use Mosquitto's interactive password utility; passwords never appear in shell arguments:
+1. Create `infrastructure/secrets/` and a Mosquitto password file with users `gateway` and `backend`. (The Smart Chair bridge uses its own MQTT 5 broker settings; see `docs/MQTT_BRIDGE_SERVICE.md` in the Smart Chair repository.) The supplied ACL restricts each publisher. Use Mosquitto's interactive password utility; passwords never appear in shell arguments:
 
    ```sh
    secrets_dir="$FOCUSGUARD_DIR/infrastructure/secrets"
    mkdir -p "$secrets_dir"
    docker run --rm -it -v "$secrets_dir:/secrets" eclipse-mosquitto:2.0.20 mosquitto_passwd -c /secrets/mosquitto-passwords gateway
-   docker run --rm -it -v "$secrets_dir:/secrets" eclipse-mosquitto:2.0.20 mosquitto_passwd /secrets/mosquitto-passwords nodeB
    docker run --rm -it -v "$secrets_dir:/secrets" eclipse-mosquitto:2.0.20 mosquitto_passwd /secrets/mosquitto-passwords backend
    ```
 
@@ -205,7 +147,7 @@ Keep ports local for software-only use. If you're using the bundled Mosquitto se
      -f "$FOCUSGUARD_DIR/infrastructure/compose.auth.yaml" up --build -d
    ```
 
-4. For the native uv deployment, use the same Compose command with `up -d mosquitto` to start just the broker. Set its `backend` account in `backend/.env` and its `gateway` account in `raspberry_pi/.env`. Set matching per-device credentials in ESP32 `config.h` and reflash. Permit inbound TCP1883 from the intended LAN devices. For a broker outside a trusted local network, configure TLS and use a TLS-capable firmware transport.
+4. For the native uv deployment, use the same Compose command with `up -d mosquitto` to start just the broker. Set its `backend` account in `backend/.env` and the `gateway` account in the replacement Pi gateway's configuration once it exists. Permit inbound TCP1883 from the intended LAN devices. For a broker outside a trusted local network, configure TLS and use a TLS-capable firmware transport.
 
 AWS Bedrock is optional: set `BEDROCK_MODEL_ID`, `AWS_REGION` and an AWS credential chain with permission to invoke that model. Docker can receive temporary AWS environment credentials from your local environment; do not commit them. Enable aggregate sharing in the dashboard and request a session summary. A local summary remains available if credentials, model access or internet fail. Raw imagery/audio is not part of the summary request.
 

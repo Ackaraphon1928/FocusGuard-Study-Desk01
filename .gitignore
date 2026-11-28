@@ -16,9 +16,7 @@ backend/data/
 *.sqlite3-shm
 *.sqlite3-wal
 infrastructure/secrets/
-raspberry_pi/models/
 backend/vision/models/
-raspberry_pi/calibration.json
 evaluation/results/
 evaluation/capture*.csv
 .pio/

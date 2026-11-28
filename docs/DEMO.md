@@ -41,20 +41,14 @@ Open **Devices & network** to inspect the six MQTT topic roles and source freshn
 
 ## Switch to real hardware
 
-Follow [HARDWARE.md](HARDWARE.md) for the wiring, PlatformIO configuration, and Raspberry Pi requirements. The Pi vision adapter targets 64-bit Python 3.11 and requires the downloaded MediaPipe model. Its preview stays local. Useful entry points are:
+Follow [HARDWARE.md](HARDWARE.md) for the wiring and Raspberry Pi requirements. The Pi vision adapter targets 64-bit Python 3.11 and requires the downloaded MediaPipe model. Its preview stays local. Useful entry points are:
 
 ```sh
 python infrastructure/setup.py
 docker compose --env-file infrastructure/.env -f infrastructure/compose.yaml up --build -d
-pio run -d esp32/node_b
 ```
 
-The PlatformIO command compiles the Node B firmware. Flash it using the hardware guide. The Smart Chair firmware and its Pi bridge are built and run from the [Smart Chair repository](https://github.com/Okumans/chair) (see its README); FocusGuard does not yet consume chair data in hardware mode because the `chair_mqtt` adapter is pending. After installing the Raspberry Pi dependencies and configuring `raspberry_pi/.env`, run from `raspberry_pi/`:
-
-```sh
-uv run --locked focusguard-pi-download-model
-uv run --locked --extra vision focusguard-pi --calibrate --preview --metrics-csv ../evaluation/capture.csv
-```
+The Smart Chair firmware and its Pi bridge are built and run from the [Smart Chair repository](https://github.com/Okumans/chair) (see its README); FocusGuard does not yet consume chair data in hardware mode because the `chair_mqtt` adapter is pending. Run the backend with the Pi camera as described in the hardware guide. The former `raspberry_pi/` gateway has been removed; a replacement for the DHT11, I2S microphone, buzzer and servo is pending.
 
 The local stack exposes the app at port 8000, Grafana at port 3001, and InfluxDB at port 8086. Broker/API ports initially bind to loopback; follow the guide's authenticated LAN setup before connecting remote nodes. Start the broker, configure the backend integration, flash the Node B publisher, then run gateway environment acquisition, pose estimation, and the actuator adapter. Keep broker credentials out of committed files.
 
