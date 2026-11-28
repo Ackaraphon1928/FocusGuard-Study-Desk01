@@ -51,6 +51,7 @@ from chair_mqtt import (
     SensorEvent,
     SensorState,
     SQLiteStorage,
+    SQLiteTransaction,
     StateHandler,
     StateSync,
 )
@@ -98,7 +99,7 @@ class ClientLike(Protocol):
     @property
     def ready(self) -> bool: ...
 
-    def on_event(self, callback: EventHandler) -> EventHandler: ...
+    def on_event(self, callback: EventHandler[SQLiteTransaction]) -> EventHandler[SQLiteTransaction]: ...
 
     def on_state(self, callback: StateHandler) -> StateHandler: ...
 
@@ -110,7 +111,7 @@ class ClientLike(Protocol):
 
     def on_command_error(self, callback: CommandErrorHandler) -> CommandErrorHandler: ...
 
-    async def start(self) -> Any: ...
+    async def start(self) -> object: ...
 
     async def stop(self) -> None: ...
 
@@ -299,7 +300,7 @@ class ChairAdapter:
         return connected and self.bridge_online is not False
 
     # -------------------------------------------------------------- handlers
-    async def handle_event(self, event: SensorEvent, transaction: Any) -> None:
+    async def handle_event(self, event: SensorEvent, transaction: SQLiteTransaction) -> None:
         # Feeding the in-memory engine is idempotent and never raises: raising
         # here would roll the fact back and leave it redelivered forever.
         del transaction  # FocusGuard keeps no chair tables; the library stores the fact.

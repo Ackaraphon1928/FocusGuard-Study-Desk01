@@ -200,16 +200,17 @@ wheels = [
 
 [[package]]
 name = "chair-mqtt"
-version = "1.1.0"
-source = { url = "https://github.com/Okumans/chair/releases/download/v1.1/chair_mqtt-1.1.0-py3-none-any.whl" }
+version = "1.2.0"
+source = { url = "https://github.com/Okumans/chair/releases/download/v1.2/chair_mqtt-1.2.0-py3-none-any.whl" }
 dependencies = [
     { name = "jsonschema" },
     { name = "paho-mqtt" },
     { name = "pydantic" },
     { name = "pyserial" },
+    { name = "typing-extensions" },
 ]
 wheels = [
-    { url = "https://github.com/Okumans/chair/releases/download/v1.1/chair_mqtt-1.1.0-py3-none-any.whl", hash = "sha256:088a39ba9cedcee00103f4800f224e947efbf7e31bbe4de7a444c9f305aa8958" },
+    { url = "https://github.com/Okumans/chair/releases/download/v1.2/chair_mqtt-1.2.0-py3-none-any.whl", hash = "sha256:7ed093084c222658e4bbec3e619436defd05543a65a025454b3cbb42b5ae3c0f" },
 ]
 
 [package.metadata]
@@ -218,6 +219,7 @@ requires-dist = [
     { name = "paho-mqtt", specifier = ">=2.1,<3" },
     { name = "pydantic", specifier = ">=2.12,<3" },
     { name = "pyserial", specifier = ">=3.5,<4" },
+    { name = "typing-extensions", specifier = ">=4.12,<5" },
 ]
 
 [[package]]
@@ -385,7 +387,7 @@ dev = [
 requires-dist = [
     { name = "anyio", specifier = ">=4,<5" },
     { name = "boto3", specifier = ">=1.35,<2" },
-    { name = "chair-mqtt", url = "https://github.com/Okumans/chair/releases/download/v1.1/chair_mqtt-1.1.0-py3-none-any.whl" },
+    { name = "chair-mqtt", url = "https://github.com/Okumans/chair/releases/download/v1.2/chair_mqtt-1.2.0-py3-none-any.whl" },
     { name = "fastapi", specifier = ">=0.115,<1" },
     { name = "mediapipe", marker = "python_full_version < '3.13' and platform_machine == 'aarch64' and sys_platform == 'linux' and extra == 'vision'", specifier = "==0.10.18" },
     { name = "mediapipe", marker = "(platform_machine != 'aarch64' and extra == 'vision') or (sys_platform != 'linux' and extra == 'vision')", specifier = "==0.10.32" },
