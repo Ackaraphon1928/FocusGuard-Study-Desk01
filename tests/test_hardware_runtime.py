@@ -37,6 +37,17 @@ class FakeSensor:
         self.closed = True
 
 
+class PlainServo:
+    """A servo stand-in that is not a LoggingServo."""
+
+    busy_until = 0.0
+
+    def pulse(self, speed, seconds): ...
+    def brake(self): ...
+    def release(self): ...
+    def close(self): ...
+
+
 class Clock:
     def __init__(self, t=100.0):
         self.t = t
@@ -154,15 +165,6 @@ class HardwareRuntimeTests(unittest.TestCase):
         self.assertIsNone(runtime.tracker)
 
     def test_tracking_enabled_on_real_servo(self):
-        # A non-Logging servo stands in for the real PWM servo.
-        class PlainServo:
-            busy_until = 0.0
-
-            def pulse(self, speed, seconds): ...
-            def brake(self): ...
-            def release(self): ...
-            def close(self): ...
-
         runtime, *_ = make_runtime(servo=PlainServo())
         self.assertTrue(runtime.snapshot()["tracking"]["enabled"])
         self.assertIsNotNone(runtime.tracker)
@@ -178,6 +180,39 @@ class HardwareRuntimeTests(unittest.TestCase):
         self.assertFalse(build({"HARDWARE_PROFILE": "pi", "PAN_TRACKING": "1"}).snapshot()["tracking"]["enabled"])
         with self.assertRaises(ValueError):
             build({"HARDWARE_PROFILE": "pi", "PAN_TRACKING": "maybe"})
+
+    def test_from_env_real_servo_default_on_and_override_off(self):
+        def build(env):
+            hardware = Hardware("pi", ScriptedFrameSource([]), PlainServo(), LoggingBuzzer())
+            with patch.object(factory, "build_hardware", return_value=hardware):
+                return HardwareRuntime.from_env(env)
+
+        self.assertTrue(build({"HARDWARE_PROFILE": "pi"}).snapshot()["tracking"]["enabled"])
+        self.assertTrue(build({"HARDWARE_PROFILE": "pi", "PAN_TRACKING": "1"}).snapshot()["tracking"]["enabled"])
+        off = build({"HARDWARE_PROFILE": "pi", "PAN_TRACKING": "0"})
+        self.assertFalse(off.snapshot()["tracking"]["enabled"])
+        self.assertIsNone(off.tracker)
+
+    def test_rejected_reading_does_not_stop_other_sensors(self):
+        runtime, _, _, mic, _ = make_runtime()
+        mic.values = {"noise_dbfs": 5.0}
+        runtime.workers["mic"].poll_once()
+        runtime.workers["dht11"].poll_once()
+        with self.assertLogs("backend.hardware_runtime", "WARNING"):
+            self.assertTrue(runtime.pump(self.engine, 1_000_000.0))
+        self.assertIn("pi_environment", self.engine.sources)
+        self.assertNotIn("pi_audio", self.engine.sources)
+
+    def test_stale_reading_is_not_reingested_after_mode_switch(self):
+        runtime, _, _, _, clock = make_runtime()
+        runtime.start()
+        runtime.workers["dht11"].poll_once()
+        runtime.sync_mode("hardware")
+        runtime.sync_mode("demo")
+        clock.t = 100.0 + self.engine.settings.sensor_stale_seconds + 1
+        self.assertFalse(runtime.pump(self.engine, 1_000_000.0))
+        self.assertNotIn("pi_environment", self.engine.sources)
+        runtime.stop()
 
     def test_workers_run_only_in_hardware_mode(self):
         runtime, _, dht, *_ = make_runtime()

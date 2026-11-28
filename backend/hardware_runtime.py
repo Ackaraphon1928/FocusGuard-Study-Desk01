@@ -153,13 +153,19 @@ class HardwareRuntime:
                 if reading is None or not reading.ok or self._seen.get(name) == reading.captured_at:
                     continue
                 self._seen[name] = reading.captured_at
+                if self._clock() - reading.captured_at > engine.settings.sensor_stale_seconds:
+                    continue  # a reading kept across a mode switch is never re-ingested as fresh
                 source, keys = _SENSOR_FEEDS[name]
-                engine.ingest_internal(
-                    source,
-                    {key: reading.values.get(key) for key in keys},
-                    now,
-                    captured=self._captured_epoch(reading),
-                )
+                try:
+                    engine.ingest_internal(
+                        source,
+                        {key: reading.values.get(key) for key in keys},
+                        now,
+                        captured=self._captured_epoch(reading),
+                    )
+                except ValueError as exc:
+                    log.warning("engine rejected %s reading: %s", name, exc)
+                    continue
                 fed = True
         return fed
 
