@@ -397,7 +397,7 @@ class HealthState(TypedDict):
     vision: str
 
 
-class EngineState(TypedDict):
+class _StateBase(TypedDict):
     mode: str
     vision_source: str
     vision_input: str | None
@@ -415,5 +415,26 @@ class EngineState(TypedDict):
     settings: JsonObject
     rules: list[RuleStatus]
     privacy: PrivacyState
+
+
+class EngineState(_StateBase):
     health: HealthState
+
+
+class RuntimeHealthState(HealthState):
+    """The engine's health plus the runtime-level gauges added by ``Runtime.state``."""
+
+    service: str
+    influx_pending: int
+    influx_dropped: int
+    chair: str
+
+
+class RuntimeState(_StateBase):
+    """``EngineState`` plus the runtime-owned sections of ``/api/state``."""
+
+    health: RuntimeHealthState
+    chair: JsonObject
+    hardware: HardwareSnapshot
+    vision_runtime: JsonObject
 

@@ -5,8 +5,13 @@ and browser-supplied labels, landmarks or timestamps are never accepted here.
 """
 from __future__ import annotations
 
+import importlib
 from io import BytesIO
+from typing import Any, cast
 import warnings
+
+import numpy as np
+from numpy.typing import NDArray
 
 
 MAX_JPEG_BYTES = 512 * 1024
@@ -17,7 +22,7 @@ MAX_PIXELS = MAX_WIDTH * MAX_HEIGHT
 
 def validate_jpeg(data: bytes) -> tuple[int, int]:
     """Return JPEG header dimensions without decoding a raster."""
-    if not isinstance(data, bytes):
+    if not isinstance(cast(object, data), bytes):
         raise ValueError("A binary JPEG frame is required.")
     if not 4 <= len(data) <= MAX_JPEG_BYTES:
         raise ValueError(f"JPEG frames must be at most {MAX_JPEG_BYTES} bytes.")
@@ -41,14 +46,16 @@ def validate_jpeg(data: bytes) -> tuple[int, int]:
     return width, height
 
 
-def decode_jpeg(data: bytes, dimensions: tuple[int, int]):
+def decode_jpeg(data: bytes, dimensions: tuple[int, int]) -> NDArray[np.uint8]:
     """Decode an already checked frame to the canonical OpenCV BGR array."""
-    import cv2
-    import numpy as np
-    frame = cv2.imdecode(np.frombuffer(data, dtype=np.uint8), cv2.IMREAD_COLOR | cv2.IMREAD_IGNORE_ORIENTATION)
+    # cv2 is an optional vision extra without stubs in the type-check environment.
+    cv2: Any = importlib.import_module("cv2")
+    # numpy's frombuffer stub leaves its buffer parameter Unknown, so call it through Any.
+    encoded: NDArray[np.uint8] = cast(Any, np).frombuffer(data, dtype=np.uint8)
+    frame: Any = cv2.imdecode(encoded, cv2.IMREAD_COLOR | cv2.IMREAD_IGNORE_ORIENTATION)
     if frame is None or frame.ndim != 3 or frame.shape[2] != 3:
         raise ValueError("The camera JPEG could not be decoded.")
     height, width = frame.shape[:2]
     if (width, height) != dimensions or width > MAX_WIDTH or height > MAX_HEIGHT or width * height > MAX_PIXELS:
         raise ValueError("Decoded camera frame dimensions differ from the bounded JPEG header.")
-    return frame
+    return cast(NDArray[np.uint8], frame)

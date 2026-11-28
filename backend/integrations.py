@@ -160,7 +160,7 @@ class InfluxWriter:
         fields: list[str] = []
         for key in (
             "score", "score_coverage_percent", "occupancy_input", "noise_dbfs", *GYRO_AXES,
-            "temperature_c", "humidity_percent", "fps",
+            "temperature_c", "humidity_percent", "lux_estimate", "fps",
             "vision_confidence", "session_seconds",
         ):
             value = point.get(key)

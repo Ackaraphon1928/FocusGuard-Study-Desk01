@@ -76,18 +76,20 @@ SensorMessage = StateSync | SeatEvent | CommandResult | MovementBatch
 class EngineLike(Protocol):
     """The part of ``FocusGuardEngine`` the adapter uses."""
 
-    lock: AbstractContextManager[Any]
+    @property
+    def lock(self) -> AbstractContextManager[Any]: ...
+
     mode: str
     last_step: float
 
     def ingest_internal(
-        self, source: str, payload: Mapping[str, float | int | None], now: float, *,
+        self, source: str, payload: Mapping[str, object], now: float, *,
         captured: float | None = None, valid_until: float | None = None,
-    ) -> dict[str, Any]: ...
+    ) -> object: ...
 
     def clear_internal(self, source: str) -> None: ...
 
-    def step(self, now: float, telemetry: Mapping[str, Any] | None = None) -> dict[str, Any] | None: ...
+    def step(self, now: float, telemetry: Mapping[str, object] | None = None) -> Mapping[str, object] | None: ...
 
 
 class ClientLike(Protocol):
@@ -190,7 +192,7 @@ class ChairAdapter:
     def __init__(
         self,
         engine: EngineLike,
-        on_point: Callable[[dict[str, Any]], None],
+        on_point: Callable[[Mapping[str, object]], None],
         client: ClientLike | None,
         settings: ChairSettings | None = None,
         status: ChairStatus | None = None,
@@ -219,7 +221,7 @@ class ChairAdapter:
 
     # ----------------------------------------------------------------- setup
     @classmethod
-    def from_env(cls, engine: EngineLike, on_point: Callable[[dict[str, Any]], None]) -> ChairAdapter:
+    def from_env(cls, engine: EngineLike, on_point: Callable[[Mapping[str, object]], None]) -> ChairAdapter:
         if os.getenv("CHAIR_ENABLED", "false").strip().lower() not in {"1", "true", "yes", "on"}:
             return cls(engine, on_point, None)
         try:

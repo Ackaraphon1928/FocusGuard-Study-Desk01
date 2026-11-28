@@ -50,6 +50,12 @@ class InfluxContractTests(unittest.TestCase):
                       "gyro_x=3.0", "gyro_y=-4.0", "gyro_z=0.0"):
             self.assertIn(field, line)
 
+    def test_influx_line_fields(self):
+        point = {"timestamp": "2026-10-24T00:00:00Z", "mode": "hardware", "lux_estimate": 320.5,
+                 "temperature_c": 24.0}
+        self.assertIn("lux_estimate=320.5", InfluxWriter.line(point))
+        self.assertNotIn("lux_estimate", InfluxWriter.line({**point, "lux_estimate": None}))
+
     def test_conditions_and_events_include_only_known_vision_source_strings(self):
         point = {"timestamp": "2026-10-24T00:00:00Z", "mode": "demo", "posture": "GOOD"}
         event = {**point, "measurement": "desk_events", "event_type": "VISION_SOURCE_CHANGED", "message": "Camera selected."}

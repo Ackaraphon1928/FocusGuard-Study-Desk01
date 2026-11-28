@@ -38,19 +38,6 @@ For the current classifier, evaluate actual `predicted_posture` captures or repl
 
 Use a continuous capture after warm-up at a documented resolution/model/delegate, and report run duration and frame count. `frame_timestamp` must be strictly increasing within one run. Measured processing FPS is `(frames - 1)/(last_timestamp - first_timestamp)`, not the camera's advertised frame rate. Inference duration is measured around `PoseLandmarker.detect_for_video`; it excludes capture and MQTT time. The report gives inference mean, population standard deviation and interpolated p95. Do not combine runs with independently reset clocks into one CSV. Pi 5's GPU does not establish that the installed Python package uses it: record the actual delegate reported by the terminal.
 
-## Real command-to-ack latency
-
-With the real gateway and backend running in hardware mode, the passive collector subscribes to commands and applied-state acknowledgements. It does not send commands or change outputs:
-
-```bash
-python -m evaluation.latency_capture --seconds 60 --output evaluation/latency.csv
-python -m evaluation.evaluate evaluation/latency.csv --output evaluation/results/latency.json
-```
-
-Install `paho-mqtt`/`python-dotenv` or use the backend venv. It loads `backend/.env`; use an account allowed to read both topics (the supplied `backend` ACL allows this). Measurements are based on matching `command_id` and one collector's monotonic clock, avoiding cross-machine clock subtraction. The scope is **the collector observing a broker command to observing the Pi's GPIO acknowledgement** (no acknowledgements arrive until the replacement Pi gateway exists). Network scheduling at the collector can affect this estimate. It does not include upstream sensing/pose inference, sustained-alert dwell, or physical buzzer response time. Commands with no matching ack are not latency samples; record their count and investigate them rather than interpreting missing pairs as zero delay.
-
-For complete end-to-end measurement, use a visible physical stimulus and a camera/logic analyzer sharing one clock, or timestamp sensor publication and physical response with synchronized devices. Document clock synchronization error, configured temporal debounce and deliberate warning duration. Report command transport latency separately from intentionally sustained rule thresholds. A GPIO ack confirms the software output was applied; physically inspect the response too.
-
 ## Success and failure protocol
 
 | Case | Expected behavior | Evidence to capture |

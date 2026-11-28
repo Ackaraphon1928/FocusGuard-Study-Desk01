@@ -25,11 +25,10 @@ from ..hardware.camera.picamera import PiCameraSource
 from ..hardware.factory import camera_settings
 from ..hardware.interfaces import FrameSource, PanServo
 from .model import ensure_model
-# These modules are typed in a later task; their untyped signatures are called through narrow casts below.
-from .calibration import load_calibration, save_calibration  # pyright: ignore[reportUnknownVariableType] -- untyped until the vision modules are annotated
+from .calibration import load_calibration, save_calibration
 from .pan_subject import choose_subject, subject_center_x, tracking_error
 from .posture import PostureClassifier
-from .subject import subject_ambiguous  # pyright: ignore[reportUnknownVariableType] -- untyped until the vision modules are annotated
+from .subject import subject_ambiguous
 from .browser_frames import decode_jpeg, validate_jpeg
 from .tracker import PanTracker, TrackerOutput
 
@@ -76,9 +75,6 @@ CameraFactory: TypeAlias = Callable[[int, str], FrameSource]
 InferenceFactory: TypeAlias = Callable[[Path, str], PoseInference]
 
 
-_subject_ambiguous = cast(Callable[[ClassifierRecord, int], bool], subject_ambiguous)
-
-
 def _valid_camera_index(value: object) -> bool:
     """Callers outside the type system (HTTP) are validated at runtime."""
     return isinstance(value, int) and not isinstance(value, bool) and 0 <= value <= 16
@@ -114,7 +110,7 @@ def _bounded(value: object, maximum: float) -> float:
 def observation_metadata(observation: JsonObject, extras: JsonObject | None = None) -> JsonObject:
     result = _section(observation, "result")
     people = observation.get("people")
-    ambiguous = bool(_subject_ambiguous(result, people if isinstance(people, int) else 0))
+    ambiguous = bool(subject_ambiguous(result, people if isinstance(people, int) else 0))
     reliable = (_section(result, "calibration").get("status") == "ready" and not ambiguous
                 and result["posture"] not in ("UNKNOWN", "NO_PERSON"))
     return {"person_detected": bool(result["personDetected"]), "posture": result["posture"],
@@ -592,7 +588,7 @@ class LocalVisionService:
                     sequence, jpeg, dimensions = pending
                     try:
                         # decode_jpeg yields OpenCV BGR; inference takes RGB.
-                        rgb = _bgr_to_rgb(cast(NDArray[np.uint8], decode_jpeg(jpeg, dimensions)))
+                        rgb = _bgr_to_rgb(decode_jpeg(jpeg, dimensions))
                     except ValueError as error:
                         self._reject_browser_frame(sequence, error)
                         continue

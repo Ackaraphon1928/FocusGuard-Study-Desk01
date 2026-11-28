@@ -175,6 +175,10 @@ class ApiTests(unittest.TestCase):
         telemetry = self.client.get("/api/export?kind=history")
         self.assertIn("noise_dbfs", telemetry.text)
         self.assertNotIn("distance_cm", telemetry.text)
+        header = telemetry.text.splitlines()[0].split(",")
+        self.assertIn("lux_estimate", header)
+        for removed in ("topic", "pressure_hpa", "lux"):
+            self.assertNotIn(removed, header)
         sessions = self.client.get("/api/export?kind=sessions")
         self.assertIn("started_at", sessions.text)
 
