@@ -217,6 +217,21 @@ class SourceObservation:
 # --- Engine records ----------------------------------------------------------
 
 
+class PartStatus(TypedDict):
+    status: Literal["ok", "stand_in", "unavailable", "disabled"]
+    error: str | None
+
+
+class TrackingStatus(TypedDict):
+    enabled: bool
+
+
+class HardwareSnapshot(TypedDict):
+    profile: str
+    parts: dict[str, PartStatus]
+    tracking: TrackingStatus
+
+
 class SensorSnapshot(TypedDict):
     person_detected: bool | None
     posture: PostureLabel

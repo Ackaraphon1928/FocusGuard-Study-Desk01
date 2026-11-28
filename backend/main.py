@@ -21,6 +21,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from .chair import ChairAdapter
 from .config import BACKEND_DIR, configured_path, database_path, load_backend_env
 from .engine import VISION_SOURCE, FocusGuardEngine
+from .hardware_runtime import HardwareRuntime
 from .integrations import InfluxWriter, MqttBridge, SummaryService
 from .storage import Store
 from .logging_config import configure_logging
@@ -77,7 +78,7 @@ class VisionInputRequest(StrictModel):
 
 
 class Runtime:
-    def __init__(self, db_path=None, mode=None, vision_factory=None):
+    def __init__(self, db_path=None, mode=None, vision_factory=None, hardware_factory=None):
         self.store = Store(db_path or database_path())
         self.engine = FocusGuardEngine(self.store, mode=mode or os.getenv("FOCUSGUARD_MODE", "demo"), now=time.time())
         self.mqtt = MqttBridge(self.engine)
@@ -85,6 +86,7 @@ class Runtime:
         self.summary = SummaryService(self.engine)
         # The Smart Chair is reached only through chair_mqtt.ChairClient.
         self.chair = ChairAdapter.from_env(self.engine, self.influx.enqueue)
+        self.hardware = (hardware_factory or HardwareRuntime.from_env)()
         self.tick_count = 0
         self.last_error = None
         self.event_cursor = self.store.latest_event_cursor()
@@ -181,6 +183,7 @@ class Runtime:
         state["health"]["influx_dropped"] = self.influx.dropped
         state["health"]["chair"] = self.chair.status
         state["chair"] = self.chair.snapshot()
+        state["hardware"] = self.hardware.snapshot()
         state["actuator_ack"] = self.mqtt.last_ack
         snapshot = self.vision_input.snapshot()
         state["vision_runtime"] = {key: snapshot[key] for key in ("status", "delegate", "cameraIndex", "view", "previewEnabled")}
@@ -190,6 +193,8 @@ class Runtime:
     async def loop(self):
         while True:
             try:
+                await asyncio.to_thread(self.hardware.sync_mode, self.engine.mode)
+                self.hardware.pump(self.engine, time.time())
                 self.chair.tick(time.time())
                 point = self.engine.step(time.time())
                 if point:
@@ -206,17 +211,19 @@ class Runtime:
             await asyncio.sleep(.25)
 
 
-def create_app(db_path=None, mode=None, background=True, frontend_dir=None, vision_factory=None):
+def create_app(db_path=None, mode=None, background=True, frontend_dir=None, vision_factory=None, hardware_factory=None):
     load_backend_env()
 
     @asynccontextmanager
     async def lifespan(application):
         configure_logging()
-        runtime = Runtime(db_path, mode, vision_factory)
+        runtime = Runtime(db_path, mode, vision_factory, hardware_factory)
         application.state.runtime = runtime
         runtime.mqtt.start()
         runtime.influx.start()
         await runtime.chair.start()
+        runtime.hardware.start()
+        await asyncio.to_thread(runtime.hardware.sync_mode, runtime.engine.mode)
         point = runtime.engine.step(time.time())
         if point:
             runtime.influx.enqueue(point)
@@ -238,6 +245,7 @@ def create_app(db_path=None, mode=None, background=True, frontend_dir=None, visi
                 task.cancel()
                 with suppress(asyncio.CancelledError):
                     await task
+            await asyncio.to_thread(runtime.hardware.stop)
             runtime.mqtt.stop()
             await runtime.chair.stop()
             await runtime.process_events()
@@ -421,7 +429,9 @@ def create_app(db_path=None, mode=None, background=True, frontend_dir=None, visi
             if runtime().engine.mode == "hardware" and data.mode == "demo":
                 runtime().engine.actuators.update(buzzer=False)
                 runtime().mqtt.publish(time.time())
+                runtime().hardware.buzzer_off()
             result = runtime().engine.set_mode(data.mode, time.time())
+            await asyncio.to_thread(runtime().hardware.sync_mode, data.mode)
             if data.mode == "hardware":
                 runtime().chair.resync(time.time())
                 result = runtime().engine.state(time.time())

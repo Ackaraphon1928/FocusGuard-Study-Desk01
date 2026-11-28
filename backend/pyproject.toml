@@ -65,5 +65,5 @@ package-dir = { backend = "." }
 typeCheckingMode = "strict"
 pythonVersion = "3.11"
 extraPaths = [".."]
-include = ["_narrow.py", "models.py", "engine.py", "study_score.py", "storage.py", "config.py", "logging_config.py", "hardware", "vision/tracker.py", "vision/pan_subject.py"]
+include = ["_narrow.py", "models.py", "engine.py", "study_score.py", "storage.py", "config.py", "logging_config.py", "hardware", "hardware_runtime.py", "vision/tracker.py", "vision/pan_subject.py"]
 exclude = ["**/__pycache__", ".venv"]
