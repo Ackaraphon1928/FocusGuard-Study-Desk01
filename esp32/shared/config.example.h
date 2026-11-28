@@ -9,18 +9,10 @@
 #define MQTT_PASSWORD ""
 #define NTP_SERVER "pool.ntp.org"
 
-// ESP32 DevKit / esp32dev: ADC1 remains available while Wi-Fi is enabled.
-#define I2C_SDA 21
-#define I2C_SCL 22
-#define FSR_PIN 34
+// ESP32 DevKit / esp32dev (Node B): ADC1 remains available while Wi-Fi is enabled.
+// The chair is the separate Smart Chair firmware (chair/ submodule), not configured here.
 #define PIR_PIN 27
 #define SOUND_PIN 35
-// Calibrate with your own FSR divider, empty chair and seated user.
-#define FSR_ON_THRESHOLD 900
-#define FSR_OFF_THRESHOLD 650
-// Optional Node A MPU-6050 on the same I2C bus (AD0 low = 0x68; high = 0x69).
-#define ENABLE_MPU6050_GYRO 0
-#define MPU6050_ADDRESS 0x68
 // Legacy relative RMS amplitude scale. Adjust to your microphone module.
 #define SOUND_RMS_FULL_SCALE 450.0f
 #define SOUND_QUIET_THRESHOLD 0.30f

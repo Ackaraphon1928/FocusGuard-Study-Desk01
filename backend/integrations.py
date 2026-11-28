@@ -178,7 +178,7 @@ class InfluxWriter:
         fields = []
         for key in (
             "score", "score_coverage_percent", "occupancy_input", "distance_cm", "lux", "noise_db", "noise_level",
-            "temperature_c", "humidity_percent", *GYRO_AXES, "pressure_hpa", "seat_pressure", "fps",
+            "temperature_c", "humidity_percent", *GYRO_AXES, "pressure_hpa", "fps",
             "vision_confidence", "lamp_percent", "session_seconds",
         ):
             value = point.get(key)
@@ -190,7 +190,7 @@ class InfluxWriter:
             fields.append("vision_source=" + InfluxWriter._quoted(point["vision_source"]))
         if point.get("vision_input") in {"python_backend", "pc_camera"}:
             fields.append("vision_input=" + InfluxWriter._quoted(point["vision_input"]))
-        for key in ["occupied", "seat_occupied", "motion", "person_detected", "vision_available", "fan", "buzzer", "session_active"]:
+        for key in ["occupied", "motion", "person_detected", "vision_available", "fan", "buzzer", "session_active"]:
             value = point.get(key)
             if isinstance(value, bool):
                 fields.append(f"{key}={str(value).lower()}")

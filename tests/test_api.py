@@ -12,7 +12,7 @@ from unittest.mock import Mock, patch
 from fastapi.testclient import TestClient
 from starlette.websockets import WebSocketDisconnect
 
-from backend.engine import iso
+from backend.engine import TOPICS, iso
 from backend.main import create_app
 from test_engine import observed_desk
 
@@ -41,6 +41,11 @@ class ApiTests(unittest.TestCase):
     def observe(self, **changes):
         self.now += 1
         for topic, payload in observed_desk(**changes).items():
+            if topic not in TOPICS:
+                # Chair data is not HTTP/MQTT telemetry; inject it as the future
+                # chair_mqtt adapter would.
+                self.runtime.engine.step(self.now, {topic: payload})
+                continue
             response = self.client.post("/api/telemetry", json={"topic": topic, "payload": payload})
             self.assertEqual(response.status_code, 200, response.text)
         return self.client.get("/api/state").json()

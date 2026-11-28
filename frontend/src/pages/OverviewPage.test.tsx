@@ -41,7 +41,7 @@ describe('live session controls', () => {
     const state = makeDesk({ mode: 'hardware', session: null, occupancy: 'EMPTY', running: false });
     const unavailable = { noise: null, temperature: null, humidity: null, posture: null };
     state.score = { ...state.score, total: null, status: 'UNAVAILABLE', components: unavailable, contributions: unavailable, coverage_percent: 0 };
-    state.sensors = { distance_cm: null, seat_pressure: null, seat_occupied: null, motion: null, occupied: null, noise_db: null, gyro_x: null, gyro_y: null, gyro_z: null, noise_level: null, noise_state: 'UNKNOWN', temperature_c: null, humidity_percent: null, pressure_hpa: null, lux: null, person_detected: null, posture: 'UNKNOWN', confidence: null, fps: null, vision_available: false };
+    state.sensors = { distance_cm: null, motion: null, occupied: null, noise_db: null, gyro_x: null, gyro_y: null, gyro_z: null, noise_level: null, noise_state: 'UNKNOWN', temperature_c: null, humidity_percent: null, pressure_hpa: null, lux: null, person_detected: null, posture: 'UNKNOWN', confidence: null, fps: null, vision_available: false };
     vi.stubGlobal('fetch', vi.fn(async (url: string) => Response.json(url === '/api/state' ? state : [])));
     renderWorkspace(<OverviewPage />);
     expect(await screen.findByText('Not enough data')).toBeInTheDocument();

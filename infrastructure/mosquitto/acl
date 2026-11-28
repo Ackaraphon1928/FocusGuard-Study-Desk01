@@ -3,9 +3,6 @@ topic write focusguard/gateway/#
 topic read focusguard/actuator
 topic read focusguard/config
 
-user nodeA
-topic write focusguard/nodeA/#
-
 user nodeB
 topic write focusguard/nodeB/#
 

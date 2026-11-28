@@ -3,6 +3,7 @@ import type { DataMode, DeskState } from '../lib/types';
 import { api } from '../lib/api';
 import { useDesk, useDeskMutation } from '../lib/queries';
 import { formatNumber, formatTime, humanize, postureLabel } from '../lib/format';
+import { rotationRate } from '../lib/studyConditions';
 import { Badge, Card, ErrorNotice } from '../components/ui';
 import { useToast } from '../components/ToastProvider';
 
@@ -23,9 +24,11 @@ export function DevicesPage() {
   const state = desk.data;
   const { sensors, health, mode } = state;
   const pcCamera = mode === 'demo' && state.vision_source === 'pc_camera';
+  const rotation = rotationRate(sensors);
   const occupancyReading = sensors.occupied === 1 ? 'Occupied · 1' : sensors.occupied === 0 ? 'Empty · 0' : 'Unknown';
   const definitions = [
-    { id: 'nodeA', title: 'User interaction node', subtitle: 'ESP32 · occupancy + optional gyroscope', Icon: Radio, topic: 'focusguard/nodeA/user', primary: occupancyReading === 'Unknown' ? 'Unavailable' : occupancyReading, secondary: `ToF ${sensors.distance_cm == null ? 'unavailable' : `${formatNumber(sensors.distance_cm)} cm`} · Seat ${sensors.seat_pressure == null ? 'unknown' : `${formatNumber(sensors.seat_pressure)} ADC`}` },
+    // The Smart Chair is reached through the chair_mqtt library, never a FocusGuard MQTT topic.
+    { id: 'chair', title: 'Smart Chair', subtitle: 'ESP32-C3 · seat contact + MPU6050 · chair_mqtt integration pending', Icon: Radio, topic: 'chair_mqtt · ChairClient', transport: 'chair_mqtt library', primary: occupancyReading === 'Unknown' ? 'Unavailable' : occupancyReading, secondary: rotation == null ? 'Chair movement unavailable' : `Chair rotation ${formatNumber(rotation, 1)} °/s` },
     { id: 'nodeB', title: 'Environment node', subtitle: 'ESP32 · sound + motion', Icon: Volume2, topic: 'focusguard/nodeB/environment', primary: sensors.noise_db == null ? 'Unavailable' : `${formatNumber(sensors.noise_db, 1)} dB`, secondary: sensors.noise_db == null && sensors.noise_level != null ? `Relative amplitude ${formatNumber(sensors.noise_level * 100)}%` : booleanLabel(sensors.motion, 'Motion detected', 'No motion') },
     { id: 'gateway_environment', title: 'Environment gateway', subtitle: 'Raspberry Pi · BME280 + BH1750', Icon: Sun, topic: 'focusguard/gateway/environment', primary: sensors.temperature_c == null ? 'Unavailable' : `${formatNumber(sensors.temperature_c, 1)} °C`, secondary: `${formatNumber(sensors.humidity_percent)}% RH · ${formatNumber(sensors.lux)} lux · ${formatNumber(sensors.pressure_hpa)} hPa` },
     { id: 'vision', title: 'Local vision pipeline', subtitle: pcCamera ? 'PC webcam · Python + MediaPipe' : 'Raspberry Pi · OpenCV + MediaPipe', Icon: Camera, topic: 'focusguard/gateway/vision', primary: postureLabel(sensors.posture), secondary: `${formatNumber(sensors.confidence == null ? null : sensors.confidence * 100)}% landmark confidence · ${formatNumber(sensors.fps, 1)} FPS` },
@@ -52,7 +55,7 @@ export function DevicesPage() {
       { label: 'AWS Bedrock', Icon: Sparkles, value: healthLabel(health.ai) },
       { label: 'Local journal', Icon: Database, value: 'SQLite · stored locally' },
     ].map(({ label, Icon, value }) => <div key={label} className="flex items-center gap-3 rounded-2xl border border-[#e5e7dc] bg-[#f2f4ed] px-4 py-4"><Icon size={18} className="shrink-0 text-[#84996b]" /><div><p className="text-sm font-medium text-stone-700">{label}</p><p className="mt-1 text-xs text-stone-500">{value}</p></div></div>)}</div>
-    <div className="grid gap-5 xl:grid-cols-2">{definitions.map(({ id, title, subtitle, Icon, topic, primary, secondary }) => {
+    <div className="grid gap-5 xl:grid-cols-2">{definitions.map(({ id, title, subtitle, Icon, topic, primary, secondary, transport }) => {
       const device = state.devices.find((entry) => entry.id === id || entry.topic === topic);
       const pcVision = pcCamera && id === 'vision';
       const online = pcVision ? sensors.vision_available && device?.status !== 'offline' : device?.status === 'online';
@@ -61,7 +64,7 @@ export function DevicesPage() {
       return <Card key={id} className="min-w-0 p-5 sm:p-6">
         <div className="flex flex-wrap items-center gap-3"><div className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#f0f3e9] text-[#819866]"><Icon size={22} /></div><div className="min-w-0 flex-1"><h3 className="font-semibold text-stone-800">{title}</h3><p className="mt-1 text-xs text-stone-500">{subtitle}</p></div><Badge tone={online ? 'good' : 'muted'}>{connected}</Badge></div>
         <dl className="my-6 grid gap-x-6 gap-y-5 sm:grid-cols-2">{[
-          ['Latest reading', primary], ['Derived state', secondary], ['Last received', lastSeen ? formatTime(lastSeen) : pcVision ? 'No camera metadata yet' : mode === 'demo' ? 'Live simulation' : 'No packets yet'], ['Transport', pcVision ? 'Python pipeline · derived metadata' : mode === 'demo' ? 'Internal simulator' : 'MQTT · local network'],
+          ['Latest reading', primary], ['Derived state', secondary], ['Last received', lastSeen ? formatTime(lastSeen) : pcVision ? 'No camera metadata yet' : mode === 'demo' ? 'Live simulation' : 'No packets yet'], ['Transport', pcVision ? 'Python pipeline · derived metadata' : mode === 'demo' ? 'Internal simulator' : transport ?? 'MQTT · local network'],
         ].map(([label, value]) => <div key={label}><dt className="text-xs text-stone-400">{label}</dt><dd className="mt-1.5 break-words text-sm font-medium text-stone-600">{value}</dd></div>)}</dl>
         <code className="block overflow-x-auto rounded-xl bg-[#f5f6f0] px-3 py-3 text-xs text-[#82916d]">{pcVision ? '/api/vision/status' : topic}</code>
       </Card>;

@@ -46,7 +46,7 @@ class PcVisionEngineTests(unittest.TestCase):
         self.assertIsNone(state["vision_last_seen"])
         self.assertIsNone(state["session"])
         self.assertEqual(state["occupancy"], "EMPTY")
-        self.assertFalse(state["sensors"]["seat_occupied"])
+        self.assertNotEqual(state["sensors"]["occupied"], 1)
         self.assertFalse(state["sensors"]["motion"])
         self.assertEqual(state["sensors"]["posture"], "UNKNOWN")
         self.assertIsNone(state["sensors"]["fps"])
@@ -60,7 +60,7 @@ class PcVisionEngineTests(unittest.TestCase):
         self.assertEqual(state["sensors"]["fps"], 17.5)
         self.assertEqual(state["vision_last_seen"], iso(self.now - .5))
         self.assertEqual(state["occupancy"], "USER_PRESENT")
-        self.assertTrue(state["sensors"]["seat_occupied"])
+        self.assertEqual(state["sensors"]["occupied"], 1)
         self.assertTrue(state["sensors"]["motion"])
         self.assertGreater(state["sensors"]["distance_cm"], 50)
         vision = next(device for device in state["devices"] if device["id"] == "vision")
@@ -76,7 +76,7 @@ class PcVisionEngineTests(unittest.TestCase):
             state = self.observe(person_detected=False, posture="NO_PERSON")
         self.assertEqual(state["session"]["state"], "PAUSED")
         self.assertEqual(state["session"]["elapsed_seconds"], seconds)
-        self.assertFalse(state["sensors"]["seat_occupied"])
+        self.assertNotEqual(state["sensors"]["occupied"], 1)
         self.assertFalse(state["sensors"]["motion"])
         self.assertFalse(state["actuators"]["buzzer"])
 
@@ -113,7 +113,7 @@ class PcVisionEngineTests(unittest.TestCase):
                 for _ in range(5):
                     state = self.observe(posture="SLOUCH", **changes)
                 self.assertEqual(state["sensors"]["posture"], "UNKNOWN")
-                self.assertFalse(state["sensors"]["seat_occupied"])
+                self.assertNotEqual(state["sensors"]["occupied"], 1)
                 self.assertEqual(state["occupancy"], "EMPTY")
                 self.assertIsNone(state["session"])
                 self.assertEqual(self.warnings(), [])
@@ -126,7 +126,7 @@ class PcVisionEngineTests(unittest.TestCase):
         self.assertEqual(state["sensors"]["posture"], "UNKNOWN")
         self.assertIsNone(state["sensors"]["fps"])
         self.assertFalse(state["sensors"]["vision_available"])
-        self.assertFalse(state["sensors"]["seat_occupied"])
+        self.assertNotEqual(state["sensors"]["occupied"], 1)
         self.assertEqual(state["session"]["elapsed_seconds"], 2)
         self.assertEqual(self.warnings(), [])
         self.observe(posture="SLOUCH")
@@ -137,7 +137,7 @@ class PcVisionEngineTests(unittest.TestCase):
         self.engine.set_scenario("network_offline", self.now)
         state = self.observe(person_detected=False, posture="NO_PERSON")
         self.assertNotEqual(state["occupancy"], "USER_PRESENT")
-        self.assertFalse(state["sensors"]["seat_occupied"])
+        self.assertNotEqual(state["sensors"]["occupied"], 1)
         self.assertFalse(state["sensors"]["motion"])
 
     def test_camera_offline_clears_observations_and_sustained_rules(self):

@@ -14,7 +14,7 @@ function stateFixture(): DeskState {
     mode: 'demo', now: '2026-10-24T01:00:20Z', devices: [], actuator_ack: null,
     health: { mqtt: 'demo', influxdb: 'not_configured', ai: 'consent_required', storage: 'local_sqlite', vision: 'offline' },
     actuators: { lamp_percent: 75, fan: true, buzzer: false, lamp_mode: 'manual', fan_mode: 'manual' },
-    sensors: { occupied: null, noise_db: null, gyro_x: null, gyro_y: null, gyro_z: null, distance_cm: null, seat_pressure: null, seat_occupied: null, motion: null, noise_level: null, noise_state: 'UNKNOWN', temperature_c: null, humidity_percent: null, pressure_hpa: null, lux: null, person_detected: null, posture: 'UNKNOWN', confidence: null, fps: null, vision_available: false },
+    sensors: { occupied: null, noise_db: null, gyro_x: null, gyro_y: null, gyro_z: null, distance_cm: null, motion: null, noise_level: null, noise_state: 'UNKNOWN', temperature_c: null, humidity_percent: null, pressure_hpa: null, lux: null, person_detected: null, posture: 'UNKNOWN', confidence: null, fps: null, vision_available: false },
   });
 }
 
@@ -87,7 +87,10 @@ describe('devices and network', () => {
     expect(await screen.findByText('Raspberry Pi · OpenCV + MediaPipe')).toBeInTheDocument();
     expect(screen.queryByText('PC webcam · Python + MediaPipe')).not.toBeInTheDocument();
     expect(screen.queryByText(/PC camera online|PC camera unavailable/)).not.toBeInTheDocument();
-    expect(screen.getAllByText('MQTT · local network')).toHaveLength(4);
+    expect(screen.getAllByText('MQTT · local network')).toHaveLength(3);
+    // The Smart Chair is reached through the chair_mqtt library, not a FocusGuard topic.
+    expect(screen.getByText('chair_mqtt library')).toBeInTheDocument();
+    expect(screen.queryByText('focusguard/nodeA/user')).not.toBeInTheDocument();
     expect(screen.getAllByText('No packets yet')).toHaveLength(4);
   });
 });

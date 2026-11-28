@@ -3,11 +3,10 @@
 from copy import deepcopy
 import unittest
 
-from backend.engine import FocusGuardEngine, iso
+from backend.engine import CHAIR_SOURCE, DISTANCE_SOURCE, FocusGuardEngine, iso
 from backend.storage import Store
 
 
-NODE_A = "focusguard/nodeA/user"
 NODE_B = "focusguard/nodeB/environment"
 ENVIRONMENT = "focusguard/gateway/environment"
 VISION = "focusguard/gateway/vision"
@@ -16,7 +15,8 @@ VISION = "focusguard/gateway/vision"
 def observed_desk(**changes):
     """A fully observed desk; overrides are sensor fields, not simulator states."""
     telemetry = {
-        NODE_A: {"occupied": 1, "distance_cm": 60, "seat_pressure": 720, "seat_occupied": True},
+        CHAIR_SOURCE: {"occupied": 1},
+        DISTANCE_SOURCE: {"distance_cm": 60},
         NODE_B: {"motion": False, "noise_db": 42, "noise_level": .2},
         ENVIRONMENT: {"temperature_c": 25, "humidity_percent": 50, "pressure_hpa": 1010, "lux": 400},
         VISION: {"person_detected": True, "posture": "GOOD", "confidence": .95, "fps": 18, "vision_available": True},
@@ -100,7 +100,7 @@ class EngineTests(unittest.TestCase):
     def test_absence_pauses_and_returns_without_posture_warning(self):
         self.observe()
         original = self.engine.session["id"]
-        away = {"occupied": 0, "seat_occupied": False, "seat_pressure": 0, "person_detected": False, "posture": "SLOUCH", "motion": False}
+        away = {"occupied": 0, "person_detected": False, "posture": "SLOUCH", "motion": False}
         state = self.observe(4, **away)
         self.assertEqual(state["occupancy"], "TEMPORARILY_AWAY")
         self.assertEqual(state["session"]["state"], "PAUSED")
@@ -117,7 +117,7 @@ class EngineTests(unittest.TestCase):
         self.engine.patch_settings({"occupancy_end_minutes": .5}, self.now)
         self.observe()
         session_id = self.engine.session["id"]
-        state = self.observe(31, occupied=0, seat_occupied=False, person_detected=False, posture="NO_PERSON")
+        state = self.observe(31, occupied=0, person_detected=False, posture="NO_PERSON")
         self.assertIsNone(state["session"])
         saved = self.store.get_session(session_id)
         self.assertEqual(saved["state"], "ENDED")
@@ -217,28 +217,30 @@ class EngineTests(unittest.TestCase):
         self.assertEqual(state["score"]["coverage_percent"], 35)
         self.assertEqual(len(self.events("NOISE_WARNING")), 1)
 
-    def test_missing_occupancy_still_supports_legacy_sessions_but_not_v2_scoring(self):
+    def test_missing_chair_occupancy_without_pir_is_not_presence(self):
         state = self.observe(occupied=None)
+        self.assertEqual(state["occupancy"], "EMPTY")
+        self.assertIsNone(state["session"])
+
+    def test_missing_chair_occupancy_falls_back_to_camera_and_pir_but_not_v2_scoring(self):
+        state = self.observe(occupied=None, motion=True)
         self.assertEqual(state["occupancy"], "USER_PRESENT")
         self.assertIsNotNone(state["session"])
         self.assertIsNone(state["sensors"]["occupied"])
         self.assertIsNone(state["score"]["total"])
         self.assertEqual(state["score"]["status"], "UNAVAILABLE")
 
-    def test_gyro_triads_use_one_fresh_source_and_do_not_change_the_score(self):
+    def test_chair_gyro_triad_is_context_and_does_not_change_the_score(self):
         self.engine.patch_settings({"sensor_stale_seconds": 2}, self.now)
         self.observe()
         self.now += 1
-        self.engine.step(self.now, {
-            NODE_A: {"occupied": 1, "gyro_x": 2, "gyro_y": -3, "gyro_z": 4},
-            NODE_B: {"noise_db": 41, "gyro_x": 8, "gyro_y": 9, "gyro_z": 10},
-        })
+        self.engine.step(self.now, {CHAIR_SOURCE: {"occupied": 1, "gyro_x": 2, "gyro_y": -3, "gyro_z": 4}})
         self.assertEqual(self.engine.sensors["gyro_z"], 4)
         self.assertEqual(self.engine.score["total"], 100)
         self.now += 1
-        self.engine.step(self.now, {NODE_A: {"occupied": 1, "gyro_x": 120}})
+        self.engine.step(self.now, {CHAIR_SOURCE: {"occupied": 1, "gyro_x": 120}})
         point = self.store.history()[-1]
-        self.assertEqual([point[axis] for axis in ("gyro_x", "gyro_y", "gyro_z")], [8, 9, 10])
+        self.assertEqual([point[axis] for axis in ("gyro_x", "gyro_y", "gyro_z")], [None, None, None])
         self.assertEqual(point["score_version"], 2)
         self.now += 3
         self.engine.step(self.now)
@@ -295,7 +297,7 @@ class EngineTests(unittest.TestCase):
         self.assertEqual(ended["state"], "ENDED")
         self.observe(3)
         self.assertIsNone(self.engine.session)
-        self.observe(occupied=0, seat_occupied=False, person_detected=False, posture="NO_PERSON")
+        self.observe(occupied=0, person_detected=False, posture="NO_PERSON")
         self.observe()
         self.assertIsNotNone(self.engine.session)
         self.assertNotEqual(self.engine.session["id"], ended["id"])
@@ -344,13 +346,12 @@ class EngineTests(unittest.TestCase):
             (ENVIRONMENT, {"lux": float("nan")}),
             (ENVIRONMENT, {"lux": float("inf")}),
             (ENVIRONMENT, {"lux": True}),
-            (NODE_A, {"distance_cm": -1}),
-            (NODE_A, {"seat_occupied": "true"}),
-            (NODE_A, {"occupied": True}),
-            (NODE_A, {"occupied": 0.0}),
-            (NODE_A, {"occupied": 2}),
+            # Node A is removed; chair data is internal and never MQTT/HTTP telemetry.
+            ("focusguard/nodeA/user", {"occupied": 1}),
+            (CHAIR_SOURCE, {"occupied": 1}),
+            (DISTANCE_SOURCE, {"distance_cm": 60}),
             (NODE_B, {"noise_db": -20}),
-            (NODE_B, {"gyro_x": float("nan")}),
+            (NODE_B, {"gyro_x": 3}),
             (VISION, {"posture": "FOCUSED"}),
             (VISION, {"posture": "GOOD", "frame": "bytes"}),
             (NODE_B, {"noise_level": .2, "audio": "bytes"}),
@@ -363,6 +364,17 @@ class EngineTests(unittest.TestCase):
                     self.engine.ingest(topic, payload, self.now)
         self.assertEqual(self.engine.sensors["lux"], 400)
         self.assertEqual(self.engine.metrics["invalid_messages"], len(cases))
+
+    def test_injected_chair_occupancy_is_validated(self):
+        self.observe()
+        for payload in ({"occupied": True}, {"occupied": 0.0}, {"occupied": 2}, {"distance_cm": 60}):
+            with self.subTest(payload=payload):
+                self.now += 1
+                with self.assertRaises(ValueError):
+                    self.engine.step(self.now, {CHAIR_SOURCE: payload})
+        self.now += 1
+        with self.assertRaises(ValueError):
+            self.engine.step(self.now, {DISTANCE_SOURCE: {"distance_cm": -1}})
 
     def test_old_captured_reading_cannot_become_fresh_on_receipt(self):
         self.engine.ingest(ENVIRONMENT, {"lux": 350, "timestamp": iso(self.now - 100)}, self.now)

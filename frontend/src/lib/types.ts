@@ -20,8 +20,6 @@ export interface StudyConditionScore {
 
 export interface Sensors {
   distance_cm: number | null;
-  seat_pressure: number | null;
-  seat_occupied: boolean | null;
   motion: boolean | null;
   occupied: OccupancyInput;
   noise_db: number | null;
@@ -138,7 +136,7 @@ export interface Device {
   name: string;
   status: 'online' | 'offline';
   last_seen: string | null;
-  topic: string;
+  topic: string | null;
   simulated: boolean;
   source?: VisionSource;
 }
@@ -204,8 +202,6 @@ export interface HistoryPoint {
   score_version?: number;
   score_coverage_percent?: number;
   distance_cm: number | null;
-  seat_pressure: number | null;
-  seat_occupied: boolean | null;
   motion: boolean | null;
   occupancy_input?: OccupancyInput;
   noise_db?: number | null;

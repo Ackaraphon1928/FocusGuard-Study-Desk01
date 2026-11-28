@@ -83,16 +83,16 @@ class InfluxContractTests(unittest.TestCase):
         point = {
             "timestamp": "2026-10-24T00:00:00Z", "mode": "hardware",
             "score": float("nan"), "lux": None, "distance_cm": 60,
-            "pressure_hpa": 1009, "seat_pressure": 720, "lamp_percent": 35,
+            "pressure_hpa": 1009, "lamp_percent": 35,
             "session_seconds": 75, "posture": "GOOD", "occupied": True,
-            "seat_occupied": True, "motion": False, "person_detected": True,
+            "motion": False, "person_detected": True,
             "vision_available": True, "fan": False, "buzzer": True, "session_active": True,
         }
         line = InfluxWriter.line(point)
         self.assertTrue(line.startswith("desk_conditions,mode=hardware "))
-        for field in ("distance_cm=60.0", "pressure_hpa=1009.0", "seat_pressure=720.0", "lamp_percent=35.0", "session_seconds=75.0"):
+        for field in ("distance_cm=60.0", "pressure_hpa=1009.0", "lamp_percent=35.0", "session_seconds=75.0"):
             self.assertIn(field, line)
-        for field in ("seat_occupied=true", "motion=false", "person_detected=true", "vision_available=true", "fan=false", "buzzer=true", "session_active=true", "good_posture=true"):
+        for field in ("occupied=true", "motion=false", "person_detected=true", "vision_available=true", "fan=false", "buzzer=true", "session_active=true", "good_posture=true"):
             self.assertIn(field, line)
         self.assertNotIn("score=", line)
         self.assertNotIn("lux=", line)
