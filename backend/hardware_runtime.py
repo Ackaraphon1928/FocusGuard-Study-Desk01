@@ -69,6 +69,7 @@ class HardwareRuntime:
     def from_env(cls, env: Mapping[str, str] = os.environ) -> HardwareRuntime:
         if env.get("HARDWARE_PROFILE") == "none":
             return cls(None, tracking=False, profile="none")
+        tracker_config = TrackerConfig.from_env(env)
         try:
             from backend.hardware.factory import build_hardware, detect_profile
 
@@ -86,7 +87,7 @@ class HardwareRuntime:
         else:
             hardware.close()
             raise ValueError(f"PAN_TRACKING must be 0 or 1, got {tracking!r}")
-        return cls(hardware, tracking=wanted, tracker_config=TrackerConfig.from_env(env))
+        return cls(hardware, tracking=wanted, tracker_config=tracker_config)
 
     # -- parts ---------------------------------------------------------------
 

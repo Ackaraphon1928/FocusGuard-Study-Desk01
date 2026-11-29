@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Protocol
+from typing import Protocol, runtime_checkable
 
 import numpy as np
 
@@ -48,6 +48,29 @@ class PanServo(Protocol):
     def busy_until(self) -> float: ...  # monotonic time the current pulse ends
 
     def close(self) -> None: ...
+
+
+@dataclass(frozen=True)
+class PanCalibration:
+    min_speed: float
+    min_rate: float
+    max_rate: float
+    coast: float
+
+
+@dataclass(frozen=True)
+class PanMove:
+    speed: float  # signed speed cap
+    distance: float  # remaining image error above the stop threshold at capture
+    captured_at: float
+    valid_until: float
+    calibration: PanCalibration
+    renew: bool
+
+
+@runtime_checkable
+class TrajectoryPanServo(PanServo, Protocol):
+    def move(self, command: PanMove) -> None: ...
 
 
 class Buzzer(Protocol):

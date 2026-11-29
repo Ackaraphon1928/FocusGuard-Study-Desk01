@@ -337,6 +337,7 @@ bounded warning buzzer. These are configurable engineering rules, not universal 
 | PAN_TRACKING | `0` or `1`; default on only for `pi` with a working servo, never with a stand-in servo |
 | CAMERA_ROTATE / CAMERA_FULL_FOV / CAMERA_SENSOR_MODE | `0` (or `180`) / `1` / unset (`WxH`); Pi camera options, see the hardware guide |
 | SERVO_INVERT / SERVO_NEUTRAL_TRIM / SERVO_SPEED | `0` / `0.0` / `0.08`. Servo direction, stop-point trim and pulse speed |
+| SERVO_PAN_LEFT / SERVO_PAN_RIGHT | Optional mounted-servo calibration for continuous moves. Supply both as `min_speed,min_rate,max_rate,coast`. See the hardware guide for measurement. |
 | MIC_DEVICE | Microphone name or index; default matches common I2S names |
 | CAMERA_INDEX / CAMERA_VIEW | `0` / `front` for headless autostart; dashboard Start supplies its own choices |
 | CAMERA_WIDTH / CAMERA_HEIGHT | `640` / `480` capture request; actual dimensions depend on the driver |

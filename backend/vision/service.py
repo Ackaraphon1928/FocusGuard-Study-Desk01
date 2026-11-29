@@ -24,7 +24,7 @@ from ..models import JsonObject
 from ..hardware.camera.opencv import OpenCVCameraSource
 from ..hardware.camera.picamera import PiCameraSource
 from ..hardware.factory import camera_settings
-from ..hardware.interfaces import FrameSource, PanServo
+from ..hardware.interfaces import FrameSource, PanServo, TrajectoryPanServo
 from .model import ensure_model
 from .calibration import load_calibration, save_calibration
 from .pan_subject import choose_subject, subject_center_x, tracking_error
@@ -206,7 +206,9 @@ def _apply_servo(servo: PanServo | None, output: TrackerOutput) -> None:
     if servo is None:
         return
     try:
-        if output.action == "pulse":
+        if output.move is not None and isinstance(servo, TrajectoryPanServo):
+            servo.move(output.move)
+        elif output.action == "pulse":
             servo.pulse(output.speed, output.seconds)
         elif output.action == "brake":
             servo.brake()
@@ -535,6 +537,7 @@ class LocalVisionService:
             times: deque[float] = deque(maxlen=60)
             timestamp = -1
             last_publish = last_log = 0.0
+            last_pan_pose: float | None = None
             previous_transition: tuple[object, ...] | None = None
             misses = 0
             last_output = TrackerOutput("IDLE", "none")
@@ -632,8 +635,17 @@ class LocalVisionService:
                     if not isinstance(subject, int) or not 0 <= subject < len(landmarks):
                         subject = choose_subject(landmarks)
                     error_x = tracking_error(subject_center_x(landmarks[subject])) if subject is not None else None
-                    last_output = tracker.update(error_x, time.monotonic(), captured_at=captured)
+                    motion_until = servo.busy_until if isinstance(servo, TrajectoryPanServo) else None
+                    now = time.monotonic()
+                    last_output = tracker.update(
+                        error_x, now, captured_at=captured, motion_until=motion_until,
+                    )
                     _apply_servo(servo, last_output)
+                    if error_x is not None and logger.isEnabledFor(logging.DEBUG):
+                        gap_ms = (now - last_pan_pose) * 1000 if last_pan_pose is not None else None
+                        logger.debug("Pan pose age_ms=%.1f gap_ms=%s action=%s",
+                                     (now - captured) * 1000, gap_ms, last_output.action)
+                        last_pan_pose = now
                     if last_output.camera_moving and not already_moving:
                         result = _moving_result(last_calibration or {"status": previous_calibration_status, "frames": 0, "required": 0},
                                                 len(landmarks))

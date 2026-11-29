@@ -1,9 +1,11 @@
 import os
 import tempfile
 import unittest
+from dataclasses import replace
 from unittest import mock
 
 from backend.hardware.actuators.servo import HardwarePWMServo, find_pwm_chip
+from backend.hardware.interfaces import PanCalibration, PanMove
 
 
 class Handle:
@@ -47,6 +49,15 @@ class ServoTests(unittest.TestCase):
     def read(self, name):
         with open(os.path.join(self.pwm, name)) as f:
             return f.read()
+
+    def tick(self):
+        handle = self.handles[-1]
+        self.now += handle.delay
+        handle.fn()
+
+    def move(self, distance=0.5):
+        return PanMove(0.08, distance, self.now, self.now + 0.085,
+                       PanCalibration(0.04, 0.5, 1.5, 0.03), False)
 
     def test_init_writes_50hz_period_and_disables(self):
         self.make()
@@ -96,6 +107,65 @@ class ServoTests(unittest.TestCase):
         self.assertEqual(self.read("duty_cycle"), "1550000")
         self.now = s.busy_until
         self.handles[1].fn()
+        self.assertEqual(self.read("duty_cycle"), "1500000")
+
+    def test_trajectory_replans_without_restarting_ramp_then_brakes_on_timeout(self):
+        s = self.make()
+        command = self.move()
+        s.move(command)
+        initial_duty = int(self.read("duty_cycle"))
+        self.tick()
+        ramp_duty = int(self.read("duty_cycle"))
+        pending = self.handles[-1]
+        s.move(replace(self.move(0.42), renew=True))
+        self.assertIs(self.handles[-1], pending)
+        self.assertEqual(int(self.read("duty_cycle")), ramp_duty)
+        self.tick()
+        self.assertGreater(int(self.read("duty_cycle")), ramp_duty)
+        self.assertGreater(ramp_duty, initial_duty)
+        self.assertEqual(self.read("enable"), "1")
+        deadline = s.busy_until
+        while self.now < deadline:
+            self.tick()
+        self.assertAlmostEqual(self.now, deadline)
+        self.assertEqual(self.read("duty_cycle"), "1500000")
+        s.move(replace(self.move(), renew=True))
+        self.assertEqual(self.read("duty_cycle"), "1500000")
+
+    def test_trajectory_compensates_for_motion_after_capture(self):
+        s = self.make()
+        s.move(self.move())
+        self.tick()
+        pending = self.handles[-1]
+        s.move(replace(self.move(0.046), captured_at=self.now - 0.015, renew=True))
+        self.assertEqual(self.read("duty_cycle"), "1500000")
+        self.assertEqual(s.busy_until, self.now)
+        s.move(self.move())
+        pending.fn()
+        self.assertGreater(int(self.read("duty_cycle")), 1500000)
+
+    def test_new_distance_slows_trajectory_before_neutral(self):
+        s = self.make()
+        s.move(self.move())
+        self.tick()
+        self.tick()
+        high = int(self.read("duty_cycle"))
+        s.move(replace(self.move(0.063), renew=True))
+        self.tick()
+        low = int(self.read("duty_cycle"))
+        self.assertGreater(low, 1500000)
+        self.assertLess(low, high)
+        while self.now < s.busy_until:
+            self.tick()
+        self.assertEqual(self.read("duty_cycle"), "1500000")
+
+    def test_expired_trajectory_cannot_be_renewed_before_callback_runs(self):
+        s = self.make()
+        s.move(self.move())
+        pending = self.handles[-1]
+        self.now += 0.09
+        s.move(replace(self.move(), renew=True))
+        pending.fn()
         self.assertEqual(self.read("duty_cycle"), "1500000")
 
     def test_stale_brake_after_close_does_nothing(self):

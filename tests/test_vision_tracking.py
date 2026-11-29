@@ -14,7 +14,7 @@ from backend.hardware.interfaces import Frame
 from backend.vision import service
 from backend.vision.pan_subject import tracking_error
 from backend.vision.service import LocalVisionService
-from backend.vision.tracker import PanTracker, TrackerOutput
+from backend.vision.tracker import PanTracker, TrackerConfig, TrackerOutput
 
 
 def eventually(predicate, timeout=3):
@@ -93,7 +93,7 @@ class StubTracker:
     def __init__(self, output):
         self.output, self.errors, self.resets = output, [], 0
 
-    def update(self, error, now, *, captured_at=None):
+    def update(self, error, now, *, captured_at=None, motion_until=None):
         self.errors.append(error)
         return self.output
 
@@ -186,6 +186,33 @@ class VisionTrackingTests(unittest.TestCase):
         self.assertEqual(self.native()[0]["posture"], "UNKNOWN")
         self.assertEqual(self.native()[-1]["lux_estimate"], 300.0)
         self.assertGreater(self.classifier_updates(), 1)
+
+    def test_calibrated_tracking_sends_fresh_move_revisions_to_servo(self):
+        class TrajectoryServo(LoggingServo):
+            def __init__(self):
+                super().__init__()
+                self.moves = []
+
+            def move(self, command):
+                self.moves.append(command)
+                self.busy_until = command.valid_until
+
+        servo = TrajectoryServo()
+        config = TrackerConfig.from_env({
+            "SERVO_PAN_LEFT": ".04,.5,1.5,.03",
+            "SERVO_PAN_RIGHT": ".04,.5,1.5,.03",
+        })
+        vision, inference = self.make(Source(), tracker=PanTracker(config), servo=servo, profile="pi")
+        vision.start()
+        eventually(lambda: vision.snapshot()["frames"] >= 2)
+        inference.poses = [pose_at(.9)]
+        eventually(lambda: any(command.renew for command in servo.moves))
+        vision.stop()
+        self.assertFalse(servo.moves[0].renew)
+        self.assertTrue(servo.moves[1].renew)
+        self.assertGreater(servo.moves[1].captured_at, servo.moves[0].captured_at)
+        self.assertFalse(any(call[0] == "pulse" for call in servo.calls))
+        self.assertEqual(servo.calls[-1], ("release",))
 
     def test_stale_off_center_pose_cannot_start_panning(self):
         servo = LoggingServo()

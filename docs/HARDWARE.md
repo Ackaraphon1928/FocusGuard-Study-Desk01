@@ -69,6 +69,14 @@ Near the centre or with slower inference, the tracker uses 45–85 ms pulses. Af
 
 On the Pi, check that the camera follows slow and fast seated movement in both directions and settles near centre without swinging back and forth. Check tracking FPS and inference time under normal load if large moves still look stepped. Confirm the servo moves reliably at the lower command speeds in both directions.
 
+### Calibrated continuous pan
+
+The tracker can carry a large correction through to centre in one move when both `SERVO_PAN_LEFT` and `SERVO_PAN_RIGHT` are configured. The driver adjusts speed every 20 ms and recalculates the remaining travel from new poses. The 85 ms expiry still applies. The existing controller handles uncalibrated setups and slower pose streams.
+
+1. Use the final mount, camera mode, `SERVO_SPEED`, `SERVO_INVERT` and neutral trim. Set `FOCUSGUARD_LOG_LEVEL=DEBUG` and look for `Pan pose` lines while tracking. The reported frame age and the gap between usable poses should generally stay below 75 ms under normal load.
+2. With the backend stopped so only the bench tool owns PWM, mark a stationary target near the centre of the camera view. Use bounded servo jogs and record the target's horizontal position as a fraction of frame width. Test each direction from a similar starting camera position. Find the lowest command that moves the mounted camera reliably. Measure the target's motion during the driven portion at that command and again at `SERVO_SPEED`. Convert each to an error rate as `2 * abs(x_end - x_start) / seconds`. Measure coast as `2 * abs(x_settled - x_at_brake)`, using the largest repeatable coast from the tested speeds.
+3. Set each value to `min_speed,min_rate,max_rate,coast`. Left and right refer to the subject's side of the **image**, including the effect of `SERVO_INVERT`. Restart the backend and look for `action=move` in the `Pan pose` lines. Compare five large seated shifts in each direction with and without the calibration. Check how many complete as one move and how far the camera passes centre. Unset both calibration values to return to the hybrid tracker.
+
 The buzzer plays two 0.12 s beeps for warning events flagged to beep, in hardware mode only. It is a passive buzzer driven at 2500 Hz.
 
 `/api/state` reports `hardware` (`profile`, `parts` for `servo`, `buzzer`, `dht11` and `mic` each with `status` of `ok`, `stand_in`, `unavailable` or `disabled` plus an `error`, and `tracking.enabled`) and `vision_runtime.trackerState` and `cameraMoving`. A missing part never stops the others: `stand_in` means a logging stand-in is used instead of the real device (for example on a laptop), `unavailable` means it failed to start.

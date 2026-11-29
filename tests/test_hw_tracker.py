@@ -180,6 +180,48 @@ class TrackerTests(unittest.TestCase):
         o = self.t.update(1.0, 0.65)
         self.assertEqual((o.action, o.speed, o.seconds), ("pulse", 0.08, 0.085))
 
+    def test_calibrated_move_revises_budget_through_old_near_center_cutoff(self):
+        cfg = TrackerConfig.from_env({
+            "SERVO_PAN_LEFT": ".035,.4,1.4,.02",
+            "SERVO_PAN_RIGHT": ".04,.5,1.5,.03",
+            "SERVO_INVERT": "1",
+        })
+        t = PanTracker(cfg)
+        t.update(0.0, 0.0, motion_until=0.0)
+        start = t.update(0.5, 0.04, motion_until=0.0)
+        self.assertEqual(start.action, "move")
+        self.assertEqual((start.move.speed, start.move.renew), (-0.08, False))
+        self.assertEqual(start.move.calibration.min_speed, 0.04)
+        update = t.update(0.2, 0.08, captured_at=0.07, motion_until=0.125)
+        self.assertEqual(update.action, "move")
+        self.assertEqual((update.move.distance, update.move.captured_at, update.move.renew), (0.10, 0.07, True))
+        brake = t.update(0.12, 0.12, motion_until=0.11)
+        self.assertEqual((brake.action, brake.camera_moving), ("brake", True))
+        self.assertEqual(t.update(0.12, 0.23, motion_until=0.12).action, "none")
+        self.assertEqual(t.update(0.12, 0.25, motion_until=0.12).state, "CENTERED")
+
+    def test_calibrated_move_brakes_on_loss_or_reversal_then_settles(self):
+        cfg = TrackerConfig.from_env({
+            "SERVO_PAN_LEFT": ".04,.5,1.5,.03",
+            "SERVO_PAN_RIGHT": ".04,.5,1.5,.03",
+        })
+        for error in (None, -0.5):
+            with self.subTest(error=error):
+                t = PanTracker(cfg)
+                t.update(0.0, 0.0, motion_until=0.0)
+                self.assertEqual(t.update(0.5, 0.04, motion_until=0.0).action, "move")
+                brake = t.update(error, 0.08, motion_until=0.125)
+                self.assertEqual((brake.action, brake.camera_moving), ("brake", True))
+                self.assertEqual(t.update(-0.5, 0.10, motion_until=0.08).action, "none")
+                self.assertEqual(t.update(-0.5, 0.21, motion_until=0.08).action, "brake")
+                correction = t.update(-0.5, 0.24, motion_until=0.08)
+                self.assertEqual((correction.action, correction.speed), ("pulse", -0.08))
+
+    def test_calibrated_move_requires_valid_calibration_in_both_directions(self):
+        for bad in ("", ".08,.5,1.5,.03", ".04,1.5,.5,.03", ".04,.5,1.5,nan"):
+            with self.subTest(bad=bad), self.assertRaisesRegex(ValueError, "SERVO_PAN_RIGHT"):
+                TrackerConfig.from_env({"SERVO_PAN_LEFT": ".04,.5,1.5,.03", "SERVO_PAN_RIGHT": bad})
+
     def test_presence_during_settle_counts_for_lost_hold(self):
         self.t.update(1.0, 0.0)
         o = self.t.update(0.3, 0.2)
