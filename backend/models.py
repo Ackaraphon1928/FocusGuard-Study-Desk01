@@ -19,6 +19,9 @@ VisionInput = Literal["python_backend", "pc_camera"]
 Mode = Literal["demo", "hardware"]
 VISION_SOURCES: frozenset[VisionSource] = frozenset({"simulated", "pc_camera", "hardware_camera"})
 GYRO_AXES = ("gyro_x", "gyro_y", "gyro_z")
+ACCEL_AXES = ("accel_x", "accel_y", "accel_z")
+ACCEL_FIELDS = ("accel_x", "accel_y", "accel_z", "accel_dyn_g")
+MOVEMENT_FIELDS = (*GYRO_AXES, *ACCEL_FIELDS)
 
 
 def iso(timestamp: float) -> str:
@@ -65,7 +68,10 @@ class _SettingsFields(FiniteModel):
     """Every setting with its own range; the cross-field rule lives in Settings."""
 
     posture_warning_seconds: float = Field(default=30.0, ge=1, le=600)
+    lean_warning_seconds: float = Field(default=180.0, ge=1, le=1800)
     noise_warning_seconds: float = Field(default=10.0, ge=1, le=600)
+    environment_warning_seconds: float = Field(default=120.0, ge=1, le=1800)
+    warm_warning_c: float = Field(default=30.0, ge=15, le=50)
     warning_cooldown_seconds: float = Field(default=60.0, ge=1, le=3600)
     break_interval_minutes: float = Field(default=45.0, ge=0.1, le=180)
     eye_break_interval_minutes: float = Field(default=20.0, ge=0.1, le=120)
@@ -159,6 +165,7 @@ class AudioPayload(SourcePayload):
 
 class ChairOccupancyPayload(SourcePayload):
     occupied: Literal[0, 1] | None = None
+    imu_available: bool | None = None
 
     @field_validator("occupied", mode="before")
     @classmethod
@@ -173,6 +180,10 @@ class ChairMovementPayload(SourcePayload):
     gyro_x: float | None = Field(default=None, ge=-2000, le=2000)
     gyro_y: float | None = Field(default=None, ge=-2000, le=2000)
     gyro_z: float | None = Field(default=None, ge=-2000, le=2000)
+    accel_x: float | None = Field(default=None, ge=-16, le=16)
+    accel_y: float | None = Field(default=None, ge=-16, le=16)
+    accel_z: float | None = Field(default=None, ge=-16, le=16)
+    accel_dyn_g: float | None = Field(default=None, ge=0, le=16)
 
 
 VISION_SOURCE = "vision"
@@ -208,7 +219,7 @@ SOURCES: dict[str, SourceSpec] = {
         {"calibrating", "ambiguous_people", "inference_ms", "camera_moving", "tracker_state"})),
     ENVIRONMENT_SOURCE: _spec("dht11", "Pi DHT11", EnvironmentPayload),
     AUDIO_SOURCE: _spec("microphone", "Pi I2S microphone", AudioPayload),
-    CHAIR_SOURCE: _spec("chair", "Smart Chair", ChairOccupancyPayload),
+    CHAIR_SOURCE: _spec("chair", "Smart Chair", ChairOccupancyPayload, frozenset({"imu_available"})),
     CHAIR_MOVEMENT_SOURCE: _spec("chair", "Smart Chair", ChairMovementPayload),
 }
 
@@ -256,6 +267,10 @@ class SensorSnapshot(TypedDict):
     gyro_x: float | None
     gyro_y: float | None
     gyro_z: float | None
+    accel_x: float | None
+    accel_y: float | None
+    accel_z: float | None
+    accel_dyn_g: float | None
 
 
 class ScoreResult(TypedDict):
@@ -269,6 +284,74 @@ class ScoreResult(TypedDict):
     status: str
 
 
+class EnvironmentCoverage(TypedDict):
+    temperature: float | None
+    humidity: float | None
+    noise: float | None
+
+
+class EnvironmentSummary(TypedDict):
+    temperature_avg_c: float | None
+    humidity_avg_pct: float | None
+    noise_avg_dbfs: float | None
+    noise_spike_count: int
+    coverage: EnvironmentCoverage
+
+
+class PostureRatios(TypedDict):
+    GOOD: float | None
+    SLOUCH: float | None
+    LEAN_FORWARD: float | None
+    LEAN_LEFT_RIGHT: float | None
+
+
+class PostureSummary(TypedDict):
+    valid_coverage: float | None
+    ratio: PostureRatios
+    posture_entropy: float | None
+    no_person_seconds: float
+    unknown_seconds: float
+
+
+class MovementSummary(TypedDict):
+    episode_count: int
+    moving_seconds: float
+    gyro_rms_deg_s: float | None
+    accel_dyn_rms_g: float | None
+    coverage: float | None
+
+
+class QualitySummary(TypedDict):
+    sensor_disagreement_ratio: float | None
+
+
+class SciSummary(TypedDict):
+    environmental: float | None
+    ergonomic: float | None
+    movement_break: float | None
+    routine: float | None
+    total: float | None
+
+
+class SessionSummary(TypedDict):
+    schema_version: int
+    session_id: str
+    window_start: str
+    window_end: str
+    mode: Mode
+    vision_source: VisionSource
+    occupied_seconds: float
+    camera_fallback_seconds: float
+    confirmed_break_seconds: float
+    longest_sitting_seconds: float
+    reportable: bool
+    environment: EnvironmentSummary
+    posture: PostureSummary
+    movement: MovementSummary
+    quality: QualitySummary
+    sci: SciSummary
+
+
 class SessionRecord(TypedDict):
     id: str
     started_at: str
@@ -280,8 +363,12 @@ class SessionRecord(TypedDict):
     elapsed_seconds: float
     sitting_seconds: float
     continuous_sitting_seconds: float
+    longest_sitting_seconds: float
     screen_seconds: float
     breaks: int
+    confirmed_break_seconds: float
+    camera_fallback_seconds: float
+    disagreement_seconds: float
     good_posture_seconds: float
     observed_posture_seconds: float
     score_integral: float
@@ -298,8 +385,12 @@ class SessionRecord(TypedDict):
     score_version: int
     score_coverage_integral: float
     average_score_coverage_percent: float | None
+    last_present_epoch: float | None
+    last_present_at: str | None
+    reportable: bool
     # Set later in the session's life, persisted with it.
     ended_at: NotRequired[str]
+    window_end: NotRequired[str]
     end_reason: NotRequired[str]
     duration_seconds: NotRequired[float]
     wall_seconds: NotRequired[float]
@@ -308,6 +399,7 @@ class SessionRecord(TypedDict):
     summary_source: NotRequired[str]
     summary_generated_at: NotRequired[str]
     summary_note: NotRequired[str]
+    structured_summary: NotRequired[SessionSummary]
     # Added to the copy returned by state() only.
     break_remaining_seconds: NotRequired[float]
     break_due_in_seconds: NotRequired[float]
@@ -364,6 +456,10 @@ class SamplePoint(TypedDict):
     gyro_x: float | None
     gyro_y: float | None
     gyro_z: float | None
+    accel_x: float | None
+    accel_y: float | None
+    accel_z: float | None
+    accel_dyn_g: float | None
     posture: PostureLabel
     person_detected: bool | None
     vision_available: bool | None
@@ -447,4 +543,3 @@ class RuntimeState(_StateBase):
     chair: JsonObject
     hardware: HardwareSnapshot
     vision_runtime: JsonObject
-
