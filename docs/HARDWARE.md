@@ -63,9 +63,11 @@ The dashboard also shows a light level (`lux_estimate`) that is **estimated from
 
 ## Pan tracking, buzzer and `state.hardware`
 
-The continuous-rotation pan servo turns the camera toward the person in 45–85 ms pulses, with shorter corrections near the centre. The PWM driver brakes at the end of each pulse. The tracker waits for a frame captured at least 120 ms after the pulse before making another correction. If the first settled frame puts the person on the opposite side of centre, the tracker waits for another reading past the start threshold before reversing. While the camera is moving or settling, posture is `UNKNOWN` and `lux_estimate` is unavailable. Tracking uses the camera's own frames locally. `PAN_TRACKING=0|1` overrides the default, which is on only for the `pi` profile with a working servo and never with a stand-in servo.
+The continuous-rotation pan servo turns the camera toward the person. For a large offset, the tracker can renew an 85 ms speed command across frames, ramping up from half of `SERVO_SPEED` and slowing down before it brakes. Renewal requires pose results less than 75 ms apart, with each frame less than 75 ms old. The PWM driver brakes when the last command expires. If the subject gets no closer to centre for about 300 ms, the tracker settles and tries a pulse at the configured speed.
 
-On the Pi, check that the camera follows seated movement in both directions and settles near centre without swinging back and forth. If a single correction still moves too far, lower `SERVO_SPEED` and check that the mounted camera still moves reliably in both directions.
+Near the centre or with slower inference, the tracker uses 45–85 ms pulses. After braking or after a pulse, it waits for a frame captured at least 120 ms later before making another correction. If the first settled frame puts the person on the opposite side of centre, the tracker waits for another reading past the start threshold before reversing. While the camera is moving or settling, posture is `UNKNOWN` and `lux_estimate` is unavailable. Tracking uses the camera's own frames locally. `PAN_TRACKING=0|1` overrides the default, which is on only for the `pi` profile with a working servo and never with a stand-in servo.
+
+On the Pi, check that the camera follows slow and fast seated movement in both directions and settles near centre without swinging back and forth. Check tracking FPS and inference time under normal load if large moves still look stepped. Confirm the servo moves reliably at the lower command speeds in both directions.
 
 The buzzer plays two 0.12 s beeps for warning events flagged to beep, in hardware mode only. It is a passive buzzer driven at 2500 Hz.
 

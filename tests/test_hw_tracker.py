@@ -126,6 +126,60 @@ class TrackerTests(unittest.TestCase):
         self.assertEqual(self.t.update(-0.12, 0.24).action, "none")
         self.assertEqual(self.t.update(0.0, 0.27).action, "none")
 
+    def test_large_correction_renews_with_ramped_speed_then_switches_to_pulses(self):
+        self.t.update(1.0, 0.0)
+        self.t.update(1.0, 0.17)
+        start = self.t.update(1.0, 0.21)
+        faster = self.t.update(1.0, 0.23)
+        slower = self.t.update(0.4, 0.27)
+        self.assertEqual([o.action for o in (start, faster, slower)], ["pulse"] * 3)
+        self.assertEqual([o.seconds for o in (start, faster, slower)], [0.085] * 3)
+        self.assertAlmostEqual(start.speed, 0.04)
+        self.assertGreater(faster.speed, start.speed)
+        self.assertLessEqual(faster.speed, 0.06)
+        self.assertLess(slower.speed, faster.speed)
+        stop = self.t.update(0.2, 0.30)
+        self.assertEqual((stop.state, stop.action, stop.camera_moving), ("SETTLING", "brake", True))
+        self.assertEqual(self.t.update(0.2, 0.38).action, "none")
+        fine = self.t.update(0.2, 0.43)
+        self.assertEqual(fine.action, "pulse")
+        self.assertLess(fine.seconds, 0.05)
+        self.assertEqual(self.t.update(0.16, 0.45).action, "none")
+
+    def test_continuous_panning_brakes_when_observation_cannot_renew(self):
+        for error, now, captured in (
+            (None, 0.26, 0.26),
+            (1.0, 0.28, 0.21),  # repeated frame
+            (1.0, 0.30, 0.22),  # slow inference
+            (1.0, 0.34, 0.34),  # missed command window even with a fresh frame
+            (-1.0, 0.26, 0.26),  # drive direction changed
+        ):
+            with self.subTest(error=error, now=now, captured=captured):
+                t = PanTracker()
+                t.update(1.0, 0.0)
+                t.update(1.0, 0.20)
+                self.assertAlmostEqual(t.update(1.0, 0.24, captured_at=0.21).speed, 0.04)
+                stop = t.update(error, now, captured_at=captured)
+                self.assertEqual((stop.state, stop.action, stop.camera_moving), ("SETTLING", "brake", True))
+
+    def test_slow_pose_cadence_keeps_using_bounded_corrections(self):
+        self.t.update(1.0, 0.0)
+        self.t.update(1.0, 0.12)
+        o = self.t.update(1.0, 0.24)
+        self.assertEqual((o.action, o.speed, o.seconds), ("pulse", 0.08, 0.085))
+        self.assertEqual(self.t.update(1.0, 0.27).action, "none")
+
+    def test_continuous_panning_without_progress_falls_back_to_full_pulse_speed(self):
+        self.t.update(1.0, 0.0)
+        self.t.update(1.0, 0.17)
+        self.assertAlmostEqual(self.t.update(1.0, 0.21).speed, 0.04)
+        for now in (0.27, 0.33, 0.39, 0.45, 0.50):
+            self.assertEqual(self.t.update(1.0, now).action, "pulse")
+        self.assertEqual(self.t.update(1.0, 0.52).action, "brake")
+        self.t.update(1.0, 0.62)
+        o = self.t.update(1.0, 0.65)
+        self.assertEqual((o.action, o.speed, o.seconds), ("pulse", 0.08, 0.085))
+
     def test_presence_during_settle_counts_for_lost_hold(self):
         self.t.update(1.0, 0.0)
         o = self.t.update(0.3, 0.2)

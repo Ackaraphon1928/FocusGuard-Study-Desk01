@@ -15,6 +15,8 @@ class TrackerConfig:
     min_pulse_s: float = 0.045
     max_pulse_s: float = 0.085
     max_pose_age_s: float = 0.25
+    continuous_start: float = 0.50
+    continuous_stop: float = 0.30
     settle_s: float = 0.12
     stop_hold_s: float = 0.50
     lost_hold_s: float = 0.30
@@ -61,6 +63,11 @@ class PanTracker:
         self._state = "IDLE"
         self._smoothed: Optional[float] = None
         self._last_seen: Optional[float] = None
+        self._last_capture: float | None = None
+        self._continuous_speed = 0.0
+        self._last_progress = 0.0
+        self._progress_error = 0.0
+        self._retry_with_pulse = False
         self._pulse_direction = 0
         self._settle_end = 0.0
         self._brake_until = 0.0
@@ -71,8 +78,23 @@ class PanTracker:
     ) -> TrackerOutput:
         cfg = self.config
         captured = now if captured_at is None else captured_at
-        if error is not None and (not math.isfinite(error) or now - captured >= cfg.max_pose_age_s):
+        age = now - captured
+        if error is not None and (
+            not math.isfinite(error)
+            or age >= cfg.max_pose_age_s
+            or (self._last_capture is not None and captured <= self._last_capture)
+        ):
             error = None
+
+        since_pose = math.inf if self._last_seen is None else now - self._last_seen
+        # Leave time for the PWM write before the driver timer expires.
+        can_renew = error is not None and max(age, since_pose) < cfg.max_pulse_s - 0.01
+        if error is not None:
+            self._last_capture = captured
+
+        continuous = self._state == "TRACKING"
+        if continuous and not can_renew:
+            return self._stop_continuous(now)
 
         settling = self._state == "SETTLING"
         if settling and captured < self._settle_end:
@@ -96,6 +118,18 @@ class PanTracker:
         self._last_seen = now
 
         mag = abs(smoothed)
+        if continuous:
+            if raw * self._pulse_direction <= cfg.continuous_stop:
+                return self._stop_continuous(now)
+            if abs(raw) <= self._progress_error - 0.03:
+                self._last_progress = now
+                self._progress_error = abs(raw)
+            elif now - self._last_progress >= 0.30:
+                # A mounted servo may stall at the lower tracking speed.
+                self._retry_with_pulse = True
+                return self._stop_continuous(now)
+            return self._track_continuously(raw, smoothed, since_pose)
+
         if settling:
             # A settled sample across center must re-enter through the start threshold.
             go = raw * self._pulse_direction > cfg.stop_deadzone
@@ -103,6 +137,10 @@ class PanTracker:
             go = mag >= cfg.start_deadzone and abs(raw) >= cfg.start_deadzone and raw * smoothed > 0
 
         if go:
+            if can_renew and not self._retry_with_pulse and min(abs(raw), mag) >= cfg.continuous_start:
+                self._last_progress = now
+                self._progress_error = abs(raw)
+                return self._track_continuously(raw, smoothed, since_pose)
             return self._pulse(smoothed, now)
 
         if self._state == "CENTERED":
@@ -121,17 +159,40 @@ class PanTracker:
         norm = (abs(e) - cfg.stop_deadzone) / (1.0 - cfg.stop_deadzone)
         norm = max(0.0, min(1.0, norm))
         seconds = cfg.min_pulse_s + norm ** 2 * (cfg.max_pulse_s - cfg.min_pulse_s)
-        self._pulse_direction = 1 if e > 0 else -1
-        speed = self._pulse_direction * cfg.speed
-        if cfg.invert:
-            speed = -speed
         self._state = "SETTLING"
         self._settle_end = now + seconds + cfg.settle_s
-        self._release_pending = False
         self._smoothed = None
+        self._retry_with_pulse = False
+        return self._drive(e, cfg.speed, seconds)
+
+    def _track_continuously(self, raw: float, smoothed: float, since_pose: float) -> TrackerOutput:
+        cfg = self.config
+        error = min(abs(raw), abs(smoothed))
+        scale = (error - cfg.continuous_stop) / (1.0 - cfg.continuous_stop)
+        floor = cfg.speed * 0.50
+        target = floor + max(0.0, scale) * cfg.speed * 0.25
+        if self._state == "TRACKING":
+            self._continuous_speed = min(target, self._continuous_speed + cfg.speed * since_pose / 0.20)
+        else:
+            self._state = "TRACKING"
+            self._continuous_speed = floor
+        return self._drive(smoothed, self._continuous_speed, cfg.max_pulse_s)
+
+    def _stop_continuous(self, now: float) -> TrackerOutput:
+        self._state = "SETTLING"
+        self._settle_end = now + self.config.settle_s
+        self._smoothed = None
+        return TrackerOutput("SETTLING", "brake", camera_moving=True)
+
+    def _drive(self, error: float, speed: float, seconds: float) -> TrackerOutput:
+        self._pulse_direction = 1 if error > 0 else -1
+        speed *= self._pulse_direction
+        if self.config.invert:
+            speed = -speed
+        self._release_pending = False
         return TrackerOutput(
             "TRACKING", "pulse", speed=speed, seconds=seconds,
-            camera_moving=True, error=e,
+            camera_moving=True, error=error,
         )
 
     def _missing(self, now: float) -> TrackerOutput:
