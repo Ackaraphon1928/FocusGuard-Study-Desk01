@@ -1,23 +1,22 @@
 ﻿# FocusGuard implementation design
 
-This prototype follows the [source design](../FocusGuard_Privacy_Aware_Smart_Study_Desk.md). Simulator and hardware inputs feed the same deterministic Python decision engine. Camera logic also has one Python implementation shared by the backend camera service and standalone Raspberry Pi gateway.
+This prototype follows the [source design](../FocusGuard_Privacy_Aware_Smart_Study_Desk.md). Simulator and hardware inputs feed the same deterministic Python decision engine. Camera logic has one Python implementation in the backend. On the Raspberry Pi the same backend process also reads the DHT11 and microphone, drives the buzzer and pan servo, and runs the pan tracker (`backend/hardware/`, `backend/hardware_runtime.py`); there is no separate gateway.
 
 ```mermaid
 flowchart LR
     SC[Smart Chair: ESP32-C3 seat contact + MPU6050] -->|ESP-NOW → ESP32-S3 → UART → Pi bridge → MQTT 5| CL[chair_mqtt.ChairClient in backend/chair.py]
     CL -.->|Occupancy events, movement batches| F
-    E[Pi DHT11 temp/humidity + I2S mic dBFS] -->|Metadata| M
+    E[Pi DHT11 temp/humidity + I2S mic dBFS: in-process workers] -->|pi_environment, pi_audio| F
     PC[PC webcam or Pi camera] --> V[Python camera service: OpenCV or Picamera2]
     BC[Browser PC webcam: demo input] -->|Bounded JPEG WebSocket| V
     V --> P[MediaPipe Tasks: local landmarks]
     P --> C[Shared Python posture classifier: calibration + geometry + temporal filtering]
     C -->|Labels, confidence, FPS, health| F[FastAPI: freshness + sensor fusion + timed rules]
-    M --> F
     S[Demo environment simulator] --> F
     F --> Q[SQLite: settings + sessions + events + samples]
-    F -->|Expiring commands| M
-    M --> G[Pi GPIO: bounded buzzer]
-    G -->|Applied-state acknowledgement| M
+    F -->|Warning events flagged beep| B[In-process buzzer sink: 2 short beeps]
+    V -->|Tracker state, camera moving| T[Pan tracker: continuous-rotation servo BCM13]
+    F -->|system events, hardware mode| M[Mosquitto: focusguard/system/event]
     F -->|Buffered writes| I[InfluxDB v2]
     I --> R[Grafana]
     F -->|Derived JSON status| D[React + TypeScript + Tailwind: presentation and controls]
@@ -27,9 +26,9 @@ flowchart LR
     AI -->|Interpretation| F
 ```
 
-The chair is the separate Smart Chair project, installed into the backend as the `chair-mqtt` uv dependency from its pinned v1.2 release wheel. Its own protocol, Pi bridge and MQTT 5 topics belong to that project; FocusGuard consumes chair data only through `chair_mqtt.ChairClient` and never subscribes to chair topics itself. The engine keeps chair data as an internal source (`CHAIR_SOURCE`) that MQTT and `/api/telemetry` reject. In hardware mode `backend/chair.py` feeds it from the library's typed callbacks: occupancy from every chair fact, ordered by `(boot_id, seq)` within a boot and by boot generation or Pi receipt time across boots, valid for `2 × heartbeat + 60 s` instead of `sensor_stale_seconds` and cleared when the bridge reports offline or the client loses the broker for 30 s; movement as per-axis gyro RMS (raw ÷ 131 °/s) that expires a few seconds after the last batch and counts only while the chair reports occupied.
+The chair is the separate Smart Chair project, installed into the backend as the `chair-mqtt` uv dependency from its pinned v1.2 release wheel. Its own protocol, Pi bridge and MQTT 5 topics belong to that project; FocusGuard consumes chair data only through `chair_mqtt.ChairClient` and never subscribes to chair topics itself. The engine keeps chair data as an internal source (`CHAIR_SOURCE`) that no external input can write; MQTT and the removed `/api/telemetry` carry no sensor data. In hardware mode `backend/chair.py` feeds it from the library's typed callbacks: occupancy from every chair fact, ordered by `(boot_id, seq)` within a boot and by boot generation or Pi receipt time across boots, valid for `2 × heartbeat + 60 s` instead of `sensor_stale_seconds` and cleared when the bridge reports offline or the client loses the broker for 30 s; movement as per-axis gyro RMS (raw ÷ 131 °/s) that expires a few seconds after the last batch and counts only while the chair reports occupied.
 
-The backend is the only camera owner. The former standalone `raspberry_pi/` gateway (an alternative camera owner plus environment/GPIO adapters) has been removed; a replacement Pi process for the DHT11, I2S microphone and buzzer, publishing the same gateway topics, is pending. The Pi also drives a pan servo (hardware PWM, BCM13) for the camera; it is not commanded by the backend, and its gateway integration is pending.
+The backend is the only camera owner and the single Pi edge program. The former standalone `raspberry_pi/` gateway has been removed. `HardwareRuntime` (selected by `HARDWARE_PROFILE=pi|laptop|none`) builds the parts from `backend/hardware/`: DHT11 (BCM4) and I2S microphone run as `SensorWorker`s only while the workspace is in hardware mode and feed the engine as the internal sources `pi_environment` and `pi_audio`; the camera feeds `vision`. The pan tracker (`PAN_TRACKING`) turns the continuous-rotation servo (hardware PWM, BCM13) toward the person using the local vision result. The engine never touches GPIO: a `BuzzerSink` listens to its events. MQTT carries only outbound `focusguard/system/event` plus the chair library's own traffic. Posture is `UNKNOWN` while the camera moves, and `lux_estimate` is an image-based estimate for display only. The whole backend is type-checked with pyright in strict mode.
 
 ## Runtime responsibilities
 
@@ -61,14 +60,14 @@ The score describes the conditions at an occupied desk on a 0–100 scale. Postu
 
 ## Boundaries and state
 
-- **Modes:** observations, sessions and events carry their mode. Demo never publishes physical actuator commands. Mode switching ends the current session, stops its camera owner and clears readings.
+- **Modes:** observations, sessions and events carry their mode. Demo never sounds the buzzer, starts the Pi sensor readers or publishes system events. Mode switching ends the current session, stops its camera owner and clears readings.
 - **Demo camera:** real Python camera posture replaces generated vision; chair, environment and the buzzer remain simulated. Simulated chair occupancy follows reliable camera presence. Stopped, uncalibrated, uncertain or stale camera data does not manufacture a healthy posture or an occupied desk. Simulation resumes only through explicit selection.
 - **Capture ownership:** native capture directly started by the dashboard stops when that page is hidden or left. Merely observing a pre-existing headless camera does not give the browser ownership. PC camera mode temporarily releases native capture and owns an exclusive token-bound browser lease; off/disconnect restores the prior native running/idle profile and its separate numeric calibration. That restored pipeline becomes backend-managed and keeps running after navigation. Explicit global stop, simulation or workspace changes cancel the lease without restart. Hardware-only `VISION_AUTOSTART` supports continuous Pi operation without a dashboard.
-- **Occupancy:** fresh chair occupancy controls current presence. Without it, presence comes from a confident camera person alone (there is no PIR). The Smart Chair is event-driven and deep-sleeps while vacant (silent up to its heartbeat interval, 900 s by default), so the future adapter must hold its last occupancy fact instead of applying `sensor_stale_seconds`. Temporary absence pauses after its grace interval, and prolonged absence ends the session.
+- **Occupancy:** fresh chair occupancy controls current presence. Without it, presence comes from a confident camera person alone (there is no PIR). The Smart Chair is event-driven and deep-sleeps while vacant (silent up to its heartbeat interval, 900 s by default), so the adapter holds its last occupancy fact instead of applying `sensor_stale_seconds`. Temporary absence pauses after its grace interval, and prolonged absence ends the session.
 - **Session timing:** active time, continuous sitting, screen time and break time have separate counters. A completed movement break resets continuous sitting; an early return does not earn a completed break.
 - **Warnings:** sustained observed conditions and per-rule cooldowns govern reminders. Vision reliability gates posture alerts. Camera failure does not disable independent environmental sensing.
-- **Actuation:** the only backend-commanded output is the bounded buzzer; warnings require presence and fresh inputs. GPIO verifies command expiry and its watchdog turns outputs off when commands stop arriving.
-- **Privacy:** JSON telemetry APIs reject image/audio/landmark payloads. The dedicated PC-camera WebSocket accepts same-origin, leased binary JPEG input only, capped at 512 KiB and 1280×960 before native decode. Browser capture is at most 640×480/10 FPS with one frame in flight. Python retains frames/points only in memory. Normal status JSON contains labels and derived geometry, with `landmarks: []`. Optional local MJPEG preview transmits images to the dashboard while enabled; no images are persisted, logged or sent to Bedrock.
+- **Actuation:** the outputs are the bounded buzzer (two 0.12 s beeps for warning events flagged `beep`, hardware mode only) and the pan servo, which only tracks the person and is independent of rules; warnings require presence and fresh inputs. Both run in-process, so there is no command expiry, watchdog or acknowledgement; the software knows it played the beeps, not that they were audible.
+- **Privacy:** No HTTP route accepts sensor metadata, and the JSON APIs reject image/audio/landmark payloads. The dedicated PC-camera WebSocket accepts same-origin, leased binary JPEG input only, capped at 512 KiB and 1280×960 before native decode. Browser capture is at most 640×480/10 FPS with one frame in flight. Python retains frames/points only in memory. Normal status JSON contains labels and derived geometry, with `landmarks: []`. Optional local MJPEG preview transmits images to the dashboard while enabled; no images are persisted, logged or sent to Bedrock.
 - **Debugging:** terminal INFO logs report camera lifecycle, actual delegate, calibration, posture transitions/reasons and rate-limited FPS/inference timings. DEBUG adds numerical derived geometry without media.
 - **AI:** consent and configured credentials are required for cloud summaries. Only aggregate session statistics enter the prompt. Local fallback is labeled; model output never controls an actuator.
 

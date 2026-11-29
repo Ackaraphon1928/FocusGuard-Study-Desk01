@@ -93,7 +93,7 @@ function PreferencesForm({ state }: { state: DeskState }) {
             <div className="mt-6"><SettingToggle name="auto_session" title="Automatic session detection" description="Start and pause using Smart Chair occupancy, or a confident camera person when the chair is unavailable." register={register} /><SettingToggle name="adaptive_reminders" title="Adaptive reminders" description="Shorten the movement reminder interval by 20% while the condition score is below 60." register={register} /></div>
           </SettingsSection>
           <SettingsSection title="A comfortable environment" description="Noise rules use the Pi microphone level in dBFS: 0 is full scale and quieter rooms are more negative. The microphone is uncalibrated, so the threshold is provisional.">
-            {fields(['noise_warning_dbfs', 'noise_warning_seconds'])}
+            {fields(['noise_warning_dbfs', 'quiet_dbfs', 'noise_warning_seconds'])}
             <div className="mt-6"><SettingToggle name="buzzer_enabled" title="Gentle audible reminders" description="Allow short buzzer pulses, with a cooldown between warnings." register={register} /></div>
           </SettingsSection>
           <SettingsSection title="Study Condition Score weights" description="Adjust the influence of noise, temperature, humidity, and posture. Weights must add up to 1.">

@@ -12,7 +12,7 @@ from unittest.mock import Mock, patch
 from fastapi.testclient import TestClient
 from starlette.websockets import WebSocketDisconnect
 
-from backend.engine import TOPICS, iso
+from backend.engine import iso
 from backend.main import create_app
 from test_engine import observed_desk
 
@@ -40,13 +40,9 @@ class ApiTests(unittest.TestCase):
 
     def observe(self, **changes):
         self.now += 1
-        for topic, payload in observed_desk(**changes).items():
-            if topic not in TOPICS:
-                # Chair data is not HTTP/MQTT telemetry; inject it directly.
-                self.runtime.engine.step(self.now, {topic: payload})
-                continue
-            response = self.client.post("/api/telemetry", json={"topic": topic, "payload": payload})
-            self.assertEqual(response.status_code, 200, response.text)
+        for source, payload in observed_desk(**changes).items():
+            # Desk sources are in-process; there is no HTTP/MQTT telemetry route.
+            self.runtime.engine.step(self.now, {source: payload})
         return self.client.get("/api/state").json()
 
     def finish_session(self):
@@ -95,6 +91,11 @@ class ApiTests(unittest.TestCase):
                 self.assertIn("Custom dashboard", client.get("/").text)
                 self.assertTrue((backend / "data" / "test.sqlite3").is_file())
 
+    def test_settings_include_quiet_level_and_reject_inverted_range(self):
+        self.assertEqual(self.client.get("/api/settings").json()["quiet_dbfs"], -50.0)
+        self.assertEqual(self.client.patch("/api/settings", json={"quiet_dbfs": -40}).json()["quiet_dbfs"], -40.0)
+        self.assertEqual(self.client.patch("/api/settings", json={"quiet_dbfs": -10}).status_code, 422)
+
     def test_telemetry_reaches_rules_history_and_saved_session(self):
         self.client.patch("/api/settings", json={"posture_warning_seconds": 1})
         self.observe(posture="SLOUCH")
@@ -120,11 +121,7 @@ class ApiTests(unittest.TestCase):
             ("post", "/api/mode", {"mode": "cloud"}),
             ("post", "/api/control", {"action": "destroy"}),
             ("post", "/api/control", {"action": "start", "frame": "bytes"}),
-            ("post", "/api/telemetry", {"topic": "focusguard/gateway/vision", "payload": {"posture": "GOOD", "frame": "bytes"}}),
-            ("post", "/api/telemetry", {"topic": "focusguard/nodeA/user", "payload": {"distance_cm": -1}}),
             ("patch", "/api/settings", {"weights": {"lighting": 1}}),
-            ("post", "/api/telemetry", {"topic": "focusguard/nodeB/environment", "payload": {"motion": True}}),
-            ("post", "/api/telemetry", {"topic": "focusguard/gateway/environment", "payload": {"lux": 300}}),
             ("post", "/api/demo", {"scenario": "dark"}),
         ]
         for method, url, body in requests:
@@ -149,8 +146,10 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json()["mode"], "demo")
         self.assertTrue(all(device["simulated"] for device in response.json()["devices"]))
-        topic, payload = next(iter(observed_desk().items()))
-        self.assertEqual(self.client.post("/api/telemetry", json={"topic": topic, "payload": payload}).status_code, 409)
+
+    def test_telemetry_route_removed(self):
+        response = self.client.post("/api/telemetry", json={"topic": "pi_environment", "payload": {"temperature_c": 20}})
+        self.assertIn(response.status_code, {404, 405})
 
     def test_foreign_origin_and_oversized_mutations_are_rejected(self):
         response = self.client.post("/api/mode", json={"mode": "demo"}, headers={"Origin": "https://untrusted.example"})
@@ -176,6 +175,10 @@ class ApiTests(unittest.TestCase):
         telemetry = self.client.get("/api/export?kind=history")
         self.assertIn("noise_dbfs", telemetry.text)
         self.assertNotIn("distance_cm", telemetry.text)
+        header = telemetry.text.splitlines()[0].split(",")
+        self.assertIn("lux_estimate", header)
+        for removed in ("topic", "pressure_hpa", "lux"):
+            self.assertNotIn(removed, header)
         sessions = self.client.get("/api/export?kind=sessions")
         self.assertIn("started_at", sessions.text)
 

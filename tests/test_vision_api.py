@@ -8,9 +8,11 @@ import time
 import unittest
 from unittest.mock import patch
 
+import numpy as np
 from fastapi.testclient import TestClient
 
-from backend.engine import VISION_TOPIC
+from backend.engine import VISION_SOURCE
+from backend.hardware.interfaces import Frame as CameraFrame
 from backend.main import create_app
 from backend.vision.service import LocalVisionService, unavailable_metadata
 
@@ -33,7 +35,8 @@ class FakeVision:
         self.overlaps = 0
         self.state = {"status": "idle", "error": None, "message": "Idle", "delegate": None,
                       "cameraIndex": 0, "view": "front", "observation": None,
-                      "fps": 0, "inferenceMs": 0, "frames": 0, "updatedAt": None, "previewEnabled": False}
+                      "fps": 0, "inferenceMs": 0, "frames": 0, "updatedAt": None, "previewEnabled": False,
+                      "trackerState": None, "cameraMoving": False}
 
     @contextmanager
     def control(self):
@@ -122,7 +125,10 @@ class VisionApiTests(unittest.TestCase):
             self.assertEqual(response.status_code, 200)
             self.assertEqual(response.json()["status"], "idle")
             self.assertEqual(vision.starts, [])
-            self.assertEqual(client.get("/api/state").json()["vision_runtime"]["status"], "idle")
+            vision_runtime = client.get("/api/state").json()["vision_runtime"]
+            self.assertEqual(vision_runtime["status"], "idle")
+            self.assertIsNone(vision_runtime["trackerState"])
+            self.assertIs(vision_runtime["cameraMoving"], False)
             self.assertEqual(response.headers["cache-control"], "no-store")
         self.assertEqual(vision.stops, 1)
 
@@ -170,9 +176,9 @@ class VisionApiTests(unittest.TestCase):
             self.assertEqual(state["sensors"]["posture"], "SLOUCH")
             self.assertEqual(state["sensors"]["fps"], 14.2)
             client.post("/api/vision/stop", json={})
-            before = deepcopy(runtime.engine.sources[VISION_TOPIC])
+            before = deepcopy(runtime.engine.sources[VISION_SOURCE])
             vision.emit(metadata(posture="LEAN_FORWARD"))
-            self.assertEqual(runtime.engine.sources[VISION_TOPIC], before)
+            self.assertEqual(runtime.engine.sources[VISION_SOURCE], before)
             state = client.get("/api/state").json()
             self.assertEqual(state["vision_source"], "pc_camera")
             self.assertEqual(state["sensors"]["posture"], "UNKNOWN")
@@ -265,14 +271,12 @@ class VisionApiTests(unittest.TestCase):
                 self.assertEqual(vision.snapshot()["status"], "running")
 
     def test_actual_service_http_snapshot_exposes_no_inference_landmarks(self):
-        class Frame:
-            shape = (480, 640, 3)
         class Camera:
             released = False
             def read(self):
                 time.sleep(.01)
-                return True, Frame()
-            def release(self):
+                return CameraFrame(np.zeros((480, 640, 3), np.uint8), time.monotonic(), None)
+            def close(self):
                 self.released = True
         class Inference:
             closed = False

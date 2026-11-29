@@ -8,6 +8,12 @@ by its length, so image scale and in-plane head roll do not create pitch cues.
 from __future__ import annotations
 
 import math
+from typing import TypeGuard, cast
+
+from .records import ClassifierRecord, Landmarks, is_landmark
+
+# Landmark fields are validated (finite, in range) before they are indexed.
+# pyright: reportTypedDictNotRequiredAccess=false
 
 
 HEAD_BOW_FIELDS = ("noseEarPitchRatio", "eyeEarPitchRatio", "mouthPitchRatio", "headRollDeg", "noseOffsetRatio",
@@ -18,17 +24,19 @@ MIN_MOUTH_PITCH_CHANGE = .12
 MAX_ROLL_CHANGE_DEG = 15
 
 
-def _finite(value):
+def _finite(value: object) -> TypeGuard[float]:
     return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
 
 
-def validate_head_bow(payload):
+def validate_head_bow(raw: object) -> ClassifierRecord:
     """Validate and copy numeric face evidence for optional saved calibration."""
+    # Untrusted input: the dict check below runs on the raw value, then it is read as a ClassifierRecord.
+    payload = cast(ClassifierRecord, raw)
     limits = {"noseEarPitchRatio": (-.5, 1.1), "eyeEarPitchRatio": (-.6, .7), "mouthPitchRatio": (.05, 1.2),
               "headRollDeg": (-90, 90), "noseOffsetRatio": (-.45, .45),
               "eyeOffsetRatio": (-.25, .25), "mouthOffsetRatio": (-.3, .3), "eyeSpanRatio": (.2, 1),
               "faceSpanRatio": (.025, 1.2), "confidence": (.75, 1)}
-    if (not isinstance(payload, dict)
+    if (not isinstance(raw, dict)
             or any(not _finite(payload.get(key)) or not low <= payload[key] <= high
                    for key, (low, high) in limits.items())):
         raise ValueError("Invalid calibrated head-bow face geometry")
@@ -37,26 +45,28 @@ def validate_head_bow(payload):
     return {key: payload[key] for key in HEAD_BOW_FIELDS}
 
 
-def extract_head_bow(points, width, height):
+def extract_head_bow(raw_points: object, width: float, height: float) -> ClassifierRecord | None:
     """Return reliable seven-point face geometry, without estimating shoulders."""
     if (not all(_finite(value) and value > 0 for value in (width, height))
-            or not isinstance(points, (list, tuple)) or len(points) < 11):
+            or not isinstance(raw_points, (list, tuple)) or len(cast(list[object], raw_points)) < 11):
         return None
+    points = cast(Landmarks, raw_points)
     required = (0, 2, 5, 7, 8, 9, 10)
-    qualities = []
+    qualities: list[float] = []
     for index in required:
         point = points[index]
-        if not isinstance(point, dict):
+        if not is_landmark(point):
             return None
         x, y = point.get("x"), point.get("y")
         visibility, presence = point.get("visibility", 0), point.get("presence", 1)
-        if (not all(_finite(value) for value in (x, y, visibility, presence))
+        if (not (_finite(x) and _finite(y) and _finite(visibility) and _finite(presence))
                 or not 0 <= x <= 1 or not 0 <= y <= 1
                 or not .75 <= visibility <= 1 or not .75 <= presence <= 1
                 or ("z" in point and not _finite(point["z"]))):
             return None
         qualities.append(min(visibility, presence))
-    xy = lambda index: (points[index]["x"] * width, points[index]["y"] * height)
+    def xy(index: int) -> tuple[float, float]:
+        return (points[index]["x"] * width, points[index]["y"] * height)
     first, second = sorted((xy(7), xy(8)))
     dx, dy = second[0] - first[0], second[1] - first[1]
     span = math.hypot(dx, dy)
@@ -64,9 +74,10 @@ def extract_head_bow(points, width, height):
         return None
     along, normal = (dx / span, dy / span), (-dy / span, dx / span)
     midpoint = ((first[0] + second[0]) / 2, (first[1] + second[1]) / 2)
-    eye_midpoint = tuple((xy(2)[axis] + xy(5)[axis]) / 2 for axis in (0, 1))
-    mouth_midpoint = tuple((xy(9)[axis] + xy(10)[axis]) / 2 for axis in (0, 1))
-    def projection(point, axis):
+    eye_midpoint = ((xy(2)[0] + xy(5)[0]) / 2, (xy(2)[1] + xy(5)[1]) / 2)
+    mouth_midpoint = ((xy(9)[0] + xy(10)[0]) / 2, (xy(9)[1] + xy(10)[1]) / 2)
+
+    def projection(point: tuple[float, float], axis: tuple[float, float]) -> float:
         return sum((point[i] - midpoint[i]) * axis[i] for i in (0, 1)) / span
     nose_pitch, eye_pitch, mouth_pitch = (projection(point, normal) for point in (xy(0), eye_midpoint, mouth_midpoint))
     if (mouth_pitch - eye_pitch) * span <= height * .025:
@@ -86,7 +97,7 @@ def extract_head_bow(points, width, height):
         return None
 
 
-def pronounced_head_bow(current, baseline):
+def pronounced_head_bow(current: object, baseline: object) -> bool:
     """Require corroborating, personally relative face changes; never infer GOOD.
 
     Body geometry must take precedence at the caller. These signals identify a

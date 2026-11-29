@@ -5,13 +5,15 @@ import json
 from pathlib import Path
 import tempfile
 
+from .records import ClassifierLike
 
-def load_calibration(classifier, filename: str | Path) -> None:
+
+def load_calibration(classifier: ClassifierLike, filename: str | Path) -> None:
     """The canonical classifier validates schema, selected view and numeric data."""
     classifier.load_calibration(json.loads(Path(filename).expanduser().read_text(encoding="utf-8")))
 
 
-def save_calibration(classifier, filename: str | Path) -> None:
+def save_calibration(classifier: ClassifierLike, filename: str | Path) -> None:
     """Replace a complete validated baseline atomically; never persist frames."""
     payload = classifier.export_calibration()
     encoded = json.dumps(payload, indent=2, allow_nan=False) + "\n"

@@ -1,142 +1,116 @@
 """Optional adapters. Core monitoring never waits for cloud or time-series I/O."""
 
 from collections import deque
+from collections.abc import Mapping
 from datetime import datetime
+import importlib
 import json
 import logging
 import math
 import os
 import threading
-import time
+from typing import Any, Protocol, cast
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 import uuid
 
-from .engine import GYRO_AXES, TOPICS, iso
+import paho.mqtt.client as mqtt
+from paho.mqtt.client import ConnectFlags, DisconnectFlags
+from paho.mqtt.enums import CallbackAPIVersion
+from paho.mqtt.properties import Properties
+from paho.mqtt.reasoncodes import ReasonCode
+
+from ._narrow import json_object
+from .engine import GYRO_AXES, FocusGuardEngine, iso
+from .events import EventType
+from .models import EventRecord
 from .study_score import VERSION as SCORE_VERSION
 
 log = logging.getLogger("focusguard")
 
 
-def enabled(name, default=False):
+def enabled(name: str, default: bool = False) -> bool:
     return os.getenv(name, str(default)).strip().lower() in {"1", "true", "yes", "on"}
 
 
 class MqttBridge:
-    def __init__(self, engine):
-        self.engine = engine
-        self.status = "not_configured"
-        self.client = None
-        self.last_publish = 0
-        self.last_control = None
-        self.last_config = None
-        self.last_ack = None
-        self.error = None
-        self.seen_events = {event["id"] for event in engine.store.events(200, mode="hardware")}
+    """Connection to the Mosquitto broker. It only publishes hardware-mode events."""
 
-    def start(self):
+    EVENT_TOPIC = "focusguard/system/event"
+
+    def __init__(self) -> None:
+        self.status = "not_configured"
+        self.client: mqtt.Client | None = None
+        self.error: str | None = None
+
+    def start(self) -> None:
         if not enabled("MQTT_ENABLED"):
             return
         try:
-            import paho.mqtt.client as mqtt
-            self.client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, client_id="focusguard-backend-" + uuid.uuid4().hex[:8])
-            if os.getenv("MQTT_USERNAME"):
-                self.client.username_pw_set(os.getenv("MQTT_USERNAME"), os.getenv("MQTT_PASSWORD"))
+            client = mqtt.Client(CallbackAPIVersion.VERSION2, client_id="focusguard-backend-" + uuid.uuid4().hex[:8])
+            username = os.getenv("MQTT_USERNAME")
+            if username:
+                client.username_pw_set(username, os.getenv("MQTT_PASSWORD"))
             if enabled("MQTT_TLS"):
-                self.client.tls_set()
-            self.client.on_connect = self._connected
-            self.client.on_disconnect = self._disconnected
-            self.client.on_connect_fail = lambda client, userdata: setattr(self, "status", "offline")
-            self.client.on_message = self._message
-            self.client.reconnect_delay_set(min_delay=1, max_delay=30)
+                client.tls_set()  # pyright: ignore[reportUnknownMemberType] -- paho annotates cert_reqs with an unresolved type
+            client.on_connect = self._connected
+            client.on_disconnect = self._disconnected
+            client.on_connect_fail = self._connect_failed
+            client.reconnect_delay_set(min_delay=1, max_delay=30)
+            self.client = client
             self.status = "connecting"
-            self.client.connect_async(os.getenv("MQTT_HOST", "127.0.0.1"), int(os.getenv("MQTT_PORT", "1883")), 30)
-            self.client.loop_start()
+            client.connect_async(os.getenv("MQTT_HOST", "127.0.0.1"), int(os.getenv("MQTT_PORT", "1883")), 30)
+            client.loop_start()
         except Exception as exc:
             self.status = "offline"
             self.error = type(exc).__name__
             log.warning("MQTT adapter unavailable: %s", type(exc).__name__)
 
-    def _connected(self, client, userdata, flags, reason_code, properties):
-        self.status = "connected" if reason_code == 0 else "offline"
-        if self.status == "connected":
-            for topic in TOPICS:
-                client.subscribe(topic, qos=1)
-            client.subscribe("focusguard/gateway/actuator_state", qos=1)
-            self.last_config = None
+    def _connected(self, client: mqtt.Client, userdata: object, flags: ConnectFlags, reason_code: ReasonCode, properties: Properties | None) -> None:
+        self.status = "offline" if reason_code.is_failure else "connected"
 
-    def _disconnected(self, client, userdata, flags, reason_code, properties):
+    def _disconnected(self, client: mqtt.Client, userdata: object, flags: DisconnectFlags, reason_code: ReasonCode, properties: Properties | None) -> None:
         self.status = "offline"
 
-    def _message(self, client, userdata, message):
-        if self.engine.mode != "hardware":
-            return
-        try:
-            if len(message.payload) > 8192:
-                raise ValueError("Telemetry payload exceeds metadata size limit")
-            payload = json.loads(message.payload)
-            if message.topic == "focusguard/gateway/actuator_state":
-                if isinstance(payload, dict):
-                    buzzer = payload.get("buzzer")
-                    self.last_ack = {"timestamp": iso(time.time()), "command_id": str(payload.get("command_id", ""))[:80], "buzzer": buzzer if isinstance(buzzer, bool) else None}
-                return
-            self.engine.ingest(message.topic, payload, time.time())
-        except (ValueError, TypeError, UnicodeDecodeError):
-            log.warning("Rejected invalid metadata on %s", message.topic)
+    def _connect_failed(self, client: mqtt.Client, userdata: object) -> None:
+        self.status = "offline"
 
-    def publish(self, now):
-        if self.status != "connected" or not self.client or self.engine.mode != "hardware":
+    def publish_event(self, event: EventRecord) -> None:
+        """Queue one event for the broker (non-blocking); dropped while disconnected."""
+        client = self.client
+        if self.status != "connected" or client is None:
             return
-        with self.engine.lock:
-            controls = dict(self.engine.actuators)
-            config = {k: v for k, v in self.engine.settings.items() if k not in {"cloud_ai_consent"}}
-        config_json = json.dumps(config, sort_keys=True)
-        if config_json != self.last_config:
-            self.client.publish("focusguard/config", config_json, qos=1, retain=True)
-            self.last_config = config_json
-        recent_events = self.engine.store.events(200, mode="hardware")
-        for event in reversed(recent_events):
-            if event["id"] not in self.seen_events:
-                self.client.publish("focusguard/system/event", json.dumps(event), qos=1, retain=False)
-        self.seen_events = {event["id"] for event in recent_events}
-        signature = json.dumps(controls, sort_keys=True)
-        if signature != self.last_control or now - self.last_publish >= 3:
-            command = {**controls, "command_id": uuid.uuid4().hex[:16], "issued_at": iso(now), "expires_at": iso(now + 8)}
-            self.client.publish("focusguard/actuator", json.dumps(command), qos=1, retain=False)
-            self.last_publish = now
-            self.last_control = signature
+        client.publish(self.EVENT_TOPIC, json.dumps(event), qos=1, retain=False)
 
-    def stop(self):
+    def stop(self) -> None:
+        # The hardware runtime turns the buzzer off; the bridge only disconnects.
         if self.client:
-            if self.status == "connected" and self.engine.mode == "hardware":
-                now = time.time()
-                self.client.publish("focusguard/actuator", json.dumps({"buzzer": False, "command_id": uuid.uuid4().hex[:16], "issued_at": iso(now), "expires_at": iso(now + 8)}), qos=1, retain=False)
             self.client.disconnect()
             self.client.loop_stop()
 
 
 class InfluxWriter:
     """Bounded retry queue; SQLite remains the durable source during outages."""
-    def __init__(self):
+    def __init__(self) -> None:
         self.url = os.getenv("INFLUX_URL", "").rstrip("/")
         self.token = os.getenv("INFLUX_TOKEN", "")
         self.status = "not_configured"
-        self.error = None
-        self.pending = deque(maxlen=5000)
+        self.error: str | None = None
+        self.pending: deque[Mapping[str, object]] = deque(maxlen=5000)
         self.lock = threading.Lock()
         self.shutdown = threading.Event()
-        self.thread = None
+        self.thread: threading.Thread | None = None
         self.dropped = 0
         self.written = 0
 
-    def start(self):
+    def start(self) -> None:
         if not self.url or not self.token:
             return
         self.status = "connecting"
         self.thread = threading.Thread(target=self._run, name="focusguard-influx", daemon=True)
         self.thread.start()
 
-    def enqueue(self, point):
+    def enqueue(self, point: Mapping[str, object]) -> None:
         if not self.thread:
             return
         with self.lock:
@@ -144,43 +118,49 @@ class InfluxWriter:
                 self.dropped += 1
             self.pending.append(point)
 
-    def enqueue_event(self, event):
+    def enqueue_event(self, event: EventRecord) -> None:
         self.enqueue({**event, "measurement": "desk_events"})
 
     @staticmethod
-    def _quoted(value):
+    def _quoted(value: object) -> str:
         # Influx line protocol records are newline delimited. Do not permit
         # event text to inject a second measurement or an unterminated string.
         return '"' + str(value).replace("\\", "\\\\").replace('"', '\\"').replace("\r", " ").replace("\n", " ") + '"'
 
     @staticmethod
-    def _tag(value):
+    def _tag(value: object) -> str:
         return str(value).replace("\\", "\\\\").replace("\r", " ").replace("\n", " ").replace(",", "\\,").replace(" ", "\\ ").replace("=", "\\=")
 
     @staticmethod
-    def event_line(event):
+    def _epoch_ms(timestamp: object) -> int:
+        return int(datetime.fromisoformat(str(timestamp).replace("Z", "+00:00")).timestamp() * 1000)
+
+    @staticmethod
+    def event_line(event: Mapping[str, object]) -> str:
         mode = "hardware" if event.get("mode") == "hardware" else "demo"
         tags = ",".join(f"{key}={InfluxWriter._tag(value)}" for key, value in (
             ("mode", mode), ("event_type", event["event_type"]), ("severity", event.get("severity", "info")),
         ))
         fields = "message=" + InfluxWriter._quoted(event["message"])
-        if event.get("vision_source") in {"simulated", "pc_camera", "gateway"}:
-            fields += ",vision_source=" + InfluxWriter._quoted(event["vision_source"])
-        if event.get("vision_input") in {"python_backend", "pc_camera"}:
-            fields += ",vision_input=" + InfluxWriter._quoted(event["vision_input"])
+        vision_source = event.get("vision_source")
+        if vision_source in {"simulated", "pc_camera", "gateway"}:
+            fields += ",vision_source=" + InfluxWriter._quoted(vision_source)
+        vision_input = event.get("vision_input")
+        if vision_input in {"python_backend", "pc_camera"}:
+            fields += ",vision_input=" + InfluxWriter._quoted(vision_input)
         if event.get("session_id"):
             fields += ",session_id=" + InfluxWriter._quoted(event["session_id"])
-        timestamp = int(datetime.fromisoformat(event["timestamp"].replace("Z", "+00:00")).timestamp() * 1000)
+        timestamp = InfluxWriter._epoch_ms(event["timestamp"])
         return f"desk_events,{tags} {fields} {timestamp}"
 
     @staticmethod
-    def line(point):
+    def line(point: Mapping[str, object]) -> str:
         if point.get("measurement") == "desk_events":
             return InfluxWriter.event_line(point)
-        fields = []
+        fields: list[str] = []
         for key in (
             "score", "score_coverage_percent", "occupancy_input", "noise_dbfs", *GYRO_AXES,
-            "temperature_c", "humidity_percent", "fps",
+            "temperature_c", "humidity_percent", "lux_estimate", "fps",
             "vision_confidence", "session_seconds",
         ):
             value = point.get(key)
@@ -188,22 +168,24 @@ class InfluxWriter:
                 fields.append(f"{key}={float(value)}")
         posture = str(point.get("posture", "UNKNOWN"))
         fields.extend(["posture=" + InfluxWriter._quoted(posture), "good_posture=" + str(posture == "GOOD").lower()])
-        if point.get("vision_source") in {"simulated", "pc_camera", "gateway"}:
-            fields.append("vision_source=" + InfluxWriter._quoted(point["vision_source"]))
-        if point.get("vision_input") in {"python_backend", "pc_camera"}:
-            fields.append("vision_input=" + InfluxWriter._quoted(point["vision_input"]))
+        vision_source = point.get("vision_source")
+        if vision_source in {"simulated", "pc_camera", "gateway"}:
+            fields.append("vision_source=" + InfluxWriter._quoted(vision_source))
+        vision_input = point.get("vision_input")
+        if vision_input in {"python_backend", "pc_camera"}:
+            fields.append("vision_input=" + InfluxWriter._quoted(vision_input))
         for key in ["occupied", "person_detected", "vision_available", "buzzer", "session_active"]:
             value = point.get(key)
             if isinstance(value, bool):
                 fields.append(f"{key}={str(value).lower()}")
-        timestamp = int(datetime.fromisoformat(point["timestamp"].replace("Z", "+00:00")).timestamp() * 1000)
+        timestamp = InfluxWriter._epoch_ms(point["timestamp"])
         mode = "hardware" if point.get("mode") == "hardware" else "demo"
         tags = f"mode={mode}"
         if point.get("score_version") == SCORE_VERSION:
             tags += f",score_version={SCORE_VERSION}"
         return f"desk_conditions,{tags} " + ",".join(fields) + f" {timestamp}"
 
-    def _run(self):
+    def _run(self) -> None:
         query = urlencode({"org": os.getenv("INFLUX_ORG", "focusguard"), "bucket": os.getenv("INFLUX_BUCKET", "focusguard"), "precision": "ms"})
         while True:
             with self.lock:
@@ -234,33 +216,68 @@ class InfluxWriter:
                     break
                 self.shutdown.wait(5)
 
-    def stop(self):
+    def stop(self) -> None:
         self.shutdown.set()
         if self.thread:
             self.thread.join(timeout=4)
 
 
+Aggregates = Mapping[str, float | int | None]
+
+
+class BedrockClient(Protocol):
+    """The slice of boto3's bedrock-runtime client used here (boto3 ships no types)."""
+
+    def converse(self, *, modelId: str, system: list[dict[str, str]], messages: list[dict[str, object]],
+                 inferenceConfig: dict[str, float]) -> Mapping[str, object]: ...
+
+
+SYSTEM_PROMPT = "You are FocusGuard's study desk assistant. In at most 120 words, summarize only the supplied aggregate statistics and offer 2 practical ergonomic or environmental suggestions. Never infer mental focus or medical outcomes. Missing values are unknown. Do not invent measurements."
+
+
+def bedrock_client(region: str) -> BedrockClient:
+    # The only place boto3's untyped API is touched.
+    boto3: Any = importlib.import_module("boto3")
+    config: Any = importlib.import_module("botocore.config")
+    client: Any = boto3.client("bedrock-runtime", region_name=region, config=config.Config(connect_timeout=3, read_timeout=20, retries={"total_max_attempts": 1}))
+    return cast(BedrockClient, client)
+
+
+def response_text(result: Mapping[str, object]) -> str:
+    """Join the text blocks of a Bedrock converse response; empty if the shape is unexpected."""
+    message = json_object((json_object(result.get("output")) or {}).get("message"))
+    content = (message or {}).get("content")
+    blocks = cast(list[object], content) if isinstance(content, list) else []
+    texts: list[str] = []
+    for block in blocks:
+        text = (json_object(block) or {}).get("text")
+        if isinstance(text, str):
+            texts.append(text)
+    return "\n".join(texts).strip()
+
+
 class SummaryService:
-    def __init__(self, engine):
+    def __init__(self, engine: FocusGuardEngine) -> None:
         self.engine = engine
         self.model = os.getenv("BEDROCK_MODEL_ID", "")
         self.last_status = "not_configured" if not self.model else "configured"
 
     @staticmethod
-    def local_summary(stats):
-        duration = stats["session_minutes"]
+    def local_summary(stats: Aggregates) -> str:
+        duration = stats.get("session_minutes") or 0
         score = stats.get("study_condition_score")
         posture = stats.get("good_posture_percent")
+        temperature = stats.get("average_temperature")
         opening = f"You spent {duration:g} minutes at the desk. "
         opening += f"Your average Study Condition Score was {score:g}/100. " if score is not None else "There were not enough sensor observations to calculate a session score. "
         if posture is not None:
             opening += f"Good posture was observed for {posture:g}% of reliable pose observations. "
-        suggestions = []
-        if stats.get("slouch_events", 0):
+        suggestions: list[str] = []
+        if stats.get("slouch_events"):
             suggestions.append("Use posture reminders as a cue to adjust your position and take short movement breaks.")
-        if stats.get("noise_warning_minutes", 0) >= 1:
+        if (stats.get("noise_warning_minutes") or 0) >= 1:
             suggestions.append("Consider a quieter study space when possible.")
-        if stats.get("average_temperature") is not None and stats["average_temperature"] > 28:
+        if temperature is not None and temperature > 28:
             suggestions.append("A cooler desk environment may feel more comfortable.")
         if not stats.get("breaks") and duration >= 20:
             suggestions.append("Plan a short break during your next session.")
@@ -268,13 +285,13 @@ class SummaryService:
             suggestions.append("Keep your desk setup consistent and take regular screen and movement breaks.")
         return opening + " ".join(suggestions[:3])
 
-    def generate(self, session_id, now, allow_cloud=True):
+    def generate(self, session_id: str, now: float, allow_cloud: bool = True) -> dict[str, object]:
         with self.engine.lock:
             session = self.engine.store.get_session(session_id)
             if not session:
                 raise KeyError("Session not found")
             stats = self.engine.session_aggregates(session)
-            consent = self.engine.settings["cloud_ai_consent"] and allow_cloud
+            consent = self.engine.settings.cloud_ai_consent and allow_cloud
         text = self.local_summary(stats)
         source = "local"
         sent = False
@@ -283,16 +300,14 @@ class SummaryService:
             reason = "AWS Bedrock is not configured. Summary generated locally."
         elif consent and self.model:
             try:
-                import boto3
-                from botocore.config import Config
-                client = boto3.client("bedrock-runtime", region_name=os.getenv("AWS_REGION", "us-east-1"), config=Config(connect_timeout=3, read_timeout=20, retries={"total_max_attempts": 1}))
+                client = bedrock_client(os.getenv("AWS_REGION", "us-east-1"))
                 # Consent is checked again immediately before the external call.
                 with self.engine.lock:
-                    if not self.engine.settings["cloud_ai_consent"]:
+                    if not self.engine.settings.cloud_ai_consent:
                         raise PermissionError("Consent revoked")
                 sent = True
-                result = client.converse(modelId=self.model, system=[{"text": "You are FocusGuard's study desk assistant. In at most 120 words, summarize only the supplied aggregate statistics and offer 2 practical ergonomic or environmental suggestions. Never infer mental focus or medical outcomes. Missing values are unknown. Do not invent measurements."}], messages=[{"role": "user", "content": [{"text": json.dumps(stats)}]}], inferenceConfig={"maxTokens": 250, "temperature": .2})
-                generated = "\n".join(block["text"] for block in result["output"]["message"]["content"] if "text" in block).strip()
+                result = client.converse(modelId=self.model, system=[{"text": SYSTEM_PROMPT}], messages=[{"role": "user", "content": [{"text": json.dumps(stats)}]}], inferenceConfig={"maxTokens": 250, "temperature": .2})
+                generated = response_text(result)
                 if not generated:
                     raise ValueError("Empty Bedrock response")
                 text = generated
@@ -314,5 +329,5 @@ class SummaryService:
             self.engine.store.save_session(latest, latest.get("started_epoch", now))
             if self.engine.session and self.engine.session["id"] == session_id:
                 self.engine.session.update(summary=text, summary_source=source, summary_generated_at=iso(now), summary_note=reason)
-            self.engine.event("SUMMARY_CREATED", "Session summary created " + ("with AWS Bedrock." if source == "aws_bedrock" else "locally."), now, session_id=session_id, source=source, mode=session.get("mode", self.engine.mode), vision_source=session.get("vision_source", "unknown"), vision_input=session.get("vision_input"))
+            self.engine.event(EventType.SUMMARY_CREATED, "Session summary created " + ("with AWS Bedrock." if source == "aws_bedrock" else "locally."), now, session_id=session_id, source=source, mode=session.get("mode", self.engine.mode), vision_source=session.get("vision_source", "unknown"), vision_input=session.get("vision_input"))
         return {"session_id": session_id, "summary": text, "summary_source": source, "source": source, "cloud_sent": sent, "aggregates": stats, "note": reason}

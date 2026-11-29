@@ -8,7 +8,7 @@ import logging
 import os
 from pathlib import Path
 import time
-from typing import Any, Literal
+from typing import Awaitable, Callable, Literal, cast, get_args
 from urllib.parse import urlsplit
 
 from anyio import CancelScope
@@ -20,14 +20,15 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from .chair import ChairAdapter
 from .config import BACKEND_DIR, configured_path, database_path, load_backend_env
-from .engine import FocusGuardEngine
+from .engine import VISION_SOURCE, FocusGuardEngine
+from .hardware_runtime import HardwareRuntime
 from .integrations import InfluxWriter, MqttBridge, SummaryService
+from .sinks import BuzzerSink, MqttEventSink
 from .storage import Store
 from .logging_config import configure_logging
+from .models import JsonObject, RuntimeState, TrackerState
 from .vision.service import LocalVisionService, unavailable_metadata
 from .vision.input_mode import InputModeCoordinator
-
-VISION_TOPIC = "focusguard/gateway/vision"
 
 log = logging.getLogger("focusguard")
 
@@ -78,30 +79,38 @@ class VisionInputRequest(StrictModel):
     token: str | None = Field(default=None, min_length=1, max_length=256)
 
 
-class TelemetryRequest(StrictModel):
-    topic: str
-    payload: dict[str, Any]
+VisionFactory = Callable[[Callable[[JsonObject], None]], LocalVisionService]
 
 
 class Runtime:
-    def __init__(self, db_path=None, mode=None, vision_factory=None):
+    def __init__(self, db_path: str | Path | None = None, mode: str | None = None,
+                 vision_factory: VisionFactory | None = None,
+                 hardware_factory: Callable[[], HardwareRuntime] | None = None) -> None:
         self.store = Store(db_path or database_path())
         self.engine = FocusGuardEngine(self.store, mode=mode or os.getenv("FOCUSGUARD_MODE", "demo"), now=time.time())
-        self.mqtt = MqttBridge(self.engine)
+        self.mqtt = MqttBridge()
         self.influx = InfluxWriter()
         self.summary = SummaryService(self.engine)
         # The Smart Chair is reached only through chair_mqtt.ChairClient.
         self.chair = ChairAdapter.from_env(self.engine, self.influx.enqueue)
+        self.hardware = (hardware_factory or HardwareRuntime.from_env)()
+        self.engine.add_sink(MqttEventSink(self.mqtt))
+        if self.hardware.buzzer is not None:
+            self.engine.add_sink(BuzzerSink(self.hardware.buzzer))
         self.tick_count = 0
-        self.last_error = None
+        self.last_error: str | None = None
         self.event_cursor = self.store.latest_event_cursor()
-        self.summary_tasks = {}
-        self.camera_mode = None
+        self.summary_tasks: dict[str, asyncio.Task[dict[str, object] | None]] = {}
+        self.camera_mode: str | None = None
         self.vision_controls = asyncio.Lock()
-        self.vision = (vision_factory or LocalVisionService)(self._receive_vision_metadata)
+        if vision_factory is None:
+            self.vision = LocalVisionService(self._receive_vision_metadata, profile=self.hardware.profile,
+                                             tracker=self.hardware.tracker, servo=self.hardware.servo)
+        else:
+            self.vision = vision_factory(self._receive_vision_metadata)
         self.vision_input = InputModeCoordinator(self)
 
-    def _receive_vision_metadata(self, metadata):
+    def _receive_vision_metadata(self, metadata: JsonObject) -> None:
         """Native worker -> engine; obsolete workers cannot cross mode boundaries."""
         with self.engine.lock:
             if self.camera_mode is None or self.camera_mode != self.engine.mode:
@@ -112,12 +121,12 @@ class Runtime:
             if self.engine.mode == "demo":
                 self.engine.ingest_pc_vision(metadata, now)
             else:
-                self.engine.ingest(VISION_TOPIC, metadata, now)
+                self.engine.ingest_internal(VISION_SOURCE, metadata, now)
             point = self.engine.step(now)
             if point:
                 self.influx.enqueue(point)
 
-    def start_vision(self, camera_index=0, view="front"):
+    def start_vision(self, camera_index: int = 0, view: str = "front") -> JsonObject:
         if self.vision_input.active:
             raise RuntimeError("Close PC camera mode before starting the backend camera")
         snapshot = self.vision.snapshot()
@@ -135,7 +144,7 @@ class Runtime:
             self.camera_mode = None
             raise
 
-    def stop_vision(self):
+    def stop_vision(self) -> JsonObject:
         with self.engine.lock:
             owner = self.camera_mode
             self.camera_mode = None
@@ -144,13 +153,13 @@ class Runtime:
                 if owner == "demo":
                     self.engine.ingest_pc_vision(unavailable_metadata(), now)
                 else:
-                    self.engine.ingest(VISION_TOPIC, unavailable_metadata(), now)
+                    self.engine.ingest_internal(VISION_SOURCE, unavailable_metadata(), now)
                 point = self.engine.step(now)
                 if point:
                     self.influx.enqueue(point)
         return self.vision.stop()
 
-    async def process_events(self):
+    async def process_events(self) -> None:
         """Forward each newly persisted event once, and schedule ended summaries.
 
         An SQLite row cursor avoids dropping an event burst between API ticks.
@@ -162,46 +171,60 @@ class Runtime:
             if event.get("event_type") == "SESSION_ENDED":
                 session_id = event.get("session_id")
                 session = self.store.get_session(session_id) if session_id else None
-                if session and not session.get("summary") and session_id not in self.summary_tasks:
-                    allow_cloud = bool(self.engine.settings["cloud_ai_consent"] and self.summary.model)
+                if session_id and session and not session.get("summary") and session_id not in self.summary_tasks:
+                    allow_cloud = bool(self.engine.settings.cloud_ai_consent and self.summary.model)
                     task = asyncio.create_task(self._automatic_summary(session_id, allow_cloud))
                     self.summary_tasks[session_id] = task
                     task.add_done_callback(lambda finished, key=session_id: self.summary_tasks.pop(key, None))
             self.event_cursor = cursor
 
-    async def _automatic_summary(self, session_id, allow_cloud):
+    async def _automatic_summary(self, session_id: str, allow_cloud: bool) -> dict[str, object] | None:
         try:
             return await asyncio.to_thread(self.summary.generate, session_id, time.time(), allow_cloud)
         except Exception:
             log.exception("Automatic session summary failed; saved statistics remain available")
             return None
 
-    async def wait_summaries(self):
+    async def wait_summaries(self) -> None:
         """Drain pending summaries before closing their local SQLite store."""
         while self.summary_tasks:
             await asyncio.gather(*list(self.summary_tasks.values()), return_exceptions=True)
 
-    def state(self):
+    def state(self) -> RuntimeState:
         state = self.engine.state(time.time())
-        state["health"].update(mqtt="demo" if self.engine.mode == "demo" else self.mqtt.status, influxdb=self.influx.status, ai="consent_required" if not self.engine.settings["cloud_ai_consent"] else self.summary.last_status, service="running" if not self.last_error else "degraded")
-        state["health"]["influx_pending"] = len(self.influx.pending)
-        state["health"]["influx_dropped"] = self.influx.dropped
-        state["health"]["chair"] = self.chair.status
-        state["chair"] = self.chair.snapshot()
-        state["actuator_ack"] = self.mqtt.last_ack
+        health = state["health"]
         snapshot = self.vision_input.snapshot()
-        state["vision_runtime"] = {key: snapshot[key] for key in ("status", "delegate", "cameraIndex", "view", "previewEnabled")}
-        state["vision_runtime"]["inputMode"] = snapshot["inputMode"]
-        return state
+        vision_runtime: JsonObject = {key: snapshot[key] for key in ("status", "delegate", "cameraIndex", "view", "previewEnabled")}
+        vision_runtime["inputMode"] = snapshot["inputMode"]
+        tracker_state = snapshot["trackerState"]
+        vision_runtime["trackerState"] = tracker_state if tracker_state in get_args(TrackerState) else None
+        vision_runtime["cameraMoving"] = snapshot["cameraMoving"] is True
+        return {
+            **state,
+            "health": {
+                **health,
+                "mqtt": "demo" if self.engine.mode == "demo" else self.mqtt.status,
+                "influxdb": self.influx.status,
+                "ai": "consent_required" if not self.engine.settings.cloud_ai_consent else self.summary.last_status,
+                "service": "running" if not self.last_error else "degraded",
+                "influx_pending": len(self.influx.pending),
+                "influx_dropped": self.influx.dropped,
+                "chair": self.chair.status,
+            },
+            "chair": self.chair.snapshot(),
+            "hardware": self.hardware.snapshot(),
+            "vision_runtime": vision_runtime,
+        }
 
-    async def loop(self):
+    async def loop(self) -> None:
         while True:
             try:
+                await asyncio.to_thread(self.hardware.sync_mode, self.engine.mode)
+                self.hardware.pump(self.engine, time.time())
                 self.chair.tick(time.time())
                 point = self.engine.step(time.time())
                 if point:
                     self.influx.enqueue(point)
-                self.mqtt.publish(time.time())
                 await self.process_events()
                 self.tick_count += 1
                 if self.tick_count % 3600 == 0:
@@ -213,17 +236,21 @@ class Runtime:
             await asyncio.sleep(.25)
 
 
-def create_app(db_path=None, mode=None, background=True, frontend_dir=None, vision_factory=None):
+def create_app(db_path: str | Path | None = None, mode: str | None = None, background: bool = True,
+               frontend_dir: str | Path | None = None, vision_factory: VisionFactory | None = None,
+               hardware_factory: Callable[[], HardwareRuntime] | None = None) -> FastAPI:
     load_backend_env()
 
     @asynccontextmanager
-    async def lifespan(application):
+    async def lifespan(application: FastAPI):
         configure_logging()
-        runtime = Runtime(db_path, mode, vision_factory)
+        runtime = Runtime(db_path, mode, vision_factory, hardware_factory)
         application.state.runtime = runtime
         runtime.mqtt.start()
         runtime.influx.start()
         await runtime.chair.start()
+        runtime.hardware.start()
+        await asyncio.to_thread(runtime.hardware.sync_mode, runtime.engine.mode)
         point = runtime.engine.step(time.time())
         if point:
             runtime.influx.enqueue(point)
@@ -245,6 +272,7 @@ def create_app(db_path=None, mode=None, background=True, frontend_dir=None, visi
                 task.cancel()
                 with suppress(asyncio.CancelledError):
                     await task
+            await asyncio.to_thread(runtime.hardware.stop)
             runtime.mqtt.stop()
             await runtime.chair.stop()
             await runtime.process_events()
@@ -256,7 +284,7 @@ def create_app(db_path=None, mode=None, background=True, frontend_dir=None, visi
     application = FastAPI(title="FocusGuard", version="1.0.0", description="Local-first smart desk prototype. Engineering condition score; no mental-focus inference.", lifespan=lifespan)
 
     @application.middleware("http")
-    async def local_boundary(request: Request, call_next):
+    async def local_boundary(request: Request, call_next: Callable[[Request], Awaitable[Response]]) -> Response:
         # Same-origin mutations prevent a random remote page from changing local
         # device controls. CLI/device clients without Origin remain supported.
         if request.method in {"POST", "PATCH", "PUT", "DELETE"}:
@@ -274,11 +302,11 @@ def create_app(db_path=None, mode=None, background=True, frontend_dir=None, visi
         return response
 
     @application.exception_handler(ValueError)
-    async def value_error(request, exc):
+    async def value_error(request: Request, exc: Exception) -> JSONResponse:
         return JSONResponse(status_code=422, content={"detail": str(exc)})
 
-    def runtime():
-        return application.state.runtime
+    def runtime() -> Runtime:
+        return cast(Runtime, application.state.runtime)
 
     @application.get("/api/vision/status")
     async def vision_status():
@@ -292,7 +320,7 @@ def create_app(db_path=None, mode=None, background=True, frontend_dir=None, visi
                 if data.token is not None:
                     raise HTTPException(422, "A token is only accepted when closing PC camera mode")
                 try:
-                    result = await owner.vision_input.activate(data.view or owner.vision.snapshot()["view"])
+                    result = await owner.vision_input.activate(data.view or str(owner.vision.snapshot()["view"]))
                 except RuntimeError as exc:
                     raise HTTPException(409, str(exc))
             else:
@@ -390,11 +418,11 @@ def create_app(db_path=None, mode=None, background=True, frontend_dir=None, visi
 
     @application.get("/api/settings")
     async def settings():
-        return dict(runtime().engine.settings)
+        return runtime().engine.settings.model_dump()
 
     @application.patch("/api/settings")
-    async def patch_settings(changes: dict[str, Any]):
-        return runtime().engine.patch_settings(changes, time.time())
+    async def patch_settings(changes: dict[str, object]):
+        return runtime().engine.patch_settings(changes, time.time()).model_dump()
 
     @application.post("/api/control")
     async def control(data: ControlRequest):
@@ -427,23 +455,14 @@ def create_app(db_path=None, mode=None, background=True, frontend_dir=None, visi
             # An explicit safe command clears physical outputs before demo mode.
             if runtime().engine.mode == "hardware" and data.mode == "demo":
                 runtime().engine.actuators.update(buzzer=False)
-                runtime().mqtt.publish(time.time())
+                runtime().hardware.buzzer_off()
             result = runtime().engine.set_mode(data.mode, time.time())
+            await asyncio.to_thread(runtime().hardware.sync_mode, data.mode)
             if data.mode == "hardware":
                 runtime().chair.resync(time.time())
                 result = runtime().engine.state(time.time())
             await runtime().process_events()
             return result
-
-    @application.post("/api/telemetry")
-    async def telemetry(data: TelemetryRequest):
-        if runtime().engine.mode != "hardware":
-            raise HTTPException(409, "Switch to hardware mode before ingesting real telemetry")
-        result = runtime().engine.ingest(data.topic, data.payload, time.time())
-        point = runtime().engine.step(time.time())
-        if point:
-            runtime().influx.enqueue(point)
-        return result
 
     @application.post("/api/sessions/{session_id}/summary")
     async def summary(session_id: str):
@@ -557,8 +576,8 @@ def create_app(db_path=None, mode=None, background=True, frontend_dir=None, visi
                 with suppress(WebSocketDisconnect, RuntimeError, OSError):
                     await websocket.close(code=1000)
 
-    frontend = Path(frontend_dir) if frontend_dir is not None else configured_path(
-        "FOCUSGUARD_FRONTEND_DIST", BACKEND_DIR.parent / "frontend" / "dist"
+    frontend = Path(frontend_dir) if frontend_dir is not None else (
+        configured_path("FOCUSGUARD_FRONTEND_DIST") or BACKEND_DIR.parent / "frontend" / "dist"
     )
     if (frontend / "index.html").is_file():
         application.mount("/", StaticFiles(directory=frontend, html=True), name="dashboard")

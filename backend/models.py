@@ -1,0 +1,440 @@
+"""Strict pydantic models and typed records shared by the decision engine."""
+
+from dataclasses import dataclass
+from typing import ClassVar, Literal, NotRequired, TypedDict
+
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator, model_validator
+
+# A decoded JSON object as it crosses a wire boundary, before validation narrows it.
+JsonObject = dict[str, object]
+
+# A validated sensor or diagnostic value.
+Scalar = float | bool | str | None
+
+PostureLabel = Literal["GOOD", "SLOUCH", "LEAN_FORWARD", "LEAN_LEFT_RIGHT", "NO_PERSON", "UNKNOWN"]
+TrackerState = Literal["IDLE", "TRACKING", "SETTLING", "CENTERED", "LOST"]
+GYRO_AXES = ("gyro_x", "gyro_y", "gyro_z")
+
+
+class StrictModel(BaseModel):
+    model_config: ClassVar[ConfigDict] = ConfigDict(
+        extra="forbid", strict=True, frozen=True
+    )
+
+
+class FiniteModel(StrictModel):
+    model_config: ClassVar[ConfigDict] = ConfigDict(allow_inf_nan=False)
+
+
+def describe(error: ValidationError) -> str:
+    """Flatten a pydantic error into one readable ``field: problem`` message."""
+    return "; ".join(
+        ".".join(str(part) for part in item["loc"]) + ": " + item["msg"]
+        if item["loc"] else item["msg"]
+        for item in error.errors(include_url=False)
+    )
+
+
+# --- Settings ----------------------------------------------------------------
+
+
+class ScoreWeights(FiniteModel):
+    noise: float = Field(ge=0, le=1)
+    temperature: float = Field(ge=0, le=1)
+    humidity: float = Field(ge=0, le=1)
+    posture: float = Field(ge=0, le=1)
+
+    @model_validator(mode="after")
+    def _sum_is_one(self) -> "ScoreWeights":
+        if abs(self.noise + self.temperature + self.humidity + self.posture - 1.0) > 0.001:
+            raise ValueError("Score weights must be between 0 and 1 and sum to 1")
+        return self
+
+
+class _SettingsFields(FiniteModel):
+    """Every setting with its own range; the cross-field rule lives in Settings."""
+
+    posture_warning_seconds: float = Field(default=30.0, ge=1, le=600)
+    noise_warning_seconds: float = Field(default=10.0, ge=1, le=600)
+    warning_cooldown_seconds: float = Field(default=60.0, ge=1, le=3600)
+    break_interval_minutes: float = Field(default=45.0, ge=0.1, le=180)
+    eye_break_interval_minutes: float = Field(default=20.0, ge=0.1, le=120)
+    break_duration_seconds: float = Field(default=120.0, ge=5, le=1800)
+    occupancy_pause_seconds: float = Field(default=15.0, ge=1, le=300)
+    occupancy_end_minutes: float = Field(default=15.0, ge=0.5, le=240)
+    sensor_stale_seconds: float = Field(default=15.0, ge=2, le=300)
+    # Provisional: the I2S microphone has not been re-baselined in dBFS yet.
+    noise_warning_dbfs: float = Field(default=-20.0, ge=-90, le=0)
+    # Level at or below which the noise score is full; must stay under the warning level.
+    quiet_dbfs: float = Field(default=-50.0, ge=-90, le=0)
+    confidence_min: float = Field(default=0.6, ge=0.1, le=1)
+    auto_session: bool = True
+    adaptive_reminders: bool = True
+    buzzer_enabled: bool = True
+    cloud_ai_consent: bool = False
+    weights: ScoreWeights = ScoreWeights(noise=0.30, temperature=0.20, humidity=0.15, posture=0.35)
+
+
+class Settings(_SettingsFields):
+    @model_validator(mode="after")
+    def _quiet_below_warning(self) -> "Settings":
+        if self.quiet_dbfs >= self.noise_warning_dbfs:
+            raise ValueError("quiet_dbfs must be below noise_warning_dbfs")
+        return self
+
+    @classmethod
+    def load(cls, saved: JsonObject) -> "Settings":
+        """Rebuild settings from a stored object, tolerating older databases.
+
+        Unknown keys are dropped and each value that no longer validates falls
+        back to its default, independently of the others.
+        """
+        accepted: JsonObject = {}
+        for key, value in saved.items():
+            if key not in cls.model_fields:
+                continue
+            # Each key is checked against its own constraints only; the
+            # cross-field rule is applied once below, so key order is irrelevant.
+            try:
+                accepted[key] = getattr(_SettingsFields.model_validate({key: value}), key)
+            except ValidationError:
+                continue
+        warning = accepted.get("noise_warning_dbfs", cls.model_fields["noise_warning_dbfs"].default)
+        quiet = accepted.get("quiet_dbfs", cls.model_fields["quiet_dbfs"].default)
+        if isinstance(warning, float) and isinstance(quiet, float) and quiet >= warning:
+            # Older databases allowed a warning level at or below the new quiet
+            # default: keep the saved warning level and move the quiet level under it.
+            if warning > -90.0:
+                accepted["quiet_dbfs"] = max(-90.0, warning - 30.0)
+            else:
+                accepted.pop("noise_warning_dbfs", None)
+                accepted.pop("quiet_dbfs", None)
+        return cls.model_validate(accepted)
+
+
+# --- Per-source payloads -----------------------------------------------------
+
+
+class SourcePayload(FiniteModel):
+    """Fields every source may carry besides its own sensor values."""
+
+    device_id: str | None = None
+    timestamp: str | None = None
+    sequence: int | None = None
+
+
+class VisionPayload(SourcePayload):
+    person_detected: bool | None = None
+    posture: PostureLabel | None = None
+    confidence: float | None = Field(default=None, ge=0, le=1)
+    fps: float | None = Field(default=None, ge=0, le=240)
+    vision_available: bool | None = None
+    lux_estimate: float | None = Field(default=None, ge=0, le=100000)
+    # Diagnostics are kept apart from sensor values.
+    calibrating: bool | None = None
+    ambiguous_people: bool | None = None
+    inference_ms: float | None = Field(default=None, ge=0, le=60000)
+    camera_moving: bool | None = None
+    tracker_state: TrackerState | None = None
+
+
+class EnvironmentPayload(SourcePayload):
+    temperature_c: float | None = Field(default=None, ge=-40, le=85)
+    humidity_percent: float | None = Field(default=None, ge=0, le=100)
+
+
+class AudioPayload(SourcePayload):
+    noise_dbfs: float | None = Field(default=None, ge=-200, le=0)
+
+
+class ChairOccupancyPayload(SourcePayload):
+    occupied: Literal[0, 1] | None = None
+
+    @field_validator("occupied", mode="before")
+    @classmethod
+    def _integer_only(cls, value: object) -> object:
+        # Literal matching would also accept True and 0.0.
+        if value is not None and type(value) is not int:
+            raise ValueError("occupied must be the integer 0 or 1")
+        return value
+
+
+class ChairMovementPayload(SourcePayload):
+    gyro_x: float | None = Field(default=None, ge=-2000, le=2000)
+    gyro_y: float | None = Field(default=None, ge=-2000, le=2000)
+    gyro_z: float | None = Field(default=None, ge=-2000, le=2000)
+
+
+VISION_SOURCE = "vision"
+ENVIRONMENT_SOURCE = "pi_environment"
+AUDIO_SOURCE = "pi_audio"
+CHAIR_SOURCE = "smartchair"
+CHAIR_MOVEMENT_SOURCE = "smartchair_movement"
+
+_ENVELOPE = frozenset(SourcePayload.model_fields)
+
+
+@dataclass(frozen=True)
+class SourceSpec:
+    device_id: str
+    name: str
+    payload: type[SourcePayload]
+    sensor_fields: frozenset[str]
+    diagnostic_fields: frozenset[str] = frozenset()
+
+    @property
+    def fields(self) -> frozenset[str]:
+        return self.sensor_fields | self.diagnostic_fields
+
+
+def _spec(device_id: str, name: str, payload: type[SourcePayload],
+          diagnostics: frozenset[str] = frozenset()) -> SourceSpec:
+    own = frozenset(payload.model_fields) - _ENVELOPE - diagnostics
+    return SourceSpec(device_id, name, payload, own, diagnostics)
+
+
+SOURCES: dict[str, SourceSpec] = {
+    VISION_SOURCE: _spec("vision", "Local pose camera", VisionPayload, frozenset(
+        {"calibrating", "ambiguous_people", "inference_ms", "camera_moving", "tracker_state"})),
+    ENVIRONMENT_SOURCE: _spec("dht11", "Pi DHT11", EnvironmentPayload),
+    AUDIO_SOURCE: _spec("microphone", "Pi I2S microphone", AudioPayload),
+    CHAIR_SOURCE: _spec("chair", "Smart Chair", ChairOccupancyPayload),
+    CHAIR_MOVEMENT_SOURCE: _spec("chair", "Smart Chair", ChairMovementPayload),
+}
+
+
+@dataclass(frozen=True)
+class SourceObservation:
+    """The latest accepted snapshot of one source, with its own expiry."""
+
+    data: dict[str, Scalar]
+    seen: float
+    captured: float
+    valid_until: float | None
+    diagnostics: dict[str, Scalar]
+
+
+# --- Engine records ----------------------------------------------------------
+
+
+class PartStatus(TypedDict):
+    status: Literal["ok", "stand_in", "unavailable", "disabled"]
+    error: str | None
+
+
+class TrackingStatus(TypedDict):
+    enabled: bool
+
+
+class HardwareSnapshot(TypedDict):
+    profile: str
+    parts: dict[str, PartStatus]
+    tracking: TrackingStatus
+
+
+class SensorSnapshot(TypedDict):
+    person_detected: bool | None
+    posture: PostureLabel
+    confidence: float | None
+    fps: float | None
+    vision_available: bool | None
+    lux_estimate: float | None
+    temperature_c: float | None
+    humidity_percent: float | None
+    noise_dbfs: float | None
+    occupied: Literal[0, 1] | None
+    gyro_x: float | None
+    gyro_y: float | None
+    gyro_z: float | None
+
+
+class ScoreResult(TypedDict):
+    version: int
+    total: float | None
+    components: dict[str, float | None]
+    weights: dict[str, float]
+    contributions: dict[str, float | None]
+    coverage_percent: float
+    minimum_coverage_percent: int
+    status: str
+
+
+class SessionRecord(TypedDict):
+    id: str
+    started_at: str
+    started_epoch: float
+    state: str
+    mode: str
+    vision_source: str
+    vision_input: str | None
+    elapsed_seconds: float
+    sitting_seconds: float
+    continuous_sitting_seconds: float
+    screen_seconds: float
+    breaks: int
+    good_posture_seconds: float
+    observed_posture_seconds: float
+    score_integral: float
+    score_seconds: float
+    good_posture_percent: float | None
+    average_score: float | None
+    slouch_events: int
+    noise_warning_seconds: float
+    temperature_integral: float
+    temperature_seconds: float
+    summary: str | None
+    pause_reason: str | None
+    sample_count: int
+    score_version: int
+    score_coverage_integral: float
+    average_score_coverage_percent: float | None
+    # Set later in the session's life, persisted with it.
+    ended_at: NotRequired[str]
+    end_reason: NotRequired[str]
+    duration_seconds: NotRequired[float]
+    wall_seconds: NotRequired[float]
+    average_temperature: NotRequired[float | None]
+    break_started: NotRequired[float]
+    summary_source: NotRequired[str]
+    summary_generated_at: NotRequired[str]
+    summary_note: NotRequired[str]
+    # Added to the copy returned by state() only.
+    break_remaining_seconds: NotRequired[float]
+    break_due_in_seconds: NotRequired[float]
+    break_interval_effective_seconds: NotRequired[float]
+    eye_break_due_in_seconds: NotRequired[float]
+
+
+class EventMetadata(TypedDict, total=False):
+    """Optional keyword metadata accepted by ``FocusGuardEngine.event``."""
+
+    session_id: str | None
+    scenario: str
+    changed: list[str]
+    restorative: bool
+    source: str
+    beep: bool
+    mode: str
+    vision_source: str
+    vision_input: str | None
+
+
+class EventRecord(TypedDict):
+    id: str
+    event_type: str
+    severity: str
+    message: str
+    timestamp: str
+    mode: str
+    vision_source: str
+    vision_input: str | None
+    session_id: NotRequired[str | None]
+    scenario: NotRequired[str]
+    changed: NotRequired[list[str]]
+    restorative: NotRequired[bool]
+    source: NotRequired[str]
+    beep: NotRequired[bool]
+
+
+class SamplePoint(TypedDict):
+    timestamp: str
+    mode: str
+    vision_source: str
+    vision_input: str | None
+    score: float | None
+    score_version: int
+    score_coverage_percent: float
+    occupied: bool
+    occupancy_input: Literal[0, 1] | None
+    vision_confidence: float | None
+    noise_dbfs: float | None
+    temperature_c: float | None
+    humidity_percent: float | None
+    lux_estimate: float | None
+    gyro_x: float | None
+    gyro_y: float | None
+    gyro_z: float | None
+    posture: PostureLabel
+    person_detected: bool | None
+    vision_available: bool | None
+    fps: float | None
+    buzzer: bool
+    session_active: bool
+    session_seconds: float
+
+
+class DeviceStatus(TypedDict):
+    id: str
+    name: str
+    status: str
+    last_seen: str | None
+    simulated: bool
+    source: NotRequired[str]
+
+
+class RuleStatus(TypedDict):
+    id: str
+    active: bool
+    elapsed_seconds: float
+    threshold_seconds: float
+    cooldown_remaining_seconds: float
+
+
+class PrivacyState(TypedDict):
+    video_upload: bool
+    camera_frame_transport: str
+    cloud_video_upload: bool
+    audio_recording: bool
+    cloud_ai_consent: bool
+    stored_data: str
+
+
+class HealthState(TypedDict):
+    mqtt: str
+    influxdb: str
+    ai: str
+    storage: str
+    vision: str
+
+
+class _StateBase(TypedDict):
+    mode: str
+    vision_source: str
+    vision_input: str | None
+    vision_last_seen: str | None
+    now: str
+    running: bool
+    scenario: str
+    occupancy: str
+    sensors: SensorSnapshot
+    score: ScoreResult
+    session: SessionRecord | None
+    actuators: dict[str, bool]
+    devices: list[DeviceStatus]
+    events: list[EventRecord]
+    settings: JsonObject
+    rules: list[RuleStatus]
+    privacy: PrivacyState
+
+
+class EngineState(_StateBase):
+    health: HealthState
+
+
+class RuntimeHealthState(HealthState):
+    """The engine's health plus the runtime-level gauges added by ``Runtime.state``."""
+
+    service: str
+    influx_pending: int
+    influx_dropped: int
+    chair: str
+
+
+class RuntimeState(_StateBase):
+    """``EngineState`` plus the runtime-owned sections of ``/api/state``."""
+
+    health: RuntimeHealthState
+    chair: JsonObject
+    hardware: HardwareSnapshot
+    vision_runtime: JsonObject
+

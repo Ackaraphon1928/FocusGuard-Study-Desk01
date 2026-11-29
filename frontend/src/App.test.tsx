@@ -68,7 +68,7 @@ describe('React workspace routes and privacy', () => {
     expect(screen.getAllByTitle(/· PC camera/).length).toBeGreaterThan(0);
     expect(screen.getAllByTitle(/· Simulated/).length).toBeGreaterThan(0);
     expect(screen.getByRole('heading', { name: 'Gyroscope rotation rate' })).toBeInTheDocument();
-    expect(screen.getAllByText('Awaiting trials')).toHaveLength(2);
+    expect(screen.getAllByText('Awaiting trials')).toHaveLength(1);
     await userEvent.click(screen.getByRole('button', { name: 'How it works' }));
     expect(screen.getByText(/Camera capture and posture processing run in Python/)).toBeInTheDocument();
   });

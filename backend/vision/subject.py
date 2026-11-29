@@ -7,31 +7,38 @@ participate in selection; raw detection counts remain available to diagnostics.
 from __future__ import annotations
 
 import math
+from typing import TypeGuard, cast
 
+from .records import Landmarks, Subject, is_landmark, is_record
+
+# Landmarks are validated (finite, in range) by _finite and the range checks
+# before their fields are indexed, which pyright cannot see.
+# pyright: reportTypedDictNotRequiredAccess=false
 
 MIN_SHOULDER_DOMINANCE = 1.5
 
 
-def _finite(value):
+def _finite(value: object) -> TypeGuard[float]:
     return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
 
 
-def _core_point(point):
-    if not isinstance(point, dict):
+def _core_point(point: object) -> bool:
+    if not is_landmark(point):
         return False
     x, y = point.get("x"), point.get("y")
     visibility, presence = point.get("visibility", 0), point.get("presence", 1)
-    return (all(_finite(v) for v in (x, y, visibility, presence))
+    return (_finite(x) and _finite(y) and _finite(visibility) and _finite(presence)
             and 0 <= x <= 1 and 0 <= y <= 1 and .6 <= visibility <= 1 and .5 <= presence <= 1
             and math.sqrt(visibility * presence) >= .6
             and ("z" not in point or _finite(point["z"])))
 
 
-def _raw_core_span(points, width, height):
+def _raw_core_span(raw_points: object, width: float, height: float) -> float | None:
     """Recognize a competing visible body even when confidence has collapsed."""
-    if not isinstance(points, (list, tuple)) or len(points) < 13:
+    if not isinstance(raw_points, (list, tuple)) or len(cast(Landmarks, raw_points)) < 13:
         return None
-    if not all(isinstance(points[index], dict)
+    points = cast(Landmarks, raw_points)
+    if not all(is_landmark(points[index])
                and all(_finite(points[index].get(k)) and 0 <= points[index][k] <= 1 for k in ("x", "y"))
                for index in (0, 11, 12)):
         return None
@@ -47,15 +54,16 @@ def _raw_core_span(points, width, height):
     return span
 
 
-def _shoulder_span(points, width, height):
-    if not isinstance(points, (list, tuple)) or len(points) < 13:
+def _shoulder_span(raw_points: object, width: float, height: float) -> float | None:
+    if not isinstance(raw_points, (list, tuple)) or len(cast(Landmarks, raw_points)) < 13:
         return None
+    points = cast(Landmarks, raw_points)
     if not all(_core_point(points[index]) for index in (0, 11, 12)):
         return None
     return _raw_core_span(points, width, height)
 
 
-def select_subject(poses, width, height):
+def select_subject(poses: list[Landmarks], width: float, height: float) -> Subject:
     """Choose only an unambiguous, reliable foreground upper body.
 
     A single pose is left to the classifier's full front/side geometry checks.
@@ -70,7 +78,7 @@ def select_subject(poses, width, height):
         return {"index": None, "ambiguous": False, "detected": 0, "reason": "no_person"}
     if count == 1:
         return {"index": 0, "ambiguous": False, "detected": 1, "reason": "single_person"}
-    ambiguous = {"index": None, "ambiguous": True, "detected": count, "reason": "multiple_people"}
+    ambiguous: Subject = {"index": None, "ambiguous": True, "detected": count, "reason": "multiple_people"}
     if not all(_finite(v) and v > 0 for v in (width, height)):
         return ambiguous
     candidates = [(span, index) for index, points in enumerate(poses)
@@ -94,9 +102,9 @@ def select_subject(poses, width, height):
     return {"index": selected_index, "ambiguous": False, "detected": count, "reason": reason}
 
 
-def subject_ambiguous(result, detected_people):
+def subject_ambiguous(result: dict[str, object], detected_people: int) -> bool:
     """Use explicit selection ambiguity, with compatibility for older adapters."""
     subject = result.get("subject")
-    if isinstance(subject, dict) and isinstance(subject.get("ambiguous"), bool):
-        return subject["ambiguous"]
+    if is_record(subject) and isinstance(subject.get("ambiguous"), bool):
+        return bool(subject["ambiguous"])
     return detected_people > 1

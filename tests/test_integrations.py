@@ -5,54 +5,38 @@ import unittest
 from unittest.mock import Mock
 
 from backend.engine import FocusGuardEngine
+from backend.events import EventType
 from backend.integrations import InfluxWriter, MqttBridge
+from backend.sinks import MqttEventSink
 from backend.storage import Store
 
 
 class MqttBoundaryTests(unittest.TestCase):
-    def setUp(self):
-        self.store = Store(":memory:")
-        self.engine = FocusGuardEngine(self.store, mode="demo", now=1000)
-        self.bridge = MqttBridge(self.engine)
-        self.bridge.client = Mock()
-        self.bridge.status = "connected"
+    def test_bridge_publishes_no_actuator_or_config_topic(self):
+        bridge = MqttBridge()
+        bridge.client = Mock()
+        bridge.status = "connected"
+        store = Store(":memory:")
+        self.addCleanup(store.close)
+        engine = FocusGuardEngine(store, mode="hardware", now=1000, sinks=[MqttEventSink(bridge)])
+        engine.set_mode("demo", 1001)
+        engine.event(EventType.POSTURE_WARNING, "Demo warning.", 1002)
+        engine.set_mode("hardware", 1003)
+        engine.step(1004)
+        engine.event(EventType.POSTURE_WARNING, "A test violation.", 1040)
+        topics = {call.args[0] for call in bridge.client.publish.call_args_list}
+        self.assertEqual(topics, {"focusguard/system/event"})
+        self.assertFalse(hasattr(bridge, "publish"))
+        for call in bridge.client.publish.call_args_list:
+            self.assertEqual(call.kwargs, {"qos": 1, "retain": False})
 
-    def tearDown(self):
-        self.store.close()
-
-    def published(self, topic):
-        return [json.loads(call.args[1]) for call in self.bridge.client.publish.call_args_list if call.args[0] == topic]
-
-    def test_demo_never_publishes_actuator_commands_or_replays_events_into_hardware(self):
-        self.engine.set_scenario("slouch", 1000)
-        self.engine.step(1031)
-        self.assertTrue(any(event["mode"] == "demo" for event in self.store.events()))
-        self.bridge.publish(1031)
-        self.bridge.client.publish.assert_not_called()
-        self.engine.set_mode("hardware", 1032)
-        self.bridge.publish(1032)
-        events = self.published("focusguard/system/event")
-        self.assertTrue(events)
-        self.assertTrue(all(event["mode"] == "hardware" for event in events))
-        self.assertFalse(any(event["event_type"] == "POSTURE_WARNING" for event in events))
-        commands = self.published("focusguard/actuator")
-        self.assertEqual(len(commands), 1)
-        # The buzzer is the only actuator; there is no lamp or fan to stop.
-        self.assertEqual(set(commands[0]) - {"command_id", "issued_at", "expires_at"}, {"buzzer"})
-        self.assertFalse(commands[0]["buzzer"])
-
-    def test_each_new_hardware_event_is_forwarded_once_without_retention(self):
-        self.engine.set_mode("hardware", 1000)
-        event = self.engine.event("POSTURE_WARNING", "A test violation.", 1001)
-        self.bridge.publish(1001)
-        self.bridge.publish(1001.1)
-        sent = [row for row in self.published("focusguard/system/event") if row["id"] == event["id"]]
-        self.assertEqual(len(sent), 1)
-        for call in self.bridge.client.publish.call_args_list:
-            if call.args[0] in {"focusguard/system/event", "focusguard/actuator"}:
-                self.assertFalse(call.kwargs["retain"])
-        settings = self.published("focusguard/config")[0]
-        self.assertNotIn("cloud_ai_consent", settings)
+    def test_events_are_dropped_while_disconnected(self):
+        bridge = MqttBridge()
+        bridge.client = Mock()
+        bridge.status = "offline"
+        bridge.publish_event({"id": "1", "event_type": "X", "severity": "info", "message": "m", "timestamp": "t",
+                              "mode": "hardware", "vision_source": "gateway", "vision_input": None})
+        bridge.client.publish.assert_not_called()
 
 
 class InfluxContractTests(unittest.TestCase):
@@ -65,6 +49,12 @@ class InfluxContractTests(unittest.TestCase):
         for field in ("score_coverage_percent=65.0", "noise_dbfs=-44.0", "occupancy_input=1.0",
                       "gyro_x=3.0", "gyro_y=-4.0", "gyro_z=0.0"):
             self.assertIn(field, line)
+
+    def test_influx_line_fields(self):
+        point = {"timestamp": "2026-10-24T00:00:00Z", "mode": "hardware", "lux_estimate": 320.5,
+                 "temperature_c": 24.0}
+        self.assertIn("lux_estimate=320.5", InfluxWriter.line(point))
+        self.assertNotIn("lux_estimate", InfluxWriter.line({**point, "lux_estimate": None}))
 
     def test_conditions_and_events_include_only_known_vision_source_strings(self):
         point = {"timestamp": "2026-10-24T00:00:00Z", "mode": "demo", "posture": "GOOD"}

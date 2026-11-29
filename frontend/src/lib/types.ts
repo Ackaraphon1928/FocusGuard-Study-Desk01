@@ -32,6 +32,8 @@ export interface Sensors {
   confidence: number | null;
   fps: number | null;
   vision_available: boolean;
+  /** Display-only light estimate from the camera, lux. Always an estimate. */
+  lux_estimate: number | null;
 }
 
 export interface Settings {
@@ -45,6 +47,7 @@ export interface Settings {
   occupancy_end_minutes: number;
   sensor_stale_seconds: number;
   noise_warning_dbfs: number;
+  quiet_dbfs: number;
   confidence_min: number;
   auto_session: boolean;
   adaptive_reminders: boolean;
@@ -118,7 +121,6 @@ export interface Device {
   name: string;
   status: 'online' | 'offline';
   last_seen: string | null;
-  topic: string | null;
   simulated: boolean;
   source?: VisionSource;
 }
@@ -168,11 +170,22 @@ export interface DeskState {
     chair?: ChairStatus;
   };
   chair?: ChairSnapshot;
-  actuator_ack: {
-    timestamp: string;
-    command_id: string;
-    buzzer: boolean | null;
-  } | null;
+  hardware: HardwareSnapshot;
+  /** Local vision runtime diagnostics (status, delegate, camera index, view, preview). */
+  vision_runtime?: Record<string, unknown> & { trackerState?: TrackerState | null; cameraMoving?: boolean };
+}
+
+export type TrackerState = 'IDLE' | 'TRACKING' | 'SETTLING' | 'CENTERED' | 'LOST';
+
+export type PartStatusValue = 'ok' | 'stand_in' | 'unavailable' | 'disabled';
+
+export interface PartStatus { status: PartStatusValue; error: string | null }
+
+/** Pi hardware parts the backend drives or reads; the camera is reported through the vision device. */
+export interface HardwareSnapshot {
+  profile: string;
+  parts: Record<string, PartStatus>;
+  tracking: { enabled: boolean };
 }
 
 export type ChairStatus = 'disabled' | 'misconfigured' | 'starting' | 'connecting' | 'connected' | 'bridge_offline' | 'error';

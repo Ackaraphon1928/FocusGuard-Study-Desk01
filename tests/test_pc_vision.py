@@ -3,12 +3,11 @@
 import csv
 import io
 import unittest
-from unittest.mock import Mock, patch
+from unittest.mock import patch
 
 from fastapi.testclient import TestClient
 
-from backend.engine import FocusGuardEngine, VISION_TOPIC, iso
-from backend.integrations import MqttBridge
+from backend.engine import FocusGuardEngine, VISION_SOURCE, iso
 from backend.main import create_app
 from backend.storage import Store
 
@@ -96,11 +95,6 @@ class PcVisionEngineTests(unittest.TestCase):
         self.assertEqual(len(self.warnings()), 1)
         self.assertTrue(state["actuators"]["buzzer"])
         self.assertEqual(self.warnings()[0]["mode"], "demo")
-        bridge = MqttBridge(self.engine)
-        bridge.client = Mock()
-        bridge.status = "connected"
-        bridge.publish(self.now)
-        bridge.client.publish.assert_not_called()
 
     def test_low_confidence_and_multiple_people_cannot_create_posture_evidence(self):
         for changes in [{"confidence": .2}, {"ambiguous_people": True}]:
@@ -192,7 +186,7 @@ class PcVisionEngineTests(unittest.TestCase):
         for field in ["image", "frame", "landmarks", "keypoints", "distance_cm", "timestamp", "user_id"]:
             with self.subTest(field=field), self.assertRaises(ValueError):
                 self.engine.ingest_pc_vision(pose(**{field: "private"}), self.now)
-        self.assertNotIn(VISION_TOPIC, self.engine.sources)
+        self.assertNotIn(VISION_SOURCE, self.engine.sources)
 
     def test_metrics_report_camera_source_and_the_mixed_demo_boundary(self):
         self.observe()
@@ -246,7 +240,7 @@ class PcVisionApiTests(unittest.TestCase):
         # The deprecated /api/demo/vision seam is removed; only the Python service feeds PC vision.
         self.assertIn(self.client.post("/api/demo/vision", json=pose()).status_code, {404, 405})
         engine = self.app.state.runtime.engine
-        self.assertNotIn(VISION_TOPIC, engine.sources)
+        self.assertNotIn(VISION_SOURCE, engine.sources)
 
     def test_pc_endpoints_are_guarded_by_mode_and_selected_source(self):
         self.select_camera()

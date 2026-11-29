@@ -1,7 +1,7 @@
 """Camera handoffs must not mix sessions or carry sustained posture evidence."""
 import unittest
 
-from backend.engine import FocusGuardEngine, VISION_TOPIC
+from backend.engine import FocusGuardEngine, VISION_SOURCE
 from backend.integrations import InfluxWriter
 from backend.storage import Store
 
@@ -26,7 +26,7 @@ class VisionInputProvenanceTests(unittest.TestCase):
         self.engine.set_vision_input("pc_camera", 1002)
         self.assertEqual(self.store.get_session(previous)["vision_input"], "python_backend")
         self.assertEqual(self.store.get_session(previous)["end_reason"], "vision_input_changed")
-        self.assertNotIn(VISION_TOPIC, self.engine.sources)
+        self.assertNotIn(VISION_SOURCE, self.engine.sources)
         self.assertIsNone(self.engine.session)
         self.assertEqual(self.engine.state(1002)["sensors"]["posture"], "UNKNOWN")
         self.observe(1003)

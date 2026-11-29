@@ -21,7 +21,8 @@ export const deskFixture = {
     "posture": "GOOD",
     "confidence": 0.94,
     "fps": 18.4,
-    "vision_available": true
+    "vision_available": true,
+    "lux_estimate": null
   },
   "score": {
     "total": 99.8,
@@ -91,15 +92,20 @@ export const deskFixture = {
       "name": "Smart Chair",
       "status": "online",
       "last_seen": "1970-01-01T00:16:43Z",
-      "topic": null,
       "simulated": true
     },
     {
-      "id": "environment",
-      "name": "Pi environment (DHT11 + I2S mic)",
+      "id": "dht11",
+      "name": "Pi DHT11",
       "status": "online",
       "last_seen": "1970-01-01T00:16:43Z",
-      "topic": "focusguard/gateway/environment",
+      "simulated": true
+    },
+    {
+      "id": "microphone",
+      "name": "Pi I2S microphone",
+      "status": "online",
+      "last_seen": "1970-01-01T00:16:43Z",
       "simulated": true
     },
     {
@@ -107,7 +113,6 @@ export const deskFixture = {
       "name": "Local pose camera",
       "status": "online",
       "last_seen": "1970-01-01T00:16:43Z",
-      "topic": "focusguard/gateway/vision",
       "simulated": true
     }
   ],
@@ -140,6 +145,7 @@ export const deskFixture = {
     "occupancy_end_minutes": 15.0,
     "sensor_stale_seconds": 15.0,
     "noise_warning_dbfs": -20,
+    "quiet_dbfs": -50,
     "confidence_min": 0.6,
     "auto_session": true,
     "adaptive_reminders": true,
@@ -196,7 +202,16 @@ export const deskFixture = {
     "vision": "online",
     "chair": "disabled"
   },
-  "actuator_ack": null
+  "hardware": {
+    "profile": "none",
+    "parts": {
+      "servo": { "status": "stand_in", "error": null },
+      "buzzer": { "status": "stand_in", "error": null },
+      "dht11": { "status": "stand_in", "error": null },
+      "mic": { "status": "stand_in", "error": null }
+    },
+    "tracking": { "enabled": false }
+  }
 } satisfies DeskState;
 
 export function makeDesk(overrides: Partial<DeskState> = {}): DeskState { return { ...structuredClone(deskFixture), ...overrides }; }
