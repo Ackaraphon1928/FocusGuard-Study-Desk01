@@ -10,6 +10,7 @@ __pycache__/
 **/.env
 **/.env.*
 !**/.env.example
+!**/.env.demo.example
 **/config.h
 backend/data/
 *.sqlite3

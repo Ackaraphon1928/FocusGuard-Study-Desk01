@@ -6,7 +6,7 @@ The backend uses Python 3.11+ (Python 3.13 on the Pi), FastAPI, SQLite and Paho 
 uv run --locked uvicorn backend.main:app --host 127.0.0.1 --port 8000
 ```
 
-To launch from another directory, add `--project /path/to/focusguard/backend` after `uv run`. Copy `backend/.env.example` to `backend/.env` to override defaults. Shell and service-manager environment variables take precedence. Relative database, frontend, model, and calibration paths resolve from `backend/`.
+To launch from another directory, add `--project /path/to/focusguard/backend` after `uv run`. Copy `backend/.env.demo.example` (laptop simulator) or `backend/.env.example` (Pi desk: hardware mode, local Mosquitto, Smart Chair) to `backend/.env` to override defaults. Shell and service-manager environment variables take precedence. Relative database, frontend, model, and calibration paths resolve from `backend/`.
 
 Interactive API documentation is at `/docs`. Build the dashboard with `npm ci` and `npm run build` from `frontend/`. FastAPI serves `/` from `frontend/dist/` by default. When the build is absent, `/` returns HTTP 503 with setup instructions and `/api` routes remain available.
 The default is **demo mode**, with explicitly simulated readings generated live.

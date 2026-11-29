@@ -23,7 +23,7 @@ Start the API from `backend/`:
 uv run --locked uvicorn backend.main:app --host 127.0.0.1 --port 8000
 ```
 
-Open **[http://127.0.0.1:8000](http://127.0.0.1:8000)**. uv creates `backend/.venv` from `backend/uv.lock`. Settings come from `backend/.env` when present, and SQLite stores readings and sessions in `backend/data/`. To customize the backend, copy `backend/.env.example` to `backend/.env`. FastAPI serves the compiled dashboard, and Node.js is only needed to build it or run Vite.
+Open **[http://127.0.0.1:8000](http://127.0.0.1:8000)**. uv creates `backend/.venv` from `backend/uv.lock`. Settings come from `backend/.env` when present, and SQLite stores readings and sessions in `backend/data/`. To customize the backend on a laptop, copy `backend/.env.demo.example` (simulator) to `backend/.env`; `backend/.env.example` holds the Pi desk settings (hardware mode, local Mosquitto, Smart Chair). FastAPI serves the compiled dashboard, and Node.js is only needed to build it or run Vite.
 
 If you're moving settings from the old root template, update paths relative to `backend/`. For example, change `FOCUSGUARD_DB=backend/data/focusguard.sqlite3` to `FOCUSGUARD_DB=data/focusguard.sqlite3`.
 

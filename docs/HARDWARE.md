@@ -125,7 +125,7 @@ Use 64-bit **Raspberry Pi OS Trixie** and its system Python 3.13; the apt-instal
    uv sync --locked --python /usr/bin/python3 --no-dev --extra vision --extra hardware
    ```
 
-The API uses `backend/.venv` and reads `backend/.env`. Set `FOCUSGUARD_MODE=hardware`. `MQTT_ENABLED=true` with `MQTT_HOST` is only needed to publish system events (use the backend account if broker authentication is enabled).
+The API uses `backend/.venv` and reads `backend/.env`. `backend/.env.example` is the Pi desk configuration: `FOCUSGUARD_MODE=hardware`, `VISION_AUTOSTART=true`, `SERVO_INVERT=1` for the current mount, and the Smart Chair on the loopback Mosquitto (`CHAIR_NODE_ID=chair-01`, `CHAIR_BRIDGE_ID=pi-01`, `CHAIR_CONSUMER_ID=backend-01`, port 1883, `CHAIR_MQTT_PLAINTEXT=true`); the chair IDs must match the bridge's `bridge.toml`. `backend/.env.demo.example` keeps the simulator defaults for a laptop. `MQTT_ENABLED=true` with `MQTT_HOST` is only needed to publish system events (use the backend account if broker authentication is enabled).
 
 ### Hardware settings
 
