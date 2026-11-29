@@ -1,0 +1,4236 @@
+[
+ {
+  "ended_sessions": [],
+  "events": [
+   [
+    "SETTINGS_UPDATED",
+    "info",
+    null,
+    null
+   ],
+   [
+    "SESSION_STARTED",
+    "info",
+    null,
+    null
+   ],
+   [
+    "VISION_ONLINE",
+    "info",
+    null,
+    null
+   ]
+  ],
+  "metrics": {
+   "invalid_messages": 0,
+   "mode": "demo",
+   "note": "Accuracy and MAE require labeled ground truth; no benchmark values are fabricated.",
+   "observed_fps": 18.5,
+   "posture_accuracy": null,
+   "telemetry_messages": 25,
+   "vision_confidence": 0.94,
+   "vision_input": null,
+   "vision_source": "simulated",
+   "warning_counts": {}
+  },
+  "phase": "01 normal: session auto-starts",
+  "samples": 5,
+  "state": {
+   "actuators": {
+    "buzzer": false
+   },
+   "devices": [
+    {
+     "id": "vision",
+     "last_seen": "1970-01-01T00:16:45Z",
+     "name": "Local pose camera",
+     "simulated": true,
+     "source": "simulated",
+     "status": "online"
+    },
+    {
+     "id": "dht11",
+     "last_seen": "1970-01-01T00:16:45Z",
+     "name": "Pi DHT11",
+     "simulated": true,
+     "status": "online"
+    },
+    {
+     "id": "microphone",
+     "last_seen": "1970-01-01T00:16:45Z",
+     "name": "Pi I2S microphone",
+     "simulated": true,
+     "status": "online"
+    },
+    {
+     "id": "chair",
+     "last_seen": "1970-01-01T00:16:45Z",
+     "name": "Smart Chair",
+     "simulated": true,
+     "status": "online"
+    }
+   ],
+   "health": {
+    "ai": "consent_required",
+    "influxdb": "not_configured",
+    "mqtt": "demo",
+    "storage": "local_sqlite",
+    "vision": "online"
+   },
+   "mode": "demo",
+   "now": "1970-01-01T00:16:45Z",
+   "occupancy": "USER_PRESENT",
+   "privacy": {
+    "audio_recording": false,
+    "camera_frame_transport": "backend_local",
+    "cloud_ai_consent": false,
+    "cloud_video_upload": false,
+    "stored_data": "Derived sensor metadata and aggregate session statistics only",
+    "video_upload": false
+   },
+   "rules": [
+    {
+     "active": false,
+     "cooldown_remaining_seconds": 0,
+     "elapsed_seconds": 0.0,
+     "id": "POSTURE_WARNING",
+     "threshold_seconds": 3.0
+    },
+    {
+     "active": false,
+     "cooldown_remaining_seconds": 0,
+     "elapsed_seconds": 0.0,
+     "id": "NOISE_WARNING",
+     "threshold_seconds": 3.0
+    },
+    {
+     "active": false,
+     "cooldown_remaining_seconds": 0,
+     "elapsed_seconds": 0.0,
+     "id": "BREAK_REMINDER",
+     "threshold_seconds": 0.0
+    },
+    {
+     "active": false,
+     "cooldown_remaining_seconds": 0,
+     "elapsed_seconds": 0.0,
+     "id": "EYE_BREAK_REMINDER",
+     "threshold_seconds": 0.0
+    }
+   ],
+   "running": true,
+   "scenario": "normal",
+   "score": {
+    "components": {
+     "humidity": 100.0,
+     "noise": 100.0,
+     "posture": 100,
+     "temperature": 100.0
+    },
+    "contributions": {
+     "humidity": 15.0,
+     "noise": 30.0,
+     "posture": 35.0,
+     "temperature": 20.0
+    },
+    "coverage_percent": 100.0,
+    "minimum_coverage_percent": 50,
+    "status": "GOOD",
+    "total": 100.0,
+    "version": 2,
+    "weights": {
+     "humidity": 0.15,
+     "noise": 0.3,
+     "posture": 0.35,
+     "temperature": 0.2
+    }
+   },
+   "sensors": {
+    "confidence": 0.94,
+    "fps": 18.5,
+    "gyro_x": 0.97,
+    "gyro_y": 0.57,
+    "gyro_z": 0.3,
+    "humidity_percent": 52.2,
+    "lux_estimate": 320.0,
+    "noise_dbfs": -53.6,
+    "occupied": 1,
+    "person_detected": true,
+    "posture": "GOOD",
+    "temperature_c": 25.2,
+    "vision_available": true
+   },
+   "session": {
+    "average_score": 100.0,
+    "average_score_coverage_percent": 100.0,
+    "average_temperature": 25.2,
+    "break_due_in_seconds": 2696.0,
+    "break_interval_effective_seconds": 2700.0,
+    "break_remaining_seconds": 0,
+    "breaks": 0,
+    "continuous_sitting_seconds": 4.0,
+    "duration_seconds": 4.0,
+    "elapsed_seconds": 4.0,
+    "eye_break_due_in_seconds": 1196.0,
+    "good_posture_percent": 100.0,
+    "good_posture_seconds": 4.0,
+    "id": "session#1",
+    "mode": "demo",
+    "noise_warning_seconds": 0.0,
+    "observed_posture_seconds": 4.0,
+    "pause_reason": null,
+    "sample_count": 5,
+    "score_coverage_integral": 400.0,
+    "score_integral": 400.0,
+    "score_seconds": 4.0,
+    "score_version": 2,
+    "screen_seconds": 4.0,
+    "sitting_seconds": 4.0,
+    "slouch_events": 0,
+    "started_at": "1970-01-01T00:16:41Z",
+    "started_epoch": 1001.0,
+    "state": "ACTIVE",
+    "summary": null,
+    "temperature_integral": 100.8,
+    "temperature_seconds": 4.0,
+    "vision_input": null,
+    "vision_source": "simulated",
+    "wall_seconds": 4.0
+   },
+   "settings": {
+    "adaptive_reminders": true,
+    "auto_session": true,
+    "break_duration_seconds": 120.0,
+    "break_interval_minutes": 45.0,
+    "buzzer_enabled": true,
+    "cloud_ai_consent": false,
+    "confidence_min": 0.6,
+    "eye_break_interval_minutes": 20.0,
+    "noise_warning_dbfs": -20.0,
+    "noise_warning_seconds": 3.0,
+    "occupancy_end_minutes": 15.0,
+    "occupancy_pause_seconds": 15.0,
+    "posture_warning_seconds": 3.0,
+    "quiet_dbfs": -50.0,
+    "sensor_stale_seconds": 15.0,
+    "warning_cooldown_seconds": 60.0,
+    "weights": {
+     "humidity": 0.15,
+     "noise": 0.3,
+     "posture": 0.35,
+     "temperature": 0.2
+    }
+   },
+   "vision_input": null,
+   "vision_last_seen": "1970-01-01T00:16:45Z",
+   "vision_source": "simulated"
+  },
+  "warning_counts": {}
+ },
+ {
+  "ended_sessions": [],
+  "events": [
+   [
+    "DEMO_SCENARIO",
+    "info",
+    null,
+    null
+   ],
+   [
+    "POSTURE_WARNING",
+    "warning",
+    true,
+    "session#1"
+   ]
+  ],
+  "metrics": {
+   "invalid_messages": 0,
+   "mode": "demo",
+   "note": "Accuracy and MAE require labeled ground truth; no benchmark values are fabricated.",
+   "observed_fps": 18.7,
+   "posture_accuracy": null,
+   "telemetry_messages": 55,
+   "vision_confidence": 0.92,
+   "vision_input": null,
+   "vision_source": "simulated",
+   "warning_counts": {
+    "POSTURE_WARNING": 1
+   }
+  },
+  "phase": "02 slouch: posture warning fires",
+  "samples": 5,
+  "state": {
+   "actuators": {
+    "buzzer": false
+   },
+   "devices": [
+    {
+     "id": "vision",
+     "last_seen": "1970-01-01T00:16:50Z",
+     "name": "Local pose camera",
+     "simulated": true,
+     "source": "simulated",
+     "status": "online"
+    },
+    {
+     "id": "dht11",
+     "last_seen": "1970-01-01T00:16:50Z",
+     "name": "Pi DHT11",
+     "simulated": true,
+     "status": "online"
+    },
+    {
+     "id": "microphone",
+     "last_seen": "1970-01-01T00:16:50Z",
+     "name": "Pi I2S microphone",
+     "simulated": true,
+     "status": "online"
+    },
+    {
+     "id": "chair",
+     "last_seen": "1970-01-01T00:16:50Z",
+     "name": "Smart Chair",
+     "simulated": true,
+     "status": "online"
+    }
+   ],
+   "health": {
+    "ai": "consent_required",
+    "influxdb": "not_configured",
+    "mqtt": "demo",
+    "storage": "local_sqlite",
+    "vision": "online"
+   },
+   "mode": "demo",
+   "now": "1970-01-01T00:16:50Z",
+   "occupancy": "USER_PRESENT",
+   "privacy": {
+    "audio_recording": false,
+    "camera_frame_transport": "backend_local",
+    "cloud_ai_consent": false,
+    "cloud_video_upload": false,
+    "stored_data": "Derived sensor metadata and aggregate session statistics only",
+    "video_upload": false
+   },
+   "rules": [
+    {
+     "active": true,
+     "cooldown_remaining_seconds": 58.0,
+     "elapsed_seconds": 5.0,
+     "id": "POSTURE_WARNING",
+     "threshold_seconds": 3.0
+    },
+    {
+     "active": false,
+     "cooldown_remaining_seconds": 0,
+     "elapsed_seconds": 0.0,
+     "id": "NOISE_WARNING",
+     "threshold_seconds": 3.0
+    },
+    {
+     "active": false,
+     "cooldown_remaining_seconds": 0,
+     "elapsed_seconds": 0.0,
+     "id": "BREAK_REMINDER",
+     "threshold_seconds": 0.0
+    },
+    {
+     "active": false,
+     "cooldown_remaining_seconds": 0,
+     "elapsed_seconds": 0.0,
+     "id": "EYE_BREAK_REMINDER",
+     "threshold_seconds": 0.0
+    }
+   ],
+   "running": true,
+   "scenario": "slouch",
+   "score": {
+    "components": {
+     "humidity": 100.0,
+     "noise": 100.0,
+     "posture": 35,
+     "temperature": 100.0
+    },
+    "contributions": {
+     "humidity": 15.0,
+     "noise": 30.0,
+     "posture": 12.2,
+     "temperature": 20.0
+    },
+    "coverage_percent": 100.0,
+    "minimum_coverage_percent": 50,
+    "status": "FAIR",
+    "total": 77.2,
+    "version": 2,
+    "weights": {
+     "humidity": 0.15,
+     "noise": 0.3,
+     "posture": 0.35,
+     "temperature": 0.2
+    }
+   },
+   "sensors": {
+    "confidence": 0.92,
+    "fps": 18.7,
+    "gyro_x": 0.27,
+    "gyro_y": 0.16,
+    "gyro_z": 0.3,
+    "humidity_percent": 52.8,
+    "lux_estimate": 320.0,
+    "noise_dbfs": -52.5,
+    "occupied": 1,
+    "person_detected": true,
+    "posture": "SLOUCH",
+    "temperature_c": 25.4,
+    "vision_available": true
+   },
+   "session": {
+    "average_score": 87.3,
+    "average_score_coverage_percent": 100.0,
+    "average_temperature": 25.2,
+    "break_due_in_seconds": 2691.0,
+    "break_interval_effective_seconds": 2700.0,
+    "break_remaining_seconds": 0,
+    "breaks": 0,
+    "continuous_sitting_seconds": 9.0,
+    "duration_seconds": 9.0,
+    "elapsed_seconds": 9.0,
+    "eye_break_due_in_seconds": 1191.0,
+    "good_posture_percent": 44.4,
+    "good_posture_seconds": 4.0,
+    "id": "session#1",
+    "mode": "demo",
+    "noise_warning_seconds": 0.0,
+    "observed_posture_seconds": 9.0,
+    "pause_reason": null,
+    "sample_count": 10,
+    "score_coverage_integral": 900.0,
+    "score_integral": 786.0000000000001,
+    "score_seconds": 9.0,
+    "score_version": 2,
+    "screen_seconds": 9.0,
+    "sitting_seconds": 9.0,
+    "slouch_events": 1,
+    "started_at": "1970-01-01T00:16:41Z",
+    "started_epoch": 1001.0,
+    "state": "ACTIVE",
+    "summary": null,
+    "temperature_integral": 227.20000000000005,
+    "temperature_seconds": 9.0,
+    "vision_input": null,
+    "vision_source": "simulated",
+    "wall_seconds": 9.0
+   },
+   "settings": {
+    "adaptive_reminders": true,
+    "auto_session": true,
+    "break_duration_seconds": 120.0,
+    "break_interval_minutes": 45.0,
+    "buzzer_enabled": true,
+    "cloud_ai_consent": false,
+    "confidence_min": 0.6,
+    "eye_break_interval_minutes": 20.0,
+    "noise_warning_dbfs": -20.0,
+    "noise_warning_seconds": 3.0,
+    "occupancy_end_minutes": 15.0,
+    "occupancy_pause_seconds": 15.0,
+    "posture_warning_seconds": 3.0,
+    "quiet_dbfs": -50.0,
+    "sensor_stale_seconds": 15.0,
+    "warning_cooldown_seconds": 60.0,
+    "weights": {
+     "humidity": 0.15,
+     "noise": 0.3,
+     "posture": 0.35,
+     "temperature": 0.2
+    }
+   },
+   "vision_input": null,
+   "vision_last_seen": "1970-01-01T00:16:50Z",
+   "vision_source": "simulated"
+  },
+  "warning_counts": {
+   "POSTURE_WARNING": 1
+  }
+ },
+ {
+  "ended_sessions": [],
+  "events": [],
+  "metrics": {
+   "invalid_messages": 0,
+   "mode": "demo",
+   "note": "Accuracy and MAE require labeled ground truth; no benchmark values are fabricated.",
+   "observed_fps": 18.5,
+   "posture_accuracy": null,
+   "telemetry_messages": 205,
+   "vision_confidence": 0.92,
+   "vision_input": null,
+   "vision_source": "simulated",
+   "warning_counts": {
+    "POSTURE_WARNING": 1
+   }
+  },
+  "phase": "03 slouch: half the cooldown, second warning suppressed",
+  "samples": 30,
+  "state": {
+   "actuators": {
+    "buzzer": false
+   },
+   "devices": [
+    {
+     "id": "vision",
+     "last_seen": "1970-01-01T00:17:20Z",
+     "name": "Local pose camera",
+     "simulated": true,
+     "source": "simulated",
+     "status": "online"
+    },
+    {
+     "id": "dht11",
+     "last_seen": "1970-01-01T00:17:20Z",
+     "name": "Pi DHT11",
+     "simulated": true,
+     "status": "online"
+    },
+    {
+     "id": "microphone",
+     "last_seen": "1970-01-01T00:17:20Z",
+     "name": "Pi I2S microphone",
+     "simulated": true,
+     "status": "online"
+    },
+    {
+     "id": "chair",
+     "last_seen": "1970-01-01T00:17:20Z",
+     "name": "Smart Chair",
+     "simulated": true,
+     "status": "online"
+    }
+   ],
+   "health": {
+    "ai": "consent_required",
+    "influxdb": "not_configured",
+    "mqtt": "demo",
+    "storage": "local_sqlite",
+    "vision": "online"
+   },
+   "mode": "demo",
+   "now": "1970-01-01T00:17:20Z",
+   "occupancy": "USER_PRESENT",
+   "privacy": {
+    "audio_recording": false,
+    "camera_frame_transport": "backend_local",
+    "cloud_ai_consent": false,
+    "cloud_video_upload": false,
+    "stored_data": "Derived sensor metadata and aggregate session statistics only",
+    "video_upload": false
+   },
+   "rules": [
+    {
+     "active": true,
+     "cooldown_remaining_seconds": 28.0,
+     "elapsed_seconds": 35.0,
+     "id": "POSTURE_WARNING",
+     "threshold_seconds": 3.0
+    },
+    {
+     "active": false,
+     "cooldown_remaining_seconds": 0,
+     "elapsed_seconds": 0.0,
+     "id": "NOISE_WARNING",
+     "threshold_seconds": 3.0
+    },
+    {
+     "active": false,
+     "cooldown_remaining_seconds": 0,
+     "elapsed_seconds": 0.0,
+     "id": "BREAK_REMINDER",
+     "threshold_seconds": 0.0
+    },
+    {
+     "active": false,
+     "cooldown_remaining_seconds": 0,
+     "elapsed_seconds": 0.0,
+     "id": "EYE_BREAK_REMINDER",
+     "threshold_seconds": 0.0
+    }
+   ],
+   "running": true,
+   "scenario": "slouch",
+   "score": {
+    "components": {
+     "humidity": 100.0,
+     "noise": 100.0,
+     "posture": 35,
+     "temperature": 100.0
+    },
+    "contributions": {
+     "humidity": 15.0,
+     "noise": 30.0,
+     "posture": 12.2,
+     "temperature": 20.0
+    },
+    "coverage_percent": 100.0,
+    "minimum_coverage_percent": 50,
+    "status": "FAIR",
+    "total": 77.2,
+    "version": 2,
+    "weights": {
+     "humidity": 0.15,
+     "noise": 0.3,
+     "posture": 0.35,
+     "temperature": 0.2
+    }
+   },
+   "sensors": {
+    "confidence": 0.92,
+    "fps": 18.5,
+    "gyro_x": 0.95,
+    "gyro_y": 0.56,
+    "gyro_z": 0.3,
+    "humidity_percent": 52.2,
+    "lux_estimate": 320.0,
+    "noise_dbfs": -53.6,
+    "occupied": 1,
+    "person_detected": true,
+    "posture": "SLOUCH",
+    "temperature_c": 25.2,
+    "vision_available": true
+   },
+   "session": {
+    "average_score": 79.5,
+    "average_score_coverage_percent": 100.0,
+    "average_temperature": 25.4,
+    "break_due_in_seconds": 2661.0,
+    "break_interval_effective_seconds": 2700.0,
+    "break_remaining_seconds": 0,
+    "breaks": 0,
+    "continuous_sitting_seconds": 39.0,
+    "duration_seconds": 39.0,
+    "elapsed_seconds": 39.0,
+    "eye_break_due_in_seconds": 1161.0,
+    "good_posture_percent": 10.3,
+    "good_posture_seconds": 4.0,
+    "id": "session#1",
+    "mode": "demo",
+    "noise_warning_seconds": 0.0,
+    "observed_posture_seconds": 39.0,
+    "pause_reason": null,
+    "sample_count": 40,
+    "score_coverage_integral": 3900.0,
+    "score_integral": 3101.999999999998,
+    "score_seconds": 39.0,
+    "score_version": 2,
+    "screen_seconds": 39.0,
+    "sitting_seconds": 39.0,
+    "slouch_events": 1,
+    "started_at": "1970-01-01T00:16:41Z",
+    "started_epoch": 1001.0,
+    "state": "ACTIVE",
+    "summary": null,
+    "temperature_integral": 991.5999999999999,
+    "temperature_seconds": 39.0,
+    "vision_input": null,
+    "vision_source": "simulated",
+    "wall_seconds": 39.0
+   },
+   "settings": {
+    "adaptive_reminders": true,
+    "auto_session": true,
+    "break_duration_seconds": 120.0,
+    "break_interval_minutes": 45.0,
+    "buzzer_enabled": true,
+    "cloud_ai_consent": false,
+    "confidence_min": 0.6,
+    "eye_break_interval_minutes": 20.0,
+    "noise_warning_dbfs": -20.0,
+    "noise_warning_seconds": 3.0,
+    "occupancy_end_minutes": 15.0,
+    "occupancy_pause_seconds": 15.0,
+    "posture_warning_seconds": 3.0,
+    "quiet_dbfs": -50.0,
+    "sensor_stale_seconds": 15.0,
+    "warning_cooldown_seconds": 60.0,
+    "weights": {
+     "humidity": 0.15,
+     "noise": 0.3,
+     "posture": 0.35,
+     "temperature": 0.2
+    }
+   },
+   "vision_input": null,
+   "vision_last_seen": "1970-01-01T00:17:20Z",
+   "vision_source": "simulated"
+  },
+  "warning_counts": {
+   "POSTURE_WARNING": 1
+  }
+ },
+ {
+  "ended_sessions": [],
+  "events": [
+   [
+    "DEMO_SCENARIO",
+    "info",
+    null,
+    null
+   ],
+   [
+    "NOISE_WARNING",
+    "warning",
+    true,
+    "session#1"
+   ]
+  ],
+  "metrics": {
+   "invalid_messages": 0,
+   "mode": "demo",
+   "note": "Accuracy and MAE require labeled ground truth; no benchmark values are fabricated.",
+   "observed_fps": 18.4,
+   "posture_accuracy": null,
+   "telemetry_messages": 235,
+   "vision_confidence": 0.94,
+   "vision_input": null,
+   "vision_source": "simulated",
+   "warning_counts": {
+    "NOISE_WARNING": 1,
+    "POSTURE_WARNING": 1
+   }
+  },
+  "phase": "04 noisy: noise warning fires",
+  "samples": 5,
+  "state": {
+   "actuators": {
+    "buzzer": false
+   },
+   "devices": [
+    {
+     "id": "vision",
+     "last_seen": "1970-01-01T00:17:25Z",
+     "name": "Local pose camera",
+     "simulated": true,
+     "source": "simulated",
+     "status": "online"
+    },
+    {
+     "id": "dht11",
+     "last_seen": "1970-01-01T00:17:25Z",
+     "name": "Pi DHT11",
+     "simulated": true,
+     "status": "online"
+    },
+    {
+     "id": "microphone",
+     "last_seen": "1970-01-01T00:17:25Z",
+     "name": "Pi I2S microphone",
+     "simulated": true,
+     "status": "online"
+    },
+    {
+     "id": "chair",
+     "last_seen": "1970-01-01T00:17:25Z",
+     "name": "Smart Chair",
+     "simulated": true,
+     "status": "online"
+    }
+   ],
+   "health": {
+    "ai": "consent_required",
+    "influxdb": "not_configured",
+    "mqtt": "demo",
+    "storage": "local_sqlite",
+    "vision": "online"
+   },
+   "mode": "demo",
+   "now": "1970-01-01T00:17:25Z",
+   "occupancy": "USER_PRESENT",
+   "privacy": {
+    "audio_recording": false,
+    "camera_frame_transport": "backend_local",
+    "cloud_ai_consent": false,
+    "cloud_video_upload": false,
+    "stored_data": "Derived sensor metadata and aggregate session statistics only",
+    "video_upload": false
+   },
+   "rules": [
+    {
+     "active": false,
+     "cooldown_remaining_seconds": 23.0,
+     "elapsed_seconds": 0.0,
+     "id": "POSTURE_WARNING",
+     "threshold_seconds": 3.0
+    },
+    {
+     "active": true,
+     "cooldown_remaining_seconds": 58.0,
+     "elapsed_seconds": 5.0,
+     "id": "NOISE_WARNING",
+     "threshold_seconds": 3.0
+    },
+    {
+     "active": false,
+     "cooldown_remaining_seconds": 0,
+     "elapsed_seconds": 0.0,
+     "id": "BREAK_REMINDER",
+     "threshold_seconds": 0.0
+    },
+    {
+     "active": false,
+     "cooldown_remaining_seconds": 0,
+     "elapsed_seconds": 0.0,
+     "id": "EYE_BREAK_REMINDER",
+     "threshold_seconds": 0.0
+    }
+   ],
+   "running": true,
+   "scenario": "noisy",
+   "score": {
+    "components": {
+     "humidity": 100.0,
+     "noise": 0,
+     "posture": 100,
+     "temperature": 100.0
+    },
+    "contributions": {
+     "humidity": 15.0,
+     "noise": 0.0,
+     "posture": 35.0,
+     "temperature": 20.0
+    },
+    "coverage_percent": 100.0,
+    "minimum_coverage_percent": 50,
+    "status": "FAIR",
+    "total": 70.0,
+    "version": 2,
+    "weights": {
+     "humidity": 0.15,
+     "noise": 0.3,
+     "posture": 0.35,
+     "temperature": 0.2
+    }
+   },
+   "sensors": {
+    "confidence": 0.94,
+    "fps": 18.4,
+    "gyro_x": 1.2,
+    "gyro_y": 0.7,
+    "gyro_z": 0.3,
+    "humidity_percent": 52.0,
+    "lux_estimate": 320.0,
+    "noise_dbfs": -19.0,
+    "occupied": 1,
+    "person_detected": true,
+    "posture": "GOOD",
+    "temperature_c": 25.2,
+    "vision_available": true
+   },
+   "session": {
+    "average_score": 78.5,
+    "average_score_coverage_percent": 100.0,
+    "average_temperature": 25.4,
+    "break_due_in_seconds": 2656.0,
+    "break_interval_effective_seconds": 2700.0,
+    "break_remaining_seconds": 0,
+    "breaks": 0,
+    "continuous_sitting_seconds": 44.0,
+    "duration_seconds": 44.0,
+    "elapsed_seconds": 44.0,
+    "eye_break_due_in_seconds": 1156.0,
+    "good_posture_percent": 20.5,
+    "good_posture_seconds": 9.0,
+    "id": "session#1",
+    "mode": "demo",
+    "noise_warning_seconds": 5.0,
+    "observed_posture_seconds": 44.0,
+    "pause_reason": null,
+    "sample_count": 45,
+    "score_coverage_integral": 4400.0,
+    "score_integral": 3451.999999999998,
+    "score_seconds": 44.0,
+    "score_version": 2,
+    "screen_seconds": 44.0,
+    "sitting_seconds": 44.0,
+    "slouch_events": 1,
+    "started_at": "1970-01-01T00:16:41Z",
+    "started_epoch": 1001.0,
+    "state": "ACTIVE",
+    "summary": null,
+    "temperature_integral": 1117.6000000000001,
+    "temperature_seconds": 44.0,
+    "vision_input": null,
+    "vision_source": "simulated",
+    "wall_seconds": 44.0
+   },
+   "settings": {
+    "adaptive_reminders": true,
+    "auto_session": true,
+    "break_duration_seconds": 120.0,
+    "break_interval_minutes": 45.0,
+    "buzzer_enabled": true,
+    "cloud_ai_consent": false,
+    "confidence_min": 0.6,
+    "eye_break_interval_minutes": 20.0,
+    "noise_warning_dbfs": -20.0,
+    "noise_warning_seconds": 3.0,
+    "occupancy_end_minutes": 15.0,
+    "occupancy_pause_seconds": 15.0,
+    "posture_warning_seconds": 3.0,
+    "quiet_dbfs": -50.0,
+    "sensor_stale_seconds": 15.0,
+    "warning_cooldown_seconds": 60.0,
+    "weights": {
+     "humidity": 0.15,
+     "noise": 0.3,
+     "posture": 0.35,
+     "temperature": 0.2
+    }
+   },
+   "vision_input": null,
+   "vision_last_seen": "1970-01-01T00:17:25Z",
+   "vision_source": "simulated"
+  },
+  "warning_counts": {
+   "NOISE_WARNING": 1,
+   "POSTURE_WARNING": 1
+  }
+ },
+ {
+  "ended_sessions": [],
+  "events": [
+   [
+    "DEMO_SCENARIO",
+    "info",
+    null,
+    null
+   ],
+   [
+    "SESSION_PAUSED",
+    "info",
+    null,
+    null
+   ]
+  ],
+  "metrics": {
+   "invalid_messages": 0,
+   "mode": "demo",
+   "note": "Accuracy and MAE require labeled ground truth; no benchmark values are fabricated.",
+   "observed_fps": 19.1,
+   "posture_accuracy": null,
+   "telemetry_messages": 307,
+   "vision_confidence": 0.96,
+   "vision_input": null,
+   "vision_source": "simulated",
+   "warning_counts": {
+    "NOISE_WARNING": 1,
+    "POSTURE_WARNING": 1
+   }
+  },
+  "phase": "05 away: session pauses",
+  "samples": 17,
+  "state": {
+   "actuators": {
+    "buzzer": false
+   },
+   "devices": [
+    {
+     "id": "vision",
+     "last_seen": "1970-01-01T00:17:42Z",
+     "name": "Local pose camera",
+     "simulated": true,
+     "source": "simulated",
+     "status": "online"
+    },
+    {
+     "id": "dht11",
+     "last_seen": "1970-01-01T00:17:42Z",
+     "name": "Pi DHT11",
+     "simulated": true,
+     "status": "online"
+    },
+    {
+     "id": "microphone",
+     "last_seen": "1970-01-01T00:17:42Z",
+     "name": "Pi I2S microphone",
+     "simulated": true,
+     "status": "online"
+    },
+    {
+     "id": "chair",
+     "last_seen": "1970-01-01T00:17:42Z",
+     "name": "Smart Chair",
+     "simulated": true,
+     "status": "online"
+    }
+   ],
+   "health": {
+    "ai": "consent_required",
+    "influxdb": "not_configured",
+    "mqtt": "demo",
+    "storage": "local_sqlite",
+    "vision": "online"
+   },
+   "mode": "demo",
+   "now": "1970-01-01T00:17:42Z",
+   "occupancy": "TEMPORARILY_AWAY",
+   "privacy": {
+    "audio_recording": false,
+    "camera_frame_transport": "backend_local",
+    "cloud_ai_consent": false,
+    "cloud_video_upload": false,
+    "stored_data": "Derived sensor metadata and aggregate session statistics only",
+    "video_upload": false
+   },
+   "rules": [
+    {
+     "active": false,
+     "cooldown_remaining_seconds": 6.0,
+     "elapsed_seconds": 0.0,
+     "id": "POSTURE_WARNING",
+     "threshold_seconds": 3.0
+    },
+    {
+     "active": false,
+     "cooldown_remaining_seconds": 41.0,
+     "elapsed_seconds": 0.0,
+     "id": "NOISE_WARNING",
+     "threshold_seconds": 3.0
+    },
+    {
+     "active": false,
+     "cooldown_remaining_seconds": 0,
+     "elapsed_seconds": 0.0,
+     "id": "BREAK_REMINDER",
+     "threshold_seconds": 0.0
+    },
+    {
+     "active": false,
+     "cooldown_remaining_seconds": 0,
+     "elapsed_seconds": 0.0,
+     "id": "EYE_BREAK_REMINDER",
+     "threshold_seconds": 0.0
+    }
+   ],
+   "running": false,
+   "scenario": "away",
+   "score": {
+    "components": {
+     "humidity": null,
+     "noise": null,
+     "posture": null,
+     "temperature": null
+    },
+    "contributions": {
+     "humidity": null,
+     "noise": null,
+     "posture": null,
+     "temperature": null
+    },
+    "coverage_percent": 0.0,
+    "minimum_coverage_percent": 50,
+    "status": "EMPTY",
+    "total": null,
+    "version": 2,
+    "weights": {
+     "humidity": 0.15,
+     "noise": 0.3,
+     "posture": 0.35,
+     "temperature": 0.2
+    }
+   },
+   "sensors": {
+    "confidence": 0.96,
+    "fps": 19.1,
+    "gyro_x": null,
+    "gyro_y": null,
+    "gyro_z": null,
+    "humidity_percent": 53.8,
+    "lux_estimate": 320.0,
+    "noise_dbfs": -50.4,
+    "occupied": 0,
+    "person_detected": false,
+    "posture": "NO_PERSON",
+    "temperature_c": 25.6,
+    "vision_available": true
+   },
+   "session": {
+    "average_score": 78.5,
+    "average_score_coverage_percent": 100.0,
+    "average_temperature": 25.4,
+    "break_due_in_seconds": 2656.0,
+    "break_interval_effective_seconds": 2700.0,
+    "break_remaining_seconds": 0,
+    "breaks": 0,
+    "continuous_sitting_seconds": 44.0,
+    "duration_seconds": 44.0,
+    "elapsed_seconds": 44.0,
+    "eye_break_due_in_seconds": 1156.0,
+    "good_posture_percent": 20.5,
+    "good_posture_seconds": 9.0,
+    "id": "session#1",
+    "mode": "demo",
+    "noise_warning_seconds": 5.0,
+    "observed_posture_seconds": 44.0,
+    "pause_reason": "away",
+    "sample_count": 62,
+    "score_coverage_integral": 4400.0,
+    "score_integral": 3451.999999999998,
+    "score_seconds": 44.0,
+    "score_version": 2,
+    "screen_seconds": 44.0,
+    "sitting_seconds": 44.0,
+    "slouch_events": 1,
+    "started_at": "1970-01-01T00:16:41Z",
+    "started_epoch": 1001.0,
+    "state": "PAUSED",
+    "summary": null,
+    "temperature_integral": 1117.6000000000001,
+    "temperature_seconds": 44.0,
+    "vision_input": null,
+    "vision_source": "simulated",
+    "wall_seconds": 61.0
+   },
+   "settings": {
+    "adaptive_reminders": true,
+    "auto_session": true,
+    "break_duration_seconds": 120.0,
+    "break_interval_minutes": 45.0,
+    "buzzer_enabled": true,
+    "cloud_ai_consent": false,
+    "confidence_min": 0.6,
+    "eye_break_interval_minutes": 20.0,
+    "noise_warning_dbfs": -20.0,
+    "noise_warning_seconds": 3.0,
+    "occupancy_end_minutes": 15.0,
+    "occupancy_pause_seconds": 15.0,
+    "posture_warning_seconds": 3.0,
+    "quiet_dbfs": -50.0,
+    "sensor_stale_seconds": 15.0,
+    "warning_cooldown_seconds": 60.0,
+    "weights": {
+     "humidity": 0.15,
+     "noise": 0.3,
+     "posture": 0.35,
+     "temperature": 0.2
+    }
+   },
+   "vision_input": null,
+   "vision_last_seen": "1970-01-01T00:17:42Z",
+   "vision_source": "simulated"
+  },
+  "warning_counts": {
+   "NOISE_WARNING": 1,
+   "POSTURE_WARNING": 1
+  }
+ },
+ {
+  "ended_sessions": [],
+  "events": [
+   [
+    "DEMO_SCENARIO",
+    "info",
+    null,
+    null
+   ],
+   [
+    "SESSION_RESUMED",
+    "info",
+    null,
+    null
+   ]
+  ],
+  "metrics": {
+   "invalid_messages": 0,
+   "mode": "demo",
+   "note": "Accuracy and MAE require labeled ground truth; no benchmark values are fabricated.",
+   "observed_fps": 19.2,
+   "posture_accuracy": null,
+   "telemetry_messages": 327,
+   "vision_confidence": 0.94,
+   "vision_input": null,
+   "vision_source": "simulated",
+   "warning_counts": {
+    "NOISE_WARNING": 1,
+    "POSTURE_WARNING": 1
+   }
+  },
+  "phase": "06 normal: session resumes",
+  "samples": 3,
+  "state": {
+   "actuators": {
+    "buzzer": false
+   },
+   "devices": [
+    {
+     "id": "vision",
+     "last_seen": "1970-01-01T00:17:45Z",
+     "name": "Local pose camera",
+     "simulated": true,
+     "source": "simulated",
+     "status": "online"
+    },
+    {
+     "id": "dht11",
+     "last_seen": "1970-01-01T00:17:45Z",
+     "name": "Pi DHT11",
+     "simulated": true,
+     "status": "online"
+    },
+    {
+     "id": "microphone",
+     "last_seen": "1970-01-01T00:17:45Z",
+     "name": "Pi I2S microphone",
+     "simulated": true,
+     "status": "online"
+    },
+    {
+     "id": "chair",
+     "last_seen": "1970-01-01T00:17:45Z",
+     "name": "Smart Chair",
+     "simulated": true,
+     "status": "online"
+    }
+   ],
+   "health": {
+    "ai": "consent_required",
+    "influxdb": "not_configured",
+    "mqtt": "demo",
+    "storage": "local_sqlite",
+    "vision": "online"
+   },
+   "mode": "demo",
+   "now": "1970-01-01T00:17:45Z",
+   "occupancy": "USER_PRESENT",
+   "privacy": {
+    "audio_recording": false,
+    "camera_frame_transport": "backend_local",
+    "cloud_ai_consent": false,
+    "cloud_video_upload": false,
+    "stored_data": "Derived sensor metadata and aggregate session statistics only",
+    "video_upload": false
+   },
+   "rules": [
+    {
+     "active": false,
+     "cooldown_remaining_seconds": 3.0,
+     "elapsed_seconds": 0.0,
+     "id": "POSTURE_WARNING",
+     "threshold_seconds": 3.0
+    },
+    {
+     "active": false,
+     "cooldown_remaining_seconds": 38.0,
+     "elapsed_seconds": 0.0,
+     "id": "NOISE_WARNING",
+     "threshold_seconds": 3.0
+    },
+    {
+     "active": false,
+     "cooldown_remaining_seconds": 0,
+     "elapsed_seconds": 0.0,
+     "id": "BREAK_REMINDER",
+     "threshold_seconds": 0.0
+    },
+    {
+     "active": false,
+     "cooldown_remaining_seconds": 0,
+     "elapsed_seconds": 0.0,
+     "id": "EYE_BREAK_REMINDER",
+     "threshold_seconds": 0.0
+    }
+   ],
+   "running": true,
+   "scenario": "normal",
+   "score": {
+    "components": {
+     "humidity": 100.0,
+     "noise": 100.0,
+     "posture": 100,
+     "temperature": 100.0
+    },
+    "contributions": {
+     "humidity": 15.0,
+     "noise": 30.0,
+     "posture": 35.0,
+     "temperature": 20.0
+    },
+    "coverage_percent": 100.0,
+    "minimum_coverage_percent": 50,
+    "status": "GOOD",
+    "total": 100.0,
+    "version": 2,
+    "weights": {
+     "humidity": 0.15,
+     "noise": 0.3,
+     "posture": 0.35,
+     "temperature": 0.2
+    }
+   },
+   "sensors": {
+    "confidence": 0.94,
+    "fps": 19.2,
+    "gyro_x": 1.17,
+    "gyro_y": 0.68,
+    "gyro_z": 0.3,
+    "humidity_percent": 54.0,
+    "lux_estimate": 320.0,
+    "noise_dbfs": -50.1,
+    "occupied": 1,
+    "person_detected": true,
+    "posture": "GOOD",
+    "temperature_c": 25.6,
+    "vision_available": true
+   },
+   "session": {
+    "average_score": 79.8,
+    "average_score_coverage_percent": 100.0,
+    "average_temperature": 25.4,
+    "break_due_in_seconds": 2653.0,
+    "break_interval_effective_seconds": 2700.0,
+    "break_remaining_seconds": 0,
+    "breaks": 0,
+    "continuous_sitting_seconds": 47.0,
+    "duration_seconds": 47.0,
+    "elapsed_seconds": 47.0,
+    "eye_break_due_in_seconds": 1153.0,
+    "good_posture_percent": 25.5,
+    "good_posture_seconds": 12.0,
+    "id": "session#1",
+    "mode": "demo",
+    "noise_warning_seconds": 5.0,
+    "observed_posture_seconds": 47.0,
+    "pause_reason": null,
+    "sample_count": 65,
+    "score_coverage_integral": 4700.0,
+    "score_integral": 3751.999999999998,
+    "score_seconds": 47.0,
+    "score_version": 2,
+    "screen_seconds": 47.0,
+    "sitting_seconds": 47.0,
+    "slouch_events": 1,
+    "started_at": "1970-01-01T00:16:41Z",
+    "started_epoch": 1001.0,
+    "state": "ACTIVE",
+    "summary": null,
+    "temperature_integral": 1194.3999999999999,
+    "temperature_seconds": 47.0,
+    "vision_input": null,
+    "vision_source": "simulated",
+    "wall_seconds": 64.0
+   },
+   "settings": {
+    "adaptive_reminders": true,
+    "auto_session": true,
+    "break_duration_seconds": 120.0,
+    "break_interval_minutes": 45.0,
+    "buzzer_enabled": true,
+    "cloud_ai_consent": false,
+    "confidence_min": 0.6,
+    "eye_break_interval_minutes": 20.0,
+    "noise_warning_dbfs": -20.0,
+    "noise_warning_seconds": 3.0,
+    "occupancy_end_minutes": 15.0,
+    "occupancy_pause_seconds": 15.0,
+    "posture_warning_seconds": 3.0,
+    "quiet_dbfs": -50.0,
+    "sensor_stale_seconds": 15.0,
+    "warning_cooldown_seconds": 60.0,
+    "weights": {
+     "humidity": 0.15,
+     "noise": 0.3,
+     "posture": 0.35,
+     "temperature": 0.2
+    }
+   },
+   "vision_input": null,
+   "vision_last_seen": "1970-01-01T00:17:45Z",
+   "vision_source": "simulated"
+  },
+  "warning_counts": {
+   "NOISE_WARNING": 1,
+   "POSTURE_WARNING": 1
+  }
+ },
+ {
+  "ended_sessions": [
+   {
+    "average_score": 79.8,
+    "average_score_coverage_percent": 100.0,
+    "average_temperature": 25.4,
+    "breaks": 0,
+    "continuous_sitting_seconds": 47.0,
+    "duration_seconds": 47.0,
+    "elapsed_seconds": 47.0,
+    "end_reason": "absence_timeout",
+    "ended_at": "1970-01-01T00:18:15Z",
+    "good_posture_percent": 25.5,
+    "good_posture_seconds": 12.0,
+    "id": "session#1",
+    "mode": "demo",
+    "noise_warning_seconds": 5.0,
+    "observed_posture_seconds": 47.0,
+    "pause_reason": "away",
+    "sample_count": 94,
+    "score_coverage_integral": 4700.0,
+    "score_integral": 3751.999999999998,
+    "score_seconds": 47.0,
+    "score_version": 2,
+    "screen_seconds": 47.0,
+    "sitting_seconds": 47.0,
+    "slouch_events": 1,
+    "started_at": "1970-01-01T00:16:41Z",
+    "started_epoch": 1001.0,
+    "state": "ENDED",
+    "summary": null,
+    "temperature_integral": 1194.3999999999999,
+    "temperature_seconds": 47.0,
+    "vision_input": null,
+    "vision_source": "simulated",
+    "wall_seconds": 94.0
+   }
+  ],
+  "events": [
+   [
+    "SETTINGS_UPDATED",
+    "info",
+    null,
+    null
+   ],
+   [
+    "DEMO_SCENARIO",
+    "info",
+    null,
+    null
+   ],
+   [
+    "SESSION_PAUSED",
+    "info",
+    null,
+    null
+   ],
+   [
+    "SESSION_ENDED",
+    "info",
+    null,
+    "session#1"
+   ]
+  ],
+  "metrics": {
+   "invalid_messages": 0,
+   "mode": "demo",
+   "note": "Accuracy and MAE require labeled ground truth; no benchmark values are fabricated.",
+   "observed_fps": 18.7,
+   "posture_accuracy": null,
+   "telemetry_messages": 459,
+   "vision_confidence": 0.96,
+   "vision_input": null,
+   "vision_source": "simulated",
+   "warning_counts": {
+    "NOISE_WARNING": 1,
+    "POSTURE_WARNING": 1
+   }
+  },
+  "phase": "06a away: absence timeout ends the session",
+  "samples": 32,
+  "state": {
+   "actuators": {
+    "buzzer": false
+   },
+   "devices": [
+    {
+     "id": "vision",
+     "last_seen": "1970-01-01T00:18:17Z",
+     "name": "Local pose camera",
+     "simulated": true,
+     "source": "simulated",
+     "status": "online"
+    },
+    {
+     "id": "dht11",
+     "last_seen": "1970-01-01T00:18:17Z",
+     "name": "Pi DHT11",
+     "simulated": true,
+     "status": "online"
+    },
+    {
+     "id": "microphone",
+     "last_seen": "1970-01-01T00:18:17Z",
+     "name": "Pi I2S microphone",
+     "simulated": true,
+     "status": "online"
+    },
+    {
+     "id": "chair",
+     "last_seen": "1970-01-01T00:18:17Z",
+     "name": "Smart Chair",
+     "simulated": true,
+     "status": "online"
+    }
+   ],
+   "health": {
+    "ai": "consent_required",
+    "influxdb": "not_configured",
+    "mqtt": "demo",
+    "storage": "local_sqlite",
+    "vision": "online"
+   },
+   "mode": "demo",
+   "now": "1970-01-01T00:18:17Z",
+   "occupancy": "EMPTY",
+   "privacy": {
+    "audio_recording": false,
+    "camera_frame_transport": "backend_local",
+    "cloud_ai_consent": false,
+    "cloud_video_upload": false,
+    "stored_data": "Derived sensor metadata and aggregate session statistics only",
+    "video_upload": false
+   },
+   "rules": [
+    {
+     "active": false,
+     "cooldown_remaining_seconds": 0,
+     "elapsed_seconds": 0.0,
+     "id": "POSTURE_WARNING",
+     "threshold_seconds": 3.0
+    },
+    {
+     "active": false,
+     "cooldown_remaining_seconds": 6.0,
+     "elapsed_seconds": 0.0,
+     "id": "NOISE_WARNING",
+     "threshold_seconds": 3.0
+    }
+   ],
+   "running": false,
+   "scenario": "away",
+   "score": {
+    "components": {
+     "humidity": null,
+     "noise": null,
+     "posture": null,
+     "temperature": null
+    },
+    "contributions": {
+     "humidity": null,
+     "noise": null,
+     "posture": null,
+     "temperature": null
+    },
+    "coverage_percent": 0.0,
+    "minimum_coverage_percent": 50,
+    "status": "EMPTY",
+    "total": null,
+    "version": 2,
+    "weights": {
+     "humidity": 0.15,
+     "noise": 0.3,
+     "posture": 0.35,
+     "temperature": 0.2
+    }
+   },
+   "sensors": {
+    "confidence": 0.96,
+    "fps": 18.7,
+    "gyro_x": null,
+    "gyro_y": null,
+    "gyro_z": null,
+    "humidity_percent": 52.6,
+    "lux_estimate": 320.0,
+    "noise_dbfs": -52.7,
+    "occupied": 0,
+    "person_detected": false,
+    "posture": "NO_PERSON",
+    "temperature_c": 25.3,
+    "vision_available": true
+   },
+   "session": null,
+   "settings": {
+    "adaptive_reminders": true,
+    "auto_session": true,
+    "break_duration_seconds": 120.0,
+    "break_interval_minutes": 45.0,
+    "buzzer_enabled": true,
+    "cloud_ai_consent": false,
+    "confidence_min": 0.6,
+    "eye_break_interval_minutes": 20.0,
+    "noise_warning_dbfs": -20.0,
+    "noise_warning_seconds": 3.0,
+    "occupancy_end_minutes": 0.5,
+    "occupancy_pause_seconds": 15.0,
+    "posture_warning_seconds": 3.0,
+    "quiet_dbfs": -50.0,
+    "sensor_stale_seconds": 15.0,
+    "warning_cooldown_seconds": 60.0,
+    "weights": {
+     "humidity": 0.15,
+     "noise": 0.3,
+     "posture": 0.35,
+     "temperature": 0.2
+    }
+   },
+   "vision_input": null,
+   "vision_last_seen": "1970-01-01T00:18:17Z",
+   "vision_source": "simulated"
+  },
+  "warning_counts": {
+   "NOISE_WARNING": 1,
+   "POSTURE_WARNING": 1
+  }
+ },
+ {
+  "ended_sessions": [],
+  "events": [
+   [
+    "DEMO_SCENARIO",
+    "info",
+    null,
+    null
+   ],
+   [
+    "SESSION_STARTED",
+    "info",
+    null,
+    null
+   ]
+  ],
+  "metrics": {
+   "invalid_messages": 0,
+   "mode": "demo",
+   "note": "Accuracy and MAE require labeled ground truth; no benchmark values are fabricated.",
+   "observed_fps": 18.8,
+   "posture_accuracy": null,
+   "telemetry_messages": 479,
+   "vision_confidence": 0.94,
+   "vision_input": null,
+   "vision_source": "simulated",
+   "warning_counts": {
+    "NOISE_WARNING": 1,
+    "POSTURE_WARNING": 1
+   }
+  },
+  "phase": "06b normal: a new session auto-starts",
+  "samples": 3,
+  "state": {
+   "actuators": {
+    "buzzer": false
+   },
+   "devices": [
+    {
+     "id": "vision",
+     "last_seen": "1970-01-01T00:18:20Z",
+     "name": "Local pose camera",
+     "simulated": true,
+     "source": "simulated",
+     "status": "online"
+    },
+    {
+     "id": "dht11",
+     "last_seen": "1970-01-01T00:18:20Z",
+     "name": "Pi DHT11",
+     "simulated": true,
+     "status": "online"
+    },
+    {
+     "id": "microphone",
+     "last_seen": "1970-01-01T00:18:20Z",
+     "name": "Pi I2S microphone",
+     "simulated": true,
+     "status": "online"
+    },
+    {
+     "id": "chair",
+     "last_seen": "1970-01-01T00:18:20Z",
+     "name": "Smart Chair",
+     "simulated": true,
+     "status": "online"
+    }
+   ],
+   "health": {
+    "ai": "consent_required",
+    "influxdb": "not_configured",
+    "mqtt": "demo",
+    "storage": "local_sqlite",
+    "vision": "online"
+   },
+   "mode": "demo",
+   "now": "1970-01-01T00:18:20Z",
+   "occupancy": "USER_PRESENT",
+   "privacy": {
+    "audio_recording": false,
+    "camera_frame_transport": "backend_local",
+    "cloud_ai_consent": false,
+    "cloud_video_upload": false,
+    "stored_data": "Derived sensor metadata and aggregate session statistics only",
+    "video_upload": false
+   },
+   "rules": [
+    {
+     "active": false,
+     "cooldown_remaining_seconds": 0,
+     "elapsed_seconds": 0.0,
+     "id": "POSTURE_WARNING",
+     "threshold_seconds": 3.0
+    },
+    {
+     "active": false,
+     "cooldown_remaining_seconds": 3.0,
+     "elapsed_seconds": 0.0,
+     "id": "NOISE_WARNING",
+     "threshold_seconds": 3.0
+    },
+    {
+     "active": false,
+     "cooldown_remaining_seconds": 0,
+     "elapsed_seconds": 0.0,
+     "id": "BREAK_REMINDER",
+     "threshold_seconds": 0.0
+    },
+    {
+     "active": false,
+     "cooldown_remaining_seconds": 0,
+     "elapsed_seconds": 0.0,
+     "id": "EYE_BREAK_REMINDER",
+     "threshold_seconds": 0.0
+    }
+   ],
+   "running": true,
+   "scenario": "normal",
+   "score": {
+    "components": {
+     "humidity": 100.0,
+     "noise": 100.0,
+     "posture": 100,
+     "temperature": 100.0
+    },
+    "contributions": {
+     "humidity": 15.0,
+     "noise": 30.0,
+     "posture": 35.0,
+     "temperature": 20.0
+    },
+    "coverage_percent": 100.0,
+    "minimum_coverage_percent": 50,
+    "status": "GOOD",
+    "total": 100.0,
+    "version": 2,
+    "weights": {
+     "humidity": 0.15,
+     "noise": 0.3,
+     "posture": 0.35,
+     "temperature": 0.2
+    }
+   },
+   "sensors": {
+    "confidence": 0.94,
+    "fps": 18.8,
+    "gyro_x": 0.08,
+    "gyro_y": 0.04,
+    "gyro_z": 0.3,
+    "humidity_percent": 53.1,
+    "lux_estimate": 320.0,
+    "noise_dbfs": -51.9,
+    "occupied": 1,
+    "person_detected": true,
+    "posture": "GOOD",
+    "temperature_c": 25.4,
+    "vision_available": true
+   },
+   "session": {
+    "average_score": 100.0,
+    "average_score_coverage_percent": 100.0,
+    "average_temperature": 25.4,
+    "break_due_in_seconds": 2697.0,
+    "break_interval_effective_seconds": 2700.0,
+    "break_remaining_seconds": 0,
+    "breaks": 0,
+    "continuous_sitting_seconds": 3.0,
+    "duration_seconds": 3.0,
+    "elapsed_seconds": 3.0,
+    "eye_break_due_in_seconds": 1197.0,
+    "good_posture_percent": 100.0,
+    "good_posture_seconds": 3.0,
+    "id": "session#2",
+    "mode": "demo",
+    "noise_warning_seconds": 0.0,
+    "observed_posture_seconds": 3.0,
+    "pause_reason": null,
+    "sample_count": 3,
+    "score_coverage_integral": 300.0,
+    "score_integral": 300.0,
+    "score_seconds": 3.0,
+    "score_version": 2,
+    "screen_seconds": 3.0,
+    "sitting_seconds": 3.0,
+    "slouch_events": 0,
+    "started_at": "1970-01-01T00:18:17Z",
+    "started_epoch": 1097.0,
+    "state": "ACTIVE",
+    "summary": null,
+    "temperature_integral": 76.1,
+    "temperature_seconds": 3.0,
+    "vision_input": null,
+    "vision_source": "simulated",
+    "wall_seconds": 3.0
+   },
+   "settings": {
+    "adaptive_reminders": true,
+    "auto_session": true,
+    "break_duration_seconds": 120.0,
+    "break_interval_minutes": 45.0,
+    "buzzer_enabled": true,
+    "cloud_ai_consent": false,
+    "confidence_min": 0.6,
+    "eye_break_interval_minutes": 20.0,
+    "noise_warning_dbfs": -20.0,
+    "noise_warning_seconds": 3.0,
+    "occupancy_end_minutes": 0.5,
+    "occupancy_pause_seconds": 15.0,
+    "posture_warning_seconds": 3.0,
+    "quiet_dbfs": -50.0,
+    "sensor_stale_seconds": 15.0,
+    "warning_cooldown_seconds": 60.0,
+    "weights": {
+     "humidity": 0.15,
+     "noise": 0.3,
+     "posture": 0.35,
+     "temperature": 0.2
+    }
+   },
+   "vision_input": null,
+   "vision_last_seen": "1970-01-01T00:18:20Z",
+   "vision_source": "simulated"
+  },
+  "warning_counts": {
+   "NOISE_WARNING": 1,
+   "POSTURE_WARNING": 1
+  }
+ },
+ {
+  "ended_sessions": [],
+  "events": [
+   [
+    "BREAK_STARTED",
+    "info",
+    null,
+    null
+   ],
+   [
+    "BREAK_FINISHED",
+    "info",
+    null,
+    null
+   ]
+  ],
+  "metrics": {
+   "invalid_messages": 0,
+   "mode": "demo",
+   "note": "Accuracy and MAE require labeled ground truth; no benchmark values are fabricated.",
+   "observed_fps": 19.2,
+   "posture_accuracy": null,
+   "telemetry_messages": 539,
+   "vision_confidence": 0.94,
+   "vision_input": null,
+   "vision_source": "simulated",
+   "warning_counts": {
+    "NOISE_WARNING": 1,
+    "POSTURE_WARNING": 1
+   }
+  },
+  "phase": "07 break: 10 s break, then finish",
+  "samples": 10,
+  "state": {
+   "actuators": {
+    "buzzer": false
+   },
+   "devices": [
+    {
+     "id": "vision",
+     "last_seen": "1970-01-01T00:18:30Z",
+     "name": "Local pose camera",
+     "simulated": true,
+     "source": "simulated",
+     "status": "online"
+    },
+    {
+     "id": "dht11",
+     "last_seen": "1970-01-01T00:18:30Z",
+     "name": "Pi DHT11",
+     "simulated": true,
+     "status": "online"
+    },
+    {
+     "id": "microphone",
+     "last_seen": "1970-01-01T00:18:30Z",
+     "name": "Pi I2S microphone",
+     "simulated": true,
+     "status": "online"
+    },
+    {
+     "id": "chair",
+     "last_seen": "1970-01-01T00:18:30Z",
+     "name": "Smart Chair",
+     "simulated": true,
+     "status": "online"
+    }
+   ],
+   "health": {
+    "ai": "consent_required",
+    "influxdb": "not_configured",
+    "mqtt": "demo",
+    "storage": "local_sqlite",
+    "vision": "online"
+   },
+   "mode": "demo",
+   "now": "1970-01-01T00:18:30Z",
+   "occupancy": "USER_PRESENT",
+   "privacy": {
+    "audio_recording": false,
+    "camera_frame_transport": "backend_local",
+    "cloud_ai_consent": false,
+    "cloud_video_upload": false,
+    "stored_data": "Derived sensor metadata and aggregate session statistics only",
+    "video_upload": false
+   },
+   "rules": [
+    {
+     "active": false,
+     "cooldown_remaining_seconds": 0,
+     "elapsed_seconds": 0.0,
+     "id": "POSTURE_WARNING",
+     "threshold_seconds": 3.0
+    },
+    {
+     "active": false,
+     "cooldown_remaining_seconds": 0,
+     "elapsed_seconds": 0.0,
+     "id": "NOISE_WARNING",
+     "threshold_seconds": 3.0
+    },
+    {
+     "active": false,
+     "cooldown_remaining_seconds": 0,
+     "elapsed_seconds": 0.0,
+     "id": "BREAK_REMINDER",
+     "threshold_seconds": 0.0
+    },
+    {
+     "active": false,
+     "cooldown_remaining_seconds": 0,
+     "elapsed_seconds": 0.0,
+     "id": "EYE_BREAK_REMINDER",
+     "threshold_seconds": 0.0
+    }
+   ],
+   "running": true,
+   "scenario": "normal",
+   "score": {
+    "components": {
+     "humidity": 100.0,
+     "noise": 100.0,
+     "posture": 100,
+     "temperature": 100.0
+    },
+    "contributions": {
+     "humidity": 15.0,
+     "noise": 30.0,
+     "posture": 35.0,
+     "temperature": 20.0
+    },
+    "coverage_percent": 100.0,
+    "minimum_coverage_percent": 50,
+    "status": "GOOD",
+    "total": 100.0,
+    "version": 2,
+    "weights": {
+     "humidity": 0.15,
+     "noise": 0.3,
+     "posture": 0.35,
+     "temperature": 0.2
+    }
+   },
+   "sensors": {
+    "confidence": 0.94,
+    "fps": 19.2,
+    "gyro_x": 1.2,
+    "gyro_y": 0.7,
+    "gyro_z": 0.3,
+    "humidity_percent": 54.0,
+    "lux_estimate": 320.0,
+    "noise_dbfs": -50.0,
+    "occupied": 1,
+    "person_detected": true,
+    "posture": "GOOD",
+    "temperature_c": 25.6,
+    "vision_available": true
+   },
+   "session": {
+    "average_score": 100.0,
+    "average_score_coverage_percent": 100.0,
+    "average_temperature": 25.4,
+    "break_due_in_seconds": 2697.0,
+    "break_interval_effective_seconds": 2700.0,
+    "break_remaining_seconds": 0,
+    "break_started": 1100.0,
+    "breaks": 1,
+    "continuous_sitting_seconds": 3.0,
+    "duration_seconds": 3.0,
+    "elapsed_seconds": 3.0,
+    "eye_break_due_in_seconds": 1200.0,
+    "good_posture_percent": 100.0,
+    "good_posture_seconds": 3.0,
+    "id": "session#2",
+    "mode": "demo",
+    "noise_warning_seconds": 0.0,
+    "observed_posture_seconds": 3.0,
+    "pause_reason": null,
+    "sample_count": 13,
+    "score_coverage_integral": 300.0,
+    "score_integral": 300.0,
+    "score_seconds": 3.0,
+    "score_version": 2,
+    "screen_seconds": 0.0,
+    "sitting_seconds": 3.0,
+    "slouch_events": 0,
+    "started_at": "1970-01-01T00:18:17Z",
+    "started_epoch": 1097.0,
+    "state": "ACTIVE",
+    "summary": null,
+    "temperature_integral": 76.1,
+    "temperature_seconds": 3.0,
+    "vision_input": null,
+    "vision_source": "simulated",
+    "wall_seconds": 13.0
+   },
+   "settings": {
+    "adaptive_reminders": true,
+    "auto_session": true,
+    "break_duration_seconds": 120.0,
+    "break_interval_minutes": 45.0,
+    "buzzer_enabled": true,
+    "cloud_ai_consent": false,
+    "confidence_min": 0.6,
+    "eye_break_interval_minutes": 20.0,
+    "noise_warning_dbfs": -20.0,
+    "noise_warning_seconds": 3.0,
+    "occupancy_end_minutes": 0.5,
+    "occupancy_pause_seconds": 15.0,
+    "posture_warning_seconds": 3.0,
+    "quiet_dbfs": -50.0,
+    "sensor_stale_seconds": 15.0,
+    "warning_cooldown_seconds": 60.0,
+    "weights": {
+     "humidity": 0.15,
+     "noise": 0.3,
+     "posture": 0.35,
+     "temperature": 0.2
+    }
+   },
+   "vision_input": null,
+   "vision_last_seen": "1970-01-01T00:18:30Z",
+   "vision_source": "simulated"
+  },
+  "warning_counts": {
+   "NOISE_WARNING": 1,
+   "POSTURE_WARNING": 1
+  }
+ },
+ {
+  "ended_sessions": [],
+  "events": [
+   [
+    "DEMO_SCENARIO",
+    "info",
+    null,
+    null
+   ],
+   [
+    "VISION_OFFLINE",
+    "warning",
+    null,
+    null
+   ]
+  ],
+  "metrics": {
+   "invalid_messages": 0,
+   "mode": "demo",
+   "note": "Accuracy and MAE require labeled ground truth; no benchmark values are fabricated.",
+   "observed_fps": null,
+   "posture_accuracy": null,
+   "telemetry_messages": 559,
+   "vision_confidence": null,
+   "vision_input": null,
+   "vision_source": "simulated",
+   "warning_counts": {
+    "NOISE_WARNING": 1,
+    "POSTURE_WARNING": 1
+   }
+  },
+  "phase": "08a camera offline: vision offline",
+  "samples": 3,
+  "state": {
+   "actuators": {
+    "buzzer": false
+   },
+   "devices": [
+    {
+     "id": "vision",
+     "last_seen": "1970-01-01T00:18:33Z",
+     "name": "Local pose camera",
+     "simulated": true,
+     "source": "simulated",
+     "status": "offline"
+    },
+    {
+     "id": "dht11",
+     "last_seen": "1970-01-01T00:18:33Z",
+     "name": "Pi DHT11",
+     "simulated": true,
+     "status": "online"
+    },
+    {
+     "id": "microphone",
+     "last_seen": "1970-01-01T00:18:33Z",
+     "name": "Pi I2S microphone",
+     "simulated": true,
+     "status": "online"
+    },
+    {
+     "id": "chair",
+     "last_seen": "1970-01-01T00:18:33Z",
+     "name": "Smart Chair",
+     "simulated": true,
+     "status": "online"
+    }
+   ],
+   "health": {
+    "ai": "consent_required",
+    "influxdb": "not_configured",
+    "mqtt": "demo",
+    "storage": "local_sqlite",
+    "vision": "offline"
+   },
+   "mode": "demo",
+   "now": "1970-01-01T00:18:33Z",
+   "occupancy": "USER_PRESENT",
+   "privacy": {
+    "audio_recording": false,
+    "camera_frame_transport": "backend_local",
+    "cloud_ai_consent": false,
+    "cloud_video_upload": false,
+    "stored_data": "Derived sensor metadata and aggregate session statistics only",
+    "video_upload": false
+   },
+   "rules": [
+    {
+     "active": false,
+     "cooldown_remaining_seconds": 0,
+     "elapsed_seconds": 0.0,
+     "id": "POSTURE_WARNING",
+     "threshold_seconds": 3.0
+    },
+    {
+     "active": false,
+     "cooldown_remaining_seconds": 0,
+     "elapsed_seconds": 0.0,
+     "id": "NOISE_WARNING",
+     "threshold_seconds": 3.0
+    },
+    {
+     "active": false,
+     "cooldown_remaining_seconds": 0,
+     "elapsed_seconds": 0.0,
+     "id": "BREAK_REMINDER",
+     "threshold_seconds": 0.0
+    },
+    {
+     "active": false,
+     "cooldown_remaining_seconds": 0,
+     "elapsed_seconds": 0.0,
+     "id": "EYE_BREAK_REMINDER",
+     "threshold_seconds": 0.0
+    }
+   ],
+   "running": true,
+   "scenario": "camera_offline",
+   "score": {
+    "components": {
+     "humidity": 100.0,
+     "noise": 100.0,
+     "posture": null,
+     "temperature": 100.0
+    },
+    "contributions": {
+     "humidity": 23.1,
+     "noise": 46.2,
+     "posture": null,
+     "temperature": 30.8
+    },
+    "coverage_percent": 65.0,
+    "minimum_coverage_percent": 50,
+    "status": "GOOD",
+    "total": 100.0,
+    "version": 2,
+    "weights": {
+     "humidity": 0.15,
+     "noise": 0.3,
+     "posture": 0.35,
+     "temperature": 0.2
+    }
+   },
+   "sensors": {
+    "confidence": null,
+    "fps": null,
+    "gyro_x": 1.13,
+    "gyro_y": 0.66,
+    "gyro_z": 0.3,
+    "humidity_percent": 53.9,
+    "lux_estimate": null,
+    "noise_dbfs": -50.1,
+    "occupied": 1,
+    "person_detected": null,
+    "posture": "UNKNOWN",
+    "temperature_c": 25.6,
+    "vision_available": false
+   },
+   "session": {
+    "average_score": 100.0,
+    "average_score_coverage_percent": 82.5,
+    "average_temperature": 25.5,
+    "break_due_in_seconds": 2694.0,
+    "break_interval_effective_seconds": 2700.0,
+    "break_remaining_seconds": 0,
+    "break_started": 1100.0,
+    "breaks": 1,
+    "continuous_sitting_seconds": 6.0,
+    "duration_seconds": 6.0,
+    "elapsed_seconds": 6.0,
+    "eye_break_due_in_seconds": 1197.0,
+    "good_posture_percent": 100.0,
+    "good_posture_seconds": 3.0,
+    "id": "session#2",
+    "mode": "demo",
+    "noise_warning_seconds": 0.0,
+    "observed_posture_seconds": 3.0,
+    "pause_reason": null,
+    "sample_count": 16,
+    "score_coverage_integral": 495.0,
+    "score_integral": 600.0,
+    "score_seconds": 6.0,
+    "score_version": 2,
+    "screen_seconds": 3.0,
+    "sitting_seconds": 6.0,
+    "slouch_events": 0,
+    "started_at": "1970-01-01T00:18:17Z",
+    "started_epoch": 1097.0,
+    "state": "ACTIVE",
+    "summary": null,
+    "temperature_integral": 152.89999999999998,
+    "temperature_seconds": 6.0,
+    "vision_input": null,
+    "vision_source": "simulated",
+    "wall_seconds": 16.0
+   },
+   "settings": {
+    "adaptive_reminders": true,
+    "auto_session": true,
+    "break_duration_seconds": 120.0,
+    "break_interval_minutes": 45.0,
+    "buzzer_enabled": true,
+    "cloud_ai_consent": false,
+    "confidence_min": 0.6,
+    "eye_break_interval_minutes": 20.0,
+    "noise_warning_dbfs": -20.0,
+    "noise_warning_seconds": 3.0,
+    "occupancy_end_minutes": 0.5,
+    "occupancy_pause_seconds": 15.0,
+    "posture_warning_seconds": 3.0,
+    "quiet_dbfs": -50.0,
+    "sensor_stale_seconds": 15.0,
+    "warning_cooldown_seconds": 60.0,
+    "weights": {
+     "humidity": 0.15,
+     "noise": 0.3,
+     "posture": 0.35,
+     "temperature": 0.2
+    }
+   },
+   "vision_input": null,
+   "vision_last_seen": "1970-01-01T00:18:33Z",
+   "vision_source": "simulated"
+  },
+  "warning_counts": {
+   "NOISE_WARNING": 1,
+   "POSTURE_WARNING": 1
+  }
+ },
+ {
+  "ended_sessions": [],
+  "events": [
+   [
+    "DEMO_SCENARIO",
+    "info",
+    null,
+    null
+   ],
+   [
+    "VISION_ONLINE",
+    "info",
+    null,
+    null
+   ]
+  ],
+  "metrics": {
+   "invalid_messages": 0,
+   "mode": "demo",
+   "note": "Accuracy and MAE require labeled ground truth; no benchmark values are fabricated.",
+   "observed_fps": 19.1,
+   "posture_accuracy": null,
+   "telemetry_messages": 574,
+   "vision_confidence": 0.94,
+   "vision_input": null,
+   "vision_source": "simulated",
+   "warning_counts": {
+    "NOISE_WARNING": 1,
+    "POSTURE_WARNING": 1
+   }
+  },
+  "phase": "08b normal: vision online",
+  "samples": 2,
+  "state": {
+   "actuators": {
+    "buzzer": false
+   },
+   "devices": [
+    {
+     "id": "vision",
+     "last_seen": "1970-01-01T00:18:35Z",
+     "name": "Local pose camera",
+     "simulated": true,
+     "source": "simulated",
+     "status": "online"
+    },
+    {
+     "id": "dht11",
+     "last_seen": "1970-01-01T00:18:35Z",
+     "name": "Pi DHT11",
+     "simulated": true,
+     "status": "online"
+    },
+    {
+     "id": "microphone",
+     "last_seen": "1970-01-01T00:18:35Z",
+     "name": "Pi I2S microphone",
+     "simulated": true,
+     "status": "online"
+    },
+    {
+     "id": "chair",
+     "last_seen": "1970-01-01T00:18:35Z",
+     "name": "Smart Chair",
+     "simulated": true,
+     "status": "online"
+    }
+   ],
+   "health": {
+    "ai": "consent_required",
+    "influxdb": "not_configured",
+    "mqtt": "demo",
+    "storage": "local_sqlite",
+    "vision": "online"
+   },
+   "mode": "demo",
+   "now": "1970-01-01T00:18:35Z",
+   "occupancy": "USER_PRESENT",
+   "privacy": {
+    "audio_recording": false,
+    "camera_frame_transport": "backend_local",
+    "cloud_ai_consent": false,
+    "cloud_video_upload": false,
+    "stored_data": "Derived sensor metadata and aggregate session statistics only",
+    "video_upload": false
+   },
+   "rules": [
+    {
+     "active": false,
+     "cooldown_remaining_seconds": 0,
+     "elapsed_seconds": 0.0,
+     "id": "POSTURE_WARNING",
+     "threshold_seconds": 3.0
+    },
+    {
+     "active": false,
+     "cooldown_remaining_seconds": 0,
+     "elapsed_seconds": 0.0,
+     "id": "NOISE_WARNING",
+     "threshold_seconds": 3.0
+    },
+    {
+     "active": false,
+     "cooldown_remaining_seconds": 0,
+     "elapsed_seconds": 0.0,
+     "id": "BREAK_REMINDER",
+     "threshold_seconds": 0.0
+    },
+    {
+     "active": false,
+     "cooldown_remaining_seconds": 0,
+     "elapsed_seconds": 0.0,
+     "id": "EYE_BREAK_REMINDER",
+     "threshold_seconds": 0.0
+    }
+   ],
+   "running": true,
+   "scenario": "normal",
+   "score": {
+    "components": {
+     "humidity": 100.0,
+     "noise": 100.0,
+     "posture": 100,
+     "temperature": 100.0
+    },
+    "contributions": {
+     "humidity": 15.0,
+     "noise": 30.0,
+     "posture": 35.0,
+     "temperature": 20.0
+    },
+    "coverage_percent": 100.0,
+    "minimum_coverage_percent": 50,
+    "status": "GOOD",
+    "total": 100.0,
+    "version": 2,
+    "weights": {
+     "humidity": 0.15,
+     "noise": 0.3,
+     "posture": 0.35,
+     "temperature": 0.2
+    }
+   },
+   "sensors": {
+    "confidence": 0.94,
+    "fps": 19.1,
+    "gyro_x": 0.97,
+    "gyro_y": 0.56,
+    "gyro_z": 0.3,
+    "humidity_percent": 53.8,
+    "lux_estimate": 320.0,
+    "noise_dbfs": -50.4,
+    "occupied": 1,
+    "person_detected": true,
+    "posture": "GOOD",
+    "temperature_c": 25.6,
+    "vision_available": true
+   },
+   "session": {
+    "average_score": 100.0,
+    "average_score_coverage_percent": 86.9,
+    "average_temperature": 25.5,
+    "break_due_in_seconds": 2692.0,
+    "break_interval_effective_seconds": 2700.0,
+    "break_remaining_seconds": 0,
+    "break_started": 1100.0,
+    "breaks": 1,
+    "continuous_sitting_seconds": 8.0,
+    "duration_seconds": 8.0,
+    "elapsed_seconds": 8.0,
+    "eye_break_due_in_seconds": 1195.0,
+    "good_posture_percent": 100.0,
+    "good_posture_seconds": 5.0,
+    "id": "session#2",
+    "mode": "demo",
+    "noise_warning_seconds": 0.0,
+    "observed_posture_seconds": 5.0,
+    "pause_reason": null,
+    "sample_count": 18,
+    "score_coverage_integral": 695.0,
+    "score_integral": 800.0,
+    "score_seconds": 8.0,
+    "score_version": 2,
+    "screen_seconds": 5.0,
+    "sitting_seconds": 8.0,
+    "slouch_events": 0,
+    "started_at": "1970-01-01T00:18:17Z",
+    "started_epoch": 1097.0,
+    "state": "ACTIVE",
+    "summary": null,
+    "temperature_integral": 204.09999999999997,
+    "temperature_seconds": 8.0,
+    "vision_input": null,
+    "vision_source": "simulated",
+    "wall_seconds": 18.0
+   },
+   "settings": {
+    "adaptive_reminders": true,
+    "auto_session": true,
+    "break_duration_seconds": 120.0,
+    "break_interval_minutes": 45.0,
+    "buzzer_enabled": true,
+    "cloud_ai_consent": false,
+    "confidence_min": 0.6,
+    "eye_break_interval_minutes": 20.0,
+    "noise_warning_dbfs": -20.0,
+    "noise_warning_seconds": 3.0,
+    "occupancy_end_minutes": 0.5,
+    "occupancy_pause_seconds": 15.0,
+    "posture_warning_seconds": 3.0,
+    "quiet_dbfs": -50.0,
+    "sensor_stale_seconds": 15.0,
+    "warning_cooldown_seconds": 60.0,
+    "weights": {
+     "humidity": 0.15,
+     "noise": 0.3,
+     "posture": 0.35,
+     "temperature": 0.2
+    }
+   },
+   "vision_input": null,
+   "vision_last_seen": "1970-01-01T00:18:35Z",
+   "vision_source": "simulated"
+  },
+  "warning_counts": {
+   "NOISE_WARNING": 1,
+   "POSTURE_WARNING": 1
+  }
+ },
+ {
+  "ended_sessions": [
+   {
+    "average_score": 100.0,
+    "average_score_coverage_percent": 86.9,
+    "average_temperature": 25.5,
+    "break_started": 1100.0,
+    "breaks": 1,
+    "continuous_sitting_seconds": 8.0,
+    "duration_seconds": 8.0,
+    "elapsed_seconds": 8.0,
+    "end_reason": "vision_source_changed",
+    "ended_at": "1970-01-01T00:18:35Z",
+    "good_posture_percent": 100.0,
+    "good_posture_seconds": 5.0,
+    "id": "session#2",
+    "mode": "demo",
+    "noise_warning_seconds": 0.0,
+    "observed_posture_seconds": 5.0,
+    "pause_reason": null,
+    "sample_count": 18,
+    "score_coverage_integral": 695.0,
+    "score_integral": 800.0,
+    "score_seconds": 8.0,
+    "score_version": 2,
+    "screen_seconds": 5.0,
+    "sitting_seconds": 8.0,
+    "slouch_events": 0,
+    "started_at": "1970-01-01T00:18:17Z",
+    "started_epoch": 1097.0,
+    "state": "ENDED",
+    "summary": null,
+    "temperature_integral": 204.09999999999997,
+    "temperature_seconds": 8.0,
+    "vision_input": null,
+    "vision_source": "simulated",
+    "wall_seconds": 18.0
+   }
+  ],
+  "events": [
+   [
+    "SESSION_ENDED",
+    "info",
+    null,
+    "session#2"
+   ],
+   [
+    "VISION_SOURCE_CHANGED",
+    "info",
+    null,
+    null
+   ],
+   [
+    "VISION_OFFLINE",
+    "warning",
+    null,
+    null
+   ],
+   [
+    "SESSION_STARTED",
+    "info",
+    null,
+    null
+   ],
+   [
+    "VISION_ONLINE",
+    "info",
+    null,
+    null
+   ]
+  ],
+  "metrics": {
+   "invalid_messages": 0,
+   "mode": "demo",
+   "note": "PC camera FPS is measured by the Python backend; environment and chair remain simulated. Accuracy and MAE require labeled ground truth; no benchmark values are fabricated.",
+   "observed_fps": 15.0,
+   "posture_accuracy": null,
+   "telemetry_messages": 598,
+   "vision_confidence": 0.93,
+   "vision_input": "python_backend",
+   "vision_source": "pc_camera",
+   "warning_counts": {
+    "NOISE_WARNING": 1,
+    "POSTURE_WARNING": 1
+   }
+  },
+  "phase": "09 pc camera: confident GOOD pose",
+  "samples": 3,
+  "state": {
+   "actuators": {
+    "buzzer": false
+   },
+   "devices": [
+    {
+     "id": "vision",
+     "last_seen": "1970-01-01T00:18:38Z",
+     "name": "Backend camera \u00b7 Python MediaPipe",
+     "simulated": false,
+     "source": "pc_camera",
+     "status": "online"
+    },
+    {
+     "id": "dht11",
+     "last_seen": "1970-01-01T00:18:38Z",
+     "name": "Pi DHT11",
+     "simulated": true,
+     "status": "online"
+    },
+    {
+     "id": "microphone",
+     "last_seen": "1970-01-01T00:18:38Z",
+     "name": "Pi I2S microphone",
+     "simulated": true,
+     "status": "online"
+    },
+    {
+     "id": "chair",
+     "last_seen": "1970-01-01T00:18:38Z",
+     "name": "Smart Chair",
+     "simulated": true,
+     "status": "online"
+    }
+   ],
+   "health": {
+    "ai": "consent_required",
+    "influxdb": "not_configured",
+    "mqtt": "demo",
+    "storage": "local_sqlite",
+    "vision": "online"
+   },
+   "mode": "demo",
+   "now": "1970-01-01T00:18:38Z",
+   "occupancy": "USER_PRESENT",
+   "privacy": {
+    "audio_recording": false,
+    "camera_frame_transport": "backend_local",
+    "cloud_ai_consent": false,
+    "cloud_video_upload": false,
+    "stored_data": "Derived sensor metadata and aggregate session statistics only",
+    "video_upload": false
+   },
+   "rules": [
+    {
+     "active": false,
+     "cooldown_remaining_seconds": 0,
+     "elapsed_seconds": 0.0,
+     "id": "POSTURE_WARNING",
+     "threshold_seconds": 3.0
+    },
+    {
+     "active": false,
+     "cooldown_remaining_seconds": 0,
+     "elapsed_seconds": 0.0,
+     "id": "NOISE_WARNING",
+     "threshold_seconds": 3.0
+    },
+    {
+     "active": false,
+     "cooldown_remaining_seconds": 0,
+     "elapsed_seconds": 0.0,
+     "id": "BREAK_REMINDER",
+     "threshold_seconds": 0.0
+    },
+    {
+     "active": false,
+     "cooldown_remaining_seconds": 0,
+     "elapsed_seconds": 0.0,
+     "id": "EYE_BREAK_REMINDER",
+     "threshold_seconds": 0.0
+    }
+   ],
+   "running": true,
+   "scenario": "normal",
+   "score": {
+    "components": {
+     "humidity": 100.0,
+     "noise": 100.0,
+     "posture": 100,
+     "temperature": 100.0
+    },
+    "contributions": {
+     "humidity": 15.0,
+     "noise": 30.0,
+     "posture": 35.0,
+     "temperature": 20.0
+    },
+    "coverage_percent": 100.0,
+    "minimum_coverage_percent": 50,
+    "status": "GOOD",
+    "total": 100.0,
+    "version": 2,
+    "weights": {
+     "humidity": 0.15,
+     "noise": 0.3,
+     "posture": 0.35,
+     "temperature": 0.2
+    }
+   },
+   "sensors": {
+    "confidence": 0.93,
+    "fps": 15.0,
+    "gyro_x": 0.58,
+    "gyro_y": 0.34,
+    "gyro_z": 0.3,
+    "humidity_percent": 53.5,
+    "lux_estimate": null,
+    "noise_dbfs": -51.0,
+    "occupied": 1,
+    "person_detected": true,
+    "posture": "GOOD",
+    "temperature_c": 25.5,
+    "vision_available": true
+   },
+   "session": {
+    "average_score": 100.0,
+    "average_score_coverage_percent": 100.0,
+    "average_temperature": 25.5,
+    "break_due_in_seconds": 2698.0,
+    "break_interval_effective_seconds": 2700.0,
+    "break_remaining_seconds": 0,
+    "breaks": 0,
+    "continuous_sitting_seconds": 2.0,
+    "duration_seconds": 2.0,
+    "elapsed_seconds": 2.0,
+    "eye_break_due_in_seconds": 1198.0,
+    "good_posture_percent": 100.0,
+    "good_posture_seconds": 2.0,
+    "id": "session#3",
+    "mode": "demo",
+    "noise_warning_seconds": 0.0,
+    "observed_posture_seconds": 2.0,
+    "pause_reason": null,
+    "sample_count": 3,
+    "score_coverage_integral": 200.0,
+    "score_integral": 200.0,
+    "score_seconds": 2.0,
+    "score_version": 2,
+    "screen_seconds": 2.0,
+    "sitting_seconds": 2.0,
+    "slouch_events": 0,
+    "started_at": "1970-01-01T00:18:36Z",
+    "started_epoch": 1116.0,
+    "state": "ACTIVE",
+    "summary": null,
+    "temperature_integral": 51.0,
+    "temperature_seconds": 2.0,
+    "vision_input": "python_backend",
+    "vision_source": "pc_camera",
+    "wall_seconds": 2.0
+   },
+   "settings": {
+    "adaptive_reminders": true,
+    "auto_session": true,
+    "break_duration_seconds": 120.0,
+    "break_interval_minutes": 45.0,
+    "buzzer_enabled": true,
+    "cloud_ai_consent": false,
+    "confidence_min": 0.6,
+    "eye_break_interval_minutes": 20.0,
+    "noise_warning_dbfs": -20.0,
+    "noise_warning_seconds": 3.0,
+    "occupancy_end_minutes": 0.5,
+    "occupancy_pause_seconds": 15.0,
+    "posture_warning_seconds": 3.0,
+    "quiet_dbfs": -50.0,
+    "sensor_stale_seconds": 15.0,
+    "warning_cooldown_seconds": 60.0,
+    "weights": {
+     "humidity": 0.15,
+     "noise": 0.3,
+     "posture": 0.35,
+     "temperature": 0.2
+    }
+   },
+   "vision_input": "python_backend",
+   "vision_last_seen": "1970-01-01T00:18:38Z",
+   "vision_source": "pc_camera"
+  },
+  "warning_counts": {
+   "NOISE_WARNING": 1,
+   "POSTURE_WARNING": 1
+  }
+ },
+ {
+  "ended_sessions": [
+   {
+    "average_score": 100.0,
+    "average_score_coverage_percent": 100.0,
+    "average_temperature": 25.5,
+    "breaks": 0,
+    "continuous_sitting_seconds": 2.0,
+    "duration_seconds": 2.0,
+    "elapsed_seconds": 2.0,
+    "end_reason": "vision_source_changed",
+    "ended_at": "1970-01-01T00:18:38Z",
+    "good_posture_percent": 100.0,
+    "good_posture_seconds": 2.0,
+    "id": "session#3",
+    "mode": "demo",
+    "noise_warning_seconds": 0.0,
+    "observed_posture_seconds": 2.0,
+    "pause_reason": null,
+    "sample_count": 3,
+    "score_coverage_integral": 200.0,
+    "score_integral": 200.0,
+    "score_seconds": 2.0,
+    "score_version": 2,
+    "screen_seconds": 2.0,
+    "sitting_seconds": 2.0,
+    "slouch_events": 0,
+    "started_at": "1970-01-01T00:18:36Z",
+    "started_epoch": 1116.0,
+    "state": "ENDED",
+    "summary": null,
+    "temperature_integral": 51.0,
+    "temperature_seconds": 2.0,
+    "vision_input": "python_backend",
+    "vision_source": "pc_camera",
+    "wall_seconds": 2.0
+   }
+  ],
+  "events": [
+   [
+    "SESSION_ENDED",
+    "info",
+    null,
+    "session#3"
+   ],
+   [
+    "VISION_SOURCE_CHANGED",
+    "info",
+    null,
+    null
+   ],
+   [
+    "SESSION_STARTED",
+    "info",
+    null,
+    null
+   ]
+  ],
+  "metrics": {
+   "invalid_messages": 0,
+   "mode": "demo",
+   "note": "Accuracy and MAE require labeled ground truth; no benchmark values are fabricated.",
+   "observed_fps": 18.8,
+   "posture_accuracy": null,
+   "telemetry_messages": 622,
+   "vision_confidence": 0.94,
+   "vision_input": null,
+   "vision_source": "simulated",
+   "warning_counts": {
+    "NOISE_WARNING": 1,
+    "POSTURE_WARNING": 1
+   }
+  },
+  "phase": "10 simulated vision again",
+  "samples": 3,
+  "state": {
+   "actuators": {
+    "buzzer": false
+   },
+   "devices": [
+    {
+     "id": "vision",
+     "last_seen": "1970-01-01T00:18:41Z",
+     "name": "Local pose camera",
+     "simulated": true,
+     "source": "simulated",
+     "status": "online"
+    },
+    {
+     "id": "dht11",
+     "last_seen": "1970-01-01T00:18:41Z",
+     "name": "Pi DHT11",
+     "simulated": true,
+     "status": "online"
+    },
+    {
+     "id": "microphone",
+     "last_seen": "1970-01-01T00:18:41Z",
+     "name": "Pi I2S microphone",
+     "simulated": true,
+     "status": "online"
+    },
+    {
+     "id": "chair",
+     "last_seen": "1970-01-01T00:18:41Z",
+     "name": "Smart Chair",
+     "simulated": true,
+     "status": "online"
+    }
+   ],
+   "health": {
+    "ai": "consent_required",
+    "influxdb": "not_configured",
+    "mqtt": "demo",
+    "storage": "local_sqlite",
+    "vision": "online"
+   },
+   "mode": "demo",
+   "now": "1970-01-01T00:18:41Z",
+   "occupancy": "USER_PRESENT",
+   "privacy": {
+    "audio_recording": false,
+    "camera_frame_transport": "backend_local",
+    "cloud_ai_consent": false,
+    "cloud_video_upload": false,
+    "stored_data": "Derived sensor metadata and aggregate session statistics only",
+    "video_upload": false
+   },
+   "rules": [
+    {
+     "active": false,
+     "cooldown_remaining_seconds": 0,
+     "elapsed_seconds": 0.0,
+     "id": "POSTURE_WARNING",
+     "threshold_seconds": 3.0
+    },
+    {
+     "active": false,
+     "cooldown_remaining_seconds": 0,
+     "elapsed_seconds": 0.0,
+     "id": "NOISE_WARNING",
+     "threshold_seconds": 3.0
+    },
+    {
+     "active": false,
+     "cooldown_remaining_seconds": 0,
+     "elapsed_seconds": 0.0,
+     "id": "BREAK_REMINDER",
+     "threshold_seconds": 0.0
+    },
+    {
+     "active": false,
+     "cooldown_remaining_seconds": 0,
+     "elapsed_seconds": 0.0,
+     "id": "EYE_BREAK_REMINDER",
+     "threshold_seconds": 0.0
+    }
+   ],
+   "running": true,
+   "scenario": "normal",
+   "score": {
+    "components": {
+     "humidity": 100.0,
+     "noise": 100.0,
+     "posture": 100,
+     "temperature": 100.0
+    },
+    "contributions": {
+     "humidity": 15.0,
+     "noise": 30.0,
+     "posture": 35.0,
+     "temperature": 20.0
+    },
+    "coverage_percent": 100.0,
+    "minimum_coverage_percent": 50,
+    "status": "GOOD",
+    "total": 100.0,
+    "version": 2,
+    "weights": {
+     "humidity": 0.15,
+     "noise": 0.3,
+     "posture": 0.35,
+     "temperature": 0.2
+    }
+   },
+   "sensors": {
+    "confidence": 0.94,
+    "fps": 18.8,
+    "gyro_x": 0.09,
+    "gyro_y": 0.05,
+    "gyro_z": 0.3,
+    "humidity_percent": 53.1,
+    "lux_estimate": 320.0,
+    "noise_dbfs": -51.8,
+    "occupied": 1,
+    "person_detected": true,
+    "posture": "GOOD",
+    "temperature_c": 25.4,
+    "vision_available": true
+   },
+   "session": {
+    "average_score": 100.0,
+    "average_score_coverage_percent": 100.0,
+    "average_temperature": 25.5,
+    "break_due_in_seconds": 2697.0,
+    "break_interval_effective_seconds": 2700.0,
+    "break_remaining_seconds": 0,
+    "breaks": 0,
+    "continuous_sitting_seconds": 3.0,
+    "duration_seconds": 3.0,
+    "elapsed_seconds": 3.0,
+    "eye_break_due_in_seconds": 1197.0,
+    "good_posture_percent": 100.0,
+    "good_posture_seconds": 3.0,
+    "id": "session#4",
+    "mode": "demo",
+    "noise_warning_seconds": 0.0,
+    "observed_posture_seconds": 3.0,
+    "pause_reason": null,
+    "sample_count": 4,
+    "score_coverage_integral": 300.0,
+    "score_integral": 300.0,
+    "score_seconds": 3.0,
+    "score_version": 2,
+    "screen_seconds": 3.0,
+    "sitting_seconds": 3.0,
+    "slouch_events": 0,
+    "started_at": "1970-01-01T00:18:38Z",
+    "started_epoch": 1118.0,
+    "state": "ACTIVE",
+    "summary": null,
+    "temperature_integral": 76.4,
+    "temperature_seconds": 3.0,
+    "vision_input": null,
+    "vision_source": "simulated",
+    "wall_seconds": 3.0
+   },
+   "settings": {
+    "adaptive_reminders": true,
+    "auto_session": true,
+    "break_duration_seconds": 120.0,
+    "break_interval_minutes": 45.0,
+    "buzzer_enabled": true,
+    "cloud_ai_consent": false,
+    "confidence_min": 0.6,
+    "eye_break_interval_minutes": 20.0,
+    "noise_warning_dbfs": -20.0,
+    "noise_warning_seconds": 3.0,
+    "occupancy_end_minutes": 0.5,
+    "occupancy_pause_seconds": 15.0,
+    "posture_warning_seconds": 3.0,
+    "quiet_dbfs": -50.0,
+    "sensor_stale_seconds": 15.0,
+    "warning_cooldown_seconds": 60.0,
+    "weights": {
+     "humidity": 0.15,
+     "noise": 0.3,
+     "posture": 0.35,
+     "temperature": 0.2
+    }
+   },
+   "vision_input": null,
+   "vision_last_seen": "1970-01-01T00:18:41Z",
+   "vision_source": "simulated"
+  },
+  "warning_counts": {
+   "NOISE_WARNING": 1,
+   "POSTURE_WARNING": 1
+  }
+ },
+ {
+  "ended_sessions": [
+   {
+    "average_score": 100.0,
+    "average_score_coverage_percent": 100.0,
+    "average_temperature": 25.5,
+    "breaks": 0,
+    "continuous_sitting_seconds": 3.0,
+    "duration_seconds": 3.0,
+    "elapsed_seconds": 3.0,
+    "end_reason": "mode_changed",
+    "ended_at": "1970-01-01T00:18:41Z",
+    "good_posture_percent": 100.0,
+    "good_posture_seconds": 3.0,
+    "id": "session#4",
+    "mode": "demo",
+    "noise_warning_seconds": 0.0,
+    "observed_posture_seconds": 3.0,
+    "pause_reason": null,
+    "sample_count": 4,
+    "score_coverage_integral": 300.0,
+    "score_integral": 300.0,
+    "score_seconds": 3.0,
+    "score_version": 2,
+    "screen_seconds": 3.0,
+    "sitting_seconds": 3.0,
+    "slouch_events": 0,
+    "started_at": "1970-01-01T00:18:38Z",
+    "started_epoch": 1118.0,
+    "state": "ENDED",
+    "summary": null,
+    "temperature_integral": 76.4,
+    "temperature_seconds": 3.0,
+    "vision_input": null,
+    "vision_source": "simulated",
+    "wall_seconds": 3.0
+   }
+  ],
+  "events": [
+   [
+    "SESSION_ENDED",
+    "info",
+    null,
+    "session#4"
+   ],
+   [
+    "MODE_CHANGED",
+    "info",
+    null,
+    null
+   ],
+   [
+    "SESSION_STARTED",
+    "info",
+    null,
+    null
+   ],
+   [
+    "VISION_ONLINE",
+    "info",
+    null,
+    null
+   ]
+  ],
+  "metrics": {
+   "invalid_messages": 0,
+   "mode": "hardware",
+   "note": "Accuracy and MAE require labeled ground truth; no benchmark values are fabricated.",
+   "observed_fps": 12.0,
+   "posture_accuracy": null,
+   "telemetry_messages": 25,
+   "vision_confidence": 0.9,
+   "vision_input": "python_backend",
+   "vision_source": "hardware_camera",
+   "warning_counts": {}
+  },
+  "phase": "11a hardware: SLOUCH while the camera moves, no warning",
+  "samples": 5,
+  "state": {
+   "actuators": {
+    "buzzer": false
+   },
+   "devices": [
+    {
+     "id": "vision",
+     "last_seen": "1970-01-01T00:18:46Z",
+     "name": "Local pose camera",
+     "simulated": false,
+     "source": "hardware_camera",
+     "status": "online"
+    },
+    {
+     "id": "dht11",
+     "last_seen": "1970-01-01T00:18:46Z",
+     "name": "Pi DHT11",
+     "simulated": false,
+     "status": "online"
+    },
+    {
+     "id": "microphone",
+     "last_seen": "1970-01-01T00:18:46Z",
+     "name": "Pi I2S microphone",
+     "simulated": false,
+     "status": "online"
+    },
+    {
+     "id": "chair",
+     "last_seen": "1970-01-01T00:18:46Z",
+     "name": "Smart Chair",
+     "simulated": false,
+     "status": "online"
+    }
+   ],
+   "health": {
+    "ai": "consent_required",
+    "influxdb": "not_configured",
+    "mqtt": "not_configured",
+    "storage": "local_sqlite",
+    "vision": "online"
+   },
+   "mode": "hardware",
+   "now": "1970-01-01T00:18:46Z",
+   "occupancy": "USER_PRESENT",
+   "privacy": {
+    "audio_recording": false,
+    "camera_frame_transport": "backend_local",
+    "cloud_ai_consent": false,
+    "cloud_video_upload": false,
+    "stored_data": "Derived sensor metadata and aggregate session statistics only",
+    "video_upload": false
+   },
+   "rules": [
+    {
+     "active": false,
+     "cooldown_remaining_seconds": 0,
+     "elapsed_seconds": 0.0,
+     "id": "POSTURE_WARNING",
+     "threshold_seconds": 3.0
+    },
+    {
+     "active": false,
+     "cooldown_remaining_seconds": 0,
+     "elapsed_seconds": 0.0,
+     "id": "NOISE_WARNING",
+     "threshold_seconds": 3.0
+    },
+    {
+     "active": false,
+     "cooldown_remaining_seconds": 0,
+     "elapsed_seconds": 0.0,
+     "id": "BREAK_REMINDER",
+     "threshold_seconds": 0.0
+    },
+    {
+     "active": false,
+     "cooldown_remaining_seconds": 0,
+     "elapsed_seconds": 0.0,
+     "id": "EYE_BREAK_REMINDER",
+     "threshold_seconds": 0.0
+    }
+   ],
+   "running": true,
+   "scenario": "normal",
+   "score": {
+    "components": {
+     "humidity": 100.0,
+     "noise": 83.3,
+     "posture": null,
+     "temperature": 100.0
+    },
+    "contributions": {
+     "humidity": 23.1,
+     "noise": 38.5,
+     "posture": null,
+     "temperature": 30.8
+    },
+    "coverage_percent": 65.0,
+    "minimum_coverage_percent": 50,
+    "status": "GOOD",
+    "total": 92.3,
+    "version": 2,
+    "weights": {
+     "humidity": 0.15,
+     "noise": 0.3,
+     "posture": 0.35,
+     "temperature": 0.2
+    }
+   },
+   "sensors": {
+    "confidence": 0.9,
+    "fps": 12.0,
+    "gyro_x": 1.5,
+    "gyro_y": -0.5,
+    "gyro_z": 0.25,
+    "humidity_percent": 50.0,
+    "lux_estimate": null,
+    "noise_dbfs": -45.0,
+    "occupied": 1,
+    "person_detected": true,
+    "posture": "UNKNOWN",
+    "temperature_c": 24.5,
+    "vision_available": true
+   },
+   "session": {
+    "average_score": 92.3,
+    "average_score_coverage_percent": 65.0,
+    "average_temperature": 24.5,
+    "break_due_in_seconds": 2696.0,
+    "break_interval_effective_seconds": 2700.0,
+    "break_remaining_seconds": 0,
+    "breaks": 0,
+    "continuous_sitting_seconds": 4.0,
+    "duration_seconds": 4.0,
+    "elapsed_seconds": 4.0,
+    "eye_break_due_in_seconds": 1196.0,
+    "good_posture_percent": null,
+    "good_posture_seconds": 0.0,
+    "id": "session#5",
+    "mode": "hardware",
+    "noise_warning_seconds": 0.0,
+    "observed_posture_seconds": 0.0,
+    "pause_reason": null,
+    "sample_count": 5,
+    "score_coverage_integral": 260.0,
+    "score_integral": 369.2,
+    "score_seconds": 4.0,
+    "score_version": 2,
+    "screen_seconds": 4.0,
+    "sitting_seconds": 4.0,
+    "slouch_events": 0,
+    "started_at": "1970-01-01T00:18:42Z",
+    "started_epoch": 1122.0,
+    "state": "ACTIVE",
+    "summary": null,
+    "temperature_integral": 98.0,
+    "temperature_seconds": 4.0,
+    "vision_input": "python_backend",
+    "vision_source": "hardware_camera",
+    "wall_seconds": 4.0
+   },
+   "settings": {
+    "adaptive_reminders": true,
+    "auto_session": true,
+    "break_duration_seconds": 120.0,
+    "break_interval_minutes": 45.0,
+    "buzzer_enabled": true,
+    "cloud_ai_consent": false,
+    "confidence_min": 0.6,
+    "eye_break_interval_minutes": 20.0,
+    "noise_warning_dbfs": -20.0,
+    "noise_warning_seconds": 3.0,
+    "occupancy_end_minutes": 0.5,
+    "occupancy_pause_seconds": 15.0,
+    "posture_warning_seconds": 3.0,
+    "quiet_dbfs": -50.0,
+    "sensor_stale_seconds": 15.0,
+    "warning_cooldown_seconds": 60.0,
+    "weights": {
+     "humidity": 0.15,
+     "noise": 0.3,
+     "posture": 0.35,
+     "temperature": 0.2
+    }
+   },
+   "vision_input": "python_backend",
+   "vision_last_seen": "1970-01-01T00:18:46Z",
+   "vision_source": "hardware_camera"
+  },
+  "warning_counts": {}
+ },
+ {
+  "ended_sessions": [],
+  "events": [
+   [
+    "POSTURE_WARNING",
+    "warning",
+    true,
+    "session#5"
+   ]
+  ],
+  "metrics": {
+   "invalid_messages": 0,
+   "mode": "hardware",
+   "note": "Accuracy and MAE require labeled ground truth; no benchmark values are fabricated.",
+   "observed_fps": 12.0,
+   "posture_accuracy": null,
+   "telemetry_messages": 45,
+   "vision_confidence": 0.9,
+   "vision_input": "python_backend",
+   "vision_source": "hardware_camera",
+   "warning_counts": {
+    "POSTURE_WARNING": 1
+   }
+  },
+  "phase": "11b hardware: SLOUCH with a still camera, beeping warning",
+  "samples": 4,
+  "state": {
+   "actuators": {
+    "buzzer": true
+   },
+   "devices": [
+    {
+     "id": "vision",
+     "last_seen": "1970-01-01T00:18:50Z",
+     "name": "Local pose camera",
+     "simulated": false,
+     "source": "hardware_camera",
+     "status": "online"
+    },
+    {
+     "id": "dht11",
+     "last_seen": "1970-01-01T00:18:50Z",
+     "name": "Pi DHT11",
+     "simulated": false,
+     "status": "online"
+    },
+    {
+     "id": "microphone",
+     "last_seen": "1970-01-01T00:18:50Z",
+     "name": "Pi I2S microphone",
+     "simulated": false,
+     "status": "online"
+    },
+    {
+     "id": "chair",
+     "last_seen": "1970-01-01T00:18:50Z",
+     "name": "Smart Chair",
+     "simulated": false,
+     "status": "online"
+    }
+   ],
+   "health": {
+    "ai": "consent_required",
+    "influxdb": "not_configured",
+    "mqtt": "not_configured",
+    "storage": "local_sqlite",
+    "vision": "online"
+   },
+   "mode": "hardware",
+   "now": "1970-01-01T00:18:50Z",
+   "occupancy": "USER_PRESENT",
+   "privacy": {
+    "audio_recording": false,
+    "camera_frame_transport": "backend_local",
+    "cloud_ai_consent": false,
+    "cloud_video_upload": false,
+    "stored_data": "Derived sensor metadata and aggregate session statistics only",
+    "video_upload": false
+   },
+   "rules": [
+    {
+     "active": true,
+     "cooldown_remaining_seconds": 0,
+     "elapsed_seconds": 3.0,
+     "id": "POSTURE_WARNING",
+     "threshold_seconds": 3.0
+    },
+    {
+     "active": false,
+     "cooldown_remaining_seconds": 0,
+     "elapsed_seconds": 0.0,
+     "id": "NOISE_WARNING",
+     "threshold_seconds": 3.0
+    },
+    {
+     "active": false,
+     "cooldown_remaining_seconds": 0,
+     "elapsed_seconds": 0.0,
+     "id": "BREAK_REMINDER",
+     "threshold_seconds": 0.0
+    },
+    {
+     "active": false,
+     "cooldown_remaining_seconds": 0,
+     "elapsed_seconds": 0.0,
+     "id": "EYE_BREAK_REMINDER",
+     "threshold_seconds": 0.0
+    }
+   ],
+   "running": true,
+   "scenario": "normal",
+   "score": {
+    "components": {
+     "humidity": 100.0,
+     "noise": 83.3,
+     "posture": 35,
+     "temperature": 100.0
+    },
+    "contributions": {
+     "humidity": 15.0,
+     "noise": 25.0,
+     "posture": 12.2,
+     "temperature": 20.0
+    },
+    "coverage_percent": 100.0,
+    "minimum_coverage_percent": 50,
+    "status": "FAIR",
+    "total": 72.2,
+    "version": 2,
+    "weights": {
+     "humidity": 0.15,
+     "noise": 0.3,
+     "posture": 0.35,
+     "temperature": 0.2
+    }
+   },
+   "sensors": {
+    "confidence": 0.9,
+    "fps": 12.0,
+    "gyro_x": 1.5,
+    "gyro_y": -0.5,
+    "gyro_z": 0.25,
+    "humidity_percent": 50.0,
+    "lux_estimate": null,
+    "noise_dbfs": -45.0,
+    "occupied": 1,
+    "person_detected": true,
+    "posture": "SLOUCH",
+    "temperature_c": 24.5,
+    "vision_available": true
+   },
+   "session": {
+    "average_score": 84.8,
+    "average_score_coverage_percent": 78.1,
+    "average_temperature": 24.5,
+    "break_due_in_seconds": 2692.0,
+    "break_interval_effective_seconds": 2700.0,
+    "break_remaining_seconds": 0,
+    "breaks": 0,
+    "continuous_sitting_seconds": 8.0,
+    "duration_seconds": 8.0,
+    "elapsed_seconds": 8.0,
+    "eye_break_due_in_seconds": 1192.0,
+    "good_posture_percent": 0.0,
+    "good_posture_seconds": 0.0,
+    "id": "session#5",
+    "mode": "hardware",
+    "noise_warning_seconds": 0.0,
+    "observed_posture_seconds": 3.0,
+    "pause_reason": null,
+    "sample_count": 9,
+    "score_coverage_integral": 625.0,
+    "score_integral": 678.1000000000001,
+    "score_seconds": 8.0,
+    "score_version": 2,
+    "screen_seconds": 8.0,
+    "sitting_seconds": 8.0,
+    "slouch_events": 1,
+    "started_at": "1970-01-01T00:18:42Z",
+    "started_epoch": 1122.0,
+    "state": "ACTIVE",
+    "summary": null,
+    "temperature_integral": 196.0,
+    "temperature_seconds": 8.0,
+    "vision_input": "python_backend",
+    "vision_source": "hardware_camera",
+    "wall_seconds": 8.0
+   },
+   "settings": {
+    "adaptive_reminders": true,
+    "auto_session": true,
+    "break_duration_seconds": 120.0,
+    "break_interval_minutes": 45.0,
+    "buzzer_enabled": true,
+    "cloud_ai_consent": false,
+    "confidence_min": 0.6,
+    "eye_break_interval_minutes": 20.0,
+    "noise_warning_dbfs": -20.0,
+    "noise_warning_seconds": 3.0,
+    "occupancy_end_minutes": 0.5,
+    "occupancy_pause_seconds": 15.0,
+    "posture_warning_seconds": 3.0,
+    "quiet_dbfs": -50.0,
+    "sensor_stale_seconds": 15.0,
+    "warning_cooldown_seconds": 60.0,
+    "weights": {
+     "humidity": 0.15,
+     "noise": 0.3,
+     "posture": 0.35,
+     "temperature": 0.2
+    }
+   },
+   "vision_input": "python_backend",
+   "vision_last_seen": "1970-01-01T00:18:50Z",
+   "vision_source": "hardware_camera"
+  },
+  "warning_counts": {
+   "POSTURE_WARNING": 1
+  }
+ },
+ {
+  "ended_sessions": [],
+  "events": [],
+  "metrics": {
+   "invalid_messages": 0,
+   "mode": "hardware",
+   "note": "Accuracy and MAE require labeled ground truth; no benchmark values are fabricated.",
+   "observed_fps": 12.0,
+   "posture_accuracy": null,
+   "telemetry_messages": 50,
+   "vision_confidence": 0.9,
+   "vision_input": "python_backend",
+   "vision_source": "hardware_camera",
+   "warning_counts": {
+    "POSTURE_WARNING": 1
+   }
+  },
+  "phase": "11c hardware: the buzzer pulse is over",
+  "samples": 1,
+  "state": {
+   "actuators": {
+    "buzzer": false
+   },
+   "devices": [
+    {
+     "id": "vision",
+     "last_seen": "1970-01-01T00:18:51Z",
+     "name": "Local pose camera",
+     "simulated": false,
+     "source": "hardware_camera",
+     "status": "online"
+    },
+    {
+     "id": "dht11",
+     "last_seen": "1970-01-01T00:18:51Z",
+     "name": "Pi DHT11",
+     "simulated": false,
+     "status": "online"
+    },
+    {
+     "id": "microphone",
+     "last_seen": "1970-01-01T00:18:51Z",
+     "name": "Pi I2S microphone",
+     "simulated": false,
+     "status": "online"
+    },
+    {
+     "id": "chair",
+     "last_seen": "1970-01-01T00:18:51Z",
+     "name": "Smart Chair",
+     "simulated": false,
+     "status": "online"
+    }
+   ],
+   "health": {
+    "ai": "consent_required",
+    "influxdb": "not_configured",
+    "mqtt": "not_configured",
+    "storage": "local_sqlite",
+    "vision": "online"
+   },
+   "mode": "hardware",
+   "now": "1970-01-01T00:18:51Z",
+   "occupancy": "USER_PRESENT",
+   "privacy": {
+    "audio_recording": false,
+    "camera_frame_transport": "backend_local",
+    "cloud_ai_consent": false,
+    "cloud_video_upload": false,
+    "stored_data": "Derived sensor metadata and aggregate session statistics only",
+    "video_upload": false
+   },
+   "rules": [
+    {
+     "active": true,
+     "cooldown_remaining_seconds": 59.0,
+     "elapsed_seconds": 4.0,
+     "id": "POSTURE_WARNING",
+     "threshold_seconds": 3.0
+    },
+    {
+     "active": false,
+     "cooldown_remaining_seconds": 0,
+     "elapsed_seconds": 0.0,
+     "id": "NOISE_WARNING",
+     "threshold_seconds": 3.0
+    },
+    {
+     "active": false,
+     "cooldown_remaining_seconds": 0,
+     "elapsed_seconds": 0.0,
+     "id": "BREAK_REMINDER",
+     "threshold_seconds": 0.0
+    },
+    {
+     "active": false,
+     "cooldown_remaining_seconds": 0,
+     "elapsed_seconds": 0.0,
+     "id": "EYE_BREAK_REMINDER",
+     "threshold_seconds": 0.0
+    }
+   ],
+   "running": true,
+   "scenario": "normal",
+   "score": {
+    "components": {
+     "humidity": 100.0,
+     "noise": 83.3,
+     "posture": 35,
+     "temperature": 100.0
+    },
+    "contributions": {
+     "humidity": 15.0,
+     "noise": 25.0,
+     "posture": 12.2,
+     "temperature": 20.0
+    },
+    "coverage_percent": 100.0,
+    "minimum_coverage_percent": 50,
+    "status": "FAIR",
+    "total": 72.2,
+    "version": 2,
+    "weights": {
+     "humidity": 0.15,
+     "noise": 0.3,
+     "posture": 0.35,
+     "temperature": 0.2
+    }
+   },
+   "sensors": {
+    "confidence": 0.9,
+    "fps": 12.0,
+    "gyro_x": 1.5,
+    "gyro_y": -0.5,
+    "gyro_z": 0.25,
+    "humidity_percent": 50.0,
+    "lux_estimate": null,
+    "noise_dbfs": -45.0,
+    "occupied": 1,
+    "person_detected": true,
+    "posture": "SLOUCH",
+    "temperature_c": 24.5,
+    "vision_available": true
+   },
+   "session": {
+    "average_score": 83.4,
+    "average_score_coverage_percent": 80.6,
+    "average_temperature": 24.5,
+    "break_due_in_seconds": 2691.0,
+    "break_interval_effective_seconds": 2700.0,
+    "break_remaining_seconds": 0,
+    "breaks": 0,
+    "continuous_sitting_seconds": 9.0,
+    "duration_seconds": 9.0,
+    "elapsed_seconds": 9.0,
+    "eye_break_due_in_seconds": 1191.0,
+    "good_posture_percent": 0.0,
+    "good_posture_seconds": 0.0,
+    "id": "session#5",
+    "mode": "hardware",
+    "noise_warning_seconds": 0.0,
+    "observed_posture_seconds": 4.0,
+    "pause_reason": null,
+    "sample_count": 10,
+    "score_coverage_integral": 725.0,
+    "score_integral": 750.3000000000002,
+    "score_seconds": 9.0,
+    "score_version": 2,
+    "screen_seconds": 9.0,
+    "sitting_seconds": 9.0,
+    "slouch_events": 1,
+    "started_at": "1970-01-01T00:18:42Z",
+    "started_epoch": 1122.0,
+    "state": "ACTIVE",
+    "summary": null,
+    "temperature_integral": 220.5,
+    "temperature_seconds": 9.0,
+    "vision_input": "python_backend",
+    "vision_source": "hardware_camera",
+    "wall_seconds": 9.0
+   },
+   "settings": {
+    "adaptive_reminders": true,
+    "auto_session": true,
+    "break_duration_seconds": 120.0,
+    "break_interval_minutes": 45.0,
+    "buzzer_enabled": true,
+    "cloud_ai_consent": false,
+    "confidence_min": 0.6,
+    "eye_break_interval_minutes": 20.0,
+    "noise_warning_dbfs": -20.0,
+    "noise_warning_seconds": 3.0,
+    "occupancy_end_minutes": 0.5,
+    "occupancy_pause_seconds": 15.0,
+    "posture_warning_seconds": 3.0,
+    "quiet_dbfs": -50.0,
+    "sensor_stale_seconds": 15.0,
+    "warning_cooldown_seconds": 60.0,
+    "weights": {
+     "humidity": 0.15,
+     "noise": 0.3,
+     "posture": 0.35,
+     "temperature": 0.2
+    }
+   },
+   "vision_input": "python_backend",
+   "vision_last_seen": "1970-01-01T00:18:51Z",
+   "vision_source": "hardware_camera"
+  },
+  "warning_counts": {
+   "POSTURE_WARNING": 1
+  }
+ },
+ {
+  "ended_sessions": [
+   {
+    "average_score": 83.4,
+    "average_score_coverage_percent": 80.6,
+    "average_temperature": 24.5,
+    "breaks": 0,
+    "continuous_sitting_seconds": 9.0,
+    "duration_seconds": 9.0,
+    "elapsed_seconds": 9.0,
+    "end_reason": "mode_changed",
+    "ended_at": "1970-01-01T00:18:51Z",
+    "good_posture_percent": 0.0,
+    "good_posture_seconds": 0.0,
+    "id": "session#5",
+    "mode": "hardware",
+    "noise_warning_seconds": 0.0,
+    "observed_posture_seconds": 4.0,
+    "pause_reason": null,
+    "sample_count": 10,
+    "score_coverage_integral": 725.0,
+    "score_integral": 750.3000000000002,
+    "score_seconds": 9.0,
+    "score_version": 2,
+    "screen_seconds": 9.0,
+    "sitting_seconds": 9.0,
+    "slouch_events": 1,
+    "started_at": "1970-01-01T00:18:42Z",
+    "started_epoch": 1122.0,
+    "state": "ENDED",
+    "summary": null,
+    "temperature_integral": 220.5,
+    "temperature_seconds": 9.0,
+    "vision_input": "python_backend",
+    "vision_source": "hardware_camera",
+    "wall_seconds": 9.0
+   }
+  ],
+  "events": [
+   [
+    "SESSION_ENDED",
+    "info",
+    null,
+    "session#5"
+   ],
+   [
+    "MODE_CHANGED",
+    "info",
+    null,
+    null
+   ],
+   [
+    "SESSION_STARTED",
+    "info",
+    null,
+    null
+   ],
+   [
+    "VISION_ONLINE",
+    "info",
+    null,
+    null
+   ]
+  ],
+  "metrics": {
+   "invalid_messages": 0,
+   "mode": "demo",
+   "note": "Accuracy and MAE require labeled ground truth; no benchmark values are fabricated.",
+   "observed_fps": 18.4,
+   "posture_accuracy": null,
+   "telemetry_messages": 15,
+   "vision_confidence": 0.94,
+   "vision_input": null,
+   "vision_source": "simulated",
+   "warning_counts": {}
+  },
+  "phase": "12 demo mode again",
+  "samples": 2,
+  "state": {
+   "actuators": {
+    "buzzer": false
+   },
+   "devices": [
+    {
+     "id": "vision",
+     "last_seen": "1970-01-01T00:18:53Z",
+     "name": "Local pose camera",
+     "simulated": true,
+     "source": "simulated",
+     "status": "online"
+    },
+    {
+     "id": "dht11",
+     "last_seen": "1970-01-01T00:18:53Z",
+     "name": "Pi DHT11",
+     "simulated": true,
+     "status": "online"
+    },
+    {
+     "id": "microphone",
+     "last_seen": "1970-01-01T00:18:53Z",
+     "name": "Pi I2S microphone",
+     "simulated": true,
+     "status": "online"
+    },
+    {
+     "id": "chair",
+     "last_seen": "1970-01-01T00:18:53Z",
+     "name": "Smart Chair",
+     "simulated": true,
+     "status": "online"
+    }
+   ],
+   "health": {
+    "ai": "consent_required",
+    "influxdb": "not_configured",
+    "mqtt": "demo",
+    "storage": "local_sqlite",
+    "vision": "online"
+   },
+   "mode": "demo",
+   "now": "1970-01-01T00:18:53Z",
+   "occupancy": "USER_PRESENT",
+   "privacy": {
+    "audio_recording": false,
+    "camera_frame_transport": "backend_local",
+    "cloud_ai_consent": false,
+    "cloud_video_upload": false,
+    "stored_data": "Derived sensor metadata and aggregate session statistics only",
+    "video_upload": false
+   },
+   "rules": [
+    {
+     "active": false,
+     "cooldown_remaining_seconds": 0,
+     "elapsed_seconds": 0.0,
+     "id": "POSTURE_WARNING",
+     "threshold_seconds": 3.0
+    },
+    {
+     "active": false,
+     "cooldown_remaining_seconds": 0,
+     "elapsed_seconds": 0.0,
+     "id": "NOISE_WARNING",
+     "threshold_seconds": 3.0
+    },
+    {
+     "active": false,
+     "cooldown_remaining_seconds": 0,
+     "elapsed_seconds": 0.0,
+     "id": "BREAK_REMINDER",
+     "threshold_seconds": 0.0
+    },
+    {
+     "active": false,
+     "cooldown_remaining_seconds": 0,
+     "elapsed_seconds": 0.0,
+     "id": "EYE_BREAK_REMINDER",
+     "threshold_seconds": 0.0
+    }
+   ],
+   "running": true,
+   "scenario": "normal",
+   "score": {
+    "components": {
+     "humidity": 100.0,
+     "noise": 100.0,
+     "posture": 100,
+     "temperature": 100.0
+    },
+    "contributions": {
+     "humidity": 15.0,
+     "noise": 30.0,
+     "posture": 35.0,
+     "temperature": 20.0
+    },
+    "coverage_percent": 100.0,
+    "minimum_coverage_percent": 50,
+    "status": "GOOD",
+    "total": 100.0,
+    "version": 2,
+    "weights": {
+     "humidity": 0.15,
+     "noise": 0.3,
+     "posture": 0.35,
+     "temperature": 0.2
+    }
+   },
+   "sensors": {
+    "confidence": 0.94,
+    "fps": 18.4,
+    "gyro_x": 1.2,
+    "gyro_y": 0.7,
+    "gyro_z": 0.3,
+    "humidity_percent": 52.0,
+    "lux_estimate": 320.0,
+    "noise_dbfs": -54.0,
+    "occupied": 1,
+    "person_detected": true,
+    "posture": "GOOD",
+    "temperature_c": 25.2,
+    "vision_available": true
+   },
+   "session": {
+    "average_score": 100.0,
+    "average_score_coverage_percent": 100.0,
+    "average_temperature": 25.2,
+    "break_due_in_seconds": 2698.0,
+    "break_interval_effective_seconds": 2700.0,
+    "break_remaining_seconds": 0,
+    "breaks": 0,
+    "continuous_sitting_seconds": 2.0,
+    "duration_seconds": 2.0,
+    "elapsed_seconds": 2.0,
+    "eye_break_due_in_seconds": 1198.0,
+    "good_posture_percent": 100.0,
+    "good_posture_seconds": 2.0,
+    "id": "session#6",
+    "mode": "demo",
+    "noise_warning_seconds": 0.0,
+    "observed_posture_seconds": 2.0,
+    "pause_reason": null,
+    "sample_count": 2,
+    "score_coverage_integral": 200.0,
+    "score_integral": 200.0,
+    "score_seconds": 2.0,
+    "score_version": 2,
+    "screen_seconds": 2.0,
+    "sitting_seconds": 2.0,
+    "slouch_events": 0,
+    "started_at": "1970-01-01T00:18:51Z",
+    "started_epoch": 1131.0,
+    "state": "ACTIVE",
+    "summary": null,
+    "temperature_integral": 50.4,
+    "temperature_seconds": 2.0,
+    "vision_input": null,
+    "vision_source": "simulated",
+    "wall_seconds": 2.0
+   },
+   "settings": {
+    "adaptive_reminders": true,
+    "auto_session": true,
+    "break_duration_seconds": 120.0,
+    "break_interval_minutes": 45.0,
+    "buzzer_enabled": true,
+    "cloud_ai_consent": false,
+    "confidence_min": 0.6,
+    "eye_break_interval_minutes": 20.0,
+    "noise_warning_dbfs": -20.0,
+    "noise_warning_seconds": 3.0,
+    "occupancy_end_minutes": 0.5,
+    "occupancy_pause_seconds": 15.0,
+    "posture_warning_seconds": 3.0,
+    "quiet_dbfs": -50.0,
+    "sensor_stale_seconds": 15.0,
+    "warning_cooldown_seconds": 60.0,
+    "weights": {
+     "humidity": 0.15,
+     "noise": 0.3,
+     "posture": 0.35,
+     "temperature": 0.2
+    }
+   },
+   "vision_input": null,
+   "vision_last_seen": "1970-01-01T00:18:53Z",
+   "vision_source": "simulated"
+  },
+  "warning_counts": {}
+ },
+ {
+  "ended_sessions": [
+   {
+    "average_score": 100.0,
+    "average_score_coverage_percent": 100.0,
+    "average_temperature": 25.2,
+    "breaks": 0,
+    "continuous_sitting_seconds": 2.0,
+    "duration_seconds": 2.0,
+    "elapsed_seconds": 2.0,
+    "end_reason": "user",
+    "ended_at": "1970-01-01T00:18:53Z",
+    "good_posture_percent": 100.0,
+    "good_posture_seconds": 2.0,
+    "id": "session#6",
+    "mode": "demo",
+    "noise_warning_seconds": 0.0,
+    "observed_posture_seconds": 2.0,
+    "pause_reason": null,
+    "sample_count": 2,
+    "score_coverage_integral": 200.0,
+    "score_integral": 200.0,
+    "score_seconds": 2.0,
+    "score_version": 2,
+    "screen_seconds": 2.0,
+    "sitting_seconds": 2.0,
+    "slouch_events": 0,
+    "started_at": "1970-01-01T00:18:51Z",
+    "started_epoch": 1131.0,
+    "state": "ENDED",
+    "summary": null,
+    "temperature_integral": 50.4,
+    "temperature_seconds": 2.0,
+    "vision_input": null,
+    "vision_source": "simulated",
+    "wall_seconds": 2.0
+   }
+  ],
+  "events": [
+   [
+    "SESSION_ENDED",
+    "info",
+    null,
+    "session#6"
+   ]
+  ],
+  "metrics": {
+   "invalid_messages": 0,
+   "mode": "demo",
+   "note": "Accuracy and MAE require labeled ground truth; no benchmark values are fabricated.",
+   "observed_fps": 18.4,
+   "posture_accuracy": null,
+   "telemetry_messages": 20,
+   "vision_confidence": 0.94,
+   "vision_input": null,
+   "vision_source": "simulated",
+   "warning_counts": {}
+  },
+  "phase": "13 end the session",
+  "samples": 0,
+  "state": {
+   "actuators": {
+    "buzzer": false
+   },
+   "devices": [
+    {
+     "id": "vision",
+     "last_seen": "1970-01-01T00:18:53Z",
+     "name": "Local pose camera",
+     "simulated": true,
+     "source": "simulated",
+     "status": "online"
+    },
+    {
+     "id": "dht11",
+     "last_seen": "1970-01-01T00:18:53Z",
+     "name": "Pi DHT11",
+     "simulated": true,
+     "status": "online"
+    },
+    {
+     "id": "microphone",
+     "last_seen": "1970-01-01T00:18:53Z",
+     "name": "Pi I2S microphone",
+     "simulated": true,
+     "status": "online"
+    },
+    {
+     "id": "chair",
+     "last_seen": "1970-01-01T00:18:53Z",
+     "name": "Smart Chair",
+     "simulated": true,
+     "status": "online"
+    }
+   ],
+   "health": {
+    "ai": "consent_required",
+    "influxdb": "not_configured",
+    "mqtt": "demo",
+    "storage": "local_sqlite",
+    "vision": "online"
+   },
+   "mode": "demo",
+   "now": "1970-01-01T00:18:53Z",
+   "occupancy": "USER_PRESENT",
+   "privacy": {
+    "audio_recording": false,
+    "camera_frame_transport": "backend_local",
+    "cloud_ai_consent": false,
+    "cloud_video_upload": false,
+    "stored_data": "Derived sensor metadata and aggregate session statistics only",
+    "video_upload": false
+   },
+   "rules": [
+    {
+     "active": false,
+     "cooldown_remaining_seconds": 0,
+     "elapsed_seconds": 0.0,
+     "id": "POSTURE_WARNING",
+     "threshold_seconds": 3.0
+    },
+    {
+     "active": false,
+     "cooldown_remaining_seconds": 0,
+     "elapsed_seconds": 0.0,
+     "id": "NOISE_WARNING",
+     "threshold_seconds": 3.0
+    },
+    {
+     "active": false,
+     "cooldown_remaining_seconds": 0,
+     "elapsed_seconds": 0.0,
+     "id": "BREAK_REMINDER",
+     "threshold_seconds": 0.0
+    },
+    {
+     "active": false,
+     "cooldown_remaining_seconds": 0,
+     "elapsed_seconds": 0.0,
+     "id": "EYE_BREAK_REMINDER",
+     "threshold_seconds": 0.0
+    }
+   ],
+   "running": false,
+   "scenario": "normal",
+   "score": {
+    "components": {
+     "humidity": 100.0,
+     "noise": 100.0,
+     "posture": 100,
+     "temperature": 100.0
+    },
+    "contributions": {
+     "humidity": 15.0,
+     "noise": 30.0,
+     "posture": 35.0,
+     "temperature": 20.0
+    },
+    "coverage_percent": 100.0,
+    "minimum_coverage_percent": 50,
+    "status": "GOOD",
+    "total": 100.0,
+    "version": 2,
+    "weights": {
+     "humidity": 0.15,
+     "noise": 0.3,
+     "posture": 0.35,
+     "temperature": 0.2
+    }
+   },
+   "sensors": {
+    "confidence": 0.94,
+    "fps": 18.4,
+    "gyro_x": 1.2,
+    "gyro_y": 0.7,
+    "gyro_z": 0.3,
+    "humidity_percent": 52.0,
+    "lux_estimate": 320.0,
+    "noise_dbfs": -54.0,
+    "occupied": 1,
+    "person_detected": true,
+    "posture": "GOOD",
+    "temperature_c": 25.2,
+    "vision_available": true
+   },
+   "session": null,
+   "settings": {
+    "adaptive_reminders": true,
+    "auto_session": true,
+    "break_duration_seconds": 120.0,
+    "break_interval_minutes": 45.0,
+    "buzzer_enabled": true,
+    "cloud_ai_consent": false,
+    "confidence_min": 0.6,
+    "eye_break_interval_minutes": 20.0,
+    "noise_warning_dbfs": -20.0,
+    "noise_warning_seconds": 3.0,
+    "occupancy_end_minutes": 0.5,
+    "occupancy_pause_seconds": 15.0,
+    "posture_warning_seconds": 3.0,
+    "quiet_dbfs": -50.0,
+    "sensor_stale_seconds": 15.0,
+    "warning_cooldown_seconds": 60.0,
+    "weights": {
+     "humidity": 0.15,
+     "noise": 0.3,
+     "posture": 0.35,
+     "temperature": 0.2
+    }
+   },
+   "vision_input": null,
+   "vision_last_seen": "1970-01-01T00:18:53Z",
+   "vision_source": "simulated"
+  },
+  "warning_counts": {}
+ }
+]
