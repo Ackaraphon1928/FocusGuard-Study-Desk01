@@ -5,12 +5,11 @@ under its own lock and passes ``now``.
 """
 
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Literal
 
 from .events import EventType
 from .models import RuleStatus, ScoreResult, SensorSnapshot, SessionRecord, Settings
-from .study_score import POSTURE_POINTS
 
 
 @dataclass(frozen=True)
@@ -21,9 +20,16 @@ class RuleContext:
     present: bool
     active: bool
     score: ScoreResult
+    chair_motion_available: bool = False
+    bout_motion_episodes: int = 0
 
 
-DurationSetting = Literal["posture_warning_seconds", "noise_warning_seconds"]
+DurationSetting = Literal[
+    "posture_warning_seconds",
+    "lean_warning_seconds",
+    "noise_warning_seconds",
+    "environment_warning_seconds",
+]
 
 
 def rule_duration(settings: Settings, name: DurationSetting | None) -> float:
@@ -33,8 +39,12 @@ def rule_duration(settings: Settings, name: DurationSetting | None) -> float:
             return 0.0
         case "posture_warning_seconds":
             return float(settings.posture_warning_seconds)
+        case "lean_warning_seconds":
+            return float(settings.lean_warning_seconds)
         case "noise_warning_seconds":
             return float(settings.noise_warning_seconds)
+        case "environment_warning_seconds":
+            return float(settings.environment_warning_seconds)
 
 
 @dataclass(frozen=True)
@@ -46,6 +56,10 @@ class WarningRule:
     beeps: bool = True
     session_counter: Literal["slouch_events"] | None = None  # SessionRecord counter bumped when the rule fires
     requires_session: bool = False
+    message_fn: Callable[[RuleContext], str] | None = field(default=None, repr=False, compare=False)
+
+    def format_message(self, ctx: RuleContext) -> str:
+        return self.message_fn(ctx) if self.message_fn is not None else self.message
 
 
 def break_interval_seconds(settings: Settings, score: ScoreResult) -> float:
@@ -60,18 +74,37 @@ def is_noisy(sensors: SensorSnapshot, settings: Settings) -> bool:
     return noise is not None and noise >= settings.noise_warning_dbfs
 
 
-def _bad_posture(ctx: RuleContext) -> bool:
-    posture = ctx.sensors["posture"]
-    return ctx.active and posture in POSTURE_POINTS and posture != "GOOD"
+def _slouch_posture(ctx: RuleContext) -> bool:
+    return ctx.active and ctx.sensors["posture"] == "SLOUCH"
+
+
+def _lean_posture(ctx: RuleContext) -> bool:
+    return ctx.active and ctx.sensors["posture"] in {"LEAN_FORWARD", "LEAN_LEFT_RIGHT"}
 
 
 def _noise(ctx: RuleContext) -> bool:
     return ctx.active and is_noisy(ctx.sensors, ctx.settings)
 
 
+def _warm(ctx: RuleContext) -> bool:
+    temp = ctx.sensors["temperature_c"]
+    return ctx.active and temp is not None and temp > ctx.settings.warm_warning_c
+
+
+def _humidity(ctx: RuleContext) -> bool:
+    humidity = ctx.sensors["humidity_percent"]
+    return ctx.active and humidity is not None and (humidity < 30.0 or humidity > 70.0)
+
+
 def _break_due(ctx: RuleContext) -> bool:
     return (ctx.active and ctx.session is not None
             and ctx.session["continuous_sitting_seconds"] >= break_interval_seconds(ctx.settings, ctx.score))
+
+
+def _break_message(ctx: RuleContext) -> str:
+    if ctx.chair_motion_available and ctx.bout_motion_episodes == 0:
+        return "Time for a short movement break — you've been sitting still with no chair motion detected. Stand up and stretch comfortably."
+    return "Time for a short movement break. Stand up and stretch comfortably."
 
 
 def _eye_break_due(ctx: RuleContext) -> bool:
@@ -80,15 +113,27 @@ def _eye_break_due(ctx: RuleContext) -> bool:
 
 
 WARNING_RULES: tuple[WarningRule, ...] = (
-    WarningRule(EventType.POSTURE_WARNING, _bad_posture, "posture_warning_seconds",
+    WarningRule(EventType.POSTURE_WARNING, _slouch_posture, "posture_warning_seconds",
                 "Your posture has drifted. Reset your shoulders and sit comfortably upright.",
-                session_counter="slouch_events"),
+                beeps=True, session_counter="slouch_events"),
+    WarningRule(EventType.LEAN_WARNING, _lean_posture, "lean_warning_seconds",
+                "You have been leaning for a while. Sit upright and re-center your posture.",
+                beeps=False, session_counter=None),
     WarningRule(EventType.NOISE_WARNING, _noise, "noise_warning_seconds",
-                "Sustained noise may make studying less comfortable. Consider a quieter spot."),
+                "Sustained noise may make studying less comfortable. Consider a quieter spot.",
+                beeps=True),
+    WarningRule(EventType.WARM_WARNING, _warm, "environment_warning_seconds",
+                "Desk temperature is warm. Consider ventilating or cooling your study space.",
+                beeps=False),
+    WarningRule(EventType.HUMIDITY_WARNING, _humidity, "environment_warning_seconds",
+                "Desk humidity is outside the comfortable 30%-70% range.",
+                beeps=False),
     WarningRule(EventType.BREAK_REMINDER, _break_due, None,
-                "Time for a short movement break. Stand up and stretch comfortably.", requires_session=True),
+                "Time for a short movement break. Stand up and stretch comfortably.",
+                beeps=True, requires_session=True, message_fn=_break_message),
     WarningRule(EventType.EYE_BREAK_REMINDER, _eye_break_due, None,
-                "Give your eyes a screen break. Look at something farther away for a moment.", requires_session=True),
+                "Give your eyes a screen break. Look at something farther away for a moment.",
+                beeps=True, requires_session=True),
 )
 
 
