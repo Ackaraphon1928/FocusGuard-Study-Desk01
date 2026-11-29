@@ -1,5 +1,6 @@
 """Session lifecycle checks against SessionTracker alone, with no engine or wall clock."""
 
+from typing import Literal
 import unittest
 
 from backend.core.outputs import EventContext, OutputBus
@@ -9,11 +10,13 @@ from backend.storage import Store
 from backend.study_score import calculate
 
 
-def desk(*, posture: str = "GOOD", temperature: float | None = 25.0) -> SensorSnapshot:
+def desk(*, posture: str = "GOOD", temperature: float | None = 25.0,
+         occupied: Literal[0, 1] | None = 1) -> SensorSnapshot:
     return {
         "person_detected": True, "posture": posture, "confidence": .95, "fps": 18.0, "vision_available": True,
         "lux_estimate": None, "temperature_c": temperature, "humidity_percent": 50.0, "noise_dbfs": -55.0,
-        "occupied": 1, "gyro_x": None, "gyro_y": None, "gyro_z": None,
+        "occupied": occupied, "gyro_x": None, "gyro_y": None, "gyro_z": None,
+        "accel_x": None, "accel_y": None, "accel_z": None, "accel_dyn_g": None,
     }
 
 
@@ -31,9 +34,10 @@ class SessionTrackerTests(unittest.TestCase):
     def start(self) -> None:
         self.tracker.start(self.now, mode="hardware", vision_source="hardware_camera", vision_input="python_backend")
 
-    def account(self, seconds: float, *, present: bool = True, posture: str = "GOOD", noisy: bool = False) -> None:
-        sensors = desk(posture=posture)
-        score = calculate(sensors, self.settings.weights, self.settings.quiet_dbfs)
+    def account(self, seconds: float, *, present: bool = True, posture: str = "GOOD", noisy: bool = False,
+                occupied: Literal[0, 1] | None = 1) -> None:
+        sensors = desk(posture=posture, occupied=occupied)
+        score = calculate(sensors, self.settings.weights, self.settings.quiet_dbfs, present=present)
         self.now += seconds
         self.tracker.account(seconds, present=present, sensors=sensors, score=score, noisy=noisy)
 
@@ -186,6 +190,93 @@ class SessionTrackerTests(unittest.TestCase):
         self.assertEqual((saved["sample_count"], saved["slouch_events"]), (1, 1))
         self.assertEqual((saved["duration_seconds"], saved.get("wall_seconds")), (10.0, 12.0))
         self.assertEqual((saved["good_posture_percent"], saved.get("average_temperature")), (100.0, 25.0))
+
+    def test_camera_fallback_seconds_counts_only_when_occupied_none_and_active_present(self) -> None:
+        self.start()
+        session = self.tracker.session
+        assert session is not None
+        self.account(5, occupied=1, present=True)
+        self.account(7, occupied=None, present=True)
+        self.account(4, occupied=None, present=False)
+        self.tracker.control("pause", self.now)
+        self.account(6, occupied=None, present=True)
+        self.assertEqual(session["camera_fallback_seconds"], 7.0)
+        self.assertEqual(session["sitting_seconds"], 12.0)
+
+    def test_manual_break_accumulates_confirmed_break_seconds(self) -> None:
+        self.start()
+        session = self.tracker.session
+        assert session is not None
+        self.tracker.control("break", self.now)
+        self.now += 2
+        self.tracker.control("finish_break", self.now)
+        self.assertEqual(session["confirmed_break_seconds"], 2.0)
+        self.tracker.control("break", self.now)
+        self.now += 5
+        self.tracker.control("finish_break", self.now)
+        self.assertEqual(session["confirmed_break_seconds"], 7.0)
+
+    def test_away_return_break_accounting(self) -> None:
+        self.start()
+        session = self.tracker.session
+        assert session is not None
+        self.account(10)
+        # Away pause followed by short return (< break_duration_seconds=5): adds confirmed_break_seconds, not breaks.
+        self.tracker.follow_presence(self.now, present=False, absent_for=3)
+        self.assertEqual((session["state"], session["pause_reason"]), ("PAUSED", "away"))
+        self.now += 3
+        self.tracker.follow_presence(self.now, present=True, absent_for=3)
+        self.assertEqual(session["state"], "ACTIVE")
+        self.assertEqual(session["confirmed_break_seconds"], 3.0)
+        self.assertEqual(session["breaks"], 0)
+        self.assertEqual(session["continuous_sitting_seconds"], 10.0)
+
+        # Away pause followed by restorative return (>= 5 and < 30): adds confirmed_break_seconds and increments breaks.
+        self.tracker.follow_presence(self.now, present=False, absent_for=3)
+        self.now += 6
+        self.tracker.follow_presence(self.now, present=True, absent_for=6)
+        self.assertEqual(session["confirmed_break_seconds"], 9.0)
+        self.assertEqual(session["breaks"], 1)
+        self.assertEqual(session["continuous_sitting_seconds"], 0.0)
+
+    def test_absence_timeout_window_end_snaps_to_last_present_epoch(self) -> None:
+        self.tracker.start(self.now, mode="hardware", vision_source="hardware_camera",
+                           vision_input="python_backend", last_present_epoch=self.now)
+        session = self.tracker.session
+        assert session is not None
+        self.now += 4
+        self.tracker.follow_presence(self.now, present=True, absent_for=0)
+        last_present = self.now
+        self.assertEqual(session["last_present_epoch"], last_present)
+        self.assertEqual(session["last_present_at"], iso(last_present))
+        timeout_at = self.now + 30
+        ended = self.tracker.end(timeout_at, reason="absence_timeout")
+        self.assertEqual(ended["ended_at"], iso(timeout_at))
+        self.assertEqual(ended["window_end"], iso(last_present))
+
+        # Fallback to ended_at if the session was never marked present.
+        self.now = timeout_at + 10
+        self.tracker.start(self.now, mode="hardware", vision_source="hardware_camera",
+                           vision_input="python_backend", last_present_epoch=None)
+        never_present = self.tracker.end(self.now + 30, reason="absence_timeout")
+        self.assertIsNone(never_present["last_present_epoch"])
+        self.assertEqual(never_present["window_end"], never_present["ended_at"])
+
+    def test_reportable_threshold(self) -> None:
+        self.start()
+        session = self.tracker.session
+        assert session is not None
+        self.account(59.9)
+        self.tracker.persist(self.now)
+        saved_short = self.store.get_session(session["id"])
+        assert saved_short is not None
+        self.assertFalse(saved_short["reportable"])
+
+        self.account(0.1)
+        self.tracker.persist(self.now)
+        saved_long = self.store.get_session(session["id"])
+        assert saved_long is not None
+        self.assertTrue(saved_long["reportable"])
 
 
 if __name__ == "__main__":

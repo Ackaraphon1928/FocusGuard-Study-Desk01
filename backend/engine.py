@@ -435,6 +435,7 @@ class FocusGuardEngine:
 
     def _end_session(self, now: float, reason: str = "user") -> SessionRecord:
         """The only path that ends a session: save it, then clear what it owned."""
+        self._pending_chair_batches.clear()
         ended = self.sessions.end(now, reason)
         self.rule_engine.clear_timers()
         if reason == "absence_timeout":
@@ -513,7 +514,11 @@ class FocusGuardEngine:
                 self._camera_moving = False
             chair_obs = self.registry.observations.get(CHAIR_SOURCE)
             if chair_obs is not None and self.registry.fresh(chair_obs, now):
-                self._imu_available = chair_obs.diagnostics.get("imu_available") is True
+                if "imu_available" in chair_obs.diagnostics:
+                    self._imu_available = chair_obs.diagnostics["imu_available"] is True
+                else:
+                    movement_obs = self.registry.observations.get(CHAIR_MOVEMENT_SOURCE)
+                    self._imu_available = movement_obs is not None and self.registry.fresh(movement_obs, now)
             else:
                 self._imu_available = False
             prior_absent_for = self.presence.absent_for(now)

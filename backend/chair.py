@@ -415,15 +415,16 @@ class ChairAdapter:
             self.counters["ignored_facts"] += 1
             return
         self.last_movement = fact
-        self._observe(fact)
         if self._episode_open and self._episode_until is not None and now > self._episode_until:
             self._episode_open = False
+        was_episode_open = self._episode_open
+        self._observe(fact)
         final = batch.end_reason in FINAL_END_REASONS
         horizon = FINAL_BATCH_S if final else self.settings.movement_batch_s + MOVEMENT_MARGIN_S
-        if batch.samples:
+        if batch.samples and batch.occupied:
             rates = gyro_rms(batch)
             accels = accel_rms(batch)
-            started_episode = not self._episode_open
+            started_episode = not was_episode_open
             self._episode_open = not final
             self._episode_until = (now + horizon) if self._episode_open else None
             merged: dict[str, float] = {**(rates or {}), **(accels or {})}

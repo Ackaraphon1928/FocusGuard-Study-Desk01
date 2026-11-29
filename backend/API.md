@@ -26,7 +26,7 @@ a trusted LAN with an authenticated reverse proxy. Broker credentials stay serve
 | --- | --- | --- |
 | GET | `/api/state` | Current state described below |
 | GET | `/api/history?minutes=60&limit=3600` | Time-ordered live points, `minutes` 1–43200, `limit` 1–10000 |
-| GET | `/api/sessions?limit=200` | Newest sessions first, including active session snapshot; limit max 1000 |
+| GET | `/api/sessions?limit=200&reportable_only=false` | Newest sessions first, including active session snapshot; limit max 1000; `reportable_only=true` excludes `< 60 s` micro-sessions |
 | GET | `/api/sessions/{id}` | One stored session |
 | GET | `/api/events?limit=200` | Newest events first; limit max 5000 |
 | GET | `/api/settings` | Flat settings object |
@@ -44,7 +44,7 @@ a trusted LAN with an authenticated reverse proxy. Broker credentials stay serve
 | POST | `/api/vision/preview` | `{ "enabled": true }`; explicit opt-in for local debug images, default false |
 | GET | `/api/vision/preview.mjpeg` | Optional in-memory MJPEG stream; 409 while preview disabled; same-origin only |
 | POST | `/api/mode` | `{ "mode": "demo" \| "hardware" }`; ends current session and clears source readings |
-| POST | `/api/sessions/{id}/summary` | `{session_id,summary,summary_source,source,cloud_sent,aggregates,note}`; local fallback unless consent and Bedrock configured |
+| POST | `/api/sessions/{id}/summary` | `{session_id,summary,summary_source,source,cloud_sent,aggregates,structured_summary,note}`; local fallback unless consent and Bedrock configured |
 | GET | `/api/health` | Adapter health strings and pending Influx point count |
 | GET | `/api/metrics` | Actual observed FPS, accepted/rejected-reading counts, ingestion latency mean/p95 (only for sources that send an ISO timestamp; in-process sources send none, so it is null), warning counts; unknown posture accuracy remains null |
 | GET | `/api/evaluation` | Alias of `/api/metrics`; ground truth metrics come from evaluation tools |
@@ -55,7 +55,7 @@ History rows contain `timestamp, score,
 temperature_c, humidity_percent, posture,
 person_detected, vision_available, mode, vision_source, occupied, fps, vision_confidence,
 buzzer, session_active, session_seconds`, plus `score_version`,
-`score_coverage_percent`, `occupancy_input`, `noise_dbfs`, `gyro_x`, `gyro_y`, and `gyro_z`.
+`score_coverage_percent`, `occupancy_input`, `noise_dbfs`, `gyro_x`, `gyro_y`, `gyro_z`, `accel_x`, `accel_y`, `accel_z`, and `accel_dyn_g`.
 `occupancy_input` preserves the numeric `0`/`1` chair occupancy, with null for unavailable readings.
 `occupied` remains the boolean used by session rules. The desk has no distance sensor, so there is no distance field.
 Timestamps are ISO 8601 UTC, not the browser's display timezone. History is sampled
@@ -193,6 +193,7 @@ model provenance and PC/Pi limitations.
     "occupied": 1,
     "noise_dbfs": -48.0,
     "gyro_x": 0.2, "gyro_y": -0.1, "gyro_z": 0.3,
+    "accel_x": 0.008, "accel_y": 0.004, "accel_z": 0.01, "accel_dyn_g": 0.01,
     "temperature_c": 25.4, "humidity_percent": 53,
     "person_detected": true, "posture": "GOOD",
     "confidence": 0.94, "fps": 18.8, "vision_available": true
@@ -228,11 +229,15 @@ model provenance and PC/Pi limitations.
 
 `session` is null when no session exists. Session states are `ACTIVE`, `PAUSED`,
 `BREAK`, and historical `ENDED`. Additional statistics include `started_at`,
-`ended_at`, `mode`, `continuous_sitting_seconds`, `wall_seconds`,
-`duration_seconds` (active elapsed time), `sample_count`,
+`ended_at`, `window_end`, `last_present_epoch`, `last_present_at`, `mode`,
+`continuous_sitting_seconds`, `longest_sitting_seconds`, `confirmed_break_seconds`,
+`camera_fallback_seconds`, `disagreement_seconds`, `reportable` (`sitting_seconds >= 60`),
+`wall_seconds`, `duration_seconds` (active elapsed time), `sample_count`,
 `average_temperature`, `slouch_events`, `score_version`,
-`average_score_coverage_percent`, `summary`,
-`summary_source`, plus weighted integrals used for accurate session aggregation.
+`average_score_coverage_percent`, `summary`, `summary_source`,
+`structured_summary` (time-weighted environment, posture ratios/entropy,
+movement episodes/RMS/coverage, sensor disagreement ratio, and 4-part SCI),
+plus weighted integrals used for accurate session aggregation.
 Active snapshots also expose break and eye-break countdowns.
 `hardware.parts.*.status` is `ok`, `stand_in` (a logging stand-in replaces the real device, for example on a laptop), `unavailable` (it failed to start; `error` says why) or `disabled` (`HARDWARE_PROFILE=none` or hardware mode off). `hardware.profile` is `pi`, `laptop`, `none` or the unresolved value when the layer failed to import. The simulator state has no `actuator_ack` and devices carry no `topic`. `vision_runtime.trackerState` is `IDLE`, `TRACKING`, `SETTLING`, `CENTERED`, `LOST` or null, and `cameraMoving` is true while the pan servo moves; posture is `UNKNOWN` and `lux_estimate` is null then. `lux_estimate` is a camera-based estimate (0–100000, display only, null on the OpenCV camera) and is never a sensor reading.
 
@@ -242,19 +247,25 @@ the latest vision receipt timestamp or null. Vision device entries also expose
 current `vision_source` and measured camera FPS separately from synthetic inputs. `/api/state` also contains `vision_runtime` with camera status, actual delegate, camera index, view and preview-enabled state.
 
 Missing or stale numeric values are `null`. Missing posture is `UNKNOWN`. The
-score is calculated while `sensors.occupied` is `1` and observations cover at least
+score is calculated while `sensors.occupied` is `1` — or during camera fallback
+when `sensors.occupied` is `null` and fused presence is `true` (a confident,
+unambiguous single camera person) — and observations cover at least
 50% of the configured weight. Components are each 0–100. `coverage_percent` reports
 the weight of available components. `contributions` reports each available
 component's share of the total after normalizing by available weight. A desk
-with `occupied: 0` has status `EMPTY` and `total: null`. Missing occupancy or
-insufficient coverage yields `UNAVAILABLE` and `total: null`. See the [score design](../docs/ARCHITECTURE.md#study-condition-score-v2).
+with `occupied: 0` has status `EMPTY` and `total: null`. Missing occupancy without
+confident camera presence (`occupied: null`, `present: false`) or insufficient
+coverage yields `UNAVAILABLE` and `total: null`. See the [score design](../docs/ARCHITECTURE.md#study-condition-score-v2).
 
 ## Default settings
 
 | Key | Default | Accepted range |
 | --- | ---: | --- |
 | posture_warning_seconds | 30 | 1–600 |
+| lean_warning_seconds | 180 | 1–1800 |
 | noise_warning_seconds | 10 | 1–600 |
+| environment_warning_seconds | 120 | 1–1800 |
+| warm_warning_c | 30 | 15–50 |
 | warning_cooldown_seconds | 60 | 1–3600 |
 | break_interval_minutes | 45 | 0.1–180 |
 | eye_break_interval_minutes | 20 | 0.1–120 |
@@ -274,8 +285,13 @@ insufficient coverage yields `UNAVAILABLE` and `total: null`. See the [score des
 `{"noise":0.30,"temperature":0.20,"humidity":0.15,"posture":0.35}`.
 Saved settings keep only known keys; saved weights with other components fall back to these defaults.
 
-Posture (including forward lean) and noise warnings require continuous observed conditions,
-an active session, and presence. Noise warnings use `noise_warning_dbfs`.
+Audible posture warnings (`POSTURE_WARNING`, `beeps=true`, incrementing `slouch_events`)
+require sustained `SLOUCH` only. Sustained `LEAN_FORWARD` or `LEAN_LEFT_RIGHT`
+for `lean_warning_seconds` emits a silent `LEAN_WARNING` hint (`beeps=false`, never
+incrementing `slouch_events`). Sustained warm temperature (`temperature_c > warm_warning_c`)
+or out-of-band humidity (`< 30%` or `> 70%`) for `environment_warning_seconds` emit silent
+`WARM_WARNING` / `HUMIDITY_WARNING` comfort hints (`beeps=false`). Noise warnings use
+`noise_warning_dbfs` and `noise_warning_seconds`.
 Each rule has an independent cooldown and
 records a warning event; in hardware mode the buzzer beeps twice (0.12 s each) for events flagged `beep`. The rules array exposes elapsed,
 threshold and cooldown seconds to explain the behavior. A stale camera or long
@@ -284,14 +300,24 @@ unobserved hardware tick gap resets posture evidence.
 Fresh chair `occupied` has priority for session and warning rules. In its
 absence, presence rests on a confident fresh camera person detection alone (there
 is no PIR). Absence stops warnings immediately, pauses after the absence
-grace, resumes an automatically paused session on return, and ends after the
-configured absence timeout. Manual pause remains paused. Manual end suppresses a
-new automatic session until the user leaves or explicitly starts another.
+grace (`occupancy_pause_seconds`), resumes an automatically paused session on return
+(adding the away interval within `occupancy_end_minutes` to `confirmed_break_seconds` and
+incrementing `breaks` when `>= break_duration_seconds`), and ends after the
+configured absence timeout (`window_end` snaps to `last_present_epoch`, excluding the
+empty timeout tail from sitting and break durations). Manual pause remains paused.
+Manual end suppresses a new automatic session until the user leaves or explicitly starts another.
+Sessions start immediately (`0 s`) on fused presence when `auto_session` is enabled, and
+sessions with `sitting_seconds < 60` are flagged `reportable: false` for summary/sharing filters.
+Sensor disagreement (`occupied == 0` with a confident single camera person, or `occupied == 1`
+with `NO_PERSON`) accumulates silently in `disagreement_seconds` and quality metrics without
+popups.
 
 Active seated time excludes pauses, breaks, and unobserved stale intervals.
-Movement-break completion resets continuous sitting only after the configured
-duration; ending early does not create a fictitious restorative break. A long
-actual absence also resets sitting and screen counters. Eye breaks use a separate
+Movement-break completion (`finish_break`) adds the actual duration to `confirmed_break_seconds`
+and resets continuous sitting only after the configured duration; ending early does not create
+a fictitious restorative break. A long actual absence also resets sitting and screen counters.
+`BREAK_REMINDER` folds in static-sitting context when the chair IMU is healthy and no motion
+episodes occurred during the current continuous sitting run. Eye breaks use a separate
 screen timer. When enabled, adaptation brings a movement reminder 20% earlier
 while the current project score is below 60.
 
@@ -337,13 +363,14 @@ bridge, and the backend must consume it only through the `chair_mqtt` library
 `backend/chair.py` runs when `CHAIR_ENABLED=true` (see the hardware guide for the
 `CHAIR_*` settings). The engine keeps two internal chair sources that no external
 input can write: `backend.engine.CHAIR_SOURCE` (integer `occupied`
-`0`/`1`) and `CHAIR_MOVEMENT_SOURCE` (a `gyro_x`, `gyro_y`, `gyro_z` triad in °/s,
+`0`/`1`, with diagnostic `imu_available`) and `CHAIR_MOVEMENT_SOURCE` (`gyro_x`, `gyro_y`, `gyro_z` in °/s plus gravity-mitigated dynamic `accel_x`, `accel_y`, `accel_z`, `accel_dyn_g` in `g`,
 shown only while the chair reports occupied). The adapter feeds them through
-`engine.ingest_internal(source, payload, now, captured=..., valid_until=...)`, so
-occupancy stays valid for `2 × heartbeat + 60 s` rather than `sensor_stale_seconds`,
+`engine.ingest_internal(source, payload, now, captured=..., valid_until=...)`, tracks
+motion episodes (`FINAL_END_REASONS`, `duration_ms`, `MOVEMENT_LOSS`, `health_flags` bit 0)
+for session summaries, keeps occupancy valid for `2 × heartbeat + 60 s` rather than `sensor_stale_seconds`,
 and clears them with `engine.clear_internal(source)` when the bridge or broker is
-lost. `health.chair` reports the client status and `chair` in `/api/state` holds
-the latest fact, battery and health flags as reported, and fact counters.
+lost. `ChairClient.set_config()` is kept out of MVP. `health.chair` reports the client status and `chair` in `/api/state` holds
+the latest fact, battery and health flags as reported, `imu_available`, `episode_open`, and fact counters.
 The status is `disabled`, `misconfigured`, `starting`, `connecting`, `connected`,
 `bridge_offline`, `unreachable` or `error`; `unreachable` means the client has been
 `connecting` for 30 s (`CONNECT_TIMEOUT_S`, as of the last runtime tick). `chair` also
@@ -369,7 +396,7 @@ The buzzer is not driven over MQTT. In hardware mode the backend beeps it in-pro
 SQLite records every local sampled point. Optional InfluxDB v2 writes use
 `POST /api/v2/write`, measurement `desk_conditions`, tags `mode=demo|hardware`
 and `score_version`, and numeric fields `score,score_coverage_percent,occupancy_input,
-noise_dbfs,gyro_x,gyro_y,gyro_z,temperature_c,humidity_percent,
+noise_dbfs,gyro_x,gyro_y,gyro_z,accel_x,accel_y,accel_z,accel_dyn_g,temperature_c,humidity_percent,
 fps,vision_confidence,session_seconds`,
 string fields `posture,vision_source`, and boolean fields `occupied,good_posture,
 person_detected,vision_available,buzzer,session_active` with millisecond

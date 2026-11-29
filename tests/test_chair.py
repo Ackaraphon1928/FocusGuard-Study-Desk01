@@ -20,8 +20,9 @@ from chair_mqtt import (
     StateSync,
 )
 
-from backend.chair import ChairAdapter, ChairSettings, gyro_rms
+from backend.chair import ChairAdapter, ChairSettings, accel_rms, combined_gyro_rms, gyro_rms
 from backend.engine import FocusGuardEngine
+from backend.models import CHAIR_SOURCE
 from backend.storage import Store
 
 BOOT_A = "00000000000000a1"
@@ -29,13 +30,13 @@ BOOT_B = "00000000000000b2"
 MAC = "aa:bb:cc:dd:ee:01"
 
 
-def telemetry(seq, occupied, boot=BOOT_A):
+def telemetry(seq, occupied, boot=BOOT_A, health_flags=0):
     return {"node_id": "chair-01", "boot_id": boot, "seq": seq, "uptime_ms": seq * 1000, "occupied": occupied,
-            "battery_mv": None, "config_revision": 1, "health_flags": 0}
+            "battery_mv": None, "config_revision": 1, "health_flags": health_flags}
 
 
-def seat(seq, kind, occupied, boot=BOOT_A):
-    return SeatEvent(version=2, type=kind, **telemetry(seq, occupied, boot))
+def seat(seq, kind, occupied, boot=BOOT_A, health_flags=0):
+    return SeatEvent(version=2, type=kind, **telemetry(seq, occupied, boot, health_flags=health_flags))
 
 
 def event(message, received_ms, generation="0000000000000001"):
@@ -43,10 +44,20 @@ def event(message, received_ms, generation="0000000000000001"):
                        source_mac=MAC, received_at_ms=received_ms, boot_generation=generation, message=message)
 
 
-def movement(seq, gyro, end_reason="interval", occupied=True):
-    samples = [MovementSample(offset_ms=40 * (i + 1), ax=0, ay=0, az=16384, gx=gx, gy=gy, gz=gz)
+def movement(seq, gyro, end_reason="interval", occupied=True, duration_ms=3000, accel=(0, 0, 16384)):
+    samples = [MovementSample(offset_ms=40 * (i + 1), ax=accel[0], ay=accel[1], az=accel[2], gx=gx, gy=gy, gz=gz)
                for i, (gx, gy, gz) in enumerate(gyro)]
-    return MovementBatch(**telemetry(seq, occupied), batch_start_ms=0, duration_ms=3000, end_reason=end_reason, samples=samples)
+    return MovementBatch(**telemetry(seq, occupied), batch_start_ms=0, duration_ms=duration_ms,
+                         end_reason=end_reason, samples=samples)
+
+
+def movement_accel(seq, accel_samples, gyro=(0, 0, 0), end_reason="interval", occupied=True, duration_ms=3000):
+    samples = [
+        MovementSample(offset_ms=40 * (i + 1), ax=ax, ay=ay, az=az, gx=gyro[0], gy=gyro[1], gz=gyro[2])
+        for i, (ax, ay, az) in enumerate(accel_samples)
+    ]
+    return MovementBatch(**telemetry(seq, occupied), batch_start_ms=0, duration_ms=duration_ms,
+                         end_reason=end_reason, samples=samples)
 
 
 def bridge(status):
@@ -244,6 +255,78 @@ class ChairAdapterTests(unittest.TestCase):
         with patch.object(self.engine, "ingest_internal", side_effect=ValueError("boom")):
             self.run_async(self.adapter.handle_event(event(seat(1, "OCCUPIED", True), int(time.time() * 1000)), None))
         self.assertIsNone(self.engine.sensors["occupied"])
+
+    def test_accel_rms_stationary_tilted_and_dynamic_reach_engine_and_history(self):
+        self.assertIsNone(accel_rms(movement(1, [], end_reason="stopped")))
+        self.assertIsNone(combined_gyro_rms(movement(1, [], end_reason="stopped")))
+
+        for tilted in ((0, 16384, 0), (8192, 8192, 11585)):
+            batch = movement_accel(1, [tilted, tilted])
+            self.assertEqual(accel_rms(batch), {"accel_x": 0.0, "accel_y": 0.0, "accel_z": 0.0, "accel_dyn_g": 0.0})
+
+        dynamic = movement_accel(2, [(4096, 8192, 16384), (-4096, -8192, 16384)], gyro=(131, 0, 0))
+        self.assertEqual(
+            accel_rms(dynamic),
+            {"accel_x": 0.25, "accel_y": 0.5, "accel_z": 0.0, "accel_dyn_g": 0.1456},
+        )
+        self.assertEqual(combined_gyro_rms(dynamic), 1.0)
+        z_dynamic = movement_accel(3, [(0, 0, 24576), (0, 0, 8192)])
+        self.assertEqual(
+            accel_rms(z_dynamic),
+            {"accel_x": 0.0, "accel_y": 0.0, "accel_z": 0.5, "accel_dyn_g": 0.5},
+        )
+
+        self.run_async(self.adapter.handle_movement(dynamic))
+        self.assertEqual(self.engine.sensors["accel_x"], 0.25)
+        self.assertEqual(self.engine.sensors["accel_y"], 0.5)
+        self.assertEqual(self.engine.sensors["accel_z"], 0.0)
+        self.assertEqual(self.engine.sensors["accel_dyn_g"], 0.1456)
+        # Step 1.5s later (still within movement batch horizon) so a new sample row is recorded.
+        self.engine.step(time.time() + 1.5)
+        last_point = self.store.history()[-1]
+        self.assertEqual(
+            (last_point["accel_x"], last_point["accel_y"], last_point["accel_z"], last_point["accel_dyn_g"]),
+            (0.25, 0.5, 0.0, 0.1456),
+        )
+
+    def test_multi_batch_motion_episode_and_vacant_closure(self):
+        self.run_async(self.adapter.handle_movement(movement(1, [(262, 0, 0)], end_reason="interval", duration_ms=3000)))
+        self.assertTrue(self.adapter.snapshot()["episode_open"])
+        self.run_async(self.adapter.handle_movement(movement(2, [(131, 0, 0)], end_reason="stopped", duration_ms=2000)))
+        self.assertFalse(self.adapter.snapshot()["episode_open"])
+        assert self.engine.session is not None
+        summary = self.engine.session["structured_summary"]
+        self.assertEqual(summary["movement"]["episode_count"], 1)
+        self.assertEqual(summary["movement"]["moving_seconds"], 5.0)
+        self.assertEqual(self.engine.sessions.bout_motion_episodes, 1)
+
+        # Open a new episode, then close it via a vacant movement batch.
+        self.run_async(self.adapter.handle_movement(movement(3, [(262, 0, 0)], end_reason="interval", duration_ms=3000)))
+        self.assertTrue(self.adapter.snapshot()["episode_open"])
+        self.run_async(self.adapter.handle_movement(movement(4, [], end_reason="vacant", occupied=False, duration_ms=0)))
+        self.assertFalse(self.adapter.snapshot()["episode_open"])
+        self.assertEqual(self.engine.sensors["occupied"], 0)
+        self.assertIsNone(self.engine.sensors["gyro_x"])
+        self.assertIsNone(self.engine.sensors["accel_x"])
+        self.assertIsNone(self.engine.sensors["accel_dyn_g"])
+
+    def test_health_flags_imu_unavailable_and_movement_loss_in_engine(self):
+        now_ms = int(time.time() * 1000)
+        self.run_async(self.adapter.handle_event(event(seat(1, "OCCUPIED", True, health_flags=1), now_ms), None))
+        self.assertIs(self.adapter.snapshot()["imu_available"], False)
+        self.assertIs(self.engine.sources[CHAIR_SOURCE].diagnostics["imu_available"], False)
+        self.assertTrue(self.engine.present)
+        self.assertIsNotNone(self.engine.session)
+
+        self.run_async(self.adapter.handle_movement_loss(MovementLoss(**telemetry(2, True), dropped_batches=2)))
+        self.assertEqual(self.adapter.counters["movement_batches_lost"], 2)
+        self.assertTrue(self.engine.sessions.bout_movement_lost)
+        assert self.engine.sessions._accumulators is not None
+        self.assertEqual(self.engine.sessions._accumulators.lost_movement_seconds, 6.0)
+
+        self.run_async(self.adapter.handle_event(event(seat(3, "OCCUPIED", True, health_flags=0), now_ms + 100), None))
+        self.assertIs(self.adapter.snapshot()["imu_available"], True)
+        self.assertIs(self.engine.sources[CHAIR_SOURCE].diagnostics["imu_available"], True)
 
 
 class ChairConfigurationTests(unittest.TestCase):
