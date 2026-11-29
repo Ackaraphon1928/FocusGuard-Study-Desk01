@@ -58,6 +58,7 @@ class FakeClient:
     def __init__(self):
         self.connected = True
         self.ready = True
+        self.error = None
         self.handlers = {}
         self.started = self.stopped = False
 
@@ -86,7 +87,8 @@ class ChairAdapterTests(unittest.TestCase):
         self.engine = FocusGuardEngine(self.store, mode="hardware", now=time.time())
         self.points = []
         self.client = FakeClient()
-        self.adapter = ChairAdapter(self.engine, self.points.append, self.client, ChairSettings(heartbeat_s=900, movement_batch_s=3))
+        self.engine.add_sample_listener(self.points.append)
+        self.adapter = ChairAdapter(self.engine, self.client, ChairSettings(heartbeat_s=900, movement_batch_s=3))
         self.addCleanup(self.store.close)
 
     def run_async(self, coroutine):
@@ -170,6 +172,57 @@ class ChairAdapterTests(unittest.TestCase):
         self.adapter.tick(now + 32)
         self.assertEqual(self.engine.sensors["occupied"], 1)
 
+    def test_status_becomes_unreachable_after_connect_timeout(self):
+        self.client.connected = self.client.ready = False
+        self.run_async(self.adapter.start())
+        start = time.time()
+        self.adapter.tick(start)
+        self.assertEqual(self.adapter.snapshot()["connecting_since"], start)
+        self.adapter.tick(start + 29)
+        self.assertEqual(self.adapter.status, "connecting")
+        self.adapter.tick(start + 30)
+        self.assertEqual(self.adapter.status, "unreachable")
+        # Connecting clears the timer; losing the broker again starts a fresh one.
+        self.client.connected = self.client.ready = True
+        self.adapter.tick(start + 31)
+        self.assertEqual(self.adapter.status, "connected")
+        self.assertIsNone(self.adapter.snapshot()["connecting_since"])
+        self.client.connected = False
+        self.assertEqual(self.adapter.status, "connecting")
+        self.adapter.tick(start + 40)
+        self.adapter.tick(start + 69)
+        self.assertEqual(self.adapter.status, "connecting")
+        self.adapter.tick(start + 70)
+        self.assertEqual(self.adapter.status, "unreachable")
+
+    def test_connected_but_not_ready_also_times_out(self):
+        self.client.ready = False
+        start = time.time()
+        self.adapter.tick(start)
+        self.adapter.tick(start + 30)
+        self.assertEqual(self.adapter.status, "unreachable")
+        self.adapter.bridge_online = False
+        self.assertEqual(self.adapter.status, "bridge_offline")
+
+    def test_snapshot_carries_client_error_and_hint(self):
+        adapter = ChairAdapter(self.engine, self.client, hint="check the port")
+        snapshot = adapter.snapshot()
+        self.assertIsNone(snapshot["error"])
+        self.assertEqual(snapshot["hint"], "check the port")
+        self.assertIsNone(snapshot["connecting_since"])
+        self.client.error = "[SSL: WRONG_VERSION_NUMBER] wrong version number"
+        self.assertEqual(adapter.snapshot()["error"], "[SSL: WRONG_VERSION_NUMBER] wrong version number")
+        misconfigured = ChairAdapter(self.engine, None, status="misconfigured", error="missing CHAIR_NODE_ID")
+        self.assertEqual(misconfigured.snapshot()["error"], "missing CHAIR_NODE_ID")
+        self.assertIsNone(misconfigured.snapshot()["hint"])
+
+    def test_snapshot_error_shows_only_a_capped_first_line(self):
+        adapter = ChairAdapter(self.engine, self.client)
+        self.client.error = "connection refused\nTraceback (most recent call last):\n  File ..."
+        self.assertEqual(adapter.snapshot()["error"], "connection refused")
+        self.client.error = "x" * 250 + "\nsecond line"
+        self.assertEqual(adapter.snapshot()["error"], "x" * 200 + "\u2026")
+
     def test_demo_mode_keeps_the_simulator_and_hardware_mode_resyncs(self):
         self.engine.set_mode("demo", time.time())
         self.run_async(self.adapter.handle_event(event(seat(1, "VACATED", False), int(time.time() * 1000)), None))
@@ -201,20 +254,20 @@ class ChairConfigurationTests(unittest.TestCase):
 
     def test_disabled_by_default(self):
         with patch.dict(os.environ, {}, clear=True):
-            adapter = ChairAdapter.from_env(self.engine, lambda point: None)
+            adapter = ChairAdapter.from_env(self.engine)
         self.assertIsNone(adapter.client)
         self.assertEqual(adapter.status, "disabled")
 
     def test_missing_identity_is_reported_without_starting(self):
         with patch.dict(os.environ, {"CHAIR_ENABLED": "true"}, clear=True):
-            adapter = ChairAdapter.from_env(self.engine, lambda point: None)
+            adapter = ChairAdapter.from_env(self.engine)
         self.assertEqual(adapter.status, "misconfigured")
         self.assertEqual(adapter.error, "missing CHAIR_NODE_ID")
 
     def test_plaintext_is_refused_for_a_remote_broker(self):
         with patch.dict(os.environ, {"CHAIR_ENABLED": "true", "CHAIR_NODE_ID": "chair-01", "CHAIR_BRIDGE_ID": "pi-01",
                                      "CHAIR_MQTT_HOST": "broker.lan", "CHAIR_MQTT_PLAINTEXT": "true"}, clear=True):
-            adapter = ChairAdapter.from_env(self.engine, lambda point: None)
+            adapter = ChairAdapter.from_env(self.engine)
         self.assertEqual(adapter.status, "misconfigured")
 
     def test_valid_configuration_builds_a_real_chair_client(self):
@@ -223,11 +276,39 @@ class ChairConfigurationTests(unittest.TestCase):
             with patch.dict(os.environ, {"CHAIR_ENABLED": "true", "CHAIR_NODE_ID": "chair-01", "CHAIR_BRIDGE_ID": "pi-01",
                                          "CHAIR_MQTT_HOST": "127.0.0.1", "CHAIR_MQTT_PORT": "1883", "CHAIR_MQTT_PLAINTEXT": "true",
                                          "CHAIR_DB": str(database)}, clear=True):
-                adapter = ChairAdapter.from_env(self.engine, lambda point: None)
+                adapter = ChairAdapter.from_env(self.engine)
             self.assertEqual(type(adapter.client).__name__, "ChairClient")
             self.assertTrue(database.parent.is_dir())
             self.assertEqual(adapter.status, "connecting")
 
+    def test_tls_on_plain_port_gets_a_hint(self):
+        env = {"CHAIR_ENABLED": "true", "CHAIR_NODE_ID": "chair-01", "CHAIR_BRIDGE_ID": "pi-01", "CHAIR_MQTT_HOST": "127.0.0.1",
+               "CHAIR_MQTT_PORT": "1883", "CHAIR_MQTT_PLAINTEXT": "false", "CHAIR_MQTT_USERNAME": "focus", "CHAIR_MQTT_PASSWORD": "s3cret-pw"}
+        with tempfile.TemporaryDirectory() as directory:
+            with patch.dict(os.environ, {**env, "CHAIR_DB": str(Path(directory) / "chair.sqlite3")}, clear=True), \
+                    self.assertLogs("focusguard.chair", "WARNING") as logs:
+                adapter = ChairAdapter.from_env(self.engine)
+        hint = "Port 1883 is plain MQTT; set CHAIR_MQTT_PLAINTEXT=true for a loopback broker or use the TLS port 8883."
+        self.assertEqual(adapter.snapshot()["hint"], hint)
+        self.assertEqual(len(logs.output), 1)
+        self.assertIn(hint, logs.output[0])
+        self.assertNotIn("s3cret-pw", logs.output[0] + str(adapter.snapshot()))
+
+    def test_plaintext_on_tls_port_gets_the_mirror_hint(self):
+        env = {"CHAIR_ENABLED": "true", "CHAIR_NODE_ID": "chair-01", "CHAIR_BRIDGE_ID": "pi-01", "CHAIR_MQTT_HOST": "127.0.0.1",
+               "CHAIR_MQTT_PORT": "8883", "CHAIR_MQTT_PLAINTEXT": "true"}
+        with tempfile.TemporaryDirectory() as directory:
+            with patch.dict(os.environ, {**env, "CHAIR_DB": str(Path(directory) / "chair.sqlite3")}, clear=True):
+                adapter = ChairAdapter.from_env(self.engine)
+        self.assertEqual(adapter.snapshot()["hint"], "Port 8883 is the TLS MQTT port; set CHAIR_MQTT_PLAINTEXT=false or use the plain port 1883 for a loopback broker.")
+
+    def test_matching_port_and_transport_get_no_hint(self):
+        with tempfile.TemporaryDirectory() as directory:
+            with patch.dict(os.environ, {"CHAIR_ENABLED": "true", "CHAIR_NODE_ID": "chair-01", "CHAIR_BRIDGE_ID": "pi-01",
+                                         "CHAIR_MQTT_HOST": "127.0.0.1", "CHAIR_MQTT_PORT": "1883", "CHAIR_MQTT_PLAINTEXT": "true",
+                                         "CHAIR_DB": str(Path(directory) / "chair.sqlite3")}, clear=True):
+                adapter = ChairAdapter.from_env(self.engine)
+        self.assertIsNone(adapter.snapshot()["hint"])
 
 
 class ChairApiTests(unittest.TestCase):

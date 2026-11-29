@@ -35,7 +35,7 @@ class MqttBoundaryTests(unittest.TestCase):
         bridge.client = Mock()
         bridge.status = "offline"
         bridge.publish_event({"id": "1", "event_type": "X", "severity": "info", "message": "m", "timestamp": "t",
-                              "mode": "hardware", "vision_source": "gateway", "vision_input": None})
+                              "mode": "hardware", "vision_source": "hardware_camera", "vision_input": None})
         bridge.client.publish.assert_not_called()
 
 
@@ -60,7 +60,7 @@ class InfluxContractTests(unittest.TestCase):
         point = {"timestamp": "2026-10-24T00:00:00Z", "mode": "demo", "posture": "GOOD"}
         event = {**point, "measurement": "desk_events", "event_type": "VISION_SOURCE_CHANGED", "message": "Camera selected."}
         for record in [point, event]:
-            for source in ["simulated", "pc_camera", "gateway"]:
+            for source in ["simulated", "pc_camera", "hardware_camera"]:
                 with self.subTest(measurement=record.get("measurement"), source=source):
                     line = InfluxWriter.line({**record, "vision_source": source, "frame": "private"})
                     self.assertIn(f'vision_source="{source}"', line)

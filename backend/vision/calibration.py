@@ -5,12 +5,18 @@ import json
 from pathlib import Path
 import tempfile
 
+from .._narrow import json_object
 from .records import ClassifierLike
 
 
 def load_calibration(classifier: ClassifierLike, filename: str | Path) -> None:
     """The canonical classifier validates schema, selected view and numeric data."""
-    classifier.load_calibration(json.loads(Path(filename).expanduser().read_text(encoding="utf-8")))
+    decoded: object = json.loads(Path(filename).expanduser().read_text(encoding="utf-8"))
+    payload = json_object(decoded)
+    if payload is None:
+        # The classifier rejects a non-object payload with this same error.
+        raise ValueError("Calibration schema/view mismatch; recalibrate upright")
+    classifier.load_calibration(payload)
 
 
 def save_calibration(classifier: ClassifierLike, filename: str | Path) -> None:

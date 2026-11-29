@@ -23,7 +23,7 @@ from paho.mqtt.reasoncodes import ReasonCode
 from ._narrow import json_object
 from .engine import GYRO_AXES, FocusGuardEngine, iso
 from .events import EventType
-from .models import EventRecord
+from .models import VISION_SOURCES, EventRecord
 from .study_score import VERSION as SCORE_VERSION
 
 log = logging.getLogger("focusguard")
@@ -143,7 +143,7 @@ class InfluxWriter:
         ))
         fields = "message=" + InfluxWriter._quoted(event["message"])
         vision_source = event.get("vision_source")
-        if vision_source in {"simulated", "pc_camera", "gateway"}:
+        if vision_source in VISION_SOURCES:
             fields += ",vision_source=" + InfluxWriter._quoted(vision_source)
         vision_input = event.get("vision_input")
         if vision_input in {"python_backend", "pc_camera"}:
@@ -169,7 +169,7 @@ class InfluxWriter:
         posture = str(point.get("posture", "UNKNOWN"))
         fields.extend(["posture=" + InfluxWriter._quoted(posture), "good_posture=" + str(posture == "GOOD").lower()])
         vision_source = point.get("vision_source")
-        if vision_source in {"simulated", "pc_camera", "gateway"}:
+        if vision_source in VISION_SOURCES:
             fields.append("vision_source=" + InfluxWriter._quoted(vision_source))
         vision_input = point.get("vision_input")
         if vision_input in {"python_backend", "pc_camera"}:

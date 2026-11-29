@@ -526,8 +526,90 @@ class EngineTests(unittest.TestCase):
             self.engine.step(self.now - 1)
         restarted = FocusGuardEngine(self.store, mode="hardware", now=self.now + 10)
         self.assertIsNone(restarted.session)
-        self.assertEqual(self.store.get_session(session_id)["end_reason"], "gateway_restart")
+        self.assertEqual(self.store.get_session(session_id)["end_reason"], "backend_restart")
         self.assertEqual(restarted.settings.posture_warning_seconds, 3)
+
+    def test_clock_regression_leaves_components_unchanged(self):
+        self.observe(4, posture="SLOUCH")
+        self.assertTrue(self.engine.rule_engine.condition_since)
+
+        def snapshot():
+            metrics = deepcopy(dict(self.engine.metrics))
+            metrics.pop("clock_regressions")
+            return (deepcopy(self.engine.state(self.now)), deepcopy(self.engine.rule_engine.statuses), metrics,
+                    dict(self.engine.rule_engine.condition_since), dict(self.engine.rule_engine.last_warning),
+                    self.engine.presence.absent_since, self.engine.buzzer_until,
+                    self.engine.sessions.auto_suppressed, self.engine.last_sample,
+                    self.engine.observation_valid_until, self.engine.presence.present)
+
+        before = snapshot()
+        regressions = self.engine.metrics["clock_regressions"]
+        with self.assertRaisesRegex(ValueError, "must not move backwards"):
+            self.engine.step(self.engine.last_step - 1)
+        self.assertEqual(self.engine.metrics["clock_regressions"], regressions + 1)
+        self.assertEqual(snapshot(), before)
+
+    def test_mode_switch_mid_session_resets_every_component(self):
+        # Hardware: chair occupancy and a slouch start a session, fire one
+        # posture warning (with a buzzer pulse), and keep the debounce running.
+        self.observe(4, posture="SLOUCH")
+        hardware_session = self.engine.session["id"]
+        self.assertEqual(len(self.events("POSTURE_WARNING")), 1)
+        self.observe(2, posture="SLOUCH")
+        rules = self.engine.rule_engine
+        self.assertIn("POSTURE_WARNING", rules.condition_since)
+        self.assertIn("POSTURE_WARNING", rules.last_warning)
+        pulse_until = self.engine.buzzer_until
+        self.assertLess(pulse_until, self.now)  # the pulse has already run out
+        self.assertEqual(self.engine.session["state"], "ACTIVE")
+
+        switch = self.now + 1
+        state = self.engine.set_mode("demo", switch)
+
+        saved = self.store.get_session(hardware_session)
+        self.assertEqual((saved["state"], saved["end_reason"], saved["mode"]), ("ENDED", "mode_changed", "hardware"))
+        # set_mode runs one demo step at the switch time: every source now comes
+        # from the simulator at that instant, and the hardware slouch is gone.
+        self.assertEqual(set(self.engine.sources), {CHAIR_SOURCE, CHAIR_MOVEMENT_SOURCE, ENVIRONMENT_SOURCE, AUDIO_SOURCE, VISION_SOURCE})
+        self.assertTrue(all(observation.seen == switch for observation in self.engine.sources.values()))
+        vision = next(d for d in state["devices"] if d["id"] == "vision")
+        self.assertEqual(vision["last_seen"], iso(switch))
+        self.assertEqual(state["sensors"]["posture"], "GOOD")
+        self.assertEqual(self.engine.metrics["telemetry_messages"], 5)
+        self.assertEqual(self.engine.metrics["clock_regressions"], 0)
+        self.assertEqual(self.engine.metrics["warning_counts"], {})
+        # Debounces and cooldowns hold no hardware-era entry; the demo step's GOOD
+        # posture starts none.
+        self.assertEqual(rules.condition_since, {})
+        self.assertEqual(rules.last_warning, {})
+        # Presence was reset, then re-fused from the simulated chair.
+        self.assertTrue(self.engine.present)
+        self.assertEqual(self.engine.occupancy, "USER_PRESENT")
+        self.assertIsNone(self.engine.presence.absent_since)
+        # Not suppressed: the demo step auto-starts a fresh demo session.
+        self.assertNotEqual(self.engine.session["id"], hardware_session)
+        self.assertEqual((self.engine.session["mode"], self.engine.session["state"]), ("demo", "ACTIVE"))
+        # The buzzer flag is off and the pulse is cleared, as on a vision-source change.
+        self.assertFalse(state["actuators"]["buzzer"])
+        self.assertEqual(self.engine.buzzer_until, 0.0)
+        self.assertEqual(len(self.events("SESSION_ENDED")), 1)
+
+    def test_mode_switch_on_a_beeping_tick_turns_the_buzzer_off(self):
+        # The fourth slouch tick fires a beeping posture warning; the switch to
+        # demo happens on that same tick, while the hardware pulse is still live.
+        state = self.observe(4, posture="SLOUCH")
+        warnings = self.events("POSTURE_WARNING")
+        self.assertEqual(len(warnings), 1)
+        self.assertTrue(warnings[0]["beep"])
+        self.assertTrue(state["actuators"]["buzzer"])
+        self.assertGreater(self.engine.buzzer_until, self.now)
+
+        state = self.engine.set_mode("demo", self.now)
+
+        self.assertEqual((self.engine.session["mode"], self.engine.session["state"]), ("demo", "ACTIVE"))
+        self.assertIs(state["actuators"]["buzzer"], False)
+        self.assertIs(self.engine.state(self.now)["actuators"]["buzzer"], False)
+        self.assertEqual(self.engine.buzzer_until, 0.0)
 
 
 if __name__ == "__main__":

@@ -11,7 +11,7 @@ from backend.engine import AUDIO_SOURCE, CHAIR_SOURCE, ENVIRONMENT_SOURCE, VISIO
 from backend.events import EventType
 from backend.integrations import MqttBridge
 from backend.main import create_app
-from backend.rules import RuleContext, WarningRule
+from backend.rules import WarningRule
 from backend.sinks import BuzzerSink, MqttEventSink
 from backend.storage import Store
 
@@ -45,12 +45,12 @@ class SinkTests(unittest.TestCase):
         self.now = 1_000.0
         self.store_used = False
 
-    def engine(self, mode="hardware", sinks=(), **settings):
+    def engine(self, mode="hardware", sinks=(), rules=None, **settings):
         if self.store_used:
             self.store = Store(":memory:")  # settings persist in the store; start each engine clean
             self.addCleanup(self.store.close)
         self.store_used = True
-        engine = FocusGuardEngine(self.store, mode=mode, now=self.now, sinks=sinks)
+        engine = FocusGuardEngine(self.store, mode=mode, now=self.now, sinks=sinks, rules=rules)
         engine.patch_settings({"posture_warning_seconds": 3, "warning_cooldown_seconds": 10,
                                "occupancy_pause_seconds": 3, "adaptive_reminders": False, **settings}, self.now)
         return engine
@@ -91,6 +91,7 @@ class SinkTests(unittest.TestCase):
                     engine.event(EventType.POSTURE_WARNING, "plain", self.now)
                 else:
                     self.run_slouch(engine)
+                    self.assertEqual(engine.session["state"], "ACTIVE")
                     warnings = [e for e in self.store.events() if e["event_type"] == "POSTURE_WARNING"]
                     self.assertTrue(warnings)
                     if name == "demo_mode":
@@ -121,13 +122,14 @@ class SinkTests(unittest.TestCase):
         buzzer = Mock()
         engine = self.engine("hardware", [BuzzerSink(buzzer)])
         self.run_slouch(engine)
+        self.assertEqual(engine.session["state"], "ACTIVE")
         buzzer.beep.assert_called_once_with(count=2, on_s=0.12, off_s=0.08)
         warning = [e for e in self.store.events(100, mode="hardware") if e["event_type"] == "POSTURE_WARNING"]
         self.assertTrue(warning and warning[0]["beep"] is True)
 
     def test_warn_flags_beep_only_when_rule_setting_and_session_allow(self):
         cases = [
-            ("inactive", True, True, True, False),
+            ("inactive", False, True, True, False),
             ("buzzer_disabled", True, False, True, False),
             ("rule_does_not_beep", True, True, False, False),
             ("control", True, True, True, True),
@@ -135,16 +137,17 @@ class SinkTests(unittest.TestCase):
         for name, active, buzzer_enabled, beeps, expected in cases:
             with self.subTest(name):
                 buzzer = Mock()
-                engine = self.engine("hardware", [BuzzerSink(buzzer)])
-                if name == "inactive":
-                    active = False
                 rule = WarningRule(EventType.POSTURE_WARNING, lambda ctx: True, None, "test rule", beeps=beeps)
-                settings = engine.settings.model_copy(update={"buzzer_enabled": buzzer_enabled})
-                ctx = RuleContext(engine.sensors, engine.session, settings, True, active, engine.score)
-                before = len(self.store.events(100))
-                self.assertTrue(engine._warn(rule, ctx, self.now))
-                stored = self.store.events(100)
-                self.assertEqual(len(stored), before + 1)
+                # patch_settings emits an event but never steps, so the rule has not run yet.
+                engine = self.engine("hardware", [BuzzerSink(buzzer)], rules=(rule,), buzzer_enabled=buzzer_enabled)
+                self.now += 1
+                if active:
+                    # Chair occupancy alone makes the desk present, so auto_session starts a session.
+                    engine.ingest_internal(CHAIR_SOURCE, {"occupied": 1}, self.now)
+                engine.step(self.now)
+                self.assertEqual(engine.session is not None, active)
+                stored = [e for e in self.store.events(100) if e["event_type"] == "POSTURE_WARNING"]
+                self.assertEqual(len(stored), 1)
                 self.assertEqual(stored[0]["message"], "test rule")
                 self.assertIs(stored[0]["beep"], expected)
                 if expected:

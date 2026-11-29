@@ -51,6 +51,7 @@ chair-mqtt = { url = "https://github.com/Okumans/chair/releases/download/v1.2/ch
 [tool.setuptools]
 packages = [
     "backend",
+    "backend.core",
     "backend.vision",
     "backend.hardware",
     "backend.hardware.sensors",

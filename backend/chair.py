@@ -68,9 +68,11 @@ OCCUPANCY_MARGIN_S = 60.0
 MOVEMENT_MARGIN_S = 2.0
 FINAL_BATCH_S = 1.0  # A final batch (stopped/vacant/disabled) is shown briefly.
 DISCONNECT_GRACE_S = 30.0
+CONNECT_TIMEOUT_S = 30.0  # "connecting" for this long (as of the last tick) reads "unreachable".
+ERROR_SUMMARY_CHARS = 200
 FINAL_END_REASONS = frozenset({"stopped", "vacant", "disabled"})
 
-ChairStatus = Literal["disabled", "misconfigured", "starting", "connecting", "connected", "bridge_offline", "error"]
+ChairStatus = Literal["disabled", "misconfigured", "starting", "connecting", "connected", "bridge_offline", "unreachable", "error"]
 SensorMessage = StateSync | SeatEvent | CommandResult | MovementBatch
 
 
@@ -80,7 +82,9 @@ class EngineLike(Protocol):
     @property
     def lock(self) -> AbstractContextManager[object]: ...
 
-    mode: str
+    @property
+    def mode(self) -> str: ...
+
     last_step: float
 
     def ingest_internal(
@@ -101,6 +105,9 @@ class ClientLike(Protocol):
 
     @property
     def ready(self) -> bool: ...
+
+    @property
+    def error(self) -> str | None: ...
 
     def on_event(self, callback: EventHandler[SQLiteTransaction]) -> EventHandler[SQLiteTransaction]: ...
 
@@ -178,6 +185,24 @@ def fact_from(message: SensorMessage, *, received_ms: int | None, boot_generatio
     )
 
 
+def transport_hint(port: int, *, plaintext: bool) -> str | None:
+    """A fixed hint when the port and the TLS setting disagree; never includes credentials."""
+    if not plaintext and port == 1883:
+        return "Port 1883 is plain MQTT; set CHAIR_MQTT_PLAINTEXT=true for a loopback broker or use the TLS port 8883."
+    if plaintext and port == 8883:
+        return "Port 8883 is the TLS MQTT port; set CHAIR_MQTT_PLAINTEXT=false or use the plain port 1883 for a loopback broker."
+    return None
+
+
+def error_summary(error: str | None) -> str | None:
+    """The first line of an error, cut to ERROR_SUMMARY_CHARS with a trailing ellipsis."""
+    if not error:
+        return error
+    lines = error.splitlines()
+    line = lines[0] if lines else ""
+    return line if len(line) <= ERROR_SUMMARY_CHARS else line[:ERROR_SUMMARY_CHARS] + "…"
+
+
 def gyro_rms(batch: MovementBatch) -> dict[str, float] | None:
     """Per-axis RMS rotation rate of one batch in deg/s; None for an empty batch."""
     if not batch.samples:
@@ -193,23 +218,26 @@ class ChairAdapter:
     def __init__(
         self,
         engine: EngineLike,
-        on_point: Callable[[Mapping[str, object]], None],
         client: ClientLike | None,
         settings: ChairSettings | None = None,
         status: ChairStatus | None = None,
         error: str | None = None,
+        hint: str | None = None,
     ) -> None:
         self.engine = engine
-        self.on_point = on_point
         self.client = client
         self.settings = settings or ChairSettings()
         self._status: ChairStatus = status or ("starting" if client else "disabled")
         self.error = error
+        self.hint = hint
         self.bridge_online: bool | None = None
         self.last_fact: ChairFact | None = None
         self.last_movement: ChairFact | None = None
         self._last_captured = 0.0
         self._disconnected_since: float | None = None
+        # Both are set only by tick(now): status itself never reads the clock.
+        self._connecting_since: float | None = None
+        self._last_tick: float | None = None
         self._cleared = False
         self.counters = {"facts": 0, "ignored_facts": 0, "movement_batches": 0, "movement_batches_lost": 0, "command_errors": 0}
         if client is not None:
@@ -222,9 +250,9 @@ class ChairAdapter:
 
     # ----------------------------------------------------------------- setup
     @classmethod
-    def from_env(cls, engine: EngineLike, on_point: Callable[[Mapping[str, object]], None]) -> ChairAdapter:
+    def from_env(cls, engine: EngineLike) -> ChairAdapter:
         if os.getenv("CHAIR_ENABLED", "false").strip().lower() not in {"1", "true", "yes", "on"}:
-            return cls(engine, on_point, None)
+            return cls(engine, None)
         try:
             settings = ChairSettings(
                 heartbeat_s=float(os.getenv("CHAIR_HEARTBEAT_S", "900")),
@@ -250,13 +278,16 @@ class ChairAdapter:
             )
             database = path_from_backend(os.getenv("CHAIR_DB", "data/chair.sqlite3"))
             database.parent.mkdir(parents=True, exist_ok=True)
+            hint = transport_hint(broker.port, plaintext=broker.plaintext)
             client = ChairClient(config, SQLiteStorage(database), broker)
         except (KeyError, ValueError, ValidationError, OSError) as exc:
             # Never log credentials: report the failing setting class only.
             detail = f"missing {exc.args[0]}" if isinstance(exc, KeyError) else type(exc).__name__
             log.error("Smart Chair adapter disabled: invalid CHAIR_* configuration (%s)", detail)
-            return cls(engine, on_point, None, status="misconfigured", error=detail)
-        return cls(engine, on_point, client, settings)
+            return cls(engine, None, status="misconfigured", error=detail)
+        if hint is not None:
+            log.warning("Smart Chair MQTT settings look mismatched: %s", hint)
+        return cls(engine, client, settings, hint=hint)
 
     async def start(self) -> None:
         if self.client is None:
@@ -275,6 +306,12 @@ class ChairAdapter:
     # ---------------------------------------------------------------- status
     @property
     def status(self) -> ChairStatus:
+        status = self._link_status()
+        if status == "connecting" and self._connect_timed_out():
+            return "unreachable"
+        return status
+
+    def _link_status(self) -> ChairStatus:
         if self.client is None or self._status in {"error", "misconfigured"}:
             return self._status
         if not self.client.connected:
@@ -283,10 +320,17 @@ class ChairAdapter:
             return "bridge_offline"
         return "connected" if self.client.ready else "connecting"
 
+    def _connect_timed_out(self) -> bool:
+        since, last = self._connecting_since, self._last_tick
+        return since is not None and last is not None and last - since >= CONNECT_TIMEOUT_S
+
     def snapshot(self) -> JsonObject:
         fact = self.last_fact
         return {
             "status": self.status,
+            "error": error_summary((self.client.error if self.client else None) or self.error),
+            "hint": self.hint,
+            "connecting_since": self._connecting_since,
             "bridge_online": self.bridge_online,
             "last_fact": None if fact is None else {"type": fact.kind, "occupied": fact.occupied, "boot_id": fact.boot_id, "seq": fact.seq},
             "battery_mv": fact.battery_mv if fact else None,
@@ -363,6 +407,7 @@ class ChairAdapter:
         """Called by the runtime loop: drop chair data after losing the broker."""
         if self.client is None:
             return
+        self._track_connecting(now)
         if self.client.connected:
             if self._disconnected_since is not None:
                 self._disconnected_since = None
@@ -373,6 +418,13 @@ class ChairAdapter:
             self._disconnected_since = now
         elif not self._cleared and now - self._disconnected_since >= DISCONNECT_GRACE_S:
             self._clear()
+
+    def _track_connecting(self, now: float) -> None:
+        self._last_tick = now
+        if self._link_status() != "connecting":
+            self._connecting_since = None
+        elif self._connecting_since is None:
+            self._connecting_since = now
 
     def _clear(self) -> None:
         self._cleared = True
@@ -402,8 +454,7 @@ class ChairAdapter:
                     engine.clear_internal(CHAIR_MOVEMENT_SOURCE)
                 else:
                     ingest()
-                point = engine.step(max(time.time(), engine.last_step))
-            if point:
-                self.on_point(point)
+                # The engine hands the sample to its listeners (Influx) itself.
+                engine.step(max(time.time(), engine.last_step))
         except Exception:
             log.exception("Smart Chair observation was not applied")

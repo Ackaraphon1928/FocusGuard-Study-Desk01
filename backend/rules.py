@@ -1,11 +1,15 @@
-"""Declarative warning rules evaluated by the engine on every step."""
+"""Declarative warning rules and their evaluator, run by the engine on every step.
 
-from collections.abc import Callable
+``RuleEngine`` holds no lock and never reads the clock: the engine calls it
+under its own lock and passes ``now``.
+"""
+
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from typing import Literal
 
 from .events import EventType
-from .models import ScoreResult, SensorSnapshot, SessionRecord, Settings
+from .models import RuleStatus, ScoreResult, SensorSnapshot, SessionRecord, Settings
 from .study_score import POSTURE_POINTS
 
 
@@ -19,11 +23,25 @@ class RuleContext:
     score: ScoreResult
 
 
+DurationSetting = Literal["posture_warning_seconds", "noise_warning_seconds"]
+
+
+def rule_duration(settings: Settings, name: DurationSetting | None) -> float:
+    """Seconds a rule's condition must hold before it fires; None fires immediately."""
+    match name:
+        case None:
+            return 0.0
+        case "posture_warning_seconds":
+            return float(settings.posture_warning_seconds)
+        case "noise_warning_seconds":
+            return float(settings.noise_warning_seconds)
+
+
 @dataclass(frozen=True)
 class WarningRule:
     key: EventType
     condition: Callable[[RuleContext], bool]
-    duration_setting: str | None  # name of a float Settings field; None fires immediately
+    duration_setting: DurationSetting | None  # None fires immediately
     message: str
     beeps: bool = True
     session_counter: Literal["slouch_events"] | None = None  # SessionRecord counter bumped when the rule fires
@@ -72,3 +90,65 @@ WARNING_RULES: tuple[WarningRule, ...] = (
     WarningRule(EventType.EYE_BREAK_REMINDER, _eye_break_due, None,
                 "Give your eyes a screen break. Look at something farther away for a moment.", requires_session=True),
 )
+
+
+@dataclass(frozen=True)
+class Firing:
+    rule: WarningRule
+    beep: bool
+
+
+class RuleEngine:
+    """Debounce and cooldown for each warning rule, its dashboard status and its counts.
+
+    ``evaluate()`` checks every rule before the engine emits anything, so a rule's
+    condition must not depend on an earlier firing in the same step. A firing's
+    cooldown and count are recorded before its event is emitted.
+    """
+
+    def __init__(self, rules: Sequence[WarningRule] = WARNING_RULES) -> None:
+        self.rules = tuple(rules)
+        self.condition_since: dict[str, float] = {}
+        self.last_warning: dict[str, float] = {}
+        self.statuses: list[RuleStatus] = []
+        self.warning_counts: dict[str, int] = {}
+
+    def evaluate(self, ctx: RuleContext, now: float, *, has_session: bool) -> list[Firing]:
+        """Evaluate every rule in order; session-only rules are skipped without a session."""
+        self.statuses = []
+        firings: list[Firing] = []
+        cooldown = ctx.settings.warning_cooldown_seconds
+        for rule in self.rules:
+            if rule.requires_session and not has_session:
+                continue
+            key = rule.key
+            condition = rule.condition(ctx)
+            duration = rule_duration(ctx.settings, rule.duration_setting)
+            if not condition:
+                self.condition_since.pop(key, None)
+                elapsed = 0.0
+            else:
+                elapsed = now - self.condition_since.setdefault(key, now)
+            since_warning = now - self.last_warning.get(key, -1e20)
+            self.statuses.append({
+                "id": key, "active": bool(condition), "elapsed_seconds": round(elapsed, 1),
+                "threshold_seconds": round(duration, 1),
+                "cooldown_remaining_seconds": max(0, round(cooldown - since_warning, 1))})
+            if not condition or elapsed < duration or since_warning < cooldown:
+                continue
+            self.last_warning[key] = now
+            self.warning_counts[key] = self.warning_counts.get(key, 0) + 1
+            firings.append(Firing(rule, rule.beeps and ctx.settings.buzzer_enabled and ctx.active))
+        return firings
+
+    def clear_timers(self) -> None:
+        """Restart every debounce; cooldowns still hold."""
+        self.condition_since.clear()
+
+    def reset(self) -> None:
+        """Forget debounces and cooldowns (a mode or vision change)."""
+        self.condition_since.clear()
+        self.last_warning.clear()
+
+    def reset_counts(self) -> None:
+        self.warning_counts = {}

@@ -172,7 +172,7 @@ class PcVisionEngineTests(unittest.TestCase):
         self.observe(posture="SLOUCH")
         self.now += 1
         state = self.engine.set_mode("hardware", self.now)
-        self.assertEqual(state["vision_source"], "gateway")
+        self.assertEqual(state["vision_source"], "hardware_camera")
         self.assertIsNone(state["vision_last_seen"])
         self.assertEqual(state["sensors"]["posture"], "UNKNOWN")
         self.assertIsNone(state["sensors"]["fps"])
@@ -247,7 +247,7 @@ class PcVisionApiTests(unittest.TestCase):
         self.client.post("/api/mode", json={"mode": "hardware"})
         self.assertEqual(self.client.post("/api/demo/vision-source", json={"source": "pc_camera"}).status_code, 409)
         self.assertEqual(self.client.post("/api/demo/vision-source", json={"source": "simulated"}).status_code, 409)
-        self.assertEqual(self.client.get("/api/state").json()["vision_source"], "gateway")
+        self.assertEqual(self.client.get("/api/state").json()["vision_source"], "hardware_camera")
 
     def test_http_scenario_guard_and_source_validation(self):
         self.select_camera()

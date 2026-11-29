@@ -1,5 +1,5 @@
 export type DataMode = 'demo' | 'hardware';
-export type VisionSource = 'simulated' | 'pc_camera' | 'gateway';
+export type VisionSource = 'simulated' | 'pc_camera' | 'hardware_camera';
 export type VisionInput = 'python_backend' | 'pc_camera';
 export type Posture = 'GOOD' | 'SLOUCH' | 'LEAN_FORWARD' | 'LEAN_LEFT_RIGHT' | 'NO_PERSON' | 'UNKNOWN';
 export type Scenario = 'normal' | 'slouch' | 'lean_forward' | 'lean_side' | 'movement' | 'noisy' | 'hot' | 'away' | 'camera_offline' | 'occluded' | 'network_offline';
@@ -188,11 +188,17 @@ export interface HardwareSnapshot {
   tracking: { enabled: boolean };
 }
 
-export type ChairStatus = 'disabled' | 'misconfigured' | 'starting' | 'connecting' | 'connected' | 'bridge_offline' | 'error';
+export type ChairStatus = 'disabled' | 'misconfigured' | 'starting' | 'connecting' | 'connected' | 'bridge_offline' | 'unreachable' | 'error';
 
 /** Smart Chair adapter diagnostics (backend/chair.py); values are as the chair reports them. */
 export interface ChairSnapshot {
   status: ChairStatus;
+  /** Why the adapter or its MQTT client failed, when known; never contains credentials. */
+  error: string | null;
+  /** A fixed configuration hint, e.g. a TLS setting that does not match the port. */
+  hint: string | null;
+  /** Epoch seconds since the adapter has been connecting, as of the backend's last tick. */
+  connecting_since: number | null;
   bridge_online: boolean | null;
   last_fact: { type: string; occupied: boolean; boot_id: string; seq: number } | null;
   battery_mv: number | null;

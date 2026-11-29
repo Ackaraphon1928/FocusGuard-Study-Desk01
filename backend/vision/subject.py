@@ -9,10 +9,12 @@ from __future__ import annotations
 import math
 from typing import TypeGuard, cast
 
-from .records import Landmarks, Subject, is_landmark, is_record
+from .._narrow import json_object
+from .records import Landmarks, Subject, is_landmark
 
-# Landmarks are validated (finite, in range) by _finite and the range checks
-# before their fields are indexed, which pyright cannot see.
+# Landmark x/y/z only (no classifier records): _core_point and _raw_core_span
+# index them after _finite and the range checks proved them present, which
+# pyright cannot see.
 # pyright: reportTypedDictNotRequiredAccess=false
 
 MIN_SHOULDER_DOMINANCE = 1.5
@@ -104,7 +106,7 @@ def select_subject(poses: list[Landmarks], width: float, height: float) -> Subje
 
 def subject_ambiguous(result: dict[str, object], detected_people: int) -> bool:
     """Use explicit selection ambiguity, with compatibility for older adapters."""
-    subject = result.get("subject")
-    if is_record(subject) and isinstance(subject.get("ambiguous"), bool):
+    subject = json_object(result.get("subject"))
+    if subject is not None and isinstance(subject.get("ambiguous"), bool):
         return bool(subject["ambiguous"])
     return detected_people > 1

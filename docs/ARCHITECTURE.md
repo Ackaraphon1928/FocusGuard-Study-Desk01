@@ -36,11 +36,41 @@ The backend is the only camera owner and the single Pi edge program. The former 
 
 The React frontend contains API types, controls and display formatting. It polls `/api/vision/status` every 500 ms while the camera panel is mounted, and sends explicit REST commands for input/start/stop/calibration/view/preview. Optional PC camera mode captures browser webcam JPEGs and streams one frame at a time to the same Python service. It performs no inference or posture calculation. It receives derived diagnostics without body landmark arrays. Backend preview is a separate, explicitly enabled MJPEG response with the skeleton drawn in Python; browser preview is local video.
 
-The decision engine uses an injected clock to make sustained-duration rules, session accounting and staleness deterministic in tests. The camera adapter feeds observations into that engine in process. In demo mode it selects `pc_camera`; in hardware mode it feeds the `gateway` vision source alongside actual sensor metadata. Source or mode changes clear old evidence and separate session statistics.
+The decision engine uses an injected clock to make sustained-duration rules, session accounting and staleness deterministic in tests. The camera adapter feeds observations into that engine in process. In demo mode it selects `pc_camera`; in hardware mode it feeds the `hardware_camera` vision source (the backend's own Picamera2 or OpenCV camera, shown as "Desk camera") alongside actual sensor metadata. Source or mode changes clear old evidence and separate session statistics.
 
 Node.js 24 LTS and Vite 8 build React 19, strict TypeScript 6 and Tailwind CSS 4. TanStack Query manages server state; React Router handles navigation; Recharts shows trends; React Hook Form and Zod validate settings. FastAPI serves only `frontend/dist/` in production. Vite proxies API requests in development. Neither frontend builds nor runtime require MediaPipe browser SDK/WASM assets.
 
 SQLite provides durable local history without extra services. The full stack mirrors derived conditions and events into InfluxDB/Grafana. Influx writes and cloud summaries run outside the control loop; outages do not replace known measurements with fabricated values. SQLite remains durable while the bounded in-memory Influx retry queue reports pending/dropped counts.
+
+## Decision engine components
+
+`FocusGuardEngine` (`backend/engine.py`) is a façade. It owns the single `RLock`, the mode, the vision source and the simulator, and runs small components that hold no locks and never read the clock: the engine passes `now`, and components report back only through plain values and the `EventEmitter`.
+
+- `SourceRegistry` (`backend/core/sources.py`): validated ingest, per-source freshness and the merged sensor snapshot.
+- `fuse_presence` and `PresenceTracker` (`backend/core/presence.py`): chair over camera, and the occupancy label and absence timing.
+- `SessionTracker` (`backend/core/session.py`): session lifecycle, state machine, accounting and persistence.
+- `RuleEngine` (`backend/rules.py`): the declarative warning rules with debounce and cooldown; durations are typed by `DurationSetting` / `rule_duration`.
+- The scorer is the `study_score` function (`backend/study_score.py`).
+- `OutputBus` (`backend/core/outputs.py`): stored events, event sinks (MQTT, buzzer), sample listeners and the `BuzzerPulse`. Every sampled point goes to SQLite and then to each listener once; Influx is one of those listeners.
+
+Each `step(now)` runs, in order:
+
+1. Reject a clock that moved backwards.
+2. Account the previous tick to the session (clamped to the observation horizon in hardware mode, PC camera input or the offline scenario) and, under the same conditions (hardware mode, PC camera input or the offline scenario), clear rule timers after a gap longer than `sensor_stale_seconds`.
+3. Simulate the demo inputs (demo mode only).
+4. Ingest injected telemetry (simulator and tests).
+5. Build the sensor snapshot, which expires stale sources.
+6. Fuse and update presence.
+7. Auto-start a session when someone is present and `auto_session` is on (a session the user ended stays ended until they leave).
+8. Let the session follow presence; the absence timeout ends it.
+9. Emit vision online/offline events on an edge.
+10. Score.
+11. Evaluate the rules; each firing records a warning event, pulses the buzzer when flagged `beep` and bumps its session counter.
+12. Set the buzzer flag.
+13. Record a sample, at most once per second.
+14. Persist the session.
+
+`tests/test_engine_golden.py` replays a fixed script against `tests/fixtures/engine_golden.json` to pin this behaviour; regenerate the fixture (`python -m tests.engine_golden --write`) only for an intended behaviour change.
 
 ## Study Condition Score v2
 

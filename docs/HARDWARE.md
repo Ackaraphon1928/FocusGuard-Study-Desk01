@@ -93,7 +93,9 @@ To connect the backend, set these in `backend/.env`. `CHAIR_NODE_ID`, `CHAIR_BRI
 | `CHAIR_DB` | `data/chair.sqlite3`; the library's durable receipt and fact store |
 | `CHAIR_HEARTBEAT_S` / `CHAIR_MOVEMENT_BATCH_S` | `900` / `3`; match the chair configuration. Occupancy stays valid for `2 × heartbeat + 60 s`; movement expires about `batch + 2 s` after its last batch |
 
-Chair facts reach the engine only in hardware mode. Occupancy becomes unavailable when its horizon passes, the bridge reports offline, or the client has lost the broker for 30 seconds; presence then falls back to the camera. `/api/state` reports `health.chair` (`disabled`, `misconfigured`, `connecting`, `connected`, `bridge_offline` or `error`) and a `chair` diagnostics object.
+Chair facts reach the engine only in hardware mode. Occupancy becomes unavailable when its horizon passes, the bridge reports offline, or the client has lost the broker for 30 seconds; presence then falls back to the camera. `/api/state` reports `health.chair` (`disabled`, `misconfigured`, `starting`, `connecting`, `connected`, `bridge_offline`, `unreachable` or `error`) and a `chair` diagnostics object with `error`, `hint` and `connecting_since`.
+
+**Chair not connecting.** In hardware mode the Devices page's Smart Chair card shows the connection status, any error and any configuration hint whenever the chair is not connected. After 30 seconds of connecting it reads "Unreachable". `chair-mqtt` 1.2.0 does not report why a TLS connect failed, so check the hint: port 1883 is plain MQTT and needs `CHAIR_MQTT_PLAINTEXT=true` (loopback broker only), while port 8883 is TLS and needs `CHAIR_MQTT_PLAINTEXT=false`. Then check that the broker and the Pi bridge are running. This behaviour is covered by software tests only; it has not been exercised against the Pi's broker.
 
 ## Install the Raspberry Pi runtime
 

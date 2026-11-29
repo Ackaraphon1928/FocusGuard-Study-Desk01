@@ -25,7 +25,7 @@ const headings: Record<string, {eyebrow: string; title: string; description: str
   '/overview': { eyebrow: 'YOUR SPACE. YOUR PACE.', title: 'A good space for good work.', description: 'A little awareness goes a long way. Here’s how your desk is doing.' },
   '/sessions': { eyebrow: 'SMALL HABITS. LASTING CHANGE.', title: 'Every session tells a story.', description: 'Look back at your time, your conditions, and the habits you’re building.' },
   '/analytics': { eyebrow: 'THE BIGGER PICTURE', title: 'Make room for better habits.', description: 'Explore the patterns in your environment and your study sessions.' },
-  '/devices': { eyebrow: 'CONNECTED, THOUGHTFULLY', title: 'Meet your desk’s little helpers.', description: 'Two sensor nodes, one local gateway, and a connected view of your space.' },
+  '/devices': { eyebrow: 'CONNECTED, THOUGHTFULLY', title: 'Meet your desk’s little helpers.', description: 'The Smart Chair, the Pi’s desk sensors and camera, and a connected view of your space.' },
   '/settings': { eyebrow: 'MAKE IT YOUR OWN', title: 'A desk that works your way.', description: 'Tune the rules, reminders, and privacy choices for your study space.' },
 };
 

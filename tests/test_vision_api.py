@@ -184,12 +184,12 @@ class VisionApiTests(unittest.TestCase):
             self.assertEqual(state["sensors"]["posture"], "UNKNOWN")
             self.assertFalse(state["sensors"]["vision_available"])
 
-    def test_native_metadata_uses_gateway_source_in_hardware_mode(self):
+    def test_native_metadata_uses_hardware_camera_source_in_hardware_mode(self):
         with self.client("hardware") as (client, runtime, vision):
             client.post("/api/vision/start", json={})
             vision.emit(metadata(posture="LEAN_LEFT_RIGHT"))
             state = client.get("/api/state").json()
-            self.assertEqual(state["vision_source"], "gateway")
+            self.assertEqual(state["vision_source"], "hardware_camera")
             self.assertEqual(state["sensors"]["posture"], "LEAN_LEFT_RIGHT")
             self.assertEqual(client.post("/api/demo/vision-source", json={"source": "simulated"}).status_code, 409)
 

@@ -1,6 +1,7 @@
 """Small durable local time-series store; no cloud dependency."""
 
 import json
+import logging
 import sqlite3
 import threading
 from collections.abc import Mapping
@@ -8,6 +9,10 @@ from pathlib import Path
 from typing import cast
 
 from .models import EventRecord, JsonObject, SamplePoint, SessionRecord
+
+SCHEMA_VERSION = 1
+
+logger = logging.getLogger(__name__)
 
 
 class Store:
@@ -27,6 +32,32 @@ class Store:
                 CREATE TABLE IF NOT EXISTS events (id TEXT PRIMARY KEY, ts REAL NOT NULL, data TEXT NOT NULL);
                 CREATE INDEX IF NOT EXISTS events_ts ON events(ts);
             """)
+        self._migrate()
+
+    def _migrate(self) -> None:
+        """Upgrade older databases to SCHEMA_VERSION in one transaction; a fresh database runs no-op updates."""
+        with self.lock, self.connection:
+            version = cast(int, self.connection.execute("PRAGMA user_version").fetchone()[0])
+            if version > SCHEMA_VERSION:
+                logger.warning("Local database schema %d is newer than this backend's schema %d; leaving it untouched",
+                               version, SCHEMA_VERSION)
+            elif version == 0:
+                # Version 1 renamed the backend camera's vision source from the legacy "gateway" id.
+                # A fresh database has no rows, so it migrates silently.
+                has_rows = any(self.connection.execute(f"SELECT EXISTS(SELECT 1 FROM {table})").fetchone()[0]
+                               for table in ("samples", "sessions", "events"))
+                if has_rows:
+                    logger.info("Migrating local database to schema %d (renaming the hardware vision source)", SCHEMA_VERSION)
+                changed: dict[str, int] = {}
+                for table in ("samples", "sessions", "events"):
+                    cursor = self.connection.execute(f"UPDATE {table} SET data=json_set(data,'$.vision_source','hardware_camera') WHERE json_extract(data,'$.vision_source')='gateway'")
+                    changed[table] = cursor.rowcount
+                cursor = self.connection.execute("UPDATE sessions SET data=json_set(data,'$.end_reason','backend_restart') WHERE json_extract(data,'$.end_reason')='gateway_restart'")
+                changed["session_end_reasons"] = cursor.rowcount
+                self.connection.execute(f"PRAGMA user_version={SCHEMA_VERSION}")
+                if has_rows:
+                    logger.info("Migrated local database to schema %d: %s", SCHEMA_VERSION,
+                                " ".join(f"{name}={count}" for name, count in changed.items()))
 
     def settings(self) -> JsonObject:
         with self.lock:

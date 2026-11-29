@@ -94,7 +94,7 @@ class ChairBrokerTests(unittest.TestCase):
 
         async def scenario():
             with patch.dict(os.environ, env, clear=True):
-                adapter = ChairAdapter.from_env(engine, lambda point: None)
+                adapter = ChairAdapter.from_env(engine)
             await adapter.start()
             try:
                 await self._until(lambda: adapter.status == "connected", f"client not ready: {adapter.status}")

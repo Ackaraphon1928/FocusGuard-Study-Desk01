@@ -26,7 +26,7 @@ from .integrations import InfluxWriter, MqttBridge, SummaryService
 from .sinks import BuzzerSink, MqttEventSink
 from .storage import Store
 from .logging_config import configure_logging
-from .models import JsonObject, RuntimeState, TrackerState
+from .models import JsonObject, RuntimeState, SamplePoint, TrackerState
 from .vision.service import LocalVisionService, unavailable_metadata
 from .vision.input_mode import InputModeCoordinator
 
@@ -92,8 +92,10 @@ class Runtime:
         self.influx = InfluxWriter()
         self.summary = SummaryService(self.engine)
         # The Smart Chair is reached only through chair_mqtt.ChairClient.
-        self.chair = ChairAdapter.from_env(self.engine, self.influx.enqueue)
+        self.chair = ChairAdapter.from_env(self.engine)
         self.hardware = (hardware_factory or HardwareRuntime.from_env)()
+        # Every recorded sample reaches Influx once, whichever path stepped the engine.
+        self.engine.add_sample_listener(self._record_sample)
         self.engine.add_sink(MqttEventSink(self.mqtt))
         if self.hardware.buzzer is not None:
             self.engine.add_sink(BuzzerSink(self.hardware.buzzer))
@@ -110,6 +112,9 @@ class Runtime:
             self.vision = vision_factory(self._receive_vision_metadata)
         self.vision_input = InputModeCoordinator(self)
 
+    def _record_sample(self, point: SamplePoint) -> None:
+        self.influx.enqueue(point)
+
     def _receive_vision_metadata(self, metadata: JsonObject) -> None:
         """Native worker -> engine; obsolete workers cannot cross mode boundaries."""
         with self.engine.lock:
@@ -122,9 +127,7 @@ class Runtime:
                 self.engine.ingest_pc_vision(metadata, now)
             else:
                 self.engine.ingest_internal(VISION_SOURCE, metadata, now)
-            point = self.engine.step(now)
-            if point:
-                self.influx.enqueue(point)
+            self.engine.step(now)
 
     def start_vision(self, camera_index: int = 0, view: str = "front") -> JsonObject:
         if self.vision_input.active:
@@ -154,9 +157,7 @@ class Runtime:
                     self.engine.ingest_pc_vision(unavailable_metadata(), now)
                 else:
                     self.engine.ingest_internal(VISION_SOURCE, unavailable_metadata(), now)
-                point = self.engine.step(now)
-                if point:
-                    self.influx.enqueue(point)
+                self.engine.step(now)
         return self.vision.stop()
 
     async def process_events(self) -> None:
@@ -216,23 +217,25 @@ class Runtime:
             "vision_runtime": vision_runtime,
         }
 
+    async def tick(self) -> None:
+        """One runtime tick: feed the Pi sensors and chair, step, forward new events."""
+        await asyncio.to_thread(self.hardware.sync_mode, self.engine.mode)
+        self.hardware.pump(self.engine, time.time())
+        self.chair.tick(time.time())
+        self.engine.step(time.time())
+        await self.process_events()
+        self.tick_count += 1
+        if self.tick_count % 3600 == 0:
+            self.store.prune(time.time() - 30 * 86400)
+
     async def loop(self) -> None:
         while True:
             try:
-                await asyncio.to_thread(self.hardware.sync_mode, self.engine.mode)
-                self.hardware.pump(self.engine, time.time())
-                self.chair.tick(time.time())
-                point = self.engine.step(time.time())
-                if point:
-                    self.influx.enqueue(point)
-                await self.process_events()
-                self.tick_count += 1
-                if self.tick_count % 3600 == 0:
-                    self.store.prune(time.time() - 30 * 86400)
+                await self.tick()
                 self.last_error = None
             except Exception as exc:
                 self.last_error = type(exc).__name__
-                log.exception("Gateway tick failed; retrying next tick")
+                log.exception("Runtime tick failed; retrying next tick")
             await asyncio.sleep(.25)
 
 
@@ -251,9 +254,7 @@ def create_app(db_path: str | Path | None = None, mode: str | None = None, backg
         await runtime.chair.start()
         runtime.hardware.start()
         await asyncio.to_thread(runtime.hardware.sync_mode, runtime.engine.mode)
-        point = runtime.engine.step(time.time())
-        if point:
-            runtime.influx.enqueue(point)
+        runtime.engine.step(time.time())
         task = asyncio.create_task(runtime.loop()) if background else None
         try:
             if os.getenv("VISION_AUTOSTART", "false").lower() == "true":
