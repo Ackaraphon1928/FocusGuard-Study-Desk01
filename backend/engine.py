@@ -6,16 +6,16 @@ metadata; the same rules run in both simulator and hardware modes.
 
 from collections.abc import Mapping, Sequence
 from copy import deepcopy
-from datetime import datetime
 import math
 import threading
-from typing import Literal, TypedDict, Unpack
+from typing import TypedDict, Unpack
 import uuid
 
 from pydantic import ValidationError
 
 from ._narrow import json_object
 from .core.outputs import EventContext, OutputBus, SampleListener, effective_vision_input
+from .core.sources import IngestAck as IngestAck, SourceRegistry, numeric as numeric
 from .events import EventType
 from .models import (
     AUDIO_SOURCE as AUDIO_SOURCE,
@@ -32,11 +32,9 @@ from .models import (
     HealthState,
     JsonObject,
     Mode,
-    PostureLabel,
     PrivacyState,
     RuleStatus,
     SamplePoint,
-    Scalar,
     ScoreResult,
     SensorSnapshot,
     SessionRecord,
@@ -52,9 +50,6 @@ from .sinks import EventSink
 from .storage import Store
 from .study_score import POSTURE_POINTS, VERSION as SCORE_VERSION, calculate as study_score
 
-
-GYRO_FIELDS = frozenset(GYRO_AXES)
-POSTURE_LABELS: tuple[PostureLabel, ...] = ("GOOD", "SLOUCH", "LEAN_FORWARD", "LEAN_LEFT_RIGHT", "NO_PERSON", "UNKNOWN")
 
 # Every desk input enters the engine in-process: there are no desk MQTT topics
 # and no HTTP telemetry route. Each source (see models.SOURCES) is fed through
@@ -86,47 +81,8 @@ class Metrics(TypedDict):
     warning_counts: dict[str, int]
 
 
-class IngestAck(TypedDict):
-    accepted: bool
-    source: str
-    timestamp: str
-
-
 class SessionEnded(TypedDict):
     session: SessionRecord
-
-
-def numeric(value: object) -> bool:
-    return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
-
-
-def _float(data: Mapping[str, Scalar], key: str) -> float | None:
-    value = data.get(key)
-    return float(value) if isinstance(value, (int, float)) and not isinstance(value, bool) else None
-
-
-def _flag(data: Mapping[str, Scalar], key: str) -> bool | None:
-    value = data.get(key)
-    return value if isinstance(value, bool) else None
-
-
-def _posture(data: Mapping[str, Scalar]) -> PostureLabel:
-    value = data.get("posture")
-    for label in POSTURE_LABELS:
-        if value == label:
-            return label
-    return "UNKNOWN"
-
-
-def _occupied(data: Mapping[str, Scalar]) -> Literal[0, 1] | None:
-    value = data.get("occupied")
-    if isinstance(value, bool):
-        return None
-    return 1 if value == 1 else 0 if value == 0 else None
-
-
-def _new_metrics() -> Metrics:
-    return {"telemetry_messages": 0, "invalid_messages": 0, "clock_regressions": 0, "latencies_ms": [], "warning_counts": {}}
 
 
 class FocusGuardEngine:
@@ -150,7 +106,9 @@ class FocusGuardEngine:
         self.last_step = now
         self.last_sample: float | None = None
         self.observation_valid_until = now
-        self.sources: dict[str, SourceObservation] = {}
+        # Source ingest, freshness and the sensor snapshot; settings are read
+        # through a callable because patch_settings replaces them.
+        self.registry = SourceRegistry(lambda: self.settings)
         self.session: SessionRecord | None = None
         self.auto_suppressed = False
         self.occupancy = "EMPTY"
@@ -162,9 +120,20 @@ class FocusGuardEngine:
         self.actuators: dict[str, bool] = {"buzzer": False}
         self.sensors = self._empty_sensors()
         self.score = self._score()
-        self.metrics = _new_metrics()
-        self.last_error: str | None = None
+        self._clock_regressions = 0
+        self._warning_counts: dict[str, int] = {}
         self._recover_sessions(now)
+
+    @property
+    def sources(self) -> Mapping[str, SourceObservation]:
+        return self.registry.observations
+
+    @property
+    def metrics(self) -> Metrics:
+        source = self.registry.metrics
+        return {"telemetry_messages": source["telemetry_messages"], "invalid_messages": source["invalid_messages"],
+                "clock_regressions": self._clock_regressions, "latencies_ms": source["latencies_ms"],
+                "warning_counts": self._warning_counts}
 
     def _score(self) -> ScoreResult:
         return study_score(self.sensors, self.settings.weights, self.settings.quiet_dbfs)
@@ -215,87 +184,13 @@ class FocusGuardEngine:
         for this observation, so event-driven chair occupancy does not expire
         between heartbeats.
         """
-        return self._ingest_checked(source, payload, now, captured=captured, valid_until=valid_until)
+        with self.lock:
+            return self.registry.ingest(source, payload, now, captured=captured, valid_until=valid_until)
 
     def clear_internal(self, source: str) -> None:
         """Make a source unavailable now (for example, chair bridge offline)."""
-        if source not in SOURCES:
-            raise ValueError("Unknown source")
         with self.lock:
-            self.sources.pop(source, None)
-
-    def _ingest_checked(self, source: str, payload: object, now: float, captured: float | None = None,
-                        valid_until: float | None = None) -> IngestAck:
-        with self.lock:
-            try:
-                if source not in SOURCES:
-                    raise ValueError("Unknown telemetry source")
-                return self._ingest(source, payload, now, captured, valid_until)
-            except (ValueError, TypeError) as exc:
-                self.metrics["invalid_messages"] += 1
-                self.last_error = str(exc)
-                raise ValueError(str(exc)) from exc
-
-    def _expiry(self, source: SourceObservation) -> float:
-        if source.valid_until is not None:
-            return source.valid_until
-        return min(source.captured, source.seen) + self.settings.sensor_stale_seconds
-
-    def _fresh(self, source: SourceObservation | None, now: float) -> bool:
-        return source is not None and now <= self._expiry(source)
-
-    def _ingest(self, source: str, payload: object, now: float, captured_at: float | None = None,
-                valid_until: float | None = None) -> IngestAck:
-        raw = json_object(payload)
-        if raw is None:
-            raise ValueError("Telemetry must be a JSON object")
-        spec = SOURCES[source]
-        unexpected = set(raw) - set(spec.payload.model_fields)
-        if unexpected:
-            raise ValueError("Only derived sensor metadata is accepted; unsupported fields: " + ", ".join(sorted(unexpected)))
-        stamp = raw.get("timestamp")
-        if stamp is not None and not isinstance(stamp, str):
-            raise ValueError("timestamp must be an ISO 8601 string with a timezone")
-        try:
-            parsed = spec.payload.model_validate(raw)
-        except ValidationError as exc:
-            raise ValueError(describe(exc)) from exc
-        # Only the fields the sender named are kept; an explicit null stays null.
-        values: dict[str, Scalar] = {key: value for key, value in parsed.model_dump(exclude_unset=True).items() if key in spec.fields}
-        if not values:
-            raise ValueError("Telemetry contains no sensor metadata")
-        captured = now
-        if captured_at is not None:
-            if not numeric(captured_at) or captured_at > now + 30:
-                raise ValueError("Internal observation time must be finite and not in the future")
-            captured = float(captured_at)
-        if valid_until is not None and not numeric(valid_until):
-            raise ValueError("valid_until must be finite")
-        if stamp is not None:
-            try:
-                moment = datetime.fromisoformat(stamp.replace("Z", "+00:00"))
-                if moment.tzinfo is None:
-                    raise ValueError()
-                captured = moment.timestamp()
-            except (ValueError, TypeError):
-                raise ValueError("timestamp must be an ISO 8601 string with a timezone")
-            if captured > now + 30:
-                raise ValueError("Telemetry timestamp is too far in the future")
-            self.metrics["latencies_ms"].append(max(0.0, (now - captured) * 1000))
-            self.metrics["latencies_ms"] = self.metrics["latencies_ms"][-1000:]
-        previous = self.sources.get(source)
-        if previous and captured < previous.captured:
-            raise ValueError("Out-of-order telemetry rejected")
-        # Payloads are snapshots. Omitted fields become unknown instead of leaving
-        # an old numeric reading artificially fresh after a sensor fails.
-        sensor_data = {key: value for key, value in values.items() if key in spec.sensor_fields}
-        if not sensor_data:
-            raise ValueError("Telemetry contains no sensor metadata")
-        self.sources[source] = SourceObservation(
-            data=sensor_data, seen=now, captured=captured, valid_until=valid_until,
-            diagnostics={key: value for key, value in values.items() if key in spec.diagnostic_fields})
-        self.metrics["telemetry_messages"] += 1
-        return {"accepted": True, "source": source, "timestamp": iso(now)}
+            self.registry.clear(source)
 
     def patch_settings(self, changes: JsonObject, now: float) -> Settings:
         with self.lock:
@@ -342,7 +237,7 @@ class FocusGuardEngine:
             if self.session:
                 self._end_session(now, "vision_source_changed")
             self.vision_source = source
-            self.sources.pop(VISION_SOURCE, None)
+            self.registry.clear(VISION_SOURCE)
             self.condition_since.clear()
             self.last_warning.clear()
             self.outputs.buzzer.reset()
@@ -373,7 +268,7 @@ class FocusGuardEngine:
                 self.step(now)
                 if self.session:
                     self._end_session(now, "vision_input_changed")
-                self.sources.pop(VISION_SOURCE, None)
+                self.registry.clear(VISION_SOURCE)
                 self.condition_since.clear()
                 self.last_warning.clear()
                 self.outputs.buzzer.reset()
@@ -400,17 +295,6 @@ class FocusGuardEngine:
                 raise ValueError("PC camera metadata requires person_detected, posture, confidence, fps and vision_available")
             return self.ingest_internal(VISION_SOURCE, raw, now)
 
-    def _pc_camera_present(self, now: float) -> bool:
-        source = self.sources.get(VISION_SOURCE)
-        if not source:
-            return False
-        stale = self.settings.sensor_stale_seconds
-        data = source.data
-        return (now - source.seen <= stale and now - source.captured <= stale
-                and data.get("vision_available") is True and data.get("person_detected") is True
-                and (_float(data, "confidence") or 0) >= self.settings.confidence_min
-                and not source.diagnostics.get("ambiguous_people"))
-
     def set_mode(self, mode: str, now: float) -> EngineState:
         with self.lock:
             if mode not in ("demo", "hardware"):
@@ -423,7 +307,7 @@ class FocusGuardEngine:
             self.vision_source = "simulated" if mode == "demo" else "hardware_camera"
             self.vision_input = "python_backend"
             self.scenario = "normal"
-            self.sources.clear()
+            self.registry.clear_all()
             self.condition_since.clear()
             self.last_warning.clear()
             self.sensors = self._empty_sensors()
@@ -431,7 +315,9 @@ class FocusGuardEngine:
             self.occupancy = "EMPTY"
             self.absent_since = None
             self.auto_suppressed = False
-            self.metrics = _new_metrics()
+            self.registry.reset_metrics()
+            self._clock_regressions = 0
+            self._warning_counts = {}
             self.actuators["buzzer"] = False
             self.event(EventType.MODE_CHANGED, f"Switched to {mode} mode.", now)
             self.step(now)
@@ -474,56 +360,11 @@ class FocusGuardEngine:
             # Other desk measurements remain simulated.
             # Synthetic occupancy must follow the real camera instead of the
             # always-occupied simulator bypassing normal presence fusion.
-            detected = self._pc_camera_present(now)
+            detected = self.registry.pc_camera_present(now)
             source_data.pop(VISION_SOURCE)
             source_data[CHAIR_SOURCE].update(occupied=1 if detected else None)
         for source, data in source_data.items():
-            self._ingest_checked(source, data, now)
-
-    def _refresh_sensors(self, now: float) -> None:
-        fresh = {name: source.data for name, source in self.sources.items() if self._fresh(source, now)}
-        merged: dict[str, Scalar] = {"posture": "UNKNOWN", "vision_available": False}
-        for data in fresh.values():
-            merged.update({key: value for key, value in data.items() if key not in GYRO_FIELDS})
-        if VISION_SOURCE in fresh and "vision_available" not in fresh[VISION_SOURCE]:
-            merged["vision_available"] = True
-        sensors: SensorSnapshot = {
-            "person_detected": _flag(merged, "person_detected"), "posture": _posture(merged),
-            "confidence": _float(merged, "confidence"), "fps": _float(merged, "fps"),
-            "vision_available": _flag(merged, "vision_available"), "lux_estimate": _float(merged, "lux_estimate"),
-            "temperature_c": _float(merged, "temperature_c"), "humidity_percent": _float(merged, "humidity_percent"),
-            "noise_dbfs": _float(merged, "noise_dbfs"), "occupied": _occupied(merged),
-            "gyro_x": None, "gyro_y": None, "gyro_z": None,
-        }
-        # Movement is context only while the chair reports itself occupied; a
-        # partial triad is unavailable rather than padded with zeros.
-        movement = fresh.get(CHAIR_MOVEMENT_SOURCE, {})
-        gyro_x, gyro_y, gyro_z = (_float(movement, axis) for axis in GYRO_AXES)
-        if sensors["occupied"] == 1 and gyro_x is not None and gyro_y is not None and gyro_z is not None:
-            sensors["gyro_x"], sensors["gyro_y"], sensors["gyro_z"] = gyro_x, gyro_y, gyro_z
-        if not sensors["vision_available"]:
-            sensors["posture"] = "UNKNOWN"
-            sensors["person_detected"] = None
-            sensors["confidence"] = None
-            sensors["fps"] = None
-            sensors["lux_estimate"] = None
-        elif sensors["posture"] != "UNKNOWN":
-            no_person = sensors["posture"] == "NO_PERSON" and sensors["person_detected"] is False
-            reliable_pose = (sensors["posture"] in POSTURE_POINTS and sensors["person_detected"] is True
-                             and (sensors["confidence"] or 0) >= self.settings.confidence_min)
-            if not (no_person or reliable_pose):
-                sensors["posture"] = "UNKNOWN"
-        vision = self.sources.get(VISION_SOURCE)
-        diagnostics = vision.diagnostics if vision else {}
-        if diagnostics.get("ambiguous_people") or diagnostics.get("camera_moving"):
-            # A moving camera (pan tracking) or several people cannot give a
-            # trustworthy pose.
-            sensors["posture"] = "UNKNOWN"
-        if self.vision_source == "pc_camera" and not self._pc_camera_present(now):
-            # Also applies when the environmental simulator is paused by the
-            # network-offline scenario. Old synthetic votes cannot outlive pose.
-            sensors["occupied"] = 0 if sensors["posture"] == "NO_PERSON" else None
-        self.sensors = sensors
+            self.registry.ingest(source, data, now)
 
     def _noisy(self) -> bool:
         return is_noisy(self.sensors, self.settings)
@@ -535,7 +376,7 @@ class FocusGuardEngine:
         # Without chair occupancy, presence rests on one confident, fresh camera
         # person (there is no PIR). Stale vision is already cleared above, and a
         # frame with several people cannot tell whose desk it is.
-        vision = self.sources.get(VISION_SOURCE)
+        vision = self.registry.vision()
         if vision and vision.diagnostics.get("ambiguous_people"):
             return False
         return s["person_detected"] is True and (s["confidence"] or 0) >= self.settings.confidence_min
@@ -672,7 +513,7 @@ class FocusGuardEngine:
         if beep:
             self.outputs.buzzer.pulse(now)
         self.event(key, rule.message, now, "warning", session_id=self.session["id"] if self.session else None, beep=beep)
-        self.metrics["warning_counts"][key] = self.metrics["warning_counts"].get(key, 0) + 1
+        self._warning_counts[key] = self._warning_counts.get(key, 0) + 1
         if self.session and rule.session_counter is not None:
             self.session[rule.session_counter] += 1
         return True
@@ -686,7 +527,7 @@ class FocusGuardEngine:
         """Process one tick at UTC epoch seconds; safe to call with an injected clock."""
         with self.lock:
             if now < self.last_step:
-                self.metrics["clock_regressions"] += 1
+                self._clock_regressions += 1
                 raise ValueError("Engine clock must not move backwards")
             settings = self.settings
             dt = now - self.last_step
@@ -705,11 +546,10 @@ class FocusGuardEngine:
                 # Injected telemetry may name any source (simulator and tests);
                 # adapters use ingest_internal().
                 for source, payload in telemetry.items():
-                    self._ingest_checked(source, payload, now)
+                    self.registry.ingest(source, payload, now)
             previous_vision = self.sensors["vision_available"]
-            self._refresh_sensors(now)
-            expiries = [self._expiry(source) for source in self.sources.values() if self._fresh(source, now)]
-            self.observation_valid_until = min(expiries) if expiries else now
+            self.sensors = self.registry.snapshot(now, pc_camera=self.vision_source == "pc_camera")
+            self.observation_valid_until = self.registry.valid_until(now)
             self.present = self._fuse_presence()
             if self.present:
                 self.occupancy = "USER_PRESENT"
@@ -780,9 +620,9 @@ class FocusGuardEngine:
             for source_id, spec in SOURCES.items():
                 if source_id == CHAIR_MOVEMENT_SOURCE:
                     continue  # Same physical chair; its status follows occupancy below.
-                observation = self.sources.get(source_id)
+                observation = self.registry.observations.get(source_id)
                 is_vision = spec.device_id == "vision"
-                available = self._fresh(observation, now) and (not is_vision or bool(self.sensors["vision_available"]))
+                available = self.registry.fresh(observation, now) and (not is_vision or bool(self.sensors["vision_available"]))
                 name = spec.name
                 if is_vision and self.vision_source == "pc_camera":
                     name = "PC browser camera · Python MediaPipe" if self.vision_input == "pc_camera" else "Backend camera · Python MediaPipe"
@@ -801,7 +641,7 @@ class FocusGuardEngine:
                 session["break_due_in_seconds"] = max(0, effective - session["continuous_sitting_seconds"])
                 session["break_interval_effective_seconds"] = effective
                 session["eye_break_due_in_seconds"] = max(0, settings.eye_break_interval_minutes * 60 - session["screen_seconds"])
-            vision = self.sources.get(VISION_SOURCE)
+            vision = self.registry.vision()
             pc_input = self.vision_source == "pc_camera" and self.vision_input == "pc_camera"
             privacy: PrivacyState = {
                 "video_upload": pc_input, "camera_frame_transport": "browser_to_python" if pc_input else "backend_local",
