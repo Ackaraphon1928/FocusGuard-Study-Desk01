@@ -15,6 +15,7 @@ from pydantic import ValidationError
 
 from ._narrow import json_object
 from .core.outputs import EventContext, OutputBus, SampleListener, effective_vision_input
+from .core.presence import Occupancy, PresenceTracker, fuse_presence
 from .core.sources import IngestAck as IngestAck, SourceRegistry, numeric as numeric
 from .events import EventType
 from .models import (
@@ -111,9 +112,8 @@ class FocusGuardEngine:
         self.registry = SourceRegistry(lambda: self.settings)
         self.session: SessionRecord | None = None
         self.auto_suppressed = False
-        self.occupancy = "EMPTY"
-        self.present = False
-        self.absent_since: float | None = None
+        # Presence fusion result, the occupancy label and the absence start.
+        self.presence = PresenceTracker()
         self.condition_since: dict[str, float] = {}
         self.last_warning: dict[str, float] = {}
         self.rules: list[RuleStatus] = []
@@ -127,6 +127,14 @@ class FocusGuardEngine:
     @property
     def sources(self) -> Mapping[str, SourceObservation]:
         return self.registry.observations
+
+    @property
+    def present(self) -> bool:
+        return self.presence.present
+
+    @property
+    def occupancy(self) -> Occupancy:
+        return self.presence.occupancy
 
     @property
     def metrics(self) -> Metrics:
@@ -241,9 +249,7 @@ class FocusGuardEngine:
             self.condition_since.clear()
             self.last_warning.clear()
             self.outputs.buzzer.reset()
-            self.present = False
-            self.occupancy = "EMPTY"
-            self.absent_since = None
+            self.presence.reset()
             self.auto_suppressed = False
             if source == "pc_camera" and self.scenario not in PC_CAMERA_SCENARIOS:
                 self.scenario = "normal"
@@ -272,9 +278,7 @@ class FocusGuardEngine:
                 self.condition_since.clear()
                 self.last_warning.clear()
                 self.outputs.buzzer.reset()
-                self.present = False
-                self.occupancy = "EMPTY"
-                self.absent_since = None
+                self.presence.reset()
                 self.auto_suppressed = False
                 self.last_sample = None
             self.vision_input = mode
@@ -311,9 +315,7 @@ class FocusGuardEngine:
             self.condition_since.clear()
             self.last_warning.clear()
             self.sensors = self._empty_sensors()
-            self.present = False
-            self.occupancy = "EMPTY"
-            self.absent_since = None
+            self.presence.reset()
             self.auto_suppressed = False
             self.registry.reset_metrics()
             self._clock_regressions = 0
@@ -368,18 +370,6 @@ class FocusGuardEngine:
 
     def _noisy(self) -> bool:
         return is_noisy(self.sensors, self.settings)
-
-    def _fuse_presence(self) -> bool:
-        s = self.sensors
-        if s["occupied"] is not None:
-            return s["occupied"] == 1
-        # Without chair occupancy, presence rests on one confident, fresh camera
-        # person (there is no PIR). Stale vision is already cleared above, and a
-        # frame with several people cannot tell whose desk it is.
-        vision = self.registry.vision()
-        if vision and vision.diagnostics.get("ambiguous_people"):
-            return False
-        return s["person_detected"] is True and (s["confidence"] or 0) >= self.settings.confidence_min
 
     def _start_session(self, now: float) -> None:
         self.session = {
@@ -550,10 +540,9 @@ class FocusGuardEngine:
             previous_vision = self.sensors["vision_available"]
             self.sensors = self.registry.snapshot(now, pc_camera=self.vision_source == "pc_camera")
             self.observation_valid_until = self.registry.valid_until(now)
-            self.present = self._fuse_presence()
+            self.presence.update(now, fuse_presence(self.sensors, self.registry.vision(), settings),
+                                 has_session=self.session is not None)
             if self.present:
-                self.occupancy = "USER_PRESENT"
-                self.absent_since = None
                 if settings.auto_session and not self.session and not self.auto_suppressed:
                     self._start_session(now)
                 if self.session and self.session["state"] == "PAUSED" and self.session["pause_reason"] == "away":
@@ -561,16 +550,15 @@ class FocusGuardEngine:
                     self.session["pause_reason"] = None
                     self.event(EventType.SESSION_RESUMED, "Welcome back. Session resumed automatically.", now)
             else:
-                self.absent_since = now if self.absent_since is None else self.absent_since
-                self.occupancy = "TEMPORARILY_AWAY" if self.session else "EMPTY"
-                if self.session and self.session["state"] == "ACTIVE" and now - self.absent_since >= settings.occupancy_pause_seconds:
+                absent_for = self.presence.absent_for(now)
+                if self.session and self.session["state"] == "ACTIVE" and absent_for >= settings.occupancy_pause_seconds:
                     self.session["state"] = "PAUSED"
                     self.session["pause_reason"] = "away"
                     self.event(EventType.SESSION_PAUSED, "Desk unoccupied. Session paused automatically.", now)
-                if self.session and now - self.absent_since >= settings.occupancy_end_minutes * 60:
+                if self.session and absent_for >= settings.occupancy_end_minutes * 60:
                     self._end_session(now, "absence_timeout")
-                    self.occupancy = "EMPTY"
-                if now - self.absent_since >= settings.break_duration_seconds and self.session:
+                    self.presence.session_closed()
+                if absent_for >= settings.break_duration_seconds and self.session:
                     self.session["continuous_sitting_seconds"] = 0.0
                     self.session["screen_seconds"] = 0.0
                 self.auto_suppressed = False
