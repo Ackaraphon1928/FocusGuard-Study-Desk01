@@ -1,6 +1,14 @@
-import type { DeskState, HistoryPoint, Metrics } from '../lib/types';
+import type { ChairSnapshot, DeskState, HistoryPoint, Metrics } from '../lib/types';
 
 // Deterministic synthetic fixtures for React interaction tests only.
+
+/** The Smart Chair adapter as `backend/chair.py` reports it when CHAIR_ENABLED is off. */
+export const chairFixture: ChairSnapshot = {
+  status: 'disabled', bridge_online: null, last_fact: null, battery_mv: null, health_flags: null, occupancy_valid_until: null,
+  error: null, hint: null, connecting_since: null,
+  facts: 0, ignored_facts: 0, movement_batches: 0, movement_batches_lost: 0, command_errors: 0,
+};
+
 export const deskFixture = {
   "mode": "demo",
   "vision_source": "simulated",
@@ -202,6 +210,7 @@ export const deskFixture = {
     "vision": "online",
     "chair": "disabled"
   },
+  "chair": chairFixture,
   "hardware": {
     "profile": "none",
     "parts": {

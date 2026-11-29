@@ -14,7 +14,7 @@ function healthLabel(value: unknown): string {
   return typeof value === 'string' && value ? humanize(value) : 'Not configured';
 }
 
-interface DeviceDefinition { id: string; title: string; subtitle: string; Icon: typeof Radio; topic?: string; transport: string; primary: string; secondary: string; extra?: string[] }
+interface DeviceDefinition { id: string; title: string; subtitle: string; Icon: typeof Radio; topic?: string; transport: string; primary: string; secondary: string; extra?: [string, string][] }
 
 export function DevicesPage() {
   const desk = useDesk();
@@ -29,13 +29,21 @@ export function DevicesPage() {
   const lux = sensors.lux_estimate;
   const trackingEnabled = state.hardware.tracking.enabled;
   const trackerState = state.vision_runtime?.trackerState ?? null;
+  // Why the chair link is down (hardware mode only): the adapter status plus its error and configuration hint.
+  const chair = mode === 'hardware' ? state.chair : undefined;
+  const chairLines: [string, string][] = [];
+  if (chair && chair.status !== 'connected') {
+    chairLines.push(['Connection', humanize(chair.status)]);
+    if (chair.error) chairLines.push(['Error', chair.error]);
+    if (chair.hint) chairLines.push(['Hint', chair.hint]);
+  }
   const trackerLine = !trackingEnabled ? 'Tracking disabled' : trackerState == null ? 'Tracker state unavailable' : `Tracker: ${humanize(trackerState)}${state.vision_runtime?.cameraMoving ? ' · camera moving' : ''}`;
-  const definitions = [
+  const definitions: DeviceDefinition[] = [
     // The Smart Chair is reached through the chair_mqtt library, never a FocusGuard MQTT topic.
-    { id: 'chair', title: 'Smart Chair', subtitle: 'ESP32-C3 · seat contact + MPU6050 · via chair_mqtt', Icon: Radio, topic: 'chair_mqtt · ChairClient', transport: 'chair_mqtt library', primary: occupancyReading === 'Unknown' ? 'Unavailable' : occupancyReading, secondary: rotation == null ? 'Chair movement unavailable' : `Chair rotation ${formatNumber(rotation, 1)} °/s` },
+    { id: 'chair', title: 'Smart Chair', subtitle: 'ESP32-C3 · seat contact + MPU6050 · via chair_mqtt', Icon: Radio, topic: 'chair_mqtt · ChairClient', transport: 'chair_mqtt library', primary: occupancyReading === 'Unknown' ? 'Unavailable' : occupancyReading, secondary: rotation == null ? 'Chair movement unavailable' : `Chair rotation ${formatNumber(rotation, 1)} °/s`, extra: chairLines },
     { id: 'dht11', title: 'Pi DHT11', subtitle: 'Raspberry Pi · temperature + humidity', Icon: Thermometer, transport: 'Raspberry Pi · local', primary: sensors.temperature_c == null && sensors.humidity_percent == null ? 'Unavailable' : [sensors.temperature_c == null ? 'Temperature unavailable' : `${formatNumber(sensors.temperature_c, 1)} °C`, sensors.humidity_percent == null ? 'Humidity unavailable' : `${formatNumber(sensors.humidity_percent)}% RH`].join(' · '), secondary: 'Temperature and humidity' },
     { id: 'microphone', title: 'Pi I2S microphone', subtitle: 'Raspberry Pi · level only, no recording', Icon: Mic, transport: 'Raspberry Pi · local', primary: sensors.noise_dbfs == null ? 'Unavailable' : `${formatNumber(sensors.noise_dbfs, 1)} dBFS`, secondary: sensors.noise_dbfs == null ? 'Sound level unavailable' : 'Uncalibrated level, not dB SPL' },
-    { id: 'vision', title: 'Local vision', subtitle: pcCamera ? 'PC webcam · Python + MediaPipe' : state.hardware.profile === 'pi' ? 'Camera · Picamera2 + MediaPipe' : 'Camera · OpenCV + MediaPipe', Icon: Camera, transport: 'Local Python pipeline', primary: postureLabel(sensors.posture), secondary: `${formatNumber(sensors.confidence == null ? null : sensors.confidence * 100)}% landmark confidence · ${formatNumber(sensors.fps, 1)} FPS`, extra: [lux == null ? 'Light estimate unavailable' : `Light (estimate) ${formatNumber(lux, 0)} lux`, trackerLine] },
+    { id: 'vision', title: 'Local vision', subtitle: pcCamera ? 'PC webcam · Python + MediaPipe' : state.hardware.profile === 'pi' ? 'Camera · Picamera2 + MediaPipe' : 'Camera · OpenCV + MediaPipe', Icon: Camera, transport: 'Local Python pipeline', primary: postureLabel(sensors.posture), secondary: `${formatNumber(sensors.confidence == null ? null : sensors.confidence * 100)}% landmark confidence · ${formatNumber(sensors.fps, 1)} FPS`, extra: [['Light', lux == null ? 'Light estimate unavailable' : `Light (estimate) ${formatNumber(lux, 0)} lux`], ['Tracking', trackerLine]] },
   ];
   const parts = [
     { id: 'servo', title: 'Pan servo', subtitle: 'Raspberry Pi · camera pan', Icon: Move },
@@ -70,7 +78,7 @@ export function DevicesPage() {
       return <Card key={id} className="min-w-0 p-5 sm:p-6">
         <div className="flex flex-wrap items-center gap-3"><div className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#f0f3e9] text-[#819866]"><Icon size={22} /></div><div className="min-w-0 flex-1"><h3 className="font-semibold text-stone-800">{title}</h3><p className="mt-1 text-xs text-stone-500">{subtitle}</p></div><Badge tone={online ? 'good' : 'muted'}>{connected}</Badge></div>
         <dl className="my-6 grid gap-x-6 gap-y-5 sm:grid-cols-2">{[
-          ['Latest reading', primary], ['Derived state', secondary], ...(extra ?? []).map((line): [string, string] => [line.startsWith('Light') ? 'Light' : 'Tracking', line]), ['Last received', lastSeen ? formatTime(lastSeen) : pcVision ? 'No camera metadata yet' : mode === 'demo' ? 'Live simulation' : 'No packets yet'], ['Transport', pcVision ? 'Python pipeline · derived metadata' : mode === 'demo' ? 'Internal simulator' : transport],
+          ['Latest reading', primary], ['Derived state', secondary], ...(extra ?? []), ['Last received', lastSeen ? formatTime(lastSeen) : pcVision ? 'No camera metadata yet' : mode === 'demo' ? 'Live simulation' : 'No packets yet'], ['Transport', pcVision ? 'Python pipeline · derived metadata' : mode === 'demo' ? 'Internal simulator' : transport],
         ].map(([label, value]) => <div key={label}><dt className="text-xs text-stone-400">{label}</dt><dd className="mt-1.5 break-words text-sm font-medium text-stone-600">{value}</dd></div>)}</dl>
         {(pcVision || topic) && <code className="block overflow-x-auto rounded-xl bg-[#f5f6f0] px-3 py-3 text-xs text-[#82916d]">{pcVision ? '/api/vision/status' : topic}</code>}
       </Card>;

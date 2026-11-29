@@ -3,7 +3,7 @@ import { cleanup, render, screen, waitFor, within } from '@testing-library/react
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { DeskState } from '../lib/types';
-import { makeDesk } from '../test/fixtures';
+import { chairFixture, makeDesk } from '../test/fixtures';
 import { ToastProvider } from '../components/ToastProvider';
 import { DevicesPage } from './DevicesPage';
 
@@ -113,5 +113,31 @@ describe('devices and network', () => {
     expect(screen.getByText('chair_mqtt library')).toBeInTheDocument();
     expect(screen.queryByText('focusguard/nodeA/user')).not.toBeInTheDocument();
     expect(screen.getAllByText('No packets yet')).toHaveLength(4);
+  });
+
+  it('chair card shows the hint and error when unreachable', async () => {
+    const base = stateFixture();
+    const hint = 'Port 1883 is plain MQTT; set CHAIR_MQTT_PLAINTEXT=true for a loopback broker or use the TLS port 8883.';
+    const state: DeskState = {
+      ...base, mode: 'hardware', vision_source: 'hardware_camera',
+      health: { ...base.health, chair: 'unreachable' },
+      chair: { ...chairFixture, status: 'unreachable', error: 'timed out', hint, connecting_since: 1000 },
+    };
+    vi.stubGlobal('fetch', vi.fn(async () => Response.json(state)));
+    mountPage();
+    const chair = within((await screen.findByRole('heading', { name: 'Smart Chair' })).parentElement!.parentElement!.parentElement!);
+    expect(chair.getByText('Unreachable')).toBeInTheDocument();
+    expect(chair.getByText(hint)).toBeInTheDocument();
+    expect(chair.getByText('timed out')).toBeInTheDocument();
+  });
+
+  it('chair card adds no link lines once the chair is connected', async () => {
+    const base = stateFixture();
+    const state: DeskState = { ...base, mode: 'hardware', chair: { ...chairFixture, status: 'connected', hint: 'stale hint' } };
+    vi.stubGlobal('fetch', vi.fn(async () => Response.json(state)));
+    mountPage();
+    const chair = within((await screen.findByRole('heading', { name: 'Smart Chair' })).parentElement!.parentElement!.parentElement!);
+    expect(chair.queryByText('stale hint')).not.toBeInTheDocument();
+    expect(chair.queryByText('Connection')).not.toBeInTheDocument();
   });
 });
