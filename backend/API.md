@@ -236,7 +236,7 @@ model provenance and PC/Pi limitations.
 Active snapshots also expose break and eye-break countdowns.
 `hardware.parts.*.status` is `ok`, `stand_in` (a logging stand-in replaces the real device, for example on a laptop), `unavailable` (it failed to start; `error` says why) or `disabled` (`HARDWARE_PROFILE=none` or hardware mode off). `hardware.profile` is `pi`, `laptop`, `none` or the unresolved value when the layer failed to import. The simulator state has no `actuator_ack` and devices carry no `topic`. `vision_runtime.trackerState` is `IDLE`, `TRACKING`, `SETTLING`, `CENTERED`, `LOST` or null, and `cameraMoving` is true while the pan servo moves; posture is `UNKNOWN` and `lux_estimate` is null then. `lux_estimate` is a camera-based estimate (0–100000, display only, null on the OpenCV camera) and is never a sensor reading.
 
-`vision_source` is `simulated`, `pc_camera` or `hardware_camera` (the backend's own hardware camera; older builds called it `gateway`, and opening an older SQLite database migrates stored samples, sessions and events to `hardware_camera` once, along with the session `end_reason` `gateway_restart` → `backend_restart`); `vision_last_seen` is
+`vision_source` is `simulated`, `pc_camera` or `hardware_camera` (the backend's own hardware camera; older builds called it `gateway`, and opening an older SQLite database migrates stored samples, sessions and events to `hardware_camera` once (SQLite `PRAGMA user_version` 0 → 1; Influx is not migrated, see below), along with the session `end_reason` `gateway_restart` → `backend_restart`); `vision_last_seen` is
 the latest vision receipt timestamp or null. Vision device entries also expose
 `source`, and their `simulated` flag is false for a PC camera. Metrics report the
 current `vision_source` and measured camera FPS separately from synthetic inputs. `/api/state` also contains `vision_runtime` with camera status, actual delegate, camera index, view and preview-enabled state.
@@ -343,7 +343,16 @@ shown only while the chair reports occupied). The adapter feeds them through
 occupancy stays valid for `2 × heartbeat + 60 s` rather than `sensor_stale_seconds`,
 and clears them with `engine.clear_internal(source)` when the bridge or broker is
 lost. `health.chair` reports the client status and `chair` in `/api/state` holds
-the latest fact, battery and health flags as reported, and fact counters. The former
+the latest fact, battery and health flags as reported, and fact counters.
+The status is `disabled`, `misconfigured`, `starting`, `connecting`, `connected`,
+`bridge_offline`, `unreachable` or `error`; `unreachable` means the client has been
+`connecting` for 30 s (`CONNECT_TIMEOUT_S`, as of the last runtime tick). `chair` also
+carries `error` (the client's or adapter's error text, or null), `hint` (a fixed
+configuration hint, or null, for example when `CHAIR_MQTT_PLAINTEXT` disagrees with
+port 1883 or 8883; it never contains credentials) and `connecting_since` (epoch
+seconds when the current connecting period began, or null). `chair-mqtt` 1.2.0 does
+not report a failed TLS connect, so a TLS mismatch shows as `unreachable` plus the hint
+rather than as a specific error. The former
 `focusguard/nodeA/user` topic is removed and rejected.
 
 Missing readings stay `null`, never 0. Raw video and speech are never accepted, persisted, forwarded to Influx, or included in the AI request.

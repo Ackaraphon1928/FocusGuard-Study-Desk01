@@ -435,7 +435,7 @@ from it.
 - On the Pi, the backend in hardware mode shows DHT11, mic, camera/tracker and
   buzzer as live sources. The P1 bench numbers are referenced, not restated.
 
-## 7. P3 — full engine split (future)
+## 7. P3 — full engine split (done)
 
 After P2 merges and before the cloud tier needs a stable event stream, split
 `FocusGuardEngine` (≈770 lines) into:
@@ -450,6 +450,36 @@ After P2 merges and before the cloud tier needs a stable event stream, split
 `FocusGuardEngine.step()` would only run these in order. Do the split one piece
 at a time, each with its own tests, keeping the public `state()` and API
 responses unchanged.
+
+### 7.1 Outcome (2026-11-29, branch `refactor/engine-p3`)
+
+Done, as planned in `docs/superpowers/plans/2026-11-29-p3-engine-split.md`.
+`FocusGuardEngine` is a façade that owns the lock, mode, vision source and
+simulator. The components are `SourceRegistry` (`backend/core/sources.py`),
+`fuse_presence` plus `PresenceTracker` (`backend/core/presence.py`, the
+`PresenceFusion` box), `SessionTracker` (`backend/core/session.py`), `RuleEngine`
+(`backend/rules.py`), the `study_score` function as the Scorer, and `OutputBus`
+(`backend/core/outputs.py`, with Influx as a sample listener). A golden
+characterization test (`tests/test_engine_golden.py`) pinned the behaviour
+through the split. `docs/ARCHITECTURE.md` lists the `step()` order.
+
+The user lifted the "keep `state()` and the API unchanged" rule on 2026-11-29.
+The only API changes are these four:
+
+1. `vision_source` `gateway` → `hardware_camera` (a one-time SQLite migration
+   renames stored rows; Influx points keep `gateway`).
+2. Session `end_reason` `gateway_restart` → `backend_restart`.
+3. The chair snapshot gains `error`, `hint` and `connecting_since`.
+4. The chair status gains `unreachable` (30 s of connecting).
+
+Known follow-ups, not done in P3:
+
+- `chair-mqtt` 1.2.0 does not report a failed TLS connect, so the Devices card
+  can show only `unreachable` and a configuration hint. A release that exposes
+  the connect failure belongs in the `chair/` repository.
+- A saved calibration whose `upperBody` lacks `faceReference` raises `KeyError`
+  instead of `ValueError` (`backend/vision/posture.py` `load_calibration`). The
+  split preserved this behaviour.
 
 ## 8. Calls made by Claude (check these)
 
