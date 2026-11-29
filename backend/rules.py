@@ -99,7 +99,12 @@ class Firing:
 
 
 class RuleEngine:
-    """Debounce and cooldown for each warning rule, its dashboard status and its counts."""
+    """Debounce and cooldown for each warning rule, its dashboard status and its counts.
+
+    ``evaluate()`` checks every rule before the engine emits anything, so a rule's
+    condition must not depend on an earlier firing in the same step. A firing's
+    cooldown and count are recorded before its event is emitted.
+    """
 
     def __init__(self, rules: Sequence[WarningRule] = WARNING_RULES) -> None:
         self.rules = tuple(rules)

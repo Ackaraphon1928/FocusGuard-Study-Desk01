@@ -56,7 +56,7 @@ class UpperBody(TypedDict):
     """Upper-body geometry, live (``_upper_geometry``) or as a baseline median.
 
     A live frame always has the level ratios; a baseline (or a saved v1 profile)
-    may lack them, so they are optional values here.
+    may lack them, so they are nullable values here (the keys are always present).
     """
 
     shoulderSpanRatio: float

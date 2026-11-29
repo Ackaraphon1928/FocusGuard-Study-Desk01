@@ -1,4 +1,4 @@
-"""Canonical posture rules shared by the PC backend and Raspberry Pi gateway.
+"""Canonical posture rules for the backend's local camera, on a PC or on the Raspberry Pi.
 
 Python port of the accepted, personally calibrated webcam rules. Landmark
 confidence describes detection reliability, never clinical accuracy. This

@@ -216,6 +216,13 @@ class ChairAdapterTests(unittest.TestCase):
         self.assertEqual(misconfigured.snapshot()["error"], "missing CHAIR_NODE_ID")
         self.assertIsNone(misconfigured.snapshot()["hint"])
 
+    def test_snapshot_error_shows_only_a_capped_first_line(self):
+        adapter = ChairAdapter(self.engine, self.client)
+        self.client.error = "connection refused\nTraceback (most recent call last):\n  File ..."
+        self.assertEqual(adapter.snapshot()["error"], "connection refused")
+        self.client.error = "x" * 250 + "\nsecond line"
+        self.assertEqual(adapter.snapshot()["error"], "x" * 200 + "\u2026")
+
     def test_demo_mode_keeps_the_simulator_and_hardware_mode_resyncs(self):
         self.engine.set_mode("demo", time.time())
         self.run_async(self.adapter.handle_event(event(seat(1, "VACATED", False), int(time.time() * 1000)), None))

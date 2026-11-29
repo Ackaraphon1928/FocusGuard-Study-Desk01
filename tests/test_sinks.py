@@ -91,6 +91,7 @@ class SinkTests(unittest.TestCase):
                     engine.event(EventType.POSTURE_WARNING, "plain", self.now)
                 else:
                     self.run_slouch(engine)
+                    self.assertEqual(engine.session["state"], "ACTIVE")
                     warnings = [e for e in self.store.events() if e["event_type"] == "POSTURE_WARNING"]
                     self.assertTrue(warnings)
                     if name == "demo_mode":
@@ -121,6 +122,7 @@ class SinkTests(unittest.TestCase):
         buzzer = Mock()
         engine = self.engine("hardware", [BuzzerSink(buzzer)])
         self.run_slouch(engine)
+        self.assertEqual(engine.session["state"], "ACTIVE")
         buzzer.beep.assert_called_once_with(count=2, on_s=0.12, off_s=0.08)
         warning = [e for e in self.store.events(100, mode="hardware") if e["event_type"] == "POSTURE_WARNING"]
         self.assertTrue(warning and warning[0]["beep"] is True)

@@ -235,7 +235,7 @@ class Runtime:
                 self.last_error = None
             except Exception as exc:
                 self.last_error = type(exc).__name__
-                log.exception("Gateway tick failed; retrying next tick")
+                log.exception("Runtime tick failed; retrying next tick")
             await asyncio.sleep(.25)
 
 

@@ -69,6 +69,7 @@ MOVEMENT_MARGIN_S = 2.0
 FINAL_BATCH_S = 1.0  # A final batch (stopped/vacant/disabled) is shown briefly.
 DISCONNECT_GRACE_S = 30.0
 CONNECT_TIMEOUT_S = 30.0  # "connecting" for this long (as of the last tick) reads "unreachable".
+ERROR_SUMMARY_CHARS = 200
 FINAL_END_REASONS = frozenset({"stopped", "vacant", "disabled"})
 
 ChairStatus = Literal["disabled", "misconfigured", "starting", "connecting", "connected", "bridge_offline", "unreachable", "error"]
@@ -191,6 +192,15 @@ def transport_hint(port: int, *, plaintext: bool) -> str | None:
     if plaintext and port == 8883:
         return "Port 8883 is the TLS MQTT port; set CHAIR_MQTT_PLAINTEXT=false or use the plain port 1883 for a loopback broker."
     return None
+
+
+def error_summary(error: str | None) -> str | None:
+    """The first line of an error, cut to ERROR_SUMMARY_CHARS with a trailing ellipsis."""
+    if not error:
+        return error
+    lines = error.splitlines()
+    line = lines[0] if lines else ""
+    return line if len(line) <= ERROR_SUMMARY_CHARS else line[:ERROR_SUMMARY_CHARS] + "…"
 
 
 def gyro_rms(batch: MovementBatch) -> dict[str, float] | None:
@@ -318,7 +328,7 @@ class ChairAdapter:
         fact = self.last_fact
         return {
             "status": self.status,
-            "error": (self.client.error if self.client else None) or self.error,
+            "error": error_summary((self.client.error if self.client else None) or self.error),
             "hint": self.hint,
             "connecting_since": self._connecting_since,
             "bridge_online": self.bridge_online,

@@ -1,10 +1,11 @@
 """The study session: its lifecycle, state machine, accounting and persistence.
 
 The tracker holds no lock and never reads the clock. The engine calls it under
-its own lock and passes ``now``. Ending a session also clears rule timers, the
-occupancy label and the buzzer flag, so the engine's ``_end_session`` wraps
-``end`` and stays the only path that ends a session; ``follow_presence`` only
-reports that the absence timeout was reached.
+its own lock and passes ``now``. Ending a session also clears rule timers and
+recomputes the buzzer flag, and an ``absence_timeout`` end also clears the
+occupancy label; the engine's ``_end_session`` does all of this around ``end``
+and stays the only path that ends a session. ``follow_presence`` only reports
+that the absence timeout was reached.
 """
 
 from __future__ import annotations

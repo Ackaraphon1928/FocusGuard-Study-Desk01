@@ -56,7 +56,7 @@ SQLite provides durable local history without extra services. The full stack mir
 Each `step(now)` runs, in order:
 
 1. Reject a clock that moved backwards.
-2. Account the previous tick to the session (clamped to the observation horizon in hardware mode, PC camera input or the offline scenario) and clear rule timers after a gap longer than `sensor_stale_seconds`.
+2. Account the previous tick to the session (clamped to the observation horizon in hardware mode, PC camera input or the offline scenario) and, under the same conditions (hardware mode, PC camera input or the offline scenario), clear rule timers after a gap longer than `sensor_stale_seconds`.
 3. Simulate the demo inputs (demo mode only).
 4. Ingest injected telemetry (simulator and tests).
 5. Build the sensor snapshot, which expires stale sources.

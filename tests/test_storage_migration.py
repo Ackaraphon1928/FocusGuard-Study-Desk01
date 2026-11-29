@@ -75,6 +75,19 @@ class StorageMigrationTests(unittest.TestCase):
         finally:
             connection.close()
 
+    def test_version_gate_skips_already_migrated_database(self):
+        Store(self.path).close()
+        connection = sqlite3.connect(self.path)
+        with connection:
+            connection.execute("INSERT INTO samples(ts,mode,session_id,data) VALUES(?,?,?,?)", (3.0, "hardware", None, json.dumps(LEGACY_SAMPLE)))
+        connection.close()
+        store = Store(self.path)
+        try:
+            raw = store.connection.execute("SELECT data FROM samples WHERE ts=3.0").fetchone()[0]
+            self.assertEqual(json.loads(raw)["vision_source"], "gateway")
+        finally:
+            store.close()
+
     def test_fresh_database_starts_at_current_version(self):
         store = Store()
         try:

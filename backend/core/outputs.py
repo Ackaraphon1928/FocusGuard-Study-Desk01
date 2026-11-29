@@ -52,7 +52,7 @@ def _failure(exc: Exception) -> str:
 
 
 def _listener_name(listener: SampleListener) -> str:
-    name = getattr(listener, "__qualname__", None)
+    name: object = getattr(listener, "__qualname__", None)
     return name if isinstance(name, str) else type(listener).__name__
 
 

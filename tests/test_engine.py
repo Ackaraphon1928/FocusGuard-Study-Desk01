@@ -538,7 +538,9 @@ class EngineTests(unittest.TestCase):
             metrics.pop("clock_regressions")
             return (deepcopy(self.engine.state(self.now)), deepcopy(self.engine.rule_engine.statuses), metrics,
                     dict(self.engine.rule_engine.condition_since), dict(self.engine.rule_engine.last_warning),
-                    self.engine.presence.absent_since, self.engine.buzzer_until)
+                    self.engine.presence.absent_since, self.engine.buzzer_until,
+                    self.engine.sessions.auto_suppressed, self.engine.last_sample,
+                    self.engine.observation_valid_until, self.engine.presence.present)
 
         before = snapshot()
         regressions = self.engine.metrics["clock_regressions"]

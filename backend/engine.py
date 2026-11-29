@@ -250,8 +250,8 @@ class FocusGuardEngine:
             self.step(now)
             return self.state(now)
 
-    def _effective_vision_input(self, source: VisionSource | None = None) -> VisionInput | None:
-        return effective_vision_input(self.vision_source if source is None else source, self.vision_input)
+    def _effective_vision_input(self) -> VisionInput | None:
+        return effective_vision_input(self.vision_source, self.vision_input)
 
     def set_vision_input(self, mode: str, now: float) -> EngineState:
         """Separate evidence and sessions when the physical camera input changes."""
