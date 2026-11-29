@@ -159,7 +159,11 @@ class HardwarePWMServo:
             if self._closed:
                 return
             self._cancel_pending()
-            self._brake_locked()
+            try:
+                self._brake_locked()
+            except OSError:
+                self._safe_disable()
+                raise
 
     def release(self) -> None:
         with self._lock:

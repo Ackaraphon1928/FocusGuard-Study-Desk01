@@ -43,10 +43,12 @@ class LoggingServo:
 
     def brake(self) -> None:
         self.calls.append(("brake",))
+        self.busy_until = min(self.busy_until, self._clock())
         log.debug("servo brake")
 
     def release(self) -> None:
         self.calls.append(("release",))
+        self.busy_until = min(self.busy_until, self._clock())
         log.debug("servo release")
 
     def close(self) -> None:

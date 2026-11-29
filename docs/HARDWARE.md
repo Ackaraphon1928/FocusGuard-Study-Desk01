@@ -63,7 +63,9 @@ The dashboard also shows a light level (`lux_estimate`) that is **estimated from
 
 ## Pan tracking, buzzer and `state.hardware`
 
-The pan servo is a continuous-rotation servo: the backend sends speed pulses to turn the camera toward the person and stops it once they are centred. While the camera is moving, posture is `UNKNOWN` and `lux_estimate` is unavailable, so no posture warning comes from a blurred or shifting frame. Tracking uses the camera's own frames locally; no frame leaves the process. `PAN_TRACKING=0|1` overrides the default, which is on only for the `pi` profile with a working servo and never with a stand-in servo.
+The continuous-rotation pan servo turns the camera toward the person and slows down near the centre. Each fresh pose can renew the speed command for 250 ms. The PWM driver brakes if capture or inference stalls, and the tracker brakes when the subject is centred, disappears or crosses to the other side. It waits 120 ms after braking before steering again. While the camera is moving or settling, posture is `UNKNOWN` and `lux_estimate` is unavailable. Tracking uses the camera's own frames locally. `PAN_TRACKING=0|1` overrides the default, which is on only for the `pi` profile with a working servo and never with a stand-in servo.
+
+On the Pi, check that the camera follows slow and fast seated movement in both directions, stops without creeping at centre, and brakes when the subject leaves the frame. If the servo stalls near centre, tune `SERVO_MIN_SPEED` to the lowest setting that reliably moves the mounted camera in both directions. Verify that usable poses arrive less than 250 ms apart during tracking under normal load.
 
 The buzzer plays two 0.12 s beeps for warning events flagged to beep, in hardware mode only. It is a passive buzzer driven at 2500 Hz.
 
@@ -143,7 +145,8 @@ Set these in `backend/.env` (all optional; `backend/.env.example` lists them):
 | `CAMERA_SENSOR_MODE` | `WxH`, for example `2304x1296`; forces a sensor mode (Pi only, needs `CAMERA_FULL_FOV=1`) |
 | `SERVO_INVERT` | Flip the servo direction if it turns away from you |
 | `SERVO_NEUTRAL_TRIM` | Fix the servo stop point (default `0.0`) |
-| `SERVO_SPEED` | Pulse speed (default `0.08`) |
+| `SERVO_SPEED` | Maximum panning speed. Positive values are capped at 1 (default `0.08`) |
+| `SERVO_MIN_SPEED` | Minimum panning speed, greater than 0 and at most `SERVO_SPEED` (default half of `SERVO_SPEED`) |
 | `MIC_DEVICE` | Microphone name or index; the default matches common I2S names. A value that matches no input is an error. List devices with `python -m sounddevice` |
 
 Hardware readers (DHT11, microphone) run only while the workspace is in hardware mode. Frames are processed in Python memory. The backend can stream a local MJPEG debug preview when explicitly enabled. `CAMERA_BACKEND` no longer exists; the profile selects the camera.

@@ -14,7 +14,7 @@ from backend.hardware.interfaces import Frame
 from backend.vision import service
 from backend.vision.pan_subject import tracking_error
 from backend.vision.service import LocalVisionService
-from backend.vision.tracker import PanTracker, TrackerOutput
+from backend.vision.tracker import PanTracker, TrackerConfig, TrackerOutput
 
 
 def eventually(predicate, timeout=3):
@@ -29,9 +29,10 @@ def eventually(predicate, timeout=3):
 class Source:
     """FrameSource fake: `misses` leading None reads, then frames (or None forever when `failing`)."""
 
-    def __init__(self, *, misses=0, failing=False, lux=300.0, last_error=None):
+    def __init__(self, *, misses=0, failing=False, lux=300.0, last_error=None, frame_age=0.0):
         self.misses, self.failing, self.lux = misses, failing, lux
         self.last_error = last_error
+        self.frame_age = frame_age
         self.reads = 0
         self.closed = 0
 
@@ -40,7 +41,7 @@ class Source:
         time.sleep(.005)
         if self.failing or self.reads <= self.misses:
             return None
-        return Frame(np.zeros((48, 64, 3), np.uint8), time.monotonic(), self.lux)
+        return Frame(np.zeros((48, 64, 3), np.uint8), time.monotonic() - self.frame_age, self.lux)
 
     def close(self):
         self.closed += 1
@@ -89,6 +90,8 @@ class Classifier:
 
 
 class StubTracker:
+    config = TrackerConfig()
+
     def __init__(self, output):
         self.output, self.errors, self.resets = output, [], 0
 
@@ -128,7 +131,8 @@ class VisionTrackingTests(unittest.TestCase):
     def test_moving_camera_skips_classifier_and_reports_unknown(self):
         servo = LoggingServo()
         servo.busy_until = time.monotonic() + 600  # the servo reports a pulse in flight
-        vision, _ = self.make(Source(), tracker=PanTracker(), servo=servo, profile="pi")
+        tracker = StubTracker(TrackerOutput("IDLE", "none"))
+        vision, _ = self.make(Source(), tracker=tracker, servo=servo, profile="pi")
         vision.start()
         eventually(lambda: len(self.native()) >= 1)
         eventually(lambda: vision.snapshot()["frames"] >= 3)
@@ -168,6 +172,29 @@ class VisionTrackingTests(unittest.TestCase):
         item = self.native()[0]
         self.assertEqual((item["posture"], item["camera_moving"], item["tracker_state"], item["lux_estimate"]),
                          ("GOOD", False, "CENTERED", 320.0))
+
+    def test_pan_renews_then_brakes_until_posture_can_resume(self):
+        servo = LoggingServo()
+        vision, inference = self.make(Source(), [pose_at(.9)], tracker=PanTracker(), servo=servo, profile="pi")
+        vision.start()
+        eventually(lambda: len(servo.calls) >= 2)
+        self.assertEqual([call[0] for call in servo.calls[:2]], ["pulse", "pulse"])
+        self.assertEqual(self.classifier_updates(), 1)
+        inference.poses = [pose_at(.5)]
+        eventually(lambda: any(call[0] == "brake" for call in servo.calls))
+        eventually(lambda: any(item["posture"] == "GOOD" for item in self.native()))
+        vision.stop()
+        self.assertEqual(self.native()[0]["posture"], "UNKNOWN")
+        self.assertEqual(self.native()[-1]["lux_estimate"], 300.0)
+        self.assertGreater(self.classifier_updates(), 1)
+
+    def test_stale_off_center_pose_cannot_start_panning(self):
+        servo = LoggingServo()
+        vision, _ = self.make(Source(frame_age=1.0), [pose_at(.9)], tracker=PanTracker(), servo=servo, profile="pi")
+        vision.start()
+        eventually(lambda: vision.snapshot()["frames"] >= 3)
+        vision.stop()
+        self.assertEqual(servo.calls, [("release",)])
 
     def test_tracker_receives_classifier_subject(self):
         Classifier.subject_index = 1
@@ -219,7 +246,7 @@ class VisionTrackingTests(unittest.TestCase):
         eventually(lambda: any(call[0] == "pulse" for call in servo.calls))
         vision.stop()
         self.assertEqual(servo.calls[-1], ("release",))
-        self.assertEqual(tracker.update(None, 0.0).state, "IDLE")  # SETTLING until reset
+        self.assertEqual(tracker.update(None, 0.0).state, "IDLE")
 
     def test_worker_error_also_releases_servo(self):
         servo = LoggingServo()

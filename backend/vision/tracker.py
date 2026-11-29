@@ -12,12 +12,12 @@ _TRUTHY = {"1", "true", "yes", "on"}
 class TrackerConfig:
     stop_deadzone: float = 0.10
     start_deadzone: float = 0.15
-    min_pulse_s: float = 0.045
-    max_pulse_s: float = 0.085
+    command_timeout_s: float = 0.25
     settle_s: float = 0.12
     stop_hold_s: float = 0.50
     lost_hold_s: float = 0.30
     speed: float = 0.08
+    min_speed: float | None = None
     smoothing_new: float = 0.65
     invert: bool = False
 
@@ -26,18 +26,18 @@ class TrackerConfig:
         cfg = cls()
         if "SERVO_INVERT" in env:
             cfg = replace(cfg, invert=env["SERVO_INVERT"].strip().lower() in _TRUTHY)
-        if "SERVO_SPEED" in env:
+        for name, field in (("SERVO_SPEED", "speed"), ("SERVO_MIN_SPEED", "min_speed")):
+            if name not in env:
+                continue
             try:
-                speed = float(env["SERVO_SPEED"])
-            except (TypeError, ValueError):
-                raise ValueError(
-                    f"SERVO_SPEED must be a number, got {env['SERVO_SPEED']!r}"
-                ) from None
+                speed = float(env[name])
+            except ValueError:
+                speed = math.nan
             if not math.isfinite(speed) or speed <= 0:
-                raise ValueError(
-                    f"SERVO_SPEED must be a finite number > 0, got {env['SERVO_SPEED']!r}"
-                )
-            cfg = replace(cfg, speed=speed)
+                raise ValueError(f"{name} must be a finite number > 0, got {env[name]!r}")
+            if field == "min_speed" and speed > cfg.speed:
+                raise ValueError(f"{name} must be at most {cfg.speed}, got {env[name]!r}")
+            cfg = replace(cfg, **{field: min(1.0, speed)})
         return cfg
 
 
@@ -60,47 +60,47 @@ class PanTracker:
         self._state = "IDLE"
         self._smoothed: Optional[float] = None
         self._last_seen: Optional[float] = None
+        self._direction = 0
+        self._command_end = 0.0
         self._settle_end = 0.0
         self._brake_until = 0.0
         self._release_pending = False
 
     def update(self, error: Optional[float], now: float) -> TrackerOutput:
         cfg = self.config
-        settling = self._state == "SETTLING"
-        if settling and now < self._settle_end:
-            if error is not None and not math.isnan(error):
-                self._last_seen = now  # presence counts; the error value is ignored
-            return TrackerOutput("SETTLING", "none", camera_moving=True)
+        if self._state == "SETTLING":
+            if now < self._settle_end:
+                return TrackerOutput("SETTLING", "none", camera_moving=True)
+            self._state = "CENTERED"
 
-        smoothed = None
-        if error is not None and not math.isnan(error):
-            raw = max(-1.0, min(1.0, float(error)))
-            if (
-                self._smoothed is None
-                or self._last_seen is None
-                or now - self._last_seen > cfg.lost_hold_s
-            ):
-                smoothed = raw
-            else:
-                smoothed = (
-                    cfg.smoothing_new * raw
-                    + (1.0 - cfg.smoothing_new) * self._smoothed
-                )
-            self._smoothed = smoothed
-            self._last_seen = now
+        tracking = self._state == "TRACKING"
+        if tracking and now >= self._command_end:
+            return self._stop_tracking(now)
 
-        if smoothed is None:
+        if error is None or not math.isfinite(error):
+            if tracking:
+                return self._stop_tracking(now)
             return self._missing(now)
 
-        mag = abs(smoothed)
-        if settling:
-            go = mag > cfg.stop_deadzone  # hysteresis: keep moving until inside stop
-        elif self._state == "CENTERED":
-            go = mag >= cfg.start_deadzone
-        else:  # IDLE / LOST
-            go = mag >= cfg.start_deadzone
+        raw = max(-1.0, min(1.0, error))
+        if (
+            self._smoothed is None
+            or self._last_seen is None
+            or now - self._last_seen > cfg.lost_hold_s
+        ):
+            smoothed = raw
+        else:
+            smoothed = cfg.smoothing_new * raw + (1.0 - cfg.smoothing_new) * self._smoothed
+        self._smoothed = smoothed
+        self._last_seen = now
 
-        if go:
+        mag = abs(smoothed)
+        if tracking:
+            # Stop on crossing even if the filter still points in the old direction.
+            if mag <= cfg.stop_deadzone or raw * self._direction <= cfg.stop_deadzone:
+                return self._stop_tracking(now)
+            return self._pulse(smoothed, now)
+        if mag >= cfg.start_deadzone:
             return self._pulse(smoothed, now)
 
         if self._state == "CENTERED":
@@ -117,19 +117,26 @@ class PanTracker:
     def _pulse(self, e: float, now: float) -> TrackerOutput:
         cfg = self.config
         norm = (abs(e) - cfg.stop_deadzone) / (1.0 - cfg.stop_deadzone)
-        norm = max(0.0, min(1.0, norm))
-        seconds = cfg.min_pulse_s + norm * (cfg.max_pulse_s - cfg.min_pulse_s)
-        speed = cfg.speed if e > 0 else -cfg.speed
+        minimum = cfg.speed / 2 if cfg.min_speed is None else cfg.min_speed
+        self._direction = 1 if e > 0 else -1
+        speed = self._direction * (minimum + norm * (cfg.speed - minimum))
         if cfg.invert:
             speed = -speed
-        self._state = "SETTLING"
-        self._settle_end = now + seconds + cfg.settle_s
+        self._state = "TRACKING"
+        self._command_end = now + cfg.command_timeout_s
         self._release_pending = False
-        self._smoothed = None
         return TrackerOutput(
-            "TRACKING", "pulse", speed=speed, seconds=seconds,
+            "TRACKING", "pulse", speed=speed, seconds=cfg.command_timeout_s,
             camera_moving=True, error=e,
         )
+
+    def _stop_tracking(self, now: float) -> TrackerOutput:
+        self._state = "SETTLING"
+        self._settle_end = now + self.config.settle_s
+        self._brake_until = now + self.config.stop_hold_s
+        self._release_pending = True
+        self._smoothed = None
+        return TrackerOutput("SETTLING", "brake", camera_moving=True)
 
     def _missing(self, now: float) -> TrackerOutput:
         cfg = self.config
