@@ -587,11 +587,27 @@ class EngineTests(unittest.TestCase):
         # Not suppressed: the demo step auto-starts a fresh demo session.
         self.assertNotEqual(self.engine.session["id"], hardware_session)
         self.assertEqual((self.engine.session["mode"], self.engine.session["state"]), ("demo", "ACTIVE"))
-        # The buzzer flag is off; the expired pulse is left as it was (set_mode
-        # does not reset it, unlike a vision-source change).
+        # The buzzer flag is off and the pulse is cleared, as on a vision-source change.
         self.assertFalse(state["actuators"]["buzzer"])
-        self.assertEqual(self.engine.buzzer_until, pulse_until)
+        self.assertEqual(self.engine.buzzer_until, 0.0)
         self.assertEqual(len(self.events("SESSION_ENDED")), 1)
+
+    def test_mode_switch_on_a_beeping_tick_turns_the_buzzer_off(self):
+        # The fourth slouch tick fires a beeping posture warning; the switch to
+        # demo happens on that same tick, while the hardware pulse is still live.
+        state = self.observe(4, posture="SLOUCH")
+        warnings = self.events("POSTURE_WARNING")
+        self.assertEqual(len(warnings), 1)
+        self.assertTrue(warnings[0]["beep"])
+        self.assertTrue(state["actuators"]["buzzer"])
+        self.assertGreater(self.engine.buzzer_until, self.now)
+
+        state = self.engine.set_mode("demo", self.now)
+
+        self.assertEqual((self.engine.session["mode"], self.engine.session["state"]), ("demo", "ACTIVE"))
+        self.assertIs(state["actuators"]["buzzer"], False)
+        self.assertIs(self.engine.state(self.now)["actuators"]["buzzer"], False)
+        self.assertEqual(self.engine.buzzer_until, 0.0)
 
 
 if __name__ == "__main__":

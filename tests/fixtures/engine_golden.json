@@ -3969,7 +3969,7 @@
   "samples": 0,
   "state": {
    "actuators": {
-    "buzzer": true
+    "buzzer": false
    },
    "devices": [
     {

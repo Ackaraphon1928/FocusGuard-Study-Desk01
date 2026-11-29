@@ -310,6 +310,7 @@ class FocusGuardEngine:
             self.registry.reset_metrics()
             self._clock_regressions = 0
             self.rule_engine.reset_counts()
+            self.outputs.buzzer.reset()
             self.actuators["buzzer"] = False
             self.event(EventType.MODE_CHANGED, f"Switched to {mode} mode.", now)
             self.step(now)
