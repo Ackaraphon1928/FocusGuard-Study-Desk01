@@ -14,7 +14,7 @@ from backend.hardware.interfaces import Frame
 from backend.vision import service
 from backend.vision.pan_subject import tracking_error
 from backend.vision.service import LocalVisionService
-from backend.vision.tracker import PanTracker, TrackerConfig, TrackerOutput
+from backend.vision.tracker import PanTracker, TrackerOutput
 
 
 def eventually(predicate, timeout=3):
@@ -90,12 +90,10 @@ class Classifier:
 
 
 class StubTracker:
-    config = TrackerConfig()
-
     def __init__(self, output):
         self.output, self.errors, self.resets = output, [], 0
 
-    def update(self, error, now):
+    def update(self, error, now, *, captured_at=None):
         self.errors.append(error)
         return self.output
 
@@ -173,12 +171,13 @@ class VisionTrackingTests(unittest.TestCase):
         self.assertEqual((item["posture"], item["camera_moving"], item["tracker_state"], item["lux_estimate"]),
                          ("GOOD", False, "CENTERED", 320.0))
 
-    def test_pan_renews_then_brakes_until_posture_can_resume(self):
+    def test_pan_waits_for_settled_pose_then_resumes_posture(self):
         servo = LoggingServo()
         vision, inference = self.make(Source(), [pose_at(.9)], tracker=PanTracker(), servo=servo, profile="pi")
         vision.start()
-        eventually(lambda: len(servo.calls) >= 2)
-        self.assertEqual([call[0] for call in servo.calls[:2]], ["pulse", "pulse"])
+        eventually(lambda: servo.calls and vision.snapshot()["trackerState"] == "SETTLING")
+        self.assertEqual([call[0] for call in servo.calls], ["pulse"])
+        self.assertLessEqual(servo.calls[0][2], 0.085)
         self.assertEqual(self.classifier_updates(), 1)
         inference.poses = [pose_at(.5)]
         eventually(lambda: any(call[0] == "brake" for call in servo.calls))

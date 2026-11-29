@@ -632,10 +632,7 @@ class LocalVisionService:
                     if not isinstance(subject, int) or not 0 <= subject < len(landmarks):
                         subject = choose_subject(landmarks)
                     error_x = tracking_error(subject_center_x(landmarks[subject])) if subject is not None else None
-                    now = time.monotonic()
-                    if now - captured >= tracker.config.command_timeout_s:
-                        error_x = None
-                    last_output = tracker.update(error_x, now)
+                    last_output = tracker.update(error_x, time.monotonic(), captured_at=captured)
                     _apply_servo(servo, last_output)
                     if last_output.camera_moving and not already_moving:
                         result = _moving_result(last_calibration or {"status": previous_calibration_status, "frames": 0, "required": 0},

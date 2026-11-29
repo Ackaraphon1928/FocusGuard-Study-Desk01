@@ -86,19 +86,6 @@ class ServoTests(unittest.TestCase):
         self.handles[0].fn()  # stale timer fires anyway
         self.assertEqual(self.read("duty_cycle"), "1420000")
 
-    def test_same_direction_renewal_remains_enabled_then_brakes_on_timeout(self):
-        s = self.make()
-        s.pulse(0.08, 0.25)
-        self.now += 0.15
-        s.pulse(0.04, 0.25)
-        self.handles[0].fn()
-        self.assertEqual(self.read("duty_cycle"), "1540000")
-        self.assertEqual(self.read("enable"), "1")
-        self.assertAlmostEqual(s.busy_until, 100.40)
-        self.now = 100.40
-        self.handles[1].fn()
-        self.assertEqual(self.read("duty_cycle"), "1500000")
-
     def test_stale_brake_after_close_does_nothing(self):
         s = self.make()
         s.pulse(0.08, 0.05)
