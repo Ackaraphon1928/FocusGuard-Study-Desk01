@@ -47,7 +47,7 @@ export const postureNames: Record<Posture, string> = {
 
 export const visionSourceNames: Record<VisionSource, string> = {
   pc_camera: 'PC camera',
-  gateway: 'Hardware gateway',
+  hardware_camera: 'Desk camera',
   simulated: 'Simulated',
 };
 
@@ -80,7 +80,7 @@ export function observationTimeline(points: HistoryPoint[]) {
     if (next <= start) return;
     const end = next - start > 5000 ? start + 1000 : next;
     const occupied = point.occupancy_input;
-    const source = point.vision_source ?? (point.mode === 'demo' ? 'simulated' : 'gateway');
+    const source = point.vision_source ?? (point.mode === 'demo' ? 'simulated' : 'hardware_camera');
     append(occupancy, { start, end, value: occupied === 1 ? 'occupied' : occupied === 0 ? 'empty' : 'unknown', source: null });
     append(camera, { start, end, value: recordedPosture(point), source });
     if (end < next) {

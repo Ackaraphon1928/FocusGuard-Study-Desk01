@@ -164,7 +164,7 @@ export function usePcCamera(state: DeskState) {
 
   useEffect(() => {
     const switchedMode = previousMode.current !== state.mode;
-    const switchedAway = (previousSource.current === 'pc_camera' || previousSource.current === 'gateway') && previousSource.current !== state.vision_source;
+    const switchedAway = (previousSource.current === 'pc_camera' || previousSource.current === 'hardware_camera') && previousSource.current !== state.vision_source;
     previousMode.current = state.mode;
     previousSource.current = state.vision_source;
     if ((owned.current || browser.current) && (switchedMode || switchedAway)) void stop();

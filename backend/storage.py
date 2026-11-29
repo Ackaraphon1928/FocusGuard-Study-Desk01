@@ -9,6 +9,8 @@ from typing import cast
 
 from .models import EventRecord, JsonObject, SamplePoint, SessionRecord
 
+SCHEMA_VERSION = 1
+
 
 class Store:
     def __init__(self, path: str | Path = ":memory:") -> None:
@@ -27,6 +29,18 @@ class Store:
                 CREATE TABLE IF NOT EXISTS events (id TEXT PRIMARY KEY, ts REAL NOT NULL, data TEXT NOT NULL);
                 CREATE INDEX IF NOT EXISTS events_ts ON events(ts);
             """)
+        self._migrate()
+
+    def _migrate(self) -> None:
+        """Upgrade older databases to SCHEMA_VERSION in one transaction; a fresh database runs no-op updates."""
+        with self.lock, self.connection:
+            version = cast(int, self.connection.execute("PRAGMA user_version").fetchone()[0])
+            if version == 0:
+                # Version 1 renamed the backend camera's vision source from the legacy "gateway" id.
+                for table in ("samples", "sessions", "events"):
+                    self.connection.execute(f"UPDATE {table} SET data=json_set(data,'$.vision_source','hardware_camera') WHERE json_extract(data,'$.vision_source')='gateway'")
+                self.connection.execute("UPDATE sessions SET data=json_set(data,'$.end_reason','backend_restart') WHERE json_extract(data,'$.end_reason')='gateway_restart'")
+                self.connection.execute(f"PRAGMA user_version={SCHEMA_VERSION}")
 
     def settings(self) -> JsonObject:
         with self.lock:

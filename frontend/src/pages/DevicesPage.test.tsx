@@ -59,7 +59,7 @@ describe('devices and network', () => {
   it('shows the six hardware cards, the light estimate and a servo marked unavailable with its error', async () => {
     const base = stateFixture();
     const state: DeskState = {
-      ...base, mode: 'hardware', vision_source: 'gateway',
+      ...base, mode: 'hardware', vision_source: 'hardware_camera',
       sensors: { ...base.sensors, lux_estimate: 312.4 },
       vision_runtime: { trackerState: 'SETTLING', cameraMoving: true },
       hardware: { profile: 'pi', parts: { servo: { status: 'unavailable', error: 'PWM overlay missing' }, buzzer: { status: 'ok', error: null }, dht11: { status: 'ok', error: null }, mic: { status: 'ok', error: null } }, tracking: { enabled: true } },
@@ -104,7 +104,7 @@ describe('devices and network', () => {
   });
 
   it('keeps an unavailable Raspberry Pi pipeline distinct from the PC webcam demo', async () => {
-    const state = { ...stateFixture(), mode: 'hardware' as const, vision_source: 'gateway' as const };
+    const state = { ...stateFixture(), mode: 'hardware' as const, vision_source: 'hardware_camera' as const };
     vi.stubGlobal('fetch', vi.fn(async () => Response.json(state)));
     mountPage();
     expect(await screen.findByText('Camera · OpenCV + MediaPipe')).toBeInTheDocument();

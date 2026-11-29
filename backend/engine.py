@@ -25,12 +25,14 @@ from .models import (
     GYRO_AXES as GYRO_AXES,
     SOURCES,
     VISION_SOURCE as VISION_SOURCE,
+    VISION_SOURCES,
     DeviceStatus,
     EngineState,
     EventMetadata,
     EventRecord,
     HealthState,
     JsonObject,
+    Mode,
     PostureLabel,
     PrivacyState,
     RuleStatus,
@@ -41,6 +43,8 @@ from .models import (
     SessionRecord,
     Settings,
     SourceObservation,
+    VisionInput,
+    VisionSource,
     describe,
 )
 from .rules import WARNING_RULES, RuleContext, WarningRule, break_interval_seconds, is_noisy
@@ -132,7 +136,7 @@ def _new_metrics() -> Metrics:
 class FocusGuardEngine:
     def __init__(self, store: Store | None = None, mode: str = "demo", now: float = 0.0,
                  sinks: Sequence[EventSink] = ()) -> None:
-        if mode not in {"demo", "hardware"}:
+        if mode not in ("demo", "hardware"):
             raise ValueError("Mode must be demo or hardware")
         self.store = store or Store()
         self.sinks: list[EventSink] = list(sinks)
@@ -140,12 +144,11 @@ class FocusGuardEngine:
         # Unknown saved keys (settings for hardware the desk does not have) are
         # dropped, and a saved value that no longer validates reverts to its default.
         self.settings = Settings.load(self.store.settings())
-        self.mode = mode
+        self.mode: Mode = mode
         # Camera selection is deliberately runtime-only. Restarting never turns
         # on a browser camera or resumes a previous person's observations.
-        # "gateway" is a legacy persisted id for the in-process backend camera; rename with a data migration in P3.
-        self.vision_source = "simulated" if mode == "demo" else "gateway"
-        self.vision_input: str = "python_backend"
+        self.vision_source: VisionSource = "simulated" if mode == "demo" else "hardware_camera"
+        self.vision_input: VisionInput = "python_backend"
         self.scenario = "normal"
         self.last_step = now
         self.last_sample: float | None = None
@@ -176,7 +179,7 @@ class FocusGuardEngine:
             if old.get("state") in {"ACTIVE", "PAUSED", "BREAK"}:
                 old["state"] = "ENDED"
                 old["ended_at"] = iso(now)
-                old["end_reason"] = "gateway_restart"
+                old["end_reason"] = "backend_restart"
                 self.store.save_session(old, now)
 
     @staticmethod
@@ -194,7 +197,7 @@ class FocusGuardEngine:
     def event(self, event_type: EventType, message: str, now: float, severity: str = "info",
               **metadata: Unpack[EventMetadata]) -> EventRecord:
         vision_source = metadata.get("vision_source", self.vision_source)
-        if vision_source not in {"simulated", "pc_camera", "gateway"}:
+        if vision_source not in VISION_SOURCES:
             raise ValueError("Invalid event vision source")
         vision_input = metadata["vision_input"] if "vision_input" in metadata else self._effective_vision_input(vision_source)
         if vision_input not in {None, "python_backend", "pc_camera"}:
@@ -353,7 +356,7 @@ class FocusGuardEngine:
         with self.lock:
             if self.mode != "demo":
                 raise ValueError("PC camera demo requires demo mode")
-            if source not in {"simulated", "pc_camera"}:
+            if source not in ("simulated", "pc_camera"):
                 raise ValueError("Vision source must be simulated or pc_camera")
             if source == self.vision_source:
                 return self.state(now)
@@ -378,15 +381,15 @@ class FocusGuardEngine:
             self.step(now)
             return self.state(now)
 
-    def _effective_vision_input(self, source: str | None = None) -> str | None:
+    def _effective_vision_input(self, source: VisionSource | None = None) -> VisionInput | None:
         source = self.vision_source if source is None else source
         if source == "pc_camera":
             return self.vision_input
-        return "python_backend" if source == "gateway" else None
+        return "python_backend" if source == "hardware_camera" else None
 
     def set_vision_input(self, mode: str, now: float) -> EngineState:
         """Separate evidence and sessions when the physical camera input changes."""
-        if mode not in {"python_backend", "pc_camera"}:
+        if mode not in ("python_backend", "pc_camera"):
             raise ValueError("Vision input must be python_backend or pc_camera")
         with self.lock:
             if self.mode != "demo" and mode == "pc_camera":
@@ -437,14 +440,14 @@ class FocusGuardEngine:
 
     def set_mode(self, mode: str, now: float) -> EngineState:
         with self.lock:
-            if mode not in {"demo", "hardware"}:
+            if mode not in ("demo", "hardware"):
                 raise ValueError("Mode must be demo or hardware")
             if mode == self.mode:
                 return self.state(now)
             if self.session:
                 self._end_session(now, "mode_changed")
             self.mode = mode
-            self.vision_source = "simulated" if mode == "demo" else "gateway"
+            self.vision_source = "simulated" if mode == "demo" else "hardware_camera"
             self.vision_input = "python_backend"
             self.scenario = "normal"
             self.sources.clear()

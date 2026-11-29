@@ -320,7 +320,7 @@ export const metricsFixture: Metrics = {
     "mean": null,
     "p95": null,
     "samples": 0,
-    "note": "Publisher timestamp to gateway receipt; synchronized clocks required. Simulator has no measured hardware latency."
+    "note": "Measured only for sources that send an ISO timestamp (in-process sources send none); synchronized clocks required. Simulator has no measured hardware latency."
   },
   "warning_counts": {},
   "posture_accuracy": null,

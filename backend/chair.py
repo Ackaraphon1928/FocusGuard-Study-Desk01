@@ -80,7 +80,9 @@ class EngineLike(Protocol):
     @property
     def lock(self) -> AbstractContextManager[object]: ...
 
-    mode: str
+    @property
+    def mode(self) -> str: ...
+
     last_step: float
 
     def ingest_internal(

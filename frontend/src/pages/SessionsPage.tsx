@@ -26,7 +26,7 @@ function sourceLabel(source: string | null | undefined) {
 function visionLabel(session: StudySession) {
   return session.vision_source === 'pc_camera' ? 'PC camera · simulated environment'
     : session.vision_source === 'simulated' ? 'Simulated vision'
-      : session.vision_source === 'gateway' ? 'Pi camera'
+      : session.vision_source === 'hardware_camera' ? 'Desk camera'
         : 'Vision source not recorded';
 }
 

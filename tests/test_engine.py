@@ -526,7 +526,7 @@ class EngineTests(unittest.TestCase):
             self.engine.step(self.now - 1)
         restarted = FocusGuardEngine(self.store, mode="hardware", now=self.now + 10)
         self.assertIsNone(restarted.session)
-        self.assertEqual(self.store.get_session(session_id)["end_reason"], "gateway_restart")
+        self.assertEqual(self.store.get_session(session_id)["end_reason"], "backend_restart")
         self.assertEqual(restarted.settings.posture_warning_seconds, 3)
 
 

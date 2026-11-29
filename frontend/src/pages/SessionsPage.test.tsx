@@ -66,4 +66,16 @@ describe('session journal', () => {
     expect(await screen.findByText('Your first chapter is ahead.')).toBeInTheDocument();
     await waitFor(() => expect(screen.queryByRole('button', { name: /view session/i })).not.toBeInTheDocument());
   });
+
+  it('labels a hardware session recorded by the backend camera as the desk camera', async () => {
+    const hardwareDesk = makeDesk({ mode: 'hardware', vision_source: 'hardware_camera' });
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
+      const path = String(input);
+      if (path === '/api/state') return Response.json(hardwareDesk);
+      if (path.startsWith('/api/sessions?')) return Response.json([{ ...session, id: 'hardware-session', mode: 'hardware', vision_source: 'hardware_camera' }]);
+      throw new Error(`Unexpected request: ${path}`);
+    }));
+    mountPage();
+    expect(await screen.findByText('Desk camera')).toBeInTheDocument();
+  });
 });

@@ -88,7 +88,7 @@ owner. Native initialization failures appear in the snapshot and terminal logs.
 In demo mode, Start selects `pc_camera`; chair, environment and the buzzer
 remain explicitly simulated. Simulated chair presence follows fresh
 reliable camera presence, rather than manufacturing occupancy from unavailable
-vision. In hardware mode, direct Python camera observations feed the `vision` source (reported as `vision_source: gateway`)
+vision. In hardware mode, direct Python camera observations feed the `vision` source (reported as `vision_source: hardware_camera`)
 alongside the in-process Pi sensors. A mode change stops the old capture and clears evidence.
 The backend is the only camera owner.
 
@@ -236,7 +236,7 @@ model provenance and PC/Pi limitations.
 Active snapshots also expose break and eye-break countdowns.
 `hardware.parts.*.status` is `ok`, `stand_in` (a logging stand-in replaces the real device, for example on a laptop), `unavailable` (it failed to start; `error` says why) or `disabled` (`HARDWARE_PROFILE=none` or hardware mode off). `hardware.profile` is `pi`, `laptop`, `none` or the unresolved value when the layer failed to import. The simulator state has no `actuator_ack` and devices carry no `topic`. `vision_runtime.trackerState` is `IDLE`, `TRACKING`, `SETTLING`, `CENTERED`, `LOST` or null, and `cameraMoving` is true while the pan servo moves; posture is `UNKNOWN` and `lux_estimate` is null then. `lux_estimate` is a camera-based estimate (0–100000, display only, null on the OpenCV camera) and is never a sensor reading.
 
-`vision_source` is `simulated`, `pc_camera` or `gateway` (the backend's own hardware camera); `vision_last_seen` is
+`vision_source` is `simulated`, `pc_camera` or `hardware_camera` (the backend's own hardware camera; older builds called it `gateway`, and opening an older SQLite database migrates stored samples, sessions and events to `hardware_camera` once, along with the session `end_reason` `gateway_restart` → `backend_restart`); `vision_last_seen` is
 the latest vision receipt timestamp or null. Vision device entries also expose
 `source`, and their `simulated` flag is false for a PC camera. Metrics report the
 current `vision_source` and measured camera FPS separately from synthetic inputs. `/api/state` also contains `vision_runtime` with camera status, actual delegate, camera index, view and preview-enabled state.
@@ -375,6 +375,8 @@ in a separate worker, retry during outages and buffer up to 5000 points. Overflo
 is visible as `health.influx_dropped`; originals remain in SQLite. The retry queue
 is in memory and is not replayed into Influx after process restart. SQLite remains
 the durable history for every sensor point and event during adapter failure.
+Influx is not migrated: points written before the rename keep `vision_source="gateway"`,
+so queries spanning both periods should treat `gateway` as `hardware_camera`.
 
 The session-summary route always supports a clearly labeled local statistical
 summary. Session end (manual end, automatic absence timeout, or a mode change)

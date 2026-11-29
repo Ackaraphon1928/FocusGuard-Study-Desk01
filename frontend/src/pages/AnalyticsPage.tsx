@@ -68,7 +68,7 @@ export function AnalyticsPage() {
   const observedMetrics = metrics.data?.mode === mode
     && (metrics.data.vision_source ? metrics.data.vision_source === desk.data?.vision_source : !pcCamera) ? metrics.data : undefined;
   const fps = desk.data?.sensors.vision_available ? observedMetrics?.observed_fps ?? desk.data.sensors.fps : null;
-  const historySources = new Set(points.map((point) => point.vision_source ?? (point.mode === 'demo' ? 'simulated' : 'gateway')));
+  const historySources = new Set(points.map((point) => point.vision_source ?? (point.mode === 'demo' ? 'simulated' : 'hardware_camera')));
   const hasPcHistory = historySources.has('pc_camera');
   const mixedHistory = historySources.size > 1;
 
@@ -128,8 +128,8 @@ export function AnalyticsPage() {
         <h3 className="font-semibold text-ink">Live diagnostics</h3>
         {metrics.error && <div className="mt-4"><ErrorNotice error={metrics.error} /></div>}
         <div className="mt-4 grid gap-4 sm:grid-cols-2">
-          <Diagnostic label="Vision throughput" value={fps == null ? 'Unavailable' : `${formatNumber(fps, 1)} FPS`} description={pcCamera ? 'Measured camera processing rate on the Python backend machine.' : mode === 'demo' ? 'Simulated value; run PC camera or Pi vision to measure throughput.' : 'Reported by your local vision gateway.'} />
-          <Diagnostic label="Publisher to gateway latency" value={mode === 'demo' || observedMetrics?.ingestion_latency_ms.mean == null ? 'Awaiting samples' : `${formatNumber(observedMetrics.ingestion_latency_ms.mean, 1)} ms`} description={mode === 'demo' ? 'Physical latency requires hardware observations.' : `p95 ${formatNumber(observedMetrics?.ingestion_latency_ms.p95, 1)} ms · ${observedMetrics?.ingestion_latency_ms.samples ?? 0} samples. Synchronized clocks required.`} />
+          <Diagnostic label="Vision throughput" value={fps == null ? 'Unavailable' : `${formatNumber(fps, 1)} FPS`} description={pcCamera ? 'Measured camera processing rate on the Python backend machine.' : mode === 'demo' ? 'Simulated value; run PC camera or Pi vision to measure throughput.' : 'Reported by the backend camera.'} />
+          <Diagnostic label="Ingestion latency" value={mode === 'demo' || observedMetrics?.ingestion_latency_ms.mean == null ? 'Awaiting samples' : `${formatNumber(observedMetrics.ingestion_latency_ms.mean, 1)} ms`} description={mode === 'demo' ? 'Physical latency requires hardware observations.' : `p95 ${formatNumber(observedMetrics?.ingestion_latency_ms.p95, 1)} ms · ${observedMetrics?.ingestion_latency_ms.samples ?? 0} samples. Synchronized clocks required.`} />
           <Diagnostic label="Posture accuracy / F1" value="Awaiting trials" description="Compare predictions against labeled camera samples." />
         </div>
         <div className="mt-5 flex flex-wrap gap-x-4 gap-y-2 border-t border-line pt-4 text-xs text-muted"><span>Accepted telemetry <strong>{formatNumber(observedMetrics?.telemetry_messages)}</strong></span><span>Rejected messages <strong>{formatNumber(observedMetrics?.invalid_messages)}</strong></span></div>

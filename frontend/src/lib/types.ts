@@ -1,5 +1,5 @@
 export type DataMode = 'demo' | 'hardware';
-export type VisionSource = 'simulated' | 'pc_camera' | 'gateway';
+export type VisionSource = 'simulated' | 'pc_camera' | 'hardware_camera';
 export type VisionInput = 'python_backend' | 'pc_camera';
 export type Posture = 'GOOD' | 'SLOUCH' | 'LEAN_FORWARD' | 'LEAN_LEFT_RIGHT' | 'NO_PERSON' | 'UNKNOWN';
 export type Scenario = 'normal' | 'slouch' | 'lean_forward' | 'lean_side' | 'movement' | 'noisy' | 'hot' | 'away' | 'camera_offline' | 'occluded' | 'network_offline';

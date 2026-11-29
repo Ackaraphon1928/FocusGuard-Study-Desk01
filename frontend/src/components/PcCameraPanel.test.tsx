@@ -57,7 +57,7 @@ beforeEach(() => {
       }
       currentSnapshot = { ...backendSnapshot, inputMode: 'python_backend' };
     } else if (path === '/api/vision/start') {
-      currentState = { ...currentState, vision_source: currentState.mode === 'demo' ? 'pc_camera' : 'gateway' };
+      currentState = { ...currentState, vision_source: currentState.mode === 'demo' ? 'pc_camera' : 'hardware_camera' };
       currentSnapshot = { ...currentSnapshot, status: 'running', cameraIndex: body.camera_index, view: body.view, delegate: 'CPU', observation: observation(), fps: 15.5, inferenceMs: 28, frames: 75 };
     } else if (path === '/api/vision/stop') {
       currentSnapshot = { ...currentSnapshot, status: 'stopped', observation: null, fps: 0, previewEnabled: false };
@@ -235,7 +235,7 @@ describe('Python camera controls and monitoring', () => {
         vi.spyOn(document, 'hidden', 'get').mockReturnValue(true);
         document.dispatchEvent(new Event('visibilitychange'));
       } else {
-        currentState = action === 'mode change' ? { ...currentState, mode: 'hardware', vision_source: 'gateway' } : { ...currentState, vision_source: 'simulated' };
+        currentState = action === 'mode change' ? { ...currentState, mode: 'hardware', vision_source: 'hardware_camera' } : { ...currentState, vision_source: 'simulated' };
         mounted.queryClient.setQueryData(deskKeys.state, currentState);
       }
     });
@@ -246,7 +246,7 @@ describe('Python camera controls and monitoring', () => {
   });
 
   it('preserves a pre-existing headless pipeline when the dashboard unmounts', async () => {
-    currentState = makeDesk({ mode: 'hardware', vision_source: 'gateway' });
+    currentState = makeDesk({ mode: 'hardware', vision_source: 'hardware_camera' });
     currentSnapshot = { ...currentSnapshot, status: 'running', delegate: 'CPU', view: 'side', cameraIndex: 1, fps: 15.5, observation: observation() };
     const mounted = renderWorkspace(<Harness />);
     await screen.findByText('Live Python vision');
@@ -258,10 +258,10 @@ describe('Python camera controls and monitoring', () => {
   });
 
   it('allows the same Python camera controls in the hardware workspace', async () => {
-    currentState = makeDesk({ mode: 'hardware', vision_source: 'gateway' });
+    currentState = makeDesk({ mode: 'hardware', vision_source: 'hardware_camera' });
     renderWorkspace(<Harness />);
     await startRunning();
-    expect(currentState.vision_source).toBe('gateway');
+    expect(currentState.vision_source).toBe('hardware_camera');
     expect(screen.queryByRole('button', { name: 'Use simulated vision' })).not.toBeInTheDocument();
     expect(screen.getByText(/Python camera observations join the real sensor metadata/)).toBeInTheDocument();
   });
@@ -461,7 +461,7 @@ describe('PC webcam input with Python inference', () => {
         vi.spyOn(document, 'hidden', 'get').mockReturnValue(true);
         document.dispatchEvent(new Event('visibilitychange'));
       } else {
-        currentState = action === 'mode change' ? { ...currentState, mode: 'hardware', vision_source: 'gateway' } : { ...currentState, vision_source: 'simulated' };
+        currentState = action === 'mode change' ? { ...currentState, mode: 'hardware', vision_source: 'hardware_camera' } : { ...currentState, vision_source: 'simulated' };
         mounted.queryClient.setQueryData(deskKeys.state, currentState);
       }
     });
@@ -486,7 +486,7 @@ describe('PC webcam input with Python inference', () => {
 
   it('keeps the PC toggle disabled in the hardware workspace', async () => {
     setupBrowserCamera();
-    currentState = makeDesk({ mode: 'hardware', vision_source: 'gateway' });
+    currentState = makeDesk({ mode: 'hardware', vision_source: 'hardware_camera' });
     renderWorkspace(<Harness />);
     await waitFor(() => expect(screen.getByRole('checkbox', { name: 'PC camera mode' })).toBeDisabled());
     expect(screen.getByRole('button', { name: 'Start backend camera' })).toBeEnabled();

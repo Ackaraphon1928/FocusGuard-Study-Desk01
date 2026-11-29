@@ -13,6 +13,10 @@ Scalar = float | bool | str | None
 
 PostureLabel = Literal["GOOD", "SLOUCH", "LEAN_FORWARD", "LEAN_LEFT_RIGHT", "NO_PERSON", "UNKNOWN"]
 TrackerState = Literal["IDLE", "TRACKING", "SETTLING", "CENTERED", "LOST"]
+VisionSource = Literal["simulated", "pc_camera", "hardware_camera"]
+VisionInput = Literal["python_backend", "pc_camera"]
+Mode = Literal["demo", "hardware"]
+VISION_SOURCES: frozenset[VisionSource] = frozenset({"simulated", "pc_camera", "hardware_camera"})
 GYRO_AXES = ("gyro_x", "gyro_y", "gyro_z")
 
 
@@ -264,9 +268,9 @@ class SessionRecord(TypedDict):
     started_at: str
     started_epoch: float
     state: str
-    mode: str
-    vision_source: str
-    vision_input: str | None
+    mode: Mode
+    vision_source: VisionSource
+    vision_input: VisionInput | None
     elapsed_seconds: float
     sitting_seconds: float
     continuous_sitting_seconds: float
@@ -314,9 +318,9 @@ class EventMetadata(TypedDict, total=False):
     restorative: bool
     source: str
     beep: bool
-    mode: str
-    vision_source: str
-    vision_input: str | None
+    mode: Mode
+    vision_source: VisionSource
+    vision_input: VisionInput | None
 
 
 class EventRecord(TypedDict):
@@ -325,9 +329,9 @@ class EventRecord(TypedDict):
     severity: str
     message: str
     timestamp: str
-    mode: str
-    vision_source: str
-    vision_input: str | None
+    mode: Mode
+    vision_source: VisionSource
+    vision_input: VisionInput | None
     session_id: NotRequired[str | None]
     scenario: NotRequired[str]
     changed: NotRequired[list[str]]
@@ -338,9 +342,9 @@ class EventRecord(TypedDict):
 
 class SamplePoint(TypedDict):
     timestamp: str
-    mode: str
-    vision_source: str
-    vision_input: str | None
+    mode: Mode
+    vision_source: VisionSource
+    vision_input: VisionInput | None
     score: float | None
     score_version: int
     score_coverage_percent: float
@@ -398,9 +402,9 @@ class HealthState(TypedDict):
 
 
 class _StateBase(TypedDict):
-    mode: str
-    vision_source: str
-    vision_input: str | None
+    mode: Mode
+    vision_source: VisionSource
+    vision_input: VisionInput | None
     vision_last_seen: str | None
     now: str
     running: bool
