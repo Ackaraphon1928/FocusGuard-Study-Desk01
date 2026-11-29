@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from collections import deque
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from copy import deepcopy
 from datetime import datetime, timezone
 import importlib
@@ -18,6 +18,7 @@ from typing import Protocol, TypeAlias, TypedDict, cast
 import numpy as np
 from numpy.typing import NDArray
 
+from .._narrow import json_object
 from ..config import configured_path
 from ..models import JsonObject
 from ..hardware.camera.opencv import OpenCVCameraSource
@@ -28,7 +29,7 @@ from .model import ensure_model
 from .calibration import load_calibration, save_calibration
 from .pan_subject import choose_subject, subject_center_x, tracking_error
 from .posture import PostureClassifier
-from .records import ClassifierLike, ClassifierRecord
+from .records import CalibrationExport, CalibrationStatus, ClassifierLike, Landmarks as PoseLandmarkList, PostureResult
 from .subject import subject_ambiguous
 from .browser_frames import decode_jpeg, validate_jpeg
 from .tracker import PanTracker, TrackerOutput
@@ -68,10 +69,10 @@ def _positive_finite(value: object) -> bool:
     return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value) and value > 0
 
 
-def _section(record: ClassifierRecord, key: str) -> ClassifierRecord:
+def _section(record: Mapping[str, object], key: str) -> JsonObject:
     """A nested result dict, or an empty one when it is absent or null."""
-    value = record.get(key)
-    return cast(ClassifierRecord, value) if isinstance(value, dict) else {}
+    value = json_object(record.get(key))
+    return value if value is not None else {}
 
 
 def _new_classifier(view: str) -> ClassifierLike:
@@ -194,7 +195,7 @@ def _render_preview(rgb: RGBFrame, landmarks: Landmarks, posture: str, fps: floa
     return cast(bytes, jpeg.tobytes())
 
 
-def _moving_result(calibration: ClassifierRecord, people: int) -> ClassifierRecord:
+def _moving_result(calibration: CalibrationStatus, people: int) -> PostureResult:
     """Posture is unknown while the camera moves; the calibration progress is kept."""
     return {"posture": "UNKNOWN", "candidate": "UNKNOWN", "personDetected": people > 0, "confidence": 0,
             "geometry": None, "calibration": calibration, "reason": "camera_moving",
@@ -240,7 +241,8 @@ class LocalVisionService:
         self._thread: Thread | None = None
         self._preview = False
         self._jpeg: bytes | None = None
-        self._calibration: JsonObject | None = None
+        # A restoration payload (JsonObject) or the classifier's own export.
+        self._calibration: JsonObject | CalibrationExport | None = None
         self._browser_sequence = 0
         self._browser_pending: tuple[int, bytes, tuple[int, int]] | None = None
         self._browser_active: int | None = None
@@ -536,7 +538,7 @@ class LocalVisionService:
             previous_transition: tuple[object, ...] | None = None
             misses = 0
             last_output = TrackerOutput("IDLE", "none")
-            last_calibration: JsonObject | None = None  # progress to keep reporting while the camera moves
+            last_calibration: CalibrationStatus | None = None  # progress to keep reporting while the camera moves
             calibration_message = ("Saved upright calibration restored for this view." if previous_calibration_status == "ready"
                                    else "Calibrate while sitting upright.")
             self._update(status="running", delegate=delegate,
@@ -617,9 +619,13 @@ class LocalVisionService:
                     result = _moving_result(last_calibration or {"status": previous_calibration_status, "frames": 0, "required": 0},
                                             len(landmarks))
                 else:
-                    result = classifier.update({"landmarks": landmarks, "worldLandmarks": pose.get("worldLandmarks", []),
+                    # MediaPipe points are float dicts with a subset of the Landmark keys;
+                    # the classifier validates every field before it reads one.
+                    result = classifier.update({"landmarks": cast(list[PoseLandmarkList], landmarks),
+                                                "worldLandmarks": cast(list[PoseLandmarkList], pose.get("worldLandmarks", [])),
                                                 "timestampMs": timestamp, "width": width, "height": height})
-                    last_calibration = deepcopy(_section(result, "calibration"))
+                    # Adapters may omit calibration progress; a missing, empty or non-dict one reads as None.
+                    last_calibration = deepcopy(result["calibration"]) if _section(result, "calibration") else None
                 extras: JsonObject | None = None
                 if tracker is not None:
                     subject = None if already_moving else _section(result, "subject").get("index")
@@ -679,13 +685,14 @@ class LocalVisionService:
                 geometry = _section(result, "geometry")
                 subject_info = _section(result, "subject")
                 upper = _section(geometry, "upperBody")
+                inclination = upper.get("neckInclinationDeg")
                 transition = (result["posture"], result["candidate"], result["reason"], progress["status"], geometry.get("trackingMode"), subject_info.get("reason"))
                 if (transition != previous_transition and captured - last_log >= .5) or captured - last_log >= 2:
                     logger.info("Pose posture=%s candidate=%s reason=%s confidence=%.3f calibration=%s:%s/%s mode=%s fps=%.1f inference_ms=%.1f input_mode=%s people=%s subject=%s selection=%s neck_source=%s neck_angle=%s",
                                 result["posture"], result["candidate"], result["reason"], result["confidence"],
                                 progress["status"], progress["frames"], progress["required"], geometry.get("trackingMode", "none"), fps, elapsed, input_mode,
                                 subject_info.get("detected", 0), subject_info.get("index"), subject_info.get("reason", "unavailable"), upper.get("neckDepthSource"),
-                                round(upper["neckInclinationDeg"], 1) if upper.get("neckInclinationDeg") is not None else None)
+                                round(inclination, 1) if isinstance(inclination, (int, float)) else None)
                     previous_transition, last_log = transition, captured
                 logger.debug("Pose geometry=%s", geometry)
                 if sequence is not None:

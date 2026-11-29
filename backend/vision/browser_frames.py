@@ -52,6 +52,7 @@ def decode_jpeg(data: bytes, dimensions: tuple[int, int]) -> NDArray[np.uint8]:
     cv2: Any = importlib.import_module("cv2")
     # numpy's frombuffer stub leaves its buffer parameter Unknown, so call it through Any.
     encoded: NDArray[np.uint8] = cast(Any, np).frombuffer(data, dtype=np.uint8)
+    # cv2.imdecode returns an untyped array (or None); its shape is checked before the cast below.
     frame: Any = cv2.imdecode(encoded, cv2.IMREAD_COLOR | cv2.IMREAD_IGNORE_ORIENTATION)
     if frame is None or frame.ndim != 3 or frame.shape[2] != 3:
         raise ValueError("The camera JPEG could not be decoded.")

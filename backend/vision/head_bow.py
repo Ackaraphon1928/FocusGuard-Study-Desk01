@@ -10,10 +10,9 @@ from __future__ import annotations
 import math
 from typing import TypeGuard, cast
 
-from .records import ClassifierRecord, Landmarks, is_landmark
-
-# Landmark fields are validated (finite, in range) before they are indexed.
-# pyright: reportTypedDictNotRequiredAccess=false
+from .._narrow import json_object
+from ..models import JsonObject
+from .records import HeadBow, Landmarks, is_landmark
 
 
 HEAD_BOW_FIELDS = ("noseEarPitchRatio", "eyeEarPitchRatio", "mouthPitchRatio", "headRollDeg", "noseOffsetRatio",
@@ -28,24 +27,34 @@ def _finite(value: object) -> TypeGuard[float]:
     return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
 
 
-def validate_head_bow(raw: object) -> ClassifierRecord:
-    """Validate and copy numeric face evidence for optional saved calibration."""
-    # Untrusted input: the dict check below runs on the raw value, then it is read as a ClassifierRecord.
-    payload = cast(ClassifierRecord, raw)
-    limits = {"noseEarPitchRatio": (-.5, 1.1), "eyeEarPitchRatio": (-.6, .7), "mouthPitchRatio": (.05, 1.2),
-              "headRollDeg": (-90, 90), "noseOffsetRatio": (-.45, .45),
-              "eyeOffsetRatio": (-.25, .25), "mouthOffsetRatio": (-.3, .3), "eyeSpanRatio": (.2, 1),
-              "faceSpanRatio": (.025, 1.2), "confidence": (.75, 1)}
-    if (not isinstance(raw, dict)
-            or any(not _finite(payload.get(key)) or not low <= payload[key] <= high
-                   for key, (low, high) in limits.items())):
+def _bounded(payload: JsonObject, key: str, low: float, high: float) -> float:
+    value = payload.get(key)
+    if not _finite(value) or not low <= value <= high:
         raise ValueError("Invalid calibrated head-bow face geometry")
-    if not .01 <= payload["noseEarPitchRatio"] - payload["eyeEarPitchRatio"] <= .9:
+    return value
+
+
+def validate_head_bow(raw: object) -> HeadBow:
+    """Validate and copy numeric face evidence for optional saved calibration."""
+    payload = json_object(raw)
+    if payload is None:
+        raise ValueError("Invalid calibrated head-bow face geometry")
+    head_bow: HeadBow = {"noseEarPitchRatio": _bounded(payload, "noseEarPitchRatio", -.5, 1.1),
+                         "eyeEarPitchRatio": _bounded(payload, "eyeEarPitchRatio", -.6, .7),
+                         "mouthPitchRatio": _bounded(payload, "mouthPitchRatio", .05, 1.2),
+                         "headRollDeg": _bounded(payload, "headRollDeg", -90, 90),
+                         "noseOffsetRatio": _bounded(payload, "noseOffsetRatio", -.45, .45),
+                         "eyeOffsetRatio": _bounded(payload, "eyeOffsetRatio", -.25, .25),
+                         "mouthOffsetRatio": _bounded(payload, "mouthOffsetRatio", -.3, .3),
+                         "eyeSpanRatio": _bounded(payload, "eyeSpanRatio", .2, 1),
+                         "faceSpanRatio": _bounded(payload, "faceSpanRatio", .025, 1.2),
+                         "confidence": _bounded(payload, "confidence", .75, 1)}
+    if not .01 <= head_bow["noseEarPitchRatio"] - head_bow["eyeEarPitchRatio"] <= .9:
         raise ValueError("Head-bow nose/eye geometry is inconsistent")
-    return {key: payload[key] for key in HEAD_BOW_FIELDS}
+    return head_bow
 
 
-def extract_head_bow(raw_points: object, width: float, height: float) -> ClassifierRecord | None:
+def extract_head_bow(raw_points: object, width: float, height: float) -> HeadBow | None:
     """Return reliable seven-point face geometry, without estimating shoulders."""
     if (not all(_finite(value) and value > 0 for value in (width, height))
             or not isinstance(raw_points, (list, tuple)) or len(cast(list[object], raw_points)) < 11):
@@ -53,6 +62,7 @@ def extract_head_bow(raw_points: object, width: float, height: float) -> Classif
     points = cast(Landmarks, raw_points)
     required = (0, 2, 5, 7, 8, 9, 10)
     qualities: list[float] = []
+    coordinates: dict[int, tuple[float, float]] = {}
     for index in required:
         point = points[index]
         if not is_landmark(point):
@@ -65,8 +75,9 @@ def extract_head_bow(raw_points: object, width: float, height: float) -> Classif
                 or ("z" in point and not _finite(point["z"]))):
             return None
         qualities.append(min(visibility, presence))
+        coordinates[index] = (x * width, y * height)
     def xy(index: int) -> tuple[float, float]:
-        return (points[index]["x"] * width, points[index]["y"] * height)
+        return coordinates[index]
     first, second = sorted((xy(7), xy(8)))
     dx, dy = second[0] - first[0], second[1] - first[1]
     span = math.hypot(dx, dy)
