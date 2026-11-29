@@ -1,4 +1,4 @@
-﻿import { useCallback, useEffect, useRef, useState } from 'react';
+﻿import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../api';
 import { deskKeys } from '../queries';
@@ -52,7 +52,7 @@ function cameraError(error: unknown): string {
 }
 
 /** Python owns inference in both modes. The optional browser mode only sends JPEGs. */
-export function usePcCamera(state: DeskState) {
+export function usePcCamera(state: DeskState, videoRef: RefObject<HTMLVideoElement | null>) {
   const queryClient = useQueryClient();
   const status = useQuery({
     queryKey: visionStatusKey,
@@ -63,10 +63,9 @@ export function usePcCamera(state: DeskState) {
   const [controlError, setControlError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   const [browserRequested, setBrowserRequested] = useState(false);
-  const [cameraIndex, setCameraIndex] = useState(0);
-  const [selectedView, setSelectedView] = useState<CameraView>('front');
+  const [cameraIndexOverride, setCameraIndexOverride] = useState<{ base: number; value: number } | null>(null);
+  const [viewOverride, setViewOverride] = useState<{ base: CameraView; value: CameraView } | null>(null);
   const [mirrored, setMirrored] = useState(true);
-  const videoRef = useRef<HTMLVideoElement>(null);
   const browser = useRef<BrowserLease | null>(null);
   const mounted = useRef(true);
   const active = useRef(false);
@@ -76,17 +75,18 @@ export function usePcCamera(state: DeskState) {
   const previousMode = useRef(state.mode);
   const previousSource = useRef(state.vision_source);
   const pcMode = browserRequested || snapshot.inputMode === 'pc_camera';
-  active.current = pending || snapshot.status === 'loading' || snapshot.status === 'running';
+  const cameraIndex = cameraIndexOverride && cameraIndexOverride.base === snapshot.cameraIndex ? cameraIndexOverride.value : snapshot.cameraIndex;
+  const selectedView = viewOverride && viewOverride.base === snapshot.view ? viewOverride.value : snapshot.view;
+  const isActive = pending || snapshot.status === 'loading' || snapshot.status === 'running';
 
   useEffect(() => {
-    setSelectedView(snapshot.view);
-    setCameraIndex(snapshot.cameraIndex);
-  }, [snapshot.view, snapshot.cameraIndex]);
+    active.current = isActive;
+  }, [isActive]);
 
   const saveSnapshot = useCallback((next: VisionSnapshot) => {
     queryClient.setQueryData(visionStatusKey, next);
-    setSelectedView(next.view);
-    setCameraIndex(next.cameraIndex);
+    setViewOverride(null);
+    setCameraIndexOverride(null);
   }, [queryClient]);
 
   const restoreBrowser = useCallback(async (lease: BrowserLease, error?: string) => {
@@ -109,7 +109,7 @@ export function usePcCamera(state: DeskState) {
       }
     }
     void queryClient.invalidateQueries({ queryKey: deskKeys.all });
-  }, [queryClient, saveSnapshot]);
+  }, [queryClient, saveSnapshot, videoRef]);
 
   const stopNative = useCallback(async () => {
     requestEpoch.current += 1;
@@ -230,7 +230,8 @@ export function usePcCamera(state: DeskState) {
       const activated = await api<PcActivation>('/vision/input', { method: 'POST', body: JSON.stringify({ mode: 'pc_camera', view: selectedView }) });
       lease.token = activated.browserToken;
       if (!current()) { await restoreBrowser(lease); return; }
-      const { browserToken: _token, ...publicSnapshot } = activated;
+      const publicSnapshot: VisionSnapshot & { browserToken?: string } = { ...activated };
+      delete publicSnapshot.browserToken;
       saveSnapshot(publicSnapshot);
       void queryClient.invalidateQueries({ queryKey: deskKeys.all });
       const stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 15, max: 30 } } });
@@ -294,12 +295,16 @@ export function usePcCamera(state: DeskState) {
       socket.onclose = () => fail(new Error('The PC camera connection closed. Python backend mode has been restored.'));
       lease.watchdog = setTimeout(() => fail(new Error('Could not connect the PC camera to Python. Backend mode has been restored.')), 12000);
     } catch (error) { fail(error); }
-  }, [pending, queryClient, restoreBrowser, saveSnapshot, selectedView, snapshot.inputMode, state.mode]);
+  }, [pending, queryClient, restoreBrowser, saveSnapshot, selectedView, snapshot.inputMode, state.mode, videoRef]);
 
   const setView = useCallback((view: CameraView) => {
-    setSelectedView(view);
+    setViewOverride({ base: snapshot.view, value: view });
     void command('/vision/view', { view });
-  }, [command]);
+  }, [command, snapshot.view]);
+
+  const setCameraIndex = useCallback((index: number) => {
+    setCameraIndexOverride({ base: snapshot.cameraIndex, value: index });
+  }, [snapshot.cameraIndex]);
 
   const useSimulated = useCallback(async () => {
     const lease = browser.current;
@@ -324,10 +329,10 @@ export function usePcCamera(state: DeskState) {
       if (mounted.current) { setBrowserRequested(false); setPending(false); }
       void queryClient.invalidateQueries({ queryKey: visionStatusKey });
     }
-  }, [queryClient, stopNative]);
+  }, [queryClient, stopNative, videoRef]);
 
   return {
-    ...snapshot, pcMode, browserRequested, videoRef,
+    ...snapshot, pcMode, browserRequested,
     pcControlledElsewhere: snapshot.inputMode === 'pc_camera' && !browserRequested,
     status: pending ? 'loading' as const : snapshot.status,
     error: controlError ?? snapshot.error ?? (status.error instanceof Error ? status.error.message : null),

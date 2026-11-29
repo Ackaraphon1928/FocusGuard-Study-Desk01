@@ -80,10 +80,15 @@ class EngineTests(unittest.TestCase):
         self.observe(posture="SLOUCH")
         self.assertEqual(len(self.events("POSTURE_WARNING")), 2)
 
-    def test_forward_lean_is_a_posture_warning_without_any_distance_rule(self):
-        self.observe(4, posture="LEAN_FORWARD")
-        self.assertEqual(len(self.events("POSTURE_WARNING")), 1)
-        self.assertEqual(self.engine.session["slouch_events"], 1)
+    def test_forward_lean_is_a_silent_lean_warning_without_any_distance_rule(self):
+        self.engine.patch_settings({"lean_warning_seconds": 3}, self.now)
+        state = self.observe(4, posture="LEAN_FORWARD")
+        lean_events = self.events("LEAN_WARNING")
+        self.assertEqual(len(lean_events), 1)
+        self.assertFalse(lean_events[0]["beep"])
+        self.assertFalse(state["actuators"]["buzzer"])
+        self.assertEqual(self.events("POSTURE_WARNING"), [])
+        self.assertEqual(self.engine.session["slouch_events"], 0)
         self.assertNotIn("distance_cm", self.engine.sensors)
         self.assertNotIn("DISTANCE_WARNING", [rule["id"] for rule in self.engine.state(self.now)["rules"]])
 
@@ -222,13 +227,21 @@ class EngineTests(unittest.TestCase):
         state = self.observe(occupied=None, person_detected=False, posture="NO_PERSON")
         self.assertEqual(state["occupancy"], "EMPTY")
 
-    def test_missing_chair_occupancy_falls_back_to_the_camera_alone_but_not_v2_scoring(self):
+    def test_missing_chair_occupancy_falls_back_to_camera_and_scores(self):
         state = self.observe(occupied=None)
         self.assertEqual(state["occupancy"], "USER_PRESENT")
         self.assertIsNotNone(state["session"])
         self.assertIsNone(state["sensors"]["occupied"])
-        self.assertIsNone(state["score"]["total"])
-        self.assertEqual(state["score"]["status"], "UNAVAILABLE")
+        self.assertEqual(state["score"]["status"], "GOOD")
+        self.assertEqual(state["score"]["total"], 100.0)
+        # Advance one more fallback step so dt=1s is accounted into camera_fallback_seconds.
+        state = self.observe(occupied=None)
+        self.assertGreater(state["session"]["camera_fallback_seconds"], 0.0)
+
+        # Without a confident camera person, occupied=None stays UNAVAILABLE.
+        unconfident = self.observe(occupied=None, confidence=.2)
+        self.assertEqual(unconfident["score"]["status"], "UNAVAILABLE")
+        self.assertIsNone(unconfident["score"]["total"])
 
     def test_chair_gyro_triad_is_context_and_does_not_change_the_score(self):
         self.engine.patch_settings({"sensor_stale_seconds": 2}, self.now)
@@ -610,6 +623,126 @@ class EngineTests(unittest.TestCase):
         self.assertIs(state["actuators"]["buzzer"], False)
         self.assertIs(self.engine.state(self.now)["actuators"]["buzzer"], False)
         self.assertEqual(self.engine.buzzer_until, 0.0)
+
+    def test_away_break_accounting_updates_confirmed_break_seconds_and_breaks(self):
+        self.observe(2)
+        away = {"occupied": 0, "person_detected": False, "posture": "NO_PERSON"}
+        # Short away (< break_duration_seconds=5): pauses as away at absent_for=3, returns at absent_for=4 (<5).
+        self.observe(4, **away)
+        self.assertEqual(self.engine.session["state"], "PAUSED")
+        self.assertEqual(self.engine.session["pause_reason"], "away")
+        state = self.observe()
+        self.assertEqual(state["session"]["state"], "ACTIVE")
+        self.assertEqual(state["session"]["confirmed_break_seconds"], 4.0)
+        self.assertEqual(state["session"]["breaks"], 0)
+
+        # Long away (>= break_duration_seconds=5): adds confirmed_break_seconds (6.0) and increments breaks.
+        self.observe(6, **away)
+        state = self.observe()
+        self.assertEqual(state["session"]["confirmed_break_seconds"], 10.0)
+        self.assertEqual(state["session"]["breaks"], 1)
+        self.assertEqual(state["session"]["continuous_sitting_seconds"], 0.0)
+
+    def test_absence_timeout_snaps_window_end_and_trims_timeout_tail(self):
+        self.engine.patch_settings({"occupancy_end_minutes": .5}, self.now)
+        self.observe(2)
+        session_id = self.engine.session["id"]
+        last_present = self.now
+        self.assertEqual(self.engine.session["last_present_epoch"], last_present)
+        # Empty timeout tail must be trimmed from comparable/disagreement on absence_timeout.
+        state = self.observe(31, occupied=0, person_detected=False, posture="NO_PERSON")
+        self.assertIsNone(state["session"])
+        saved = self.store.get_session(session_id)
+        self.assertEqual(saved["end_reason"], "absence_timeout")
+        self.assertEqual(saved["window_end"], iso(last_present))
+        self.assertEqual(saved["sitting_seconds"], 2.0)
+        self.assertEqual(saved["disagreement_seconds"], 0.0)
+
+    def test_micro_session_reportable_flag(self):
+        self.observe()
+        short_id = self.engine.session["id"]
+        for _ in range(2):
+            self.now += 10
+            self.engine.step(self.now, observed_desk())
+        self.engine.control("end", self.now)
+        short_saved = self.store.get_session(short_id)
+        self.assertEqual(short_saved["sitting_seconds"], 20.0)
+        self.assertFalse(short_saved["reportable"])
+        self.assertFalse(short_saved["structured_summary"]["reportable"])
+
+        self.observe(occupied=0, person_detected=False, posture="NO_PERSON")
+        self.observe()
+        long_id = self.engine.session["id"]
+        for _ in range(5):
+            self.now += 12
+            self.engine.step(self.now, observed_desk())
+        self.engine.control("end", self.now)
+        long_saved = self.store.get_session(long_id)
+        self.assertEqual(long_saved["sitting_seconds"], 60.0)
+        self.assertTrue(long_saved["reportable"])
+        self.assertTrue(long_saved["structured_summary"]["reportable"])
+
+    def test_silent_warm_and_humidity_warnings(self):
+        self.engine.patch_settings({"environment_warning_seconds": 3, "warm_warning_c": 30.0}, self.now)
+        state = self.observe(4, temperature_c=31.0, humidity_percent=50.0)
+        warm_events = self.events("WARM_WARNING")
+        self.assertEqual(len(warm_events), 1)
+        self.assertFalse(warm_events[0]["beep"])
+        self.assertFalse(state["actuators"]["buzzer"])
+
+        state = self.observe(4, temperature_c=25.0, humidity_percent=75.0)
+        hum_events = self.events("HUMIDITY_WARNING")
+        self.assertEqual(len(hum_events), 1)
+        self.assertFalse(hum_events[0]["beep"])
+        self.assertFalse(state["actuators"]["buzzer"])
+
+    def test_silent_disagreement_seconds_accumulation(self):
+        self.observe()
+        before_events = len(self.store.events(1000))
+        # Case 1: chair vacant while camera sees confident person (before away pause ends).
+        self.observe(2, occupied=0, person_detected=True, posture="GOOD", confidence=.95)
+        self.assertGreater(self.engine.session["disagreement_seconds"], 0.0)
+        first_disagreement = self.engine.session["disagreement_seconds"]
+        # Case 2: chair occupied while camera sees NO_PERSON.
+        self.observe(2, occupied=1, person_detected=False, posture="NO_PERSON", confidence=.95)
+        self.assertGreater(self.engine.session["disagreement_seconds"], first_disagreement)
+        # Zero warning popups emitted for sensor disagreement.
+        new_events = self.store.events(1000)
+        self.assertEqual(len(new_events), before_events)
+
+    def test_demo_movement_scenario_and_static_break_reminder_context(self):
+        demo = FocusGuardEngine(Store(":memory:"), mode="demo", now=self.now)
+        demo.patch_settings({
+            "break_interval_minutes": .1,
+            "eye_break_interval_minutes": 20.0,
+            "warning_cooldown_seconds": 5.0,
+            "adaptive_reminders": False,
+        }, self.now)
+        # Normal scenario has low motion (< threshold) -> static-sitting phrasing on break reminder.
+        for _ in range(7):
+            self.now += 1
+            demo.step(self.now)
+        normal_breaks = [e for e in demo.store.events(1000) if e["event_type"] == "BREAK_REMINDER"]
+        self.assertEqual(len(normal_breaks), 1)
+        self.assertIn("sitting still with no chair motion detected", normal_breaks[0]["message"])
+
+        # Switch to movement scenario: elevated accel_* and motion episodes omit static-sitting phrasing.
+        demo.control("end", self.now)
+        self.now += 5
+        demo.set_scenario("movement", self.now)
+        demo.control("start", self.now)
+        for _ in range(7):
+            self.now += 1
+            demo.step(self.now)
+        state = demo.state(self.now)
+        self.assertIsNotNone(state["sensors"]["accel_x"])
+        self.assertGreaterEqual(state["sensors"]["accel_dyn_g"], 0.15)
+        movement_summary = state["session"]["structured_summary"]["movement"]
+        self.assertGreaterEqual(movement_summary["episode_count"], 1)
+        self.assertGreater(movement_summary["moving_seconds"], 0.0)
+        movement_breaks = [e for e in demo.store.events(1000) if e["event_type"] == "BREAK_REMINDER"]
+        self.assertEqual(len(movement_breaks), 2)
+        self.assertNotIn("sitting still", movement_breaks[0]["message"])
 
 
 if __name__ == "__main__":

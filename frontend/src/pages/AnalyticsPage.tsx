@@ -25,9 +25,11 @@ function summarize(points: HistoryPoint[]) {
   let classified = 0;
   let upright = 0;
   for (const point of points) {
-    if (point.occupancy_input !== 0 && point.occupancy_input !== 1) continue;
+    const isOccupied = point.occupancy_input === 1 || (point.occupancy_input == null && point.occupied);
+    const isEmpty = point.occupancy_input === 0;
+    if (!isOccupied && !isEmpty) continue;
     occupancyReadings++;
-    if (point.occupancy_input === 0) continue;
+    if (!isOccupied) continue;
     occupied++;
     const score = recordedScore(point);
     if (score != null) {
@@ -106,7 +108,7 @@ export function AnalyticsPage() {
     <div className="grid gap-4 lg:grid-cols-2">
       {historyMetrics.filter(metric => metric.key !== 'score').map((metric) => <Card className="min-w-0 p-5 sm:p-6" key={metric.key}>
         <div className="mb-3 flex flex-wrap items-start justify-between gap-3">
-          <div><h3 className="font-semibold text-ink">{metric.label}</h3><p className="mt-1 text-xs leading-5 text-muted">{metric.key === 'rotation_rate' ? 'Combined angular rate from the X, Y and Z axes (°/s)' : `${metric.unit} · All observed readings`}</p></div>
+          <div><h3 className="font-semibold text-ink">{metric.label}</h3><p className="mt-1 text-xs leading-5 text-muted">{metric.key === 'rotation_rate' ? 'Combined angular rate from the X, Y and Z axes (°/s)' : metric.key === 'accel_dyn_g' ? 'Gravity-mitigated dynamic chair acceleration (g)' : `${metric.unit} · All observed readings`}</p></div>
           <Badge tone="muted">{mode === 'demo' ? 'Simulated' : 'Local telemetry'}</Badge>
         </div>
         <HistoryChart points={points} metric={metric.key} />

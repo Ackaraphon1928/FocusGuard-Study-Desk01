@@ -23,7 +23,8 @@ from paho.mqtt.reasoncodes import ReasonCode
 from ._narrow import json_object
 from .engine import GYRO_AXES, FocusGuardEngine, iso
 from .events import EventType
-from .models import VISION_SOURCES, EventRecord
+from .models import ACCEL_FIELDS, VISION_SOURCES, EventRecord
+from .session_summary import summary_from_legacy_record
 from .study_score import VERSION as SCORE_VERSION
 
 log = logging.getLogger("focusguard")
@@ -160,7 +161,7 @@ class InfluxWriter:
         fields: list[str] = []
         for key in (
             "score", "score_coverage_percent", "occupancy_input", "noise_dbfs", *GYRO_AXES,
-            "temperature_c", "humidity_percent", "lux_estimate", "fps",
+            *ACCEL_FIELDS, "temperature_c", "humidity_percent", "lux_estimate", "fps",
             "vision_confidence", "session_seconds",
         ):
             value = point.get(key)
@@ -330,4 +331,14 @@ class SummaryService:
             if self.engine.session and self.engine.session["id"] == session_id:
                 self.engine.session.update(summary=text, summary_source=source, summary_generated_at=iso(now), summary_note=reason)
             self.engine.event(EventType.SUMMARY_CREATED, "Session summary created " + ("with AWS Bedrock." if source == "aws_bedrock" else "locally."), now, session_id=session_id, source=source, mode=session.get("mode", self.engine.mode), vision_source=session.get("vision_source", "unknown"), vision_input=session.get("vision_input"))
-        return {"session_id": session_id, "summary": text, "summary_source": source, "source": source, "cloud_sent": sent, "aggregates": stats, "note": reason}
+            structured_summary = summary_from_legacy_record(latest, now=now)
+        return {
+            "session_id": session_id,
+            "summary": text,
+            "summary_source": source,
+            "source": source,
+            "cloud_sent": sent,
+            "aggregates": stats,
+            "structured_summary": structured_summary,
+            "note": reason,
+        }

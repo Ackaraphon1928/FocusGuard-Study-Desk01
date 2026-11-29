@@ -1,6 +1,6 @@
 import type { HistoryPoint, OccupancyInput, Posture, ScoreComponent, VisionSource } from './types';
 
-export type HistoryMetric = 'score' | 'noise_dbfs' | 'temperature_c' | 'humidity_percent' | 'rotation_rate';
+export type HistoryMetric = 'score' | 'noise_dbfs' | 'temperature_c' | 'humidity_percent' | 'rotation_rate' | 'accel_dyn_g';
 
 export const historyMetrics: { key: HistoryMetric; label: string; unit: string; color: string; digits: number }[] = [
   { key: 'score', label: 'Study Condition Score', unit: '/ 100', color: '#537b50', digits: 1 },
@@ -8,6 +8,7 @@ export const historyMetrics: { key: HistoryMetric; label: string; unit: string; 
   { key: 'temperature_c', label: 'Temperature', unit: '°C', color: '#a76248', digits: 1 },
   { key: 'humidity_percent', label: 'Humidity', unit: '% RH', color: '#577b94', digits: 1 },
   { key: 'rotation_rate', label: 'Gyroscope rotation rate', unit: '°/s', color: '#795f94', digits: 1 },
+  { key: 'accel_dyn_g', label: 'Dynamic acceleration', unit: 'g', color: '#3b8270', digits: 3 },
 ];
 
 export const scoreFactors = [
@@ -33,7 +34,9 @@ export function rotationRate({ gyro_x: x, gyro_y: y, gyro_z: z }: Gyroscope): nu
 
 export function recordedScore(point: HistoryPoint): number | null {
   // A score counts only while the chair (or camera fallback) reported the desk occupied.
-  return point.occupancy_input === 1 ? point.score : null;
+  if (point.occupancy_input === 0) return null;
+  if (point.occupancy_input === 1 || point.occupied) return point.score;
+  return null;
 }
 
 export const postureNames: Record<Posture, string> = {

@@ -15,6 +15,8 @@ function measurement(value: number | null, unit: string) {
 export function ConditionScore({ state }: { state: DeskState }) {
   const { score, sensors } = state;
   const occupied = sensors.occupied;
+  const cameraFallback = occupied == null && state.occupancy === 'USER_PRESENT';
+  const present = occupied === 1 || cameraFallback;
   const total = score.total;
   const partial = total != null && score.coverage_percent < 100;
   const readings = {
@@ -35,8 +37,8 @@ export function ConditionScore({ state }: { state: DeskState }) {
     <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
       <h3 className="text-sm font-semibold sm:text-base">Study Condition Score</h3>
       <span className="inline-flex items-center gap-2 rounded-full bg-white/10 px-2.5 py-1.5 text-xs text-white/90">
-        <span aria-hidden="true" className={`size-1.5 rounded-full ${occupied === 1 ? 'bg-lime' : 'bg-white/55'}`} />
-        {occupancyLabel(occupied)}
+        <span aria-hidden="true" className={`size-1.5 rounded-full ${present ? 'bg-lime' : 'bg-white/55'}`} />
+        {cameraFallback ? 'Camera fallback' : occupancyLabel(occupied)}
         {occupied != null && <span className="text-white/65">{occupied}</span>}
       </span>
     </div>
@@ -75,7 +77,7 @@ export function ConditionScore({ state }: { state: DeskState }) {
     </div>
     <div className="mt-5 border-t border-white/15 pt-3 text-xs leading-5 text-white/75">
       {total != null && priority && <p>Largest score opportunity is <strong className="font-medium text-white">{priority.label.toLowerCase()}</strong> · Target {priority.target}</p>}
-      {total == null && <p>{occupied === 0 ? 'Scoring resumes when the desk is occupied.' : occupied !== 1 ? 'Waiting for the binary occupancy reading.' : `Scoring requires at least ${score.minimum_coverage_percent}% of the configured weight to be observable.`}</p>}
+      {total == null && <p>{occupied === 0 ? 'Scoring resumes when the desk is occupied.' : !present ? 'Waiting for the binary occupancy reading.' : `Scoring requires at least ${score.minimum_coverage_percent}% of the configured weight to be observable.`}</p>}
       <details className={`${total == null || priority ? 'mt-2 ' : ''}group`}>
         <summary className="flex cursor-pointer list-none items-center gap-2 font-medium text-lime">How the score works <ChevronDown className="size-3.5 transition-transform group-open:rotate-180" aria-hidden="true" /></summary>
         <p className="mt-2">Each bar shows suitability out of 100. Points use the weights of available inputs and add up to the score, with rounding. Missing inputs reduce coverage.</p>

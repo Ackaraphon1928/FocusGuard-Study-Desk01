@@ -5,7 +5,10 @@ import type { Settings } from './types';
 // Independent API contract fixture: backend/API.md default settings.
 const defaults: Settings = {
   posture_warning_seconds: 30,
+  lean_warning_seconds: 180,
   noise_warning_seconds: 10,
+  environment_warning_seconds: 120,
+  warm_warning_c: 30,
   warning_cooldown_seconds: 60,
   break_interval_minutes: 45,
   eye_break_interval_minutes: 20,
@@ -25,7 +28,10 @@ const defaults: Settings = {
 
 const contractBounds = [
   ['posture_warning_seconds', 1, 600],
+  ['lean_warning_seconds', 1, 1800],
   ['noise_warning_seconds', 1, 600],
+  ['environment_warning_seconds', 1, 1800],
+  ['warm_warning_c', 15, 50],
   ['warning_cooldown_seconds', 1, 3600],
   ['break_interval_minutes', 0.1, 180],
   ['eye_break_interval_minutes', 0.1, 120],

@@ -5,6 +5,7 @@ import unittest
 
 from backend.core.presence import PresenceTracker, fuse_presence
 from backend.models import Scalar, SensorSnapshot, Settings, SourceObservation
+from backend.study_score import calculate
 
 
 def sensors(*, occupied: Literal[0, 1] | None = None, person: bool | None = True,
@@ -13,6 +14,7 @@ def sensors(*, occupied: Literal[0, 1] | None = None, person: bool | None = True
         "person_detected": person, "posture": "GOOD", "confidence": confidence, "fps": 18.0,
         "vision_available": True, "lux_estimate": None, "temperature_c": None, "humidity_percent": None,
         "noise_dbfs": None, "occupied": occupied, "gyro_x": None, "gyro_y": None, "gyro_z": None,
+        "accel_x": None, "accel_y": None, "accel_z": None, "accel_dyn_g": None,
     }
 
 
@@ -87,6 +89,42 @@ class PresenceTrackerTests(unittest.TestCase):
         self.assertFalse(tracker.present)
         self.assertEqual(tracker.occupancy, "EMPTY")
         self.assertIsNone(tracker.absent_since)
+
+
+class StudyScorePresenceTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.settings = Settings()
+
+    def _full_sensors(self, *, occupied: Literal[0, 1] | None = None) -> SensorSnapshot:
+        return {
+            **sensors(occupied=occupied),
+            "temperature_c": 25.0,
+            "humidity_percent": 50.0,
+            "noise_dbfs": -55.0,
+        }
+
+    def test_camera_fallback_scores_when_occupied_none_and_present_true(self) -> None:
+        result = calculate(self._full_sensors(occupied=None), self.settings.weights,
+                           self.settings.quiet_dbfs, present=True)
+        self.assertEqual(result["status"], "GOOD")
+        self.assertEqual(result["total"], 100.0)
+        self.assertEqual(result["coverage_percent"], 100.0)
+
+    def test_unavailable_when_occupied_none_and_not_present(self) -> None:
+        for present in (False, None):
+            with self.subTest(present=present):
+                result = calculate(self._full_sensors(occupied=None), self.settings.weights,
+                                   self.settings.quiet_dbfs, present=present)
+                self.assertEqual(result["status"], "UNAVAILABLE")
+                self.assertIsNone(result["total"])
+                self.assertEqual(result["coverage_percent"], 0.0)
+
+    def test_empty_when_occupied_zero(self) -> None:
+        result = calculate(self._full_sensors(occupied=0), self.settings.weights,
+                           self.settings.quiet_dbfs, present=True)
+        self.assertEqual(result["status"], "EMPTY")
+        self.assertIsNone(result["total"])
+        self.assertEqual(result["coverage_percent"], 0.0)
 
 
 if __name__ == "__main__":

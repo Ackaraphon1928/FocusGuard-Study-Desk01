@@ -106,6 +106,48 @@ class SourceRegistryTests(unittest.TestCase):
         self.assertEqual((sensors["gyro_x"], sensors["gyro_y"], sensors["gyro_z"]), (None, None, None))
         self.assertEqual(sensors["occupied"], 0)
 
+    def test_accel_only_while_occupied_and_complete_independent_of_gyro(self) -> None:
+        self.registry.ingest(CHAIR_SOURCE, {"occupied": 1}, self.now)
+        self.registry.ingest(
+            CHAIR_MOVEMENT_SOURCE,
+            {"accel_x": 0.12, "accel_y": -0.05, "accel_z": 0.08, "accel_dyn_g": 0.15},
+            self.now,
+        )
+        sensors = self.registry.snapshot(self.now, pc_camera=False)
+        self.assertEqual(
+            (sensors["accel_x"], sensors["accel_y"], sensors["accel_z"], sensors["accel_dyn_g"]),
+            (0.12, -0.05, 0.08, 0.15),
+        )
+        self.assertEqual((sensors["gyro_x"], sensors["gyro_y"], sensors["gyro_z"]), (None, None, None))
+
+        # Incomplete accel fields stay unavailable even when gyro is complete.
+        self.now += 1
+        self.registry.ingest(
+            CHAIR_MOVEMENT_SOURCE,
+            {"gyro_x": 2.0, "gyro_y": 3.0, "gyro_z": 4.0, "accel_x": 0.1, "accel_y": 0.2, "accel_z": 0.3},
+            self.now,
+        )
+        sensors = self.registry.snapshot(self.now, pc_camera=False)
+        self.assertEqual((sensors["gyro_x"], sensors["gyro_y"], sensors["gyro_z"]), (2.0, 3.0, 4.0))
+        self.assertEqual(
+            (sensors["accel_x"], sensors["accel_y"], sensors["accel_z"], sensors["accel_dyn_g"]),
+            (None, None, None, None),
+        )
+
+        # Vacant chair clears all accel fields.
+        self.now += 1
+        self.registry.ingest(CHAIR_SOURCE, {"occupied": 0}, self.now)
+        self.registry.ingest(
+            CHAIR_MOVEMENT_SOURCE,
+            {"accel_x": 0.12, "accel_y": -0.05, "accel_z": 0.08, "accel_dyn_g": 0.15},
+            self.now,
+        )
+        sensors = self.registry.snapshot(self.now, pc_camera=False)
+        self.assertEqual(
+            (sensors["accel_x"], sensors["accel_y"], sensors["accel_z"], sensors["accel_dyn_g"]),
+            (None, None, None, None),
+        )
+
     def test_pc_camera_absent_clears_synthetic_occupancy(self) -> None:
         self.settings = Settings(sensor_stale_seconds=2)
         self.registry.ingest(CHAIR_SOURCE, {"occupied": 1}, self.now)

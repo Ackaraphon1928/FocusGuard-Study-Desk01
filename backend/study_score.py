@@ -22,7 +22,13 @@ def _range_points(value: float | None, low: float, high: float, falloff: float) 
     return 100 * max(0, 1 - distance / falloff)
 
 
-def calculate(sensors: SensorSnapshot, weights: ScoreWeights, quiet_dbfs: float) -> ScoreResult:
+def calculate(
+    sensors: SensorSnapshot,
+    weights: ScoreWeights,
+    quiet_dbfs: float,
+    *,
+    present: bool | None = None,
+) -> ScoreResult:
     occupied = sensors["occupied"]
     weight = weights.model_dump()
     components: dict[str, float | None] = dict.fromkeys(weight)
@@ -30,7 +36,8 @@ def calculate(sensors: SensorSnapshot, weights: ScoreWeights, quiet_dbfs: float)
     coverage = 0.0
     total = None
     status = "EMPTY" if occupied == 0 else "UNAVAILABLE"
-    if occupied == 1:
+    should_score = occupied == 1 or (occupied is None and present is True)
+    if should_score:
         noise = sensors["noise_dbfs"]
         components = {
             "noise": 100 * max(0, 1 - max(0, noise - quiet_dbfs) / NOISE_FALLOFF_DB) if noise is not None else None,

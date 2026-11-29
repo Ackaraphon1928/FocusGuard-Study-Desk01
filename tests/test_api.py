@@ -177,6 +177,8 @@ class ApiTests(unittest.TestCase):
         self.assertNotIn("distance_cm", telemetry.text)
         header = telemetry.text.splitlines()[0].split(",")
         self.assertIn("lux_estimate", header)
+        for accel_col in ("accel_x", "accel_y", "accel_z", "accel_dyn_g"):
+            self.assertIn(accel_col, header)
         for removed in ("topic", "pressure_hpa", "lux"):
             self.assertNotIn(removed, header)
         sessions = self.client.get("/api/export?kind=sessions")
@@ -207,9 +209,15 @@ class ApiTests(unittest.TestCase):
         result = response.json()
         self.assertTrue(result["cloud_sent"])
         self.assertEqual(result["source"], "aws_bedrock")
+        self.assertIn("structured_summary", result)
+        self.assertEqual(result["structured_summary"]["session_id"], session_id)
+        allowed = {"session_minutes", "study_condition_score", "good_posture_percent", "slouch_events",
+                   "breaks", "noise_warning_minutes", "average_temperature"}
+        self.assertEqual(set(result["aggregates"]), allowed)
         request = service.converse.call_args.kwargs
         shared = json.loads(request["messages"][0]["content"][0]["text"])
         self.assertEqual(shared, result["aggregates"])
+        self.assertEqual(set(shared), allowed)
         self.assertTrue(all(value is None or isinstance(value, (float, int)) for value in shared.values()))
         self.assertNotIn("private-", json.dumps(request))
 
@@ -301,6 +309,28 @@ class ApiTests(unittest.TestCase):
                 lambda: runtime.engine.ingest_internal("smartchair", {"occupied": 1}, self.now, captured=self.now)))
         self.assertEqual([call["timestamp"] for call in calls], [iso(self.now - 2), iso(self.now - 1), iso(self.now)])
         self.assertEqual(runtime.store.history()[-3:], calls)
+
+    def test_sessions_reportable_only_filters_micro_sessions(self):
+        short_id = self.finish_session()
+        all_sessions = self.client.get("/api/sessions").json()
+        self.assertEqual(len(all_sessions), 1)
+        self.assertEqual(all_sessions[0]["id"], short_id)
+        self.assertIs(all_sessions[0]["reportable"], False)
+        self.assertEqual(self.client.get("/api/sessions?reportable_only=true").json(), [])
+
+        # Clear auto_suppressed via brief vacancy, then accumulate >= 60 s of sitting.
+        self.observe(occupied=0, person_detected=False, posture="NO_PERSON")
+        self.observe()
+        for _ in range(6):
+            self.now += 12
+            self.runtime.engine.step(self.now, observed_desk())
+        long_id = self.client.post("/api/control", json={"action": "end"}).json()["session"]["id"]
+
+        all_sessions = self.client.get("/api/sessions").json()
+        self.assertEqual({s["id"] for s in all_sessions}, {short_id, long_id})
+        reportable = self.client.get("/api/sessions?reportable_only=true").json()
+        self.assertEqual([s["id"] for s in reportable], [long_id])
+        self.assertIs(reportable[0]["reportable"], True)
 
 
 if __name__ == "__main__":

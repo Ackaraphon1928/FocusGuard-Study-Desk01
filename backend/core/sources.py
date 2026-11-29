@@ -20,8 +20,10 @@ from pydantic import ValidationError
 
 from .._narrow import json_object
 from ..models import (
+    ACCEL_FIELDS,
     CHAIR_MOVEMENT_SOURCE,
     GYRO_AXES,
+    MOVEMENT_FIELDS,
     SOURCES,
     VISION_SOURCE,
     PostureLabel,
@@ -35,6 +37,7 @@ from ..models import (
 from ..study_score import POSTURE_POINTS
 
 GYRO_FIELDS = frozenset(GYRO_AXES)
+MOVEMENT_FIELD_SET = frozenset(MOVEMENT_FIELDS)
 POSTURE_LABELS: tuple[PostureLabel, ...] = ("GOOD", "SLOUCH", "LEAN_FORWARD", "LEAN_LEFT_RIGHT", "NO_PERSON", "UNKNOWN")
 LATENCY_WINDOW = 1000
 
@@ -205,7 +208,7 @@ class SourceRegistry:
         fresh = {name: source.data for name, source in self.observations.items() if self.fresh(source, now)}
         merged: dict[str, Scalar] = {"posture": "UNKNOWN", "vision_available": False}
         for data in fresh.values():
-            merged.update({key: value for key, value in data.items() if key not in GYRO_FIELDS})
+            merged.update({key: value for key, value in data.items() if key not in MOVEMENT_FIELD_SET})
         if VISION_SOURCE in fresh and "vision_available" not in fresh[VISION_SOURCE]:
             merged["vision_available"] = True
         sensors: SensorSnapshot = {
@@ -215,6 +218,7 @@ class SourceRegistry:
             "temperature_c": _float(merged, "temperature_c"), "humidity_percent": _float(merged, "humidity_percent"),
             "noise_dbfs": _float(merged, "noise_dbfs"), "occupied": _occupied(merged),
             "gyro_x": None, "gyro_y": None, "gyro_z": None,
+            "accel_x": None, "accel_y": None, "accel_z": None, "accel_dyn_g": None,
         }
         # Movement is context only while the chair reports itself occupied; a
         # partial triad is unavailable rather than padded with zeros.
@@ -222,6 +226,18 @@ class SourceRegistry:
         gyro_x, gyro_y, gyro_z = (_float(movement, axis) for axis in GYRO_AXES)
         if sensors["occupied"] == 1 and gyro_x is not None and gyro_y is not None and gyro_z is not None:
             sensors["gyro_x"], sensors["gyro_y"], sensors["gyro_z"] = gyro_x, gyro_y, gyro_z
+        accel_x, accel_y, accel_z, accel_dyn_g = (_float(movement, field) for field in ACCEL_FIELDS)
+        if (
+            sensors["occupied"] == 1
+            and accel_x is not None
+            and accel_y is not None
+            and accel_z is not None
+            and accel_dyn_g is not None
+        ):
+            sensors["accel_x"] = accel_x
+            sensors["accel_y"] = accel_y
+            sensors["accel_z"] = accel_z
+            sensors["accel_dyn_g"] = accel_dyn_g
         if not sensors["vision_available"]:
             sensors["posture"] = "UNKNOWN"
             sensors["person_detected"] = None

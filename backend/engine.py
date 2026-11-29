@@ -6,6 +6,7 @@ metadata; the same rules run in both simulator and hardware modes.
 
 from collections.abc import Mapping, Sequence
 from copy import deepcopy
+from dataclasses import dataclass
 import math
 import threading
 from typing import TypedDict, Unpack
@@ -19,6 +20,8 @@ from .core.session import SessionTracker, is_session_action
 from .core.sources import IngestAck as IngestAck, SourceRegistry, numeric as numeric
 from .events import EventType
 from .models import (
+    ACCEL_AXES as ACCEL_AXES,
+    ACCEL_FIELDS as ACCEL_FIELDS,
     AUDIO_SOURCE as AUDIO_SOURCE,
     CHAIR_MOVEMENT_SOURCE as CHAIR_MOVEMENT_SOURCE,
     CHAIR_SOURCE as CHAIR_SOURCE,
@@ -85,6 +88,14 @@ class SessionEnded(TypedDict):
     session: SessionRecord
 
 
+@dataclass(frozen=True)
+class _PendingChairBatch:
+    started_episode: bool
+    duration_s: float
+    gyro_rms: float | None
+    accel_dyn_g: float | None
+
+
 class FocusGuardEngine:
     def __init__(self, store: Store | None = None, mode: str = "demo", now: float = 0.0,
                  sinks: Sequence[EventSink] = (), rules: Sequence[WarningRule] | None = None) -> None:
@@ -119,6 +130,11 @@ class FocusGuardEngine:
         self.sensors = self._empty_sensors()
         self.score = self._score()
         self._clock_regressions = 0
+        self._ambiguous_people = False
+        self._camera_moving = False
+        self._imu_available = False
+        self._chair_batch_driven = False
+        self._pending_chair_batches: list[_PendingChairBatch] = []
         self.sessions.recover(now)
 
     @property
@@ -146,7 +162,7 @@ class FocusGuardEngine:
                 "warning_counts": self.rule_engine.warning_counts}
 
     def _score(self) -> ScoreResult:
-        return study_score(self.sensors, self.settings.weights, self.settings.quiet_dbfs)
+        return study_score(self.sensors, self.settings.weights, self.settings.quiet_dbfs, present=self.present)
 
     @staticmethod
     def _empty_sensors() -> SensorSnapshot:
@@ -154,6 +170,7 @@ class FocusGuardEngine:
             "person_detected": None, "posture": "UNKNOWN", "confidence": None, "fps": None, "vision_available": False,
             "lux_estimate": None, "temperature_c": None, "humidity_percent": None, "noise_dbfs": None, "occupied": None,
             "gyro_x": None, "gyro_y": None, "gyro_z": None,
+            "accel_x": None, "accel_y": None, "accel_z": None, "accel_dyn_g": None,
         }
 
     @property
@@ -192,6 +209,33 @@ class FocusGuardEngine:
         """Make a source unavailable now (for example, chair bridge offline)."""
         with self.lock:
             self.registry.clear(source)
+
+    def record_chair_motion_batch(
+        self,
+        *,
+        started_episode: bool,
+        duration_s: float,
+        gyro_rms: float | None,
+        accel_dyn_g: float | None,
+    ) -> None:
+        """Queue one chair-classified motion batch to flush after session presence updates."""
+        with self.lock:
+            self._chair_batch_driven = True
+            self._pending_chair_batches.append(
+                _PendingChairBatch(
+                    started_episode=started_episode,
+                    duration_s=duration_s,
+                    gyro_rms=gyro_rms,
+                    accel_dyn_g=accel_dyn_g,
+                )
+            )
+
+    def record_chair_movement_loss(self, dropped_batches: int, batch_s: float) -> None:
+        """Forward lost chair movement batches to the active session accumulators."""
+        with self.lock:
+            self._chair_batch_driven = True
+            if self.sessions.active and self.present:
+                self.sessions.record_movement_loss(dropped_batches, batch_s)
 
     def patch_settings(self, changes: JsonObject, now: float) -> Settings:
         with self.lock:
@@ -309,6 +353,11 @@ class FocusGuardEngine:
             self.sessions.auto_suppressed = False
             self.registry.reset_metrics()
             self._clock_regressions = 0
+            self._ambiguous_people = False
+            self._camera_moving = False
+            self._imu_available = False
+            self._chair_batch_driven = False
+            self._pending_chair_batches.clear()
             self.rule_engine.reset_counts()
             self.outputs.buzzer.reset()
             self.actuators["buzzer"] = False
@@ -321,8 +370,16 @@ class FocusGuardEngine:
             return
         wave = math.sin(now / 7)
         source_data: dict[str, JsonObject] = {
-            CHAIR_SOURCE: {"occupied": 1},
-            CHAIR_MOVEMENT_SOURCE: {"gyro_x": round(abs(wave) * 1.2, 2), "gyro_y": round(abs(wave) * .7, 2), "gyro_z": .3},
+            CHAIR_SOURCE: {"occupied": 1, "imu_available": True},
+            CHAIR_MOVEMENT_SOURCE: {
+                "gyro_x": round(abs(wave) * 1.2, 2),
+                "gyro_y": round(abs(wave) * .7, 2),
+                "gyro_z": .3,
+                "accel_x": round(0.01 * abs(wave), 4),
+                "accel_y": round(0.01 * abs(math.cos(now / 5)), 4),
+                "accel_z": 0.01,
+                "accel_dyn_g": 0.01,
+            },
             ENVIRONMENT_SOURCE: {"temperature_c": round(25.4 + wave * .2, 1), "humidity_percent": round(53 + wave, 1)},
             AUDIO_SOURCE: {"noise_dbfs": round(-52 + wave * 2, 1)},
             VISION_SOURCE: {"person_detected": True, "posture": "GOOD", "confidence": .94, "fps": round(18.8 + wave * .4, 1),
@@ -335,7 +392,15 @@ class FocusGuardEngine:
         elif self.scenario == "lean_side":
             source_data[VISION_SOURCE].update(posture="LEAN_LEFT_RIGHT", confidence=.93)
         elif self.scenario == "movement":
-            source_data[CHAIR_MOVEMENT_SOURCE].update(gyro_x=round(24 * abs(wave), 2), gyro_y=round(16 * abs(math.cos(now / 5)), 2), gyro_z=18)
+            source_data[CHAIR_MOVEMENT_SOURCE].update(
+                gyro_x=round(24 * abs(wave), 2),
+                gyro_y=round(16 * abs(math.cos(now / 5)), 2),
+                gyro_z=18,
+                accel_x=round(0.25 * abs(wave), 4),
+                accel_y=round(0.20 * abs(math.cos(now / 5)), 4),
+                accel_z=0.18,
+                accel_dyn_g=round(0.22 + 0.1 * abs(wave), 4),
+            )
         elif self.scenario == "noisy":
             source_data[AUDIO_SOURCE]["noise_dbfs"] = round(-17 + wave * 2, 1)
         elif self.scenario == "hot":
@@ -360,11 +425,17 @@ class FocusGuardEngine:
             self.registry.ingest(source, data, now)
 
     def _start_session(self, now: float) -> None:
-        self.sessions.start(now, mode=self.mode, vision_source=self.vision_source,
-                            vision_input=self._effective_vision_input())
+        self.sessions.start(
+            now,
+            mode=self.mode,
+            vision_source=self.vision_source,
+            vision_input=self._effective_vision_input(),
+            last_present_epoch=now if self.present else None,
+        )
 
     def _end_session(self, now: float, reason: str = "user") -> SessionRecord:
         """The only path that ends a session: save it, then clear what it owned."""
+        self._pending_chair_batches.clear()
         ended = self.sessions.end(now, reason)
         self.rule_engine.clear_timers()
         if reason == "absence_timeout":
@@ -410,8 +481,17 @@ class FocusGuardEngine:
             # fabricate hours of successful sitting after a network outage.
             clamped = self.mode == "hardware" or self.vision_source == "pc_camera" or self.scenario == "network_offline"
             observed = min(dt, max(0, self.observation_valid_until - self.last_step)) if clamped else dt
-            self.sessions.account(observed, present=self.present, sensors=self.sensors, score=self.score,
-                                  noisy=is_noisy(self.sensors, settings))
+            self.sessions.account(
+                observed,
+                present=self.present,
+                sensors=self.sensors,
+                score=self.score,
+                noisy=is_noisy(self.sensors, settings),
+                ambiguous_people=self._ambiguous_people,
+                camera_moving=self._camera_moving,
+                imu_available=self._imu_available,
+                chair_batch_driven=self._chair_batch_driven,
+            )
             if clamped and dt > settings.sensor_stale_seconds:
                 self.rule_engine.clear_timers()
             self.last_step = now
@@ -425,13 +505,41 @@ class FocusGuardEngine:
             previous_vision = self.sensors["vision_available"]
             self.sensors = self.registry.snapshot(now, pc_camera=self.vision_source == "pc_camera")
             self.observation_valid_until = self.registry.valid_until(now)
-            self.presence.update(now, fuse_presence(self.sensors, self.registry.vision(), settings),
+            vision_obs = self.registry.vision()
+            if vision_obs is not None and self.registry.fresh(vision_obs, now):
+                self._ambiguous_people = bool(vision_obs.diagnostics.get("ambiguous_people"))
+                self._camera_moving = bool(vision_obs.diagnostics.get("camera_moving"))
+            else:
+                self._ambiguous_people = False
+                self._camera_moving = False
+            chair_obs = self.registry.observations.get(CHAIR_SOURCE)
+            if chair_obs is not None and self.registry.fresh(chair_obs, now):
+                if "imu_available" in chair_obs.diagnostics:
+                    self._imu_available = chair_obs.diagnostics["imu_available"] is True
+                else:
+                    movement_obs = self.registry.observations.get(CHAIR_MOVEMENT_SOURCE)
+                    self._imu_available = movement_obs is not None and self.registry.fresh(movement_obs, now)
+            else:
+                self._imu_available = False
+            prior_absent_for = self.presence.absent_for(now)
+            self.presence.update(now, fuse_presence(self.sensors, vision_obs, settings),
                                  has_session=self.session is not None)
             present = self.present
             if present and settings.auto_session and not self.session and not self.sessions.auto_suppressed:
                 self._start_session(now)
-            if self.sessions.follow_presence(now, present=present, absent_for=self.presence.absent_for(now)):
+            absent_for = prior_absent_for if present else self.presence.absent_for(now)
+            if self.sessions.follow_presence(now, present=present, absent_for=absent_for):
                 self._end_session(now, "absence_timeout")
+            pending_batches = self._pending_chair_batches
+            self._pending_chair_batches = []
+            if self.sessions.active and present:
+                for batch in pending_batches:
+                    self.sessions.record_chair_motion_batch(
+                        started_episode=batch.started_episode,
+                        duration_s=batch.duration_s,
+                        gyro_rms=batch.gyro_rms,
+                        accel_dyn_g=batch.accel_dyn_g,
+                    )
             if not present:
                 self.sessions.auto_suppressed = False
             if previous_vision and not self.sensors["vision_available"]:
@@ -440,12 +548,26 @@ class FocusGuardEngine:
                 self.event(EventType.VISION_ONLINE, "Local pose metadata is available.", now)
             self.score = self._score()
             active = self.sessions.active and present
-            ctx = RuleContext(self.sensors, self.session, settings, present, active, self.score)
+            chair_motion_available = (
+                self.sensors["occupied"] == 1
+                and self._imu_available
+                and not self.sessions.bout_movement_lost
+            )
+            ctx = RuleContext(
+                self.sensors,
+                self.session,
+                settings,
+                present,
+                active,
+                self.score,
+                chair_motion_available=chair_motion_available,
+                bout_motion_episodes=self.sessions.bout_motion_episodes,
+            )
             for firing in self.rule_engine.evaluate(ctx, now, has_session=self.session is not None):
                 rule = firing.rule
                 if firing.beep:
                     self.outputs.buzzer.pulse(now)
-                self.event(rule.key, rule.message, now, "warning",
+                self.event(rule.key, rule.format_message(ctx), now, "warning",
                            session_id=self.session["id"] if self.session else None, beep=firing.beep)
                 if rule.session_counter is not None:
                     self.sessions.bump(rule.session_counter)
@@ -471,6 +593,8 @@ class FocusGuardEngine:
             "noise_dbfs": sensors["noise_dbfs"], "temperature_c": sensors["temperature_c"],
             "humidity_percent": sensors["humidity_percent"], "lux_estimate": sensors["lux_estimate"],
             "gyro_x": sensors["gyro_x"], "gyro_y": sensors["gyro_y"], "gyro_z": sensors["gyro_z"],
+            "accel_x": sensors["accel_x"], "accel_y": sensors["accel_y"], "accel_z": sensors["accel_z"],
+            "accel_dyn_g": sensors["accel_dyn_g"],
             "posture": sensors["posture"], "person_detected": sensors["person_detected"],
             "vision_available": sensors["vision_available"], "fps": sensors["fps"],
             "buzzer": self.actuators["buzzer"],

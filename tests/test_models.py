@@ -10,7 +10,11 @@ from backend.models import (
 
 LEGACY_DEFAULT_SETTINGS = {
     "posture_warning_seconds": 30.0,
-    "noise_warning_seconds": 10.0, "warning_cooldown_seconds": 60.0,
+    "lean_warning_seconds": 180.0,
+    "noise_warning_seconds": 10.0,
+    "environment_warning_seconds": 120.0,
+    "warm_warning_c": 30.0,
+    "warning_cooldown_seconds": 60.0,
     "break_interval_minutes": 45.0, "eye_break_interval_minutes": 20.0,
     "break_duration_seconds": 120.0, "occupancy_pause_seconds": 15.0,
     "occupancy_end_minutes": 15.0, "sensor_stale_seconds": 15.0,
@@ -89,6 +93,29 @@ class PayloadTests(unittest.TestCase):
     def test_none_and_envelope_fields_are_accepted(self):
         payload = VisionPayload.model_validate({"person_detected": None, "device_id": "cam", "timestamp": "x", "sequence": 3})
         self.assertIsNone(payload.person_detected)
+
+    def test_chair_movement_accel_validation(self):
+        valid = ChairMovementPayload.model_validate({
+            "accel_x": -16.0, "accel_y": 0.25, "accel_z": 16.0, "accel_dyn_g": 0.0,
+        })
+        self.assertEqual((valid.accel_x, valid.accel_y, valid.accel_z, valid.accel_dyn_g), (-16.0, 0.25, 16.0, 0.0))
+        valid_max = ChairMovementPayload.model_validate({"accel_dyn_g": 16.0})
+        self.assertEqual(valid_max.accel_dyn_g, 16.0)
+        for bad in (
+            {"accel_x": -16.1}, {"accel_x": 16.1}, {"accel_x": float("nan")},
+            {"accel_y": 17.0}, {"accel_z": float("inf")}, {"accel_z": True},
+            {"accel_dyn_g": -0.01}, {"accel_dyn_g": 16.1}, {"accel_dyn_g": float("nan")},
+        ):
+            with self.subTest(bad=bad), self.assertRaises(ValidationError):
+                ChairMovementPayload.model_validate(bad)
+
+    def test_chair_occupancy_imu_available_validation(self):
+        self.assertIs(ChairOccupancyPayload(occupied=1, imu_available=True).imu_available, True)
+        self.assertIs(ChairOccupancyPayload(occupied=1, imu_available=False).imu_available, False)
+        self.assertIsNone(ChairOccupancyPayload(occupied=1).imu_available)
+        for bad in ({"occupied": 1, "imu_available": 1}, {"occupied": 1, "imu_available": "true"}):
+            with self.subTest(bad=bad), self.assertRaises(ValidationError):
+                ChairOccupancyPayload.model_validate(bad)
 
 
 if __name__ == "__main__":

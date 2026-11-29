@@ -99,8 +99,29 @@
      "active": false,
      "cooldown_remaining_seconds": 0,
      "elapsed_seconds": 0.0,
+     "id": "LEAN_WARNING",
+     "threshold_seconds": 180.0
+    },
+    {
+     "active": false,
+     "cooldown_remaining_seconds": 0,
+     "elapsed_seconds": 0.0,
      "id": "NOISE_WARNING",
      "threshold_seconds": 3.0
+    },
+    {
+     "active": false,
+     "cooldown_remaining_seconds": 0,
+     "elapsed_seconds": 0.0,
+     "id": "WARM_WARNING",
+     "threshold_seconds": 120.0
+    },
+    {
+     "active": false,
+     "cooldown_remaining_seconds": 0,
+     "elapsed_seconds": 0.0,
+     "id": "HUMIDITY_WARNING",
+     "threshold_seconds": 120.0
     },
     {
      "active": false,
@@ -145,6 +166,10 @@
     }
    },
    "sensors": {
+    "accel_dyn_g": 0.01,
+    "accel_x": 0.0081,
+    "accel_y": 0.01,
+    "accel_z": 0.01,
     "confidence": 0.94,
     "fps": 18.5,
     "gyro_x": 0.97,
@@ -167,17 +192,24 @@
     "break_interval_effective_seconds": 2700.0,
     "break_remaining_seconds": 0,
     "breaks": 0,
+    "camera_fallback_seconds": 0.0,
+    "confirmed_break_seconds": 0.0,
     "continuous_sitting_seconds": 4.0,
+    "disagreement_seconds": 0.0,
     "duration_seconds": 4.0,
     "elapsed_seconds": 4.0,
     "eye_break_due_in_seconds": 1196.0,
     "good_posture_percent": 100.0,
     "good_posture_seconds": 4.0,
     "id": "session#1",
+    "last_present_at": "1970-01-01T00:16:45Z",
+    "last_present_epoch": 1005.0,
+    "longest_sitting_seconds": 4.0,
     "mode": "demo",
     "noise_warning_seconds": 0.0,
     "observed_posture_seconds": 4.0,
     "pause_reason": null,
+    "reportable": false,
     "sample_count": 5,
     "score_coverage_integral": 400.0,
     "score_integral": 400.0,
@@ -189,6 +221,59 @@
     "started_at": "1970-01-01T00:16:41Z",
     "started_epoch": 1001.0,
     "state": "ACTIVE",
+    "structured_summary": {
+     "camera_fallback_seconds": 0.0,
+     "confirmed_break_seconds": 0.0,
+     "environment": {
+      "coverage": {
+       "humidity": 1.0,
+       "noise": 1.0,
+       "temperature": 1.0
+      },
+      "humidity_avg_pct": 52.0,
+      "noise_avg_dbfs": -53.9,
+      "noise_spike_count": 0,
+      "temperature_avg_c": 25.2
+     },
+     "longest_sitting_seconds": 4.0,
+     "mode": "demo",
+     "movement": {
+      "accel_dyn_rms_g": 0.01,
+      "coverage": 1.0,
+      "episode_count": 0,
+      "gyro_rms_deg_s": 1.36,
+      "moving_seconds": 0.0
+     },
+     "occupied_seconds": 4.0,
+     "posture": {
+      "no_person_seconds": 0.0,
+      "posture_entropy": 0.0,
+      "ratio": {
+       "GOOD": 1.0,
+       "LEAN_FORWARD": 0.0,
+       "LEAN_LEFT_RIGHT": 0.0,
+       "SLOUCH": 0.0
+      },
+      "unknown_seconds": 0.0,
+      "valid_coverage": 1.0
+     },
+     "quality": {
+      "sensor_disagreement_ratio": 0.0
+     },
+     "reportable": false,
+     "schema_version": 1,
+     "sci": {
+      "environmental": 100.0,
+      "ergonomic": 100.0,
+      "movement_break": 100.0,
+      "routine": null,
+      "total": null
+     },
+     "session_id": "session#1",
+     "vision_source": "simulated",
+     "window_end": "1970-01-01T00:16:45Z",
+     "window_start": "1970-01-01T00:16:41Z"
+    },
     "summary": null,
     "temperature_integral": 100.8,
     "temperature_seconds": 4.0,
@@ -204,7 +289,9 @@
     "buzzer_enabled": true,
     "cloud_ai_consent": false,
     "confidence_min": 0.6,
+    "environment_warning_seconds": 120.0,
     "eye_break_interval_minutes": 20.0,
+    "lean_warning_seconds": 180.0,
     "noise_warning_dbfs": -20.0,
     "noise_warning_seconds": 3.0,
     "occupancy_end_minutes": 15.0,
@@ -212,6 +299,7 @@
     "posture_warning_seconds": 3.0,
     "quiet_dbfs": -50.0,
     "sensor_stale_seconds": 15.0,
+    "warm_warning_c": 30.0,
     "warning_cooldown_seconds": 60.0,
     "weights": {
      "humidity": 0.15,
@@ -322,8 +410,29 @@
      "active": false,
      "cooldown_remaining_seconds": 0,
      "elapsed_seconds": 0.0,
+     "id": "LEAN_WARNING",
+     "threshold_seconds": 180.0
+    },
+    {
+     "active": false,
+     "cooldown_remaining_seconds": 0,
+     "elapsed_seconds": 0.0,
      "id": "NOISE_WARNING",
      "threshold_seconds": 3.0
+    },
+    {
+     "active": false,
+     "cooldown_remaining_seconds": 0,
+     "elapsed_seconds": 0.0,
+     "id": "WARM_WARNING",
+     "threshold_seconds": 120.0
+    },
+    {
+     "active": false,
+     "cooldown_remaining_seconds": 0,
+     "elapsed_seconds": 0.0,
+     "id": "HUMIDITY_WARNING",
+     "threshold_seconds": 120.0
     },
     {
      "active": false,
@@ -368,6 +477,10 @@
     }
    },
    "sensors": {
+    "accel_dyn_g": 0.01,
+    "accel_x": 0.0049,
+    "accel_y": 0.0086,
+    "accel_z": 0.01,
     "confidence": 0.92,
     "fps": 18.6,
     "gyro_x": 0.59,
@@ -390,17 +503,24 @@
     "break_interval_effective_seconds": 2700.0,
     "break_remaining_seconds": 0,
     "breaks": 0,
+    "camera_fallback_seconds": 0.0,
+    "confirmed_break_seconds": 0.0,
     "continuous_sitting_seconds": 7.0,
+    "disagreement_seconds": 0.0,
     "duration_seconds": 7.0,
     "elapsed_seconds": 7.0,
     "eye_break_due_in_seconds": 1193.0,
     "good_posture_percent": 57.1,
     "good_posture_seconds": 4.0,
     "id": "session#1",
+    "last_present_at": "1970-01-01T00:16:48Z",
+    "last_present_epoch": 1008.0,
+    "longest_sitting_seconds": 7.0,
     "mode": "demo",
     "noise_warning_seconds": 0.0,
     "observed_posture_seconds": 7.0,
     "pause_reason": null,
+    "reportable": false,
     "sample_count": 8,
     "score_coverage_integral": 700.0,
     "score_integral": 631.6,
@@ -412,6 +532,59 @@
     "started_at": "1970-01-01T00:16:41Z",
     "started_epoch": 1001.0,
     "state": "ACTIVE",
+    "structured_summary": {
+     "camera_fallback_seconds": 0.0,
+     "confirmed_break_seconds": 0.0,
+     "environment": {
+      "coverage": {
+       "humidity": 1.0,
+       "noise": 1.0,
+       "temperature": 1.0
+      },
+      "humidity_avg_pct": 52.2,
+      "noise_avg_dbfs": -53.7,
+      "noise_spike_count": 0,
+      "temperature_avg_c": 25.2
+     },
+     "longest_sitting_seconds": 7.0,
+     "mode": "demo",
+     "movement": {
+      "accel_dyn_rms_g": 0.01,
+      "coverage": 1.0,
+      "episode_count": 0,
+      "gyro_rms_deg_s": 1.23,
+      "moving_seconds": 0.0
+     },
+     "occupied_seconds": 7.0,
+     "posture": {
+      "no_person_seconds": 0.0,
+      "posture_entropy": 0.9852,
+      "ratio": {
+       "GOOD": 0.5714,
+       "LEAN_FORWARD": 0.0,
+       "LEAN_LEFT_RIGHT": 0.0,
+       "SLOUCH": 0.4286
+      },
+      "unknown_seconds": 0.0,
+      "valid_coverage": 1.0
+     },
+     "quality": {
+      "sensor_disagreement_ratio": 0.0
+     },
+     "reportable": false,
+     "schema_version": 1,
+     "sci": {
+      "environmental": 100.0,
+      "ergonomic": 57.1,
+      "movement_break": 100.0,
+      "routine": null,
+      "total": null
+     },
+     "session_id": "session#1",
+     "vision_source": "simulated",
+     "window_end": "1970-01-01T00:16:48Z",
+     "window_start": "1970-01-01T00:16:41Z"
+    },
     "summary": null,
     "temperature_integral": 176.60000000000002,
     "temperature_seconds": 7.0,
@@ -427,7 +600,9 @@
     "buzzer_enabled": true,
     "cloud_ai_consent": false,
     "confidence_min": 0.6,
+    "environment_warning_seconds": 120.0,
     "eye_break_interval_minutes": 20.0,
+    "lean_warning_seconds": 180.0,
     "noise_warning_dbfs": -20.0,
     "noise_warning_seconds": 3.0,
     "occupancy_end_minutes": 15.0,
@@ -435,6 +610,7 @@
     "posture_warning_seconds": 3.0,
     "quiet_dbfs": -50.0,
     "sensor_stale_seconds": 15.0,
+    "warm_warning_c": 30.0,
     "warning_cooldown_seconds": 60.0,
     "weights": {
      "humidity": 0.15,
@@ -534,8 +710,29 @@
      "active": false,
      "cooldown_remaining_seconds": 0,
      "elapsed_seconds": 0.0,
+     "id": "LEAN_WARNING",
+     "threshold_seconds": 180.0
+    },
+    {
+     "active": false,
+     "cooldown_remaining_seconds": 0,
+     "elapsed_seconds": 0.0,
      "id": "NOISE_WARNING",
      "threshold_seconds": 3.0
+    },
+    {
+     "active": false,
+     "cooldown_remaining_seconds": 0,
+     "elapsed_seconds": 0.0,
+     "id": "WARM_WARNING",
+     "threshold_seconds": 120.0
+    },
+    {
+     "active": false,
+     "cooldown_remaining_seconds": 0,
+     "elapsed_seconds": 0.0,
+     "id": "HUMIDITY_WARNING",
+     "threshold_seconds": 120.0
     },
     {
      "active": false,
@@ -580,6 +777,10 @@
     }
    },
    "sensors": {
+    "accel_dyn_g": 0.01,
+    "accel_x": 0.0036,
+    "accel_y": 0.0074,
+    "accel_z": 0.01,
     "confidence": 0.92,
     "fps": 18.7,
     "gyro_x": 0.43,
@@ -602,17 +803,24 @@
     "break_interval_effective_seconds": 2700.0,
     "break_remaining_seconds": 0,
     "breaks": 0,
+    "camera_fallback_seconds": 0.0,
+    "confirmed_break_seconds": 0.0,
     "continuous_sitting_seconds": 8.0,
+    "disagreement_seconds": 0.0,
     "duration_seconds": 8.0,
     "elapsed_seconds": 8.0,
     "eye_break_due_in_seconds": 1192.0,
     "good_posture_percent": 50.0,
     "good_posture_seconds": 4.0,
     "id": "session#1",
+    "last_present_at": "1970-01-01T00:16:49Z",
+    "last_present_epoch": 1009.0,
+    "longest_sitting_seconds": 8.0,
     "mode": "demo",
     "noise_warning_seconds": 0.0,
     "observed_posture_seconds": 8.0,
     "pause_reason": null,
+    "reportable": false,
     "sample_count": 9,
     "score_coverage_integral": 800.0,
     "score_integral": 708.8000000000001,
@@ -624,6 +832,59 @@
     "started_at": "1970-01-01T00:16:41Z",
     "started_epoch": 1001.0,
     "state": "ACTIVE",
+    "structured_summary": {
+     "camera_fallback_seconds": 0.0,
+     "confirmed_break_seconds": 0.0,
+     "environment": {
+      "coverage": {
+       "humidity": 1.0,
+       "noise": 1.0,
+       "temperature": 1.0
+      },
+      "humidity_avg_pct": 52.2,
+      "noise_avg_dbfs": -53.6,
+      "noise_spike_count": 0,
+      "temperature_avg_c": 25.2
+     },
+     "longest_sitting_seconds": 8.0,
+     "mode": "demo",
+     "movement": {
+      "accel_dyn_rms_g": 0.01,
+      "coverage": 1.0,
+      "episode_count": 0,
+      "gyro_rms_deg_s": 1.18,
+      "moving_seconds": 0.0
+     },
+     "occupied_seconds": 8.0,
+     "posture": {
+      "no_person_seconds": 0.0,
+      "posture_entropy": 1.0,
+      "ratio": {
+       "GOOD": 0.5,
+       "LEAN_FORWARD": 0.0,
+       "LEAN_LEFT_RIGHT": 0.0,
+       "SLOUCH": 0.5
+      },
+      "unknown_seconds": 0.0,
+      "valid_coverage": 1.0
+     },
+     "quality": {
+      "sensor_disagreement_ratio": 0.0
+     },
+     "reportable": false,
+     "schema_version": 1,
+     "sci": {
+      "environmental": 100.0,
+      "ergonomic": 50.0,
+      "movement_break": 100.0,
+      "routine": null,
+      "total": null
+     },
+     "session_id": "session#1",
+     "vision_source": "simulated",
+     "window_end": "1970-01-01T00:16:49Z",
+     "window_start": "1970-01-01T00:16:41Z"
+    },
     "summary": null,
     "temperature_integral": 201.90000000000003,
     "temperature_seconds": 8.0,
@@ -639,7 +900,9 @@
     "buzzer_enabled": true,
     "cloud_ai_consent": false,
     "confidence_min": 0.6,
+    "environment_warning_seconds": 120.0,
     "eye_break_interval_minutes": 20.0,
+    "lean_warning_seconds": 180.0,
     "noise_warning_dbfs": -20.0,
     "noise_warning_seconds": 3.0,
     "occupancy_end_minutes": 15.0,
@@ -647,6 +910,7 @@
     "posture_warning_seconds": 3.0,
     "quiet_dbfs": -50.0,
     "sensor_stale_seconds": 15.0,
+    "warm_warning_c": 30.0,
     "warning_cooldown_seconds": 60.0,
     "weights": {
      "humidity": 0.15,
@@ -746,8 +1010,29 @@
      "active": false,
      "cooldown_remaining_seconds": 0,
      "elapsed_seconds": 0.0,
+     "id": "LEAN_WARNING",
+     "threshold_seconds": 180.0
+    },
+    {
+     "active": false,
+     "cooldown_remaining_seconds": 0,
+     "elapsed_seconds": 0.0,
      "id": "NOISE_WARNING",
      "threshold_seconds": 3.0
+    },
+    {
+     "active": false,
+     "cooldown_remaining_seconds": 0,
+     "elapsed_seconds": 0.0,
+     "id": "WARM_WARNING",
+     "threshold_seconds": 120.0
+    },
+    {
+     "active": false,
+     "cooldown_remaining_seconds": 0,
+     "elapsed_seconds": 0.0,
+     "id": "HUMIDITY_WARNING",
+     "threshold_seconds": 120.0
     },
     {
      "active": false,
@@ -792,6 +1077,10 @@
     }
    },
    "sensors": {
+    "accel_dyn_g": 0.01,
+    "accel_x": 0.007,
+    "accel_y": 0.009,
+    "accel_z": 0.01,
     "confidence": 0.92,
     "fps": 18.5,
     "gyro_x": 0.84,
@@ -814,17 +1103,24 @@
     "break_interval_effective_seconds": 2700.0,
     "break_remaining_seconds": 0,
     "breaks": 0,
+    "camera_fallback_seconds": 0.0,
+    "confirmed_break_seconds": 0.0,
     "continuous_sitting_seconds": 38.0,
+    "disagreement_seconds": 0.0,
     "duration_seconds": 38.0,
     "elapsed_seconds": 38.0,
     "eye_break_due_in_seconds": 1162.0,
     "good_posture_percent": 10.5,
     "good_posture_seconds": 4.0,
     "id": "session#1",
+    "last_present_at": "1970-01-01T00:17:19Z",
+    "last_present_epoch": 1039.0,
+    "longest_sitting_seconds": 38.0,
     "mode": "demo",
     "noise_warning_seconds": 0.0,
     "observed_posture_seconds": 38.0,
     "pause_reason": null,
+    "reportable": false,
     "sample_count": 39,
     "score_coverage_integral": 3800.0,
     "score_integral": 3024.7999999999984,
@@ -836,6 +1132,59 @@
     "started_at": "1970-01-01T00:16:41Z",
     "started_epoch": 1001.0,
     "state": "ACTIVE",
+    "structured_summary": {
+     "camera_fallback_seconds": 0.0,
+     "confirmed_break_seconds": 0.0,
+     "environment": {
+      "coverage": {
+       "humidity": 1.0,
+       "noise": 1.0,
+       "temperature": 1.0
+      },
+      "humidity_avg_pct": 53.1,
+      "noise_avg_dbfs": -51.5,
+      "noise_spike_count": 0,
+      "temperature_avg_c": 25.4
+     },
+     "longest_sitting_seconds": 38.0,
+     "mode": "demo",
+     "movement": {
+      "accel_dyn_rms_g": 0.01,
+      "coverage": 1.0,
+      "episode_count": 0,
+      "gyro_rms_deg_s": 0.99,
+      "moving_seconds": 0.0
+     },
+     "occupied_seconds": 38.0,
+     "posture": {
+      "no_person_seconds": 0.0,
+      "posture_entropy": 0.4855,
+      "ratio": {
+       "GOOD": 0.1053,
+       "LEAN_FORWARD": 0.0,
+       "LEAN_LEFT_RIGHT": 0.0,
+       "SLOUCH": 0.8947
+      },
+      "unknown_seconds": 0.0,
+      "valid_coverage": 1.0
+     },
+     "quality": {
+      "sensor_disagreement_ratio": 0.0
+     },
+     "reportable": false,
+     "schema_version": 1,
+     "sci": {
+      "environmental": 100.0,
+      "ergonomic": 10.5,
+      "movement_break": 100.0,
+      "routine": null,
+      "total": null
+     },
+     "session_id": "session#1",
+     "vision_source": "simulated",
+     "window_end": "1970-01-01T00:17:19Z",
+     "window_start": "1970-01-01T00:16:41Z"
+    },
     "summary": null,
     "temperature_integral": 966.3,
     "temperature_seconds": 38.0,
@@ -851,7 +1200,9 @@
     "buzzer_enabled": true,
     "cloud_ai_consent": false,
     "confidence_min": 0.6,
+    "environment_warning_seconds": 120.0,
     "eye_break_interval_minutes": 20.0,
+    "lean_warning_seconds": 180.0,
     "noise_warning_dbfs": -20.0,
     "noise_warning_seconds": 3.0,
     "occupancy_end_minutes": 15.0,
@@ -859,6 +1210,7 @@
     "posture_warning_seconds": 3.0,
     "quiet_dbfs": -50.0,
     "sensor_stale_seconds": 15.0,
+    "warm_warning_c": 30.0,
     "warning_cooldown_seconds": 60.0,
     "weights": {
      "humidity": 0.15,
@@ -969,11 +1321,32 @@
      "threshold_seconds": 3.0
     },
     {
+     "active": false,
+     "cooldown_remaining_seconds": 0,
+     "elapsed_seconds": 0.0,
+     "id": "LEAN_WARNING",
+     "threshold_seconds": 180.0
+    },
+    {
      "active": true,
      "cooldown_remaining_seconds": 58.0,
      "elapsed_seconds": 5.0,
      "id": "NOISE_WARNING",
      "threshold_seconds": 3.0
+    },
+    {
+     "active": false,
+     "cooldown_remaining_seconds": 0,
+     "elapsed_seconds": 0.0,
+     "id": "WARM_WARNING",
+     "threshold_seconds": 120.0
+    },
+    {
+     "active": false,
+     "cooldown_remaining_seconds": 0,
+     "elapsed_seconds": 0.0,
+     "id": "HUMIDITY_WARNING",
+     "threshold_seconds": 120.0
     },
     {
      "active": false,
@@ -1018,6 +1391,10 @@
     }
    },
    "sensors": {
+    "accel_dyn_g": 0.01,
+    "accel_x": 0.01,
+    "accel_y": 0.0012,
+    "accel_z": 0.01,
     "confidence": 0.94,
     "fps": 18.4,
     "gyro_x": 1.2,
@@ -1040,17 +1417,24 @@
     "break_interval_effective_seconds": 2700.0,
     "break_remaining_seconds": 0,
     "breaks": 0,
+    "camera_fallback_seconds": 0.0,
+    "confirmed_break_seconds": 0.0,
     "continuous_sitting_seconds": 43.0,
+    "disagreement_seconds": 0.0,
     "duration_seconds": 43.0,
     "elapsed_seconds": 43.0,
     "eye_break_due_in_seconds": 1157.0,
     "good_posture_percent": 20.9,
     "good_posture_seconds": 9.0,
     "id": "session#1",
+    "last_present_at": "1970-01-01T00:17:24Z",
+    "last_present_epoch": 1044.0,
+    "longest_sitting_seconds": 43.0,
     "mode": "demo",
     "noise_warning_seconds": 5.0,
     "observed_posture_seconds": 43.0,
     "pause_reason": null,
+    "reportable": false,
     "sample_count": 44,
     "score_coverage_integral": 4300.0,
     "score_integral": 3374.7999999999984,
@@ -1062,6 +1446,59 @@
     "started_at": "1970-01-01T00:16:41Z",
     "started_epoch": 1001.0,
     "state": "ACTIVE",
+    "structured_summary": {
+     "camera_fallback_seconds": 0.0,
+     "confirmed_break_seconds": 0.0,
+     "environment": {
+      "coverage": {
+       "humidity": 1.0,
+       "noise": 1.0,
+       "temperature": 1.0
+      },
+      "humidity_avg_pct": 53.0,
+      "noise_avg_dbfs": -28.0,
+      "noise_spike_count": 1,
+      "temperature_avg_c": 25.4
+     },
+     "longest_sitting_seconds": 43.0,
+     "mode": "demo",
+     "movement": {
+      "accel_dyn_rms_g": 0.01,
+      "coverage": 1.0,
+      "episode_count": 0,
+      "gyro_rms_deg_s": 1.02,
+      "moving_seconds": 0.0
+     },
+     "occupied_seconds": 43.0,
+     "posture": {
+      "no_person_seconds": 0.0,
+      "posture_entropy": 0.7401,
+      "ratio": {
+       "GOOD": 0.2093,
+       "LEAN_FORWARD": 0.0,
+       "LEAN_LEFT_RIGHT": 0.0,
+       "SLOUCH": 0.7907
+      },
+      "unknown_seconds": 0.0,
+      "valid_coverage": 1.0
+     },
+     "quality": {
+      "sensor_disagreement_ratio": 0.0
+     },
+     "reportable": false,
+     "schema_version": 1,
+     "sci": {
+      "environmental": 96.1,
+      "ergonomic": 20.9,
+      "movement_break": 100.0,
+      "routine": null,
+      "total": null
+     },
+     "session_id": "session#1",
+     "vision_source": "simulated",
+     "window_end": "1970-01-01T00:17:24Z",
+     "window_start": "1970-01-01T00:16:41Z"
+    },
     "summary": null,
     "temperature_integral": 1092.4,
     "temperature_seconds": 43.0,
@@ -1077,7 +1514,9 @@
     "buzzer_enabled": true,
     "cloud_ai_consent": false,
     "confidence_min": 0.6,
+    "environment_warning_seconds": 120.0,
     "eye_break_interval_minutes": 20.0,
+    "lean_warning_seconds": 180.0,
     "noise_warning_dbfs": -20.0,
     "noise_warning_seconds": 3.0,
     "occupancy_end_minutes": 15.0,
@@ -1085,6 +1524,7 @@
     "posture_warning_seconds": 3.0,
     "quiet_dbfs": -50.0,
     "sensor_stale_seconds": 15.0,
+    "warm_warning_c": 30.0,
     "warning_cooldown_seconds": 60.0,
     "weights": {
      "humidity": 0.15,
@@ -1197,10 +1637,31 @@
     },
     {
      "active": false,
+     "cooldown_remaining_seconds": 0,
+     "elapsed_seconds": 0.0,
+     "id": "LEAN_WARNING",
+     "threshold_seconds": 180.0
+    },
+    {
+     "active": false,
      "cooldown_remaining_seconds": 41.0,
      "elapsed_seconds": 0.0,
      "id": "NOISE_WARNING",
      "threshold_seconds": 3.0
+    },
+    {
+     "active": false,
+     "cooldown_remaining_seconds": 0,
+     "elapsed_seconds": 0.0,
+     "id": "WARM_WARNING",
+     "threshold_seconds": 120.0
+    },
+    {
+     "active": false,
+     "cooldown_remaining_seconds": 0,
+     "elapsed_seconds": 0.0,
+     "id": "HUMIDITY_WARNING",
+     "threshold_seconds": 120.0
     },
     {
      "active": false,
@@ -1245,6 +1706,10 @@
     }
    },
    "sensors": {
+    "accel_dyn_g": null,
+    "accel_x": null,
+    "accel_y": null,
+    "accel_z": null,
     "confidence": 0.96,
     "fps": 19.1,
     "gyro_x": null,
@@ -1267,17 +1732,24 @@
     "break_interval_effective_seconds": 2700.0,
     "break_remaining_seconds": 0,
     "breaks": 0,
+    "camera_fallback_seconds": 0.0,
+    "confirmed_break_seconds": 0.0,
     "continuous_sitting_seconds": 43.0,
+    "disagreement_seconds": 0.0,
     "duration_seconds": 43.0,
     "elapsed_seconds": 43.0,
     "eye_break_due_in_seconds": 1157.0,
     "good_posture_percent": 20.9,
     "good_posture_seconds": 9.0,
     "id": "session#1",
+    "last_present_at": "1970-01-01T00:17:24Z",
+    "last_present_epoch": 1044.0,
+    "longest_sitting_seconds": 43.0,
     "mode": "demo",
     "noise_warning_seconds": 5.0,
     "observed_posture_seconds": 43.0,
     "pause_reason": "away",
+    "reportable": false,
     "sample_count": 61,
     "score_coverage_integral": 4300.0,
     "score_integral": 3374.7999999999984,
@@ -1289,6 +1761,59 @@
     "started_at": "1970-01-01T00:16:41Z",
     "started_epoch": 1001.0,
     "state": "PAUSED",
+    "structured_summary": {
+     "camera_fallback_seconds": 0.0,
+     "confirmed_break_seconds": 0.0,
+     "environment": {
+      "coverage": {
+       "humidity": 1.0,
+       "noise": 1.0,
+       "temperature": 1.0
+      },
+      "humidity_avg_pct": 53.0,
+      "noise_avg_dbfs": -28.0,
+      "noise_spike_count": 1,
+      "temperature_avg_c": 25.4
+     },
+     "longest_sitting_seconds": 43.0,
+     "mode": "demo",
+     "movement": {
+      "accel_dyn_rms_g": 0.01,
+      "coverage": 1.0,
+      "episode_count": 0,
+      "gyro_rms_deg_s": 1.02,
+      "moving_seconds": 0.0
+     },
+     "occupied_seconds": 43.0,
+     "posture": {
+      "no_person_seconds": 0.0,
+      "posture_entropy": 0.7401,
+      "ratio": {
+       "GOOD": 0.2093,
+       "LEAN_FORWARD": 0.0,
+       "LEAN_LEFT_RIGHT": 0.0,
+       "SLOUCH": 0.7907
+      },
+      "unknown_seconds": 0.0,
+      "valid_coverage": 1.0
+     },
+     "quality": {
+      "sensor_disagreement_ratio": 0.0
+     },
+     "reportable": false,
+     "schema_version": 1,
+     "sci": {
+      "environmental": 96.1,
+      "ergonomic": 20.9,
+      "movement_break": 100.0,
+      "routine": null,
+      "total": null
+     },
+     "session_id": "session#1",
+     "vision_source": "simulated",
+     "window_end": "1970-01-01T00:17:41Z",
+     "window_start": "1970-01-01T00:16:41Z"
+    },
     "summary": null,
     "temperature_integral": 1092.4,
     "temperature_seconds": 43.0,
@@ -1304,7 +1829,9 @@
     "buzzer_enabled": true,
     "cloud_ai_consent": false,
     "confidence_min": 0.6,
+    "environment_warning_seconds": 120.0,
     "eye_break_interval_minutes": 20.0,
+    "lean_warning_seconds": 180.0,
     "noise_warning_dbfs": -20.0,
     "noise_warning_seconds": 3.0,
     "occupancy_end_minutes": 15.0,
@@ -1312,6 +1839,7 @@
     "posture_warning_seconds": 3.0,
     "quiet_dbfs": -50.0,
     "sensor_stale_seconds": 15.0,
+    "warm_warning_c": 30.0,
     "warning_cooldown_seconds": 60.0,
     "weights": {
      "humidity": 0.15,
@@ -1424,10 +1952,31 @@
     },
     {
      "active": false,
+     "cooldown_remaining_seconds": 0,
+     "elapsed_seconds": 0.0,
+     "id": "LEAN_WARNING",
+     "threshold_seconds": 180.0
+    },
+    {
+     "active": false,
      "cooldown_remaining_seconds": 38.0,
      "elapsed_seconds": 0.0,
      "id": "NOISE_WARNING",
      "threshold_seconds": 3.0
+    },
+    {
+     "active": false,
+     "cooldown_remaining_seconds": 0,
+     "elapsed_seconds": 0.0,
+     "id": "WARM_WARNING",
+     "threshold_seconds": 120.0
+    },
+    {
+     "active": false,
+     "cooldown_remaining_seconds": 0,
+     "elapsed_seconds": 0.0,
+     "id": "HUMIDITY_WARNING",
+     "threshold_seconds": 120.0
     },
     {
      "active": false,
@@ -1472,6 +2021,10 @@
     }
    },
    "sensors": {
+    "accel_dyn_g": 0.01,
+    "accel_x": 0.0093,
+    "accel_y": 0.0068,
+    "accel_z": 0.01,
     "confidence": 0.94,
     "fps": 19.2,
     "gyro_x": 1.12,
@@ -1494,17 +2047,24 @@
     "break_interval_effective_seconds": 2700.0,
     "break_remaining_seconds": 0,
     "breaks": 0,
+    "camera_fallback_seconds": 0.0,
+    "confirmed_break_seconds": 17.0,
     "continuous_sitting_seconds": 46.0,
+    "disagreement_seconds": 0.0,
     "duration_seconds": 46.0,
     "elapsed_seconds": 46.0,
     "eye_break_due_in_seconds": 1154.0,
     "good_posture_percent": 26.1,
     "good_posture_seconds": 12.0,
     "id": "session#1",
+    "last_present_at": "1970-01-01T00:17:44Z",
+    "last_present_epoch": 1064.0,
+    "longest_sitting_seconds": 46.0,
     "mode": "demo",
     "noise_warning_seconds": 5.0,
     "observed_posture_seconds": 46.0,
     "pause_reason": null,
+    "reportable": false,
     "sample_count": 64,
     "score_coverage_integral": 4600.0,
     "score_integral": 3674.7999999999984,
@@ -1516,6 +2076,59 @@
     "started_at": "1970-01-01T00:16:41Z",
     "started_epoch": 1001.0,
     "state": "ACTIVE",
+    "structured_summary": {
+     "camera_fallback_seconds": 0.0,
+     "confirmed_break_seconds": 17.0,
+     "environment": {
+      "coverage": {
+       "humidity": 1.0,
+       "noise": 1.0,
+       "temperature": 1.0
+      },
+      "humidity_avg_pct": 53.1,
+      "noise_avg_dbfs": -28.3,
+      "noise_spike_count": 1,
+      "temperature_avg_c": 25.4
+     },
+     "longest_sitting_seconds": 46.0,
+     "mode": "demo",
+     "movement": {
+      "accel_dyn_rms_g": 0.01,
+      "coverage": 1.0,
+      "episode_count": 0,
+      "gyro_rms_deg_s": 1.03,
+      "moving_seconds": 0.0
+     },
+     "occupied_seconds": 46.0,
+     "posture": {
+      "no_person_seconds": 0.0,
+      "posture_entropy": 0.8281,
+      "ratio": {
+       "GOOD": 0.2609,
+       "LEAN_FORWARD": 0.0,
+       "LEAN_LEFT_RIGHT": 0.0,
+       "SLOUCH": 0.7391
+      },
+      "unknown_seconds": 0.0,
+      "valid_coverage": 1.0
+     },
+     "quality": {
+      "sensor_disagreement_ratio": 0.0
+     },
+     "reportable": false,
+     "schema_version": 1,
+     "sci": {
+      "environmental": 96.4,
+      "ergonomic": 26.1,
+      "movement_break": 100.0,
+      "routine": null,
+      "total": null
+     },
+     "session_id": "session#1",
+     "vision_source": "simulated",
+     "window_end": "1970-01-01T00:17:44Z",
+     "window_start": "1970-01-01T00:16:41Z"
+    },
     "summary": null,
     "temperature_integral": 1169.1,
     "temperature_seconds": 46.0,
@@ -1531,7 +2144,9 @@
     "buzzer_enabled": true,
     "cloud_ai_consent": false,
     "confidence_min": 0.6,
+    "environment_warning_seconds": 120.0,
     "eye_break_interval_minutes": 20.0,
+    "lean_warning_seconds": 180.0,
     "noise_warning_dbfs": -20.0,
     "noise_warning_seconds": 3.0,
     "occupancy_end_minutes": 15.0,
@@ -1539,6 +2154,7 @@
     "posture_warning_seconds": 3.0,
     "quiet_dbfs": -50.0,
     "sensor_stale_seconds": 15.0,
+    "warm_warning_c": 30.0,
     "warning_cooldown_seconds": 60.0,
     "weights": {
      "humidity": 0.15,
@@ -1563,7 +2179,10 @@
     "average_score_coverage_percent": 100.0,
     "average_temperature": 25.4,
     "breaks": 0,
+    "camera_fallback_seconds": 0.0,
+    "confirmed_break_seconds": 17.0,
     "continuous_sitting_seconds": 46.0,
+    "disagreement_seconds": 0.0,
     "duration_seconds": 46.0,
     "elapsed_seconds": 46.0,
     "end_reason": "absence_timeout",
@@ -1571,10 +2190,14 @@
     "good_posture_percent": 26.1,
     "good_posture_seconds": 12.0,
     "id": "session#1",
+    "last_present_at": "1970-01-01T00:17:44Z",
+    "last_present_epoch": 1064.0,
+    "longest_sitting_seconds": 46.0,
     "mode": "demo",
     "noise_warning_seconds": 5.0,
     "observed_posture_seconds": 46.0,
     "pause_reason": "away",
+    "reportable": false,
     "sample_count": 93,
     "score_coverage_integral": 4600.0,
     "score_integral": 3674.7999999999984,
@@ -1586,12 +2209,66 @@
     "started_at": "1970-01-01T00:16:41Z",
     "started_epoch": 1001.0,
     "state": "ENDED",
+    "structured_summary": {
+     "camera_fallback_seconds": 0.0,
+     "confirmed_break_seconds": 17.0,
+     "environment": {
+      "coverage": {
+       "humidity": 1.0,
+       "noise": 1.0,
+       "temperature": 1.0
+      },
+      "humidity_avg_pct": 53.1,
+      "noise_avg_dbfs": -28.3,
+      "noise_spike_count": 1,
+      "temperature_avg_c": 25.4
+     },
+     "longest_sitting_seconds": 46.0,
+     "mode": "demo",
+     "movement": {
+      "accel_dyn_rms_g": 0.01,
+      "coverage": 1.0,
+      "episode_count": 0,
+      "gyro_rms_deg_s": 1.03,
+      "moving_seconds": 0.0
+     },
+     "occupied_seconds": 46.0,
+     "posture": {
+      "no_person_seconds": 0.0,
+      "posture_entropy": 0.8281,
+      "ratio": {
+       "GOOD": 0.2609,
+       "LEAN_FORWARD": 0.0,
+       "LEAN_LEFT_RIGHT": 0.0,
+       "SLOUCH": 0.7391
+      },
+      "unknown_seconds": 0.0,
+      "valid_coverage": 1.0
+     },
+     "quality": {
+      "sensor_disagreement_ratio": 0.0
+     },
+     "reportable": false,
+     "schema_version": 1,
+     "sci": {
+      "environmental": 96.4,
+      "ergonomic": 26.1,
+      "movement_break": 100.0,
+      "routine": null,
+      "total": null
+     },
+     "session_id": "session#1",
+     "vision_source": "simulated",
+     "window_end": "1970-01-01T00:17:44Z",
+     "window_start": "1970-01-01T00:16:41Z"
+    },
     "summary": null,
     "temperature_integral": 1169.1,
     "temperature_seconds": 46.0,
     "vision_input": null,
     "vision_source": "simulated",
-    "wall_seconds": 93.0
+    "wall_seconds": 93.0,
+    "window_end": "1970-01-01T00:17:44Z"
    }
   ],
   "events": [
@@ -1699,10 +2376,31 @@
     },
     {
      "active": false,
+     "cooldown_remaining_seconds": 0,
+     "elapsed_seconds": 0.0,
+     "id": "LEAN_WARNING",
+     "threshold_seconds": 180.0
+    },
+    {
+     "active": false,
      "cooldown_remaining_seconds": 6.0,
      "elapsed_seconds": 0.0,
      "id": "NOISE_WARNING",
      "threshold_seconds": 3.0
+    },
+    {
+     "active": false,
+     "cooldown_remaining_seconds": 0,
+     "elapsed_seconds": 0.0,
+     "id": "WARM_WARNING",
+     "threshold_seconds": 120.0
+    },
+    {
+     "active": false,
+     "cooldown_remaining_seconds": 0,
+     "elapsed_seconds": 0.0,
+     "id": "HUMIDITY_WARNING",
+     "threshold_seconds": 120.0
     }
    ],
    "running": false,
@@ -1733,6 +2431,10 @@
     }
    },
    "sensors": {
+    "accel_dyn_g": null,
+    "accel_x": null,
+    "accel_y": null,
+    "accel_z": null,
     "confidence": 0.96,
     "fps": 18.6,
     "gyro_x": null,
@@ -1756,7 +2458,9 @@
     "buzzer_enabled": true,
     "cloud_ai_consent": false,
     "confidence_min": 0.6,
+    "environment_warning_seconds": 120.0,
     "eye_break_interval_minutes": 20.0,
+    "lean_warning_seconds": 180.0,
     "noise_warning_dbfs": -20.0,
     "noise_warning_seconds": 3.0,
     "occupancy_end_minutes": 0.5,
@@ -1764,6 +2468,7 @@
     "posture_warning_seconds": 3.0,
     "quiet_dbfs": -50.0,
     "sensor_stale_seconds": 15.0,
+    "warm_warning_c": 30.0,
     "warning_cooldown_seconds": 60.0,
     "weights": {
      "humidity": 0.15,
@@ -1876,10 +2581,31 @@
     },
     {
      "active": false,
+     "cooldown_remaining_seconds": 0,
+     "elapsed_seconds": 0.0,
+     "id": "LEAN_WARNING",
+     "threshold_seconds": 180.0
+    },
+    {
+     "active": false,
      "cooldown_remaining_seconds": 3.0,
      "elapsed_seconds": 0.0,
      "id": "NOISE_WARNING",
      "threshold_seconds": 3.0
+    },
+    {
+     "active": false,
+     "cooldown_remaining_seconds": 0,
+     "elapsed_seconds": 0.0,
+     "id": "WARM_WARNING",
+     "threshold_seconds": 120.0
+    },
+    {
+     "active": false,
+     "cooldown_remaining_seconds": 0,
+     "elapsed_seconds": 0.0,
+     "id": "HUMIDITY_WARNING",
+     "threshold_seconds": 120.0
     },
     {
      "active": false,
@@ -1924,6 +2650,10 @@
     }
    },
    "sensors": {
+    "accel_dyn_g": 0.01,
+    "accel_x": 0.0008,
+    "accel_y": 0.0099,
+    "accel_z": 0.01,
     "confidence": 0.94,
     "fps": 18.8,
     "gyro_x": 0.1,
@@ -1946,17 +2676,24 @@
     "break_interval_effective_seconds": 2700.0,
     "break_remaining_seconds": 0,
     "breaks": 0,
+    "camera_fallback_seconds": 0.0,
+    "confirmed_break_seconds": 0.0,
     "continuous_sitting_seconds": 3.0,
+    "disagreement_seconds": 0.0,
     "duration_seconds": 3.0,
     "elapsed_seconds": 3.0,
     "eye_break_due_in_seconds": 1197.0,
     "good_posture_percent": 100.0,
     "good_posture_seconds": 3.0,
     "id": "session#2",
+    "last_present_at": "1970-01-01T00:18:19Z",
+    "last_present_epoch": 1099.0,
+    "longest_sitting_seconds": 3.0,
     "mode": "demo",
     "noise_warning_seconds": 0.0,
     "observed_posture_seconds": 3.0,
     "pause_reason": null,
+    "reportable": false,
     "sample_count": 3,
     "score_coverage_integral": 300.0,
     "score_integral": 300.0,
@@ -1968,6 +2705,59 @@
     "started_at": "1970-01-01T00:18:16Z",
     "started_epoch": 1096.0,
     "state": "ACTIVE",
+    "structured_summary": {
+     "camera_fallback_seconds": 0.0,
+     "confirmed_break_seconds": 0.0,
+     "environment": {
+      "coverage": {
+       "humidity": 1.0,
+       "noise": 1.0,
+       "temperature": 1.0
+      },
+      "humidity_avg_pct": 52.6,
+      "noise_avg_dbfs": -52.7,
+      "noise_spike_count": 0,
+      "temperature_avg_c": 25.3
+     },
+     "longest_sitting_seconds": 3.0,
+     "mode": "demo",
+     "movement": {
+      "accel_dyn_rms_g": 0.01,
+      "coverage": 1.0,
+      "episode_count": 0,
+      "gyro_rms_deg_s": 0.59,
+      "moving_seconds": 0.0
+     },
+     "occupied_seconds": 3.0,
+     "posture": {
+      "no_person_seconds": 0.0,
+      "posture_entropy": 0.0,
+      "ratio": {
+       "GOOD": 1.0,
+       "LEAN_FORWARD": 0.0,
+       "LEAN_LEFT_RIGHT": 0.0,
+       "SLOUCH": 0.0
+      },
+      "unknown_seconds": 0.0,
+      "valid_coverage": 1.0
+     },
+     "quality": {
+      "sensor_disagreement_ratio": 0.0
+     },
+     "reportable": false,
+     "schema_version": 1,
+     "sci": {
+      "environmental": 100.0,
+      "ergonomic": 100.0,
+      "movement_break": 100.0,
+      "routine": null,
+      "total": null
+     },
+     "session_id": "session#2",
+     "vision_source": "simulated",
+     "window_end": "1970-01-01T00:18:19Z",
+     "window_start": "1970-01-01T00:18:16Z"
+    },
     "summary": null,
     "temperature_integral": 76.0,
     "temperature_seconds": 3.0,
@@ -1983,7 +2773,9 @@
     "buzzer_enabled": true,
     "cloud_ai_consent": false,
     "confidence_min": 0.6,
+    "environment_warning_seconds": 120.0,
     "eye_break_interval_minutes": 20.0,
+    "lean_warning_seconds": 180.0,
     "noise_warning_dbfs": -20.0,
     "noise_warning_seconds": 3.0,
     "occupancy_end_minutes": 0.5,
@@ -1991,6 +2783,7 @@
     "posture_warning_seconds": 3.0,
     "quiet_dbfs": -50.0,
     "sensor_stale_seconds": 15.0,
+    "warm_warning_c": 30.0,
     "warning_cooldown_seconds": 60.0,
     "weights": {
      "humidity": 0.15,
@@ -2105,8 +2898,29 @@
      "active": false,
      "cooldown_remaining_seconds": 0,
      "elapsed_seconds": 0.0,
+     "id": "LEAN_WARNING",
+     "threshold_seconds": 180.0
+    },
+    {
+     "active": false,
+     "cooldown_remaining_seconds": 0,
+     "elapsed_seconds": 0.0,
      "id": "NOISE_WARNING",
      "threshold_seconds": 3.0
+    },
+    {
+     "active": false,
+     "cooldown_remaining_seconds": 0,
+     "elapsed_seconds": 0.0,
+     "id": "WARM_WARNING",
+     "threshold_seconds": 120.0
+    },
+    {
+     "active": false,
+     "cooldown_remaining_seconds": 0,
+     "elapsed_seconds": 0.0,
+     "id": "HUMIDITY_WARNING",
+     "threshold_seconds": 120.0
     },
     {
      "active": false,
@@ -2151,6 +2965,10 @@
     }
    },
    "sensors": {
+    "accel_dyn_g": 0.01,
+    "accel_x": 0.0098,
+    "accel_y": 0.0031,
+    "accel_z": 0.01,
     "confidence": 0.94,
     "fps": 19.2,
     "gyro_x": 1.17,
@@ -2174,17 +2992,24 @@
     "break_remaining_seconds": 0,
     "break_started": 1099.0,
     "breaks": 1,
+    "camera_fallback_seconds": 0.0,
+    "confirmed_break_seconds": 10.0,
     "continuous_sitting_seconds": 3.0,
+    "disagreement_seconds": 0.0,
     "duration_seconds": 3.0,
     "elapsed_seconds": 3.0,
     "eye_break_due_in_seconds": 1200.0,
     "good_posture_percent": 100.0,
     "good_posture_seconds": 3.0,
     "id": "session#2",
+    "last_present_at": "1970-01-01T00:18:29Z",
+    "last_present_epoch": 1109.0,
+    "longest_sitting_seconds": 3.0,
     "mode": "demo",
     "noise_warning_seconds": 0.0,
     "observed_posture_seconds": 3.0,
     "pause_reason": null,
+    "reportable": false,
     "sample_count": 13,
     "score_coverage_integral": 300.0,
     "score_integral": 300.0,
@@ -2196,6 +3021,59 @@
     "started_at": "1970-01-01T00:18:16Z",
     "started_epoch": 1096.0,
     "state": "ACTIVE",
+    "structured_summary": {
+     "camera_fallback_seconds": 0.0,
+     "confirmed_break_seconds": 10.0,
+     "environment": {
+      "coverage": {
+       "humidity": 1.0,
+       "noise": 1.0,
+       "temperature": 1.0
+      },
+      "humidity_avg_pct": 52.6,
+      "noise_avg_dbfs": -52.7,
+      "noise_spike_count": 0,
+      "temperature_avg_c": 25.3
+     },
+     "longest_sitting_seconds": 3.0,
+     "mode": "demo",
+     "movement": {
+      "accel_dyn_rms_g": 0.01,
+      "coverage": 1.0,
+      "episode_count": 0,
+      "gyro_rms_deg_s": 0.59,
+      "moving_seconds": 0.0
+     },
+     "occupied_seconds": 3.0,
+     "posture": {
+      "no_person_seconds": 0.0,
+      "posture_entropy": 0.0,
+      "ratio": {
+       "GOOD": 1.0,
+       "LEAN_FORWARD": 0.0,
+       "LEAN_LEFT_RIGHT": 0.0,
+       "SLOUCH": 0.0
+      },
+      "unknown_seconds": 0.0,
+      "valid_coverage": 1.0
+     },
+     "quality": {
+      "sensor_disagreement_ratio": 0.0
+     },
+     "reportable": false,
+     "schema_version": 1,
+     "sci": {
+      "environmental": 100.0,
+      "ergonomic": 100.0,
+      "movement_break": 100.0,
+      "routine": null,
+      "total": null
+     },
+     "session_id": "session#2",
+     "vision_source": "simulated",
+     "window_end": "1970-01-01T00:18:29Z",
+     "window_start": "1970-01-01T00:18:16Z"
+    },
     "summary": null,
     "temperature_integral": 76.0,
     "temperature_seconds": 3.0,
@@ -2211,7 +3089,9 @@
     "buzzer_enabled": true,
     "cloud_ai_consent": false,
     "confidence_min": 0.6,
+    "environment_warning_seconds": 120.0,
     "eye_break_interval_minutes": 20.0,
+    "lean_warning_seconds": 180.0,
     "noise_warning_dbfs": -20.0,
     "noise_warning_seconds": 3.0,
     "occupancy_end_minutes": 0.5,
@@ -2219,6 +3099,7 @@
     "posture_warning_seconds": 3.0,
     "quiet_dbfs": -50.0,
     "sensor_stale_seconds": 15.0,
+    "warm_warning_c": 30.0,
     "warning_cooldown_seconds": 60.0,
     "weights": {
      "humidity": 0.15,
@@ -2333,8 +3214,29 @@
      "active": false,
      "cooldown_remaining_seconds": 0,
      "elapsed_seconds": 0.0,
+     "id": "LEAN_WARNING",
+     "threshold_seconds": 180.0
+    },
+    {
+     "active": false,
+     "cooldown_remaining_seconds": 0,
+     "elapsed_seconds": 0.0,
      "id": "NOISE_WARNING",
      "threshold_seconds": 3.0
+    },
+    {
+     "active": false,
+     "cooldown_remaining_seconds": 0,
+     "elapsed_seconds": 0.0,
+     "id": "WARM_WARNING",
+     "threshold_seconds": 120.0
+    },
+    {
+     "active": false,
+     "cooldown_remaining_seconds": 0,
+     "elapsed_seconds": 0.0,
+     "id": "HUMIDITY_WARNING",
+     "threshold_seconds": 120.0
     },
     {
      "active": false,
@@ -2379,6 +3281,10 @@
     }
    },
    "sensors": {
+    "accel_dyn_g": 0.01,
+    "accel_x": 0.0098,
+    "accel_y": 0.0079,
+    "accel_z": 0.01,
     "confidence": null,
     "fps": null,
     "gyro_x": 1.17,
@@ -2402,17 +3308,24 @@
     "break_remaining_seconds": 0,
     "break_started": 1099.0,
     "breaks": 1,
+    "camera_fallback_seconds": 0.0,
+    "confirmed_break_seconds": 10.0,
     "continuous_sitting_seconds": 6.0,
+    "disagreement_seconds": 0.0,
     "duration_seconds": 6.0,
     "elapsed_seconds": 6.0,
     "eye_break_due_in_seconds": 1197.0,
     "good_posture_percent": 100.0,
     "good_posture_seconds": 3.0,
     "id": "session#2",
+    "last_present_at": "1970-01-01T00:18:32Z",
+    "last_present_epoch": 1112.0,
+    "longest_sitting_seconds": 6.0,
     "mode": "demo",
     "noise_warning_seconds": 0.0,
     "observed_posture_seconds": 3.0,
     "pause_reason": null,
+    "reportable": false,
     "sample_count": 16,
     "score_coverage_integral": 495.0,
     "score_integral": 600.0,
@@ -2424,6 +3337,59 @@
     "started_at": "1970-01-01T00:18:16Z",
     "started_epoch": 1096.0,
     "state": "ACTIVE",
+    "structured_summary": {
+     "camera_fallback_seconds": 0.0,
+     "confirmed_break_seconds": 10.0,
+     "environment": {
+      "coverage": {
+       "humidity": 1.0,
+       "noise": 1.0,
+       "temperature": 1.0
+      },
+      "humidity_avg_pct": 53.3,
+      "noise_avg_dbfs": -51.1,
+      "noise_spike_count": 0,
+      "temperature_avg_c": 25.5
+     },
+     "longest_sitting_seconds": 6.0,
+     "mode": "demo",
+     "movement": {
+      "accel_dyn_rms_g": 0.01,
+      "coverage": 1.0,
+      "episode_count": 0,
+      "gyro_rms_deg_s": 1.08,
+      "moving_seconds": 0.0
+     },
+     "occupied_seconds": 6.0,
+     "posture": {
+      "no_person_seconds": 0.0,
+      "posture_entropy": 0.0,
+      "ratio": {
+       "GOOD": 1.0,
+       "LEAN_FORWARD": 0.0,
+       "LEAN_LEFT_RIGHT": 0.0,
+       "SLOUCH": 0.0
+      },
+      "unknown_seconds": 3.0,
+      "valid_coverage": 0.5
+     },
+     "quality": {
+      "sensor_disagreement_ratio": 0.0
+     },
+     "reportable": false,
+     "schema_version": 1,
+     "sci": {
+      "environmental": 100.0,
+      "ergonomic": 100.0,
+      "movement_break": 100.0,
+      "routine": null,
+      "total": null
+     },
+     "session_id": "session#2",
+     "vision_source": "simulated",
+     "window_end": "1970-01-01T00:18:32Z",
+     "window_start": "1970-01-01T00:18:16Z"
+    },
     "summary": null,
     "temperature_integral": 152.79999999999998,
     "temperature_seconds": 6.0,
@@ -2439,7 +3405,9 @@
     "buzzer_enabled": true,
     "cloud_ai_consent": false,
     "confidence_min": 0.6,
+    "environment_warning_seconds": 120.0,
     "eye_break_interval_minutes": 20.0,
+    "lean_warning_seconds": 180.0,
     "noise_warning_dbfs": -20.0,
     "noise_warning_seconds": 3.0,
     "occupancy_end_minutes": 0.5,
@@ -2447,6 +3415,7 @@
     "posture_warning_seconds": 3.0,
     "quiet_dbfs": -50.0,
     "sensor_stale_seconds": 15.0,
+    "warm_warning_c": 30.0,
     "warning_cooldown_seconds": 60.0,
     "weights": {
      "humidity": 0.15,
@@ -2561,8 +3530,29 @@
      "active": false,
      "cooldown_remaining_seconds": 0,
      "elapsed_seconds": 0.0,
+     "id": "LEAN_WARNING",
+     "threshold_seconds": 180.0
+    },
+    {
+     "active": false,
+     "cooldown_remaining_seconds": 0,
+     "elapsed_seconds": 0.0,
      "id": "NOISE_WARNING",
      "threshold_seconds": 3.0
+    },
+    {
+     "active": false,
+     "cooldown_remaining_seconds": 0,
+     "elapsed_seconds": 0.0,
+     "id": "WARM_WARNING",
+     "threshold_seconds": 120.0
+    },
+    {
+     "active": false,
+     "cooldown_remaining_seconds": 0,
+     "elapsed_seconds": 0.0,
+     "id": "HUMIDITY_WARNING",
+     "threshold_seconds": 120.0
     },
     {
      "active": false,
@@ -2607,6 +3597,10 @@
     }
    },
    "sensors": {
+    "accel_dyn_g": 0.01,
+    "accel_x": 0.0088,
+    "accel_y": 0.0097,
+    "accel_z": 0.01,
     "confidence": 0.94,
     "fps": 19.2,
     "gyro_x": 1.06,
@@ -2630,17 +3624,24 @@
     "break_remaining_seconds": 0,
     "break_started": 1099.0,
     "breaks": 1,
+    "camera_fallback_seconds": 0.0,
+    "confirmed_break_seconds": 10.0,
     "continuous_sitting_seconds": 8.0,
+    "disagreement_seconds": 0.0,
     "duration_seconds": 8.0,
     "elapsed_seconds": 8.0,
     "eye_break_due_in_seconds": 1195.0,
     "good_posture_percent": 100.0,
     "good_posture_seconds": 5.0,
     "id": "session#2",
+    "last_present_at": "1970-01-01T00:18:34Z",
+    "last_present_epoch": 1114.0,
+    "longest_sitting_seconds": 8.0,
     "mode": "demo",
     "noise_warning_seconds": 0.0,
     "observed_posture_seconds": 5.0,
     "pause_reason": null,
+    "reportable": false,
     "sample_count": 18,
     "score_coverage_integral": 695.0,
     "score_integral": 800.0,
@@ -2652,6 +3653,59 @@
     "started_at": "1970-01-01T00:18:16Z",
     "started_epoch": 1096.0,
     "state": "ACTIVE",
+    "structured_summary": {
+     "camera_fallback_seconds": 0.0,
+     "confirmed_break_seconds": 10.0,
+     "environment": {
+      "coverage": {
+       "humidity": 1.0,
+       "noise": 1.0,
+       "temperature": 1.0
+      },
+      "humidity_avg_pct": 53.5,
+      "noise_avg_dbfs": -50.8,
+      "noise_spike_count": 0,
+      "temperature_avg_c": 25.5
+     },
+     "longest_sitting_seconds": 8.0,
+     "mode": "demo",
+     "movement": {
+      "accel_dyn_rms_g": 0.01,
+      "coverage": 1.0,
+      "episode_count": 0,
+      "gyro_rms_deg_s": 1.16,
+      "moving_seconds": 0.0
+     },
+     "occupied_seconds": 8.0,
+     "posture": {
+      "no_person_seconds": 0.0,
+      "posture_entropy": 0.0,
+      "ratio": {
+       "GOOD": 1.0,
+       "LEAN_FORWARD": 0.0,
+       "LEAN_LEFT_RIGHT": 0.0,
+       "SLOUCH": 0.0
+      },
+      "unknown_seconds": 3.0,
+      "valid_coverage": 0.625
+     },
+     "quality": {
+      "sensor_disagreement_ratio": 0.0
+     },
+     "reportable": false,
+     "schema_version": 1,
+     "sci": {
+      "environmental": 100.0,
+      "ergonomic": 100.0,
+      "movement_break": 100.0,
+      "routine": null,
+      "total": null
+     },
+     "session_id": "session#2",
+     "vision_source": "simulated",
+     "window_end": "1970-01-01T00:18:34Z",
+     "window_start": "1970-01-01T00:18:16Z"
+    },
     "summary": null,
     "temperature_integral": 203.99999999999997,
     "temperature_seconds": 8.0,
@@ -2667,7 +3721,9 @@
     "buzzer_enabled": true,
     "cloud_ai_consent": false,
     "confidence_min": 0.6,
+    "environment_warning_seconds": 120.0,
     "eye_break_interval_minutes": 20.0,
+    "lean_warning_seconds": 180.0,
     "noise_warning_dbfs": -20.0,
     "noise_warning_seconds": 3.0,
     "occupancy_end_minutes": 0.5,
@@ -2675,6 +3731,7 @@
     "posture_warning_seconds": 3.0,
     "quiet_dbfs": -50.0,
     "sensor_stale_seconds": 15.0,
+    "warm_warning_c": 30.0,
     "warning_cooldown_seconds": 60.0,
     "weights": {
      "humidity": 0.15,
@@ -2700,7 +3757,10 @@
     "average_temperature": 25.5,
     "break_started": 1099.0,
     "breaks": 1,
+    "camera_fallback_seconds": 0.0,
+    "confirmed_break_seconds": 10.0,
     "continuous_sitting_seconds": 8.0,
+    "disagreement_seconds": 0.0,
     "duration_seconds": 8.0,
     "elapsed_seconds": 8.0,
     "end_reason": "vision_source_changed",
@@ -2708,10 +3768,14 @@
     "good_posture_percent": 100.0,
     "good_posture_seconds": 5.0,
     "id": "session#2",
+    "last_present_at": "1970-01-01T00:18:34Z",
+    "last_present_epoch": 1114.0,
+    "longest_sitting_seconds": 8.0,
     "mode": "demo",
     "noise_warning_seconds": 0.0,
     "observed_posture_seconds": 5.0,
     "pause_reason": null,
+    "reportable": false,
     "sample_count": 18,
     "score_coverage_integral": 695.0,
     "score_integral": 800.0,
@@ -2723,12 +3787,66 @@
     "started_at": "1970-01-01T00:18:16Z",
     "started_epoch": 1096.0,
     "state": "ENDED",
+    "structured_summary": {
+     "camera_fallback_seconds": 0.0,
+     "confirmed_break_seconds": 10.0,
+     "environment": {
+      "coverage": {
+       "humidity": 1.0,
+       "noise": 1.0,
+       "temperature": 1.0
+      },
+      "humidity_avg_pct": 53.5,
+      "noise_avg_dbfs": -50.8,
+      "noise_spike_count": 0,
+      "temperature_avg_c": 25.5
+     },
+     "longest_sitting_seconds": 8.0,
+     "mode": "demo",
+     "movement": {
+      "accel_dyn_rms_g": 0.01,
+      "coverage": 1.0,
+      "episode_count": 0,
+      "gyro_rms_deg_s": 1.16,
+      "moving_seconds": 0.0
+     },
+     "occupied_seconds": 8.0,
+     "posture": {
+      "no_person_seconds": 0.0,
+      "posture_entropy": 0.0,
+      "ratio": {
+       "GOOD": 1.0,
+       "LEAN_FORWARD": 0.0,
+       "LEAN_LEFT_RIGHT": 0.0,
+       "SLOUCH": 0.0
+      },
+      "unknown_seconds": 3.0,
+      "valid_coverage": 0.625
+     },
+     "quality": {
+      "sensor_disagreement_ratio": 0.0
+     },
+     "reportable": false,
+     "schema_version": 1,
+     "sci": {
+      "environmental": 100.0,
+      "ergonomic": 100.0,
+      "movement_break": 100.0,
+      "routine": null,
+      "total": null
+     },
+     "session_id": "session#2",
+     "vision_source": "simulated",
+     "window_end": "1970-01-01T00:18:34Z",
+     "window_start": "1970-01-01T00:18:16Z"
+    },
     "summary": null,
     "temperature_integral": 203.99999999999997,
     "temperature_seconds": 8.0,
     "vision_input": null,
     "vision_source": "simulated",
-    "wall_seconds": 18.0
+    "wall_seconds": 18.0,
+    "window_end": "1970-01-01T00:18:34Z"
    }
   ],
   "events": [
@@ -2844,8 +3962,29 @@
      "active": false,
      "cooldown_remaining_seconds": 0,
      "elapsed_seconds": 0.0,
+     "id": "LEAN_WARNING",
+     "threshold_seconds": 180.0
+    },
+    {
+     "active": false,
+     "cooldown_remaining_seconds": 0,
+     "elapsed_seconds": 0.0,
      "id": "NOISE_WARNING",
      "threshold_seconds": 3.0
+    },
+    {
+     "active": false,
+     "cooldown_remaining_seconds": 0,
+     "elapsed_seconds": 0.0,
+     "id": "WARM_WARNING",
+     "threshold_seconds": 120.0
+    },
+    {
+     "active": false,
+     "cooldown_remaining_seconds": 0,
+     "elapsed_seconds": 0.0,
+     "id": "HUMIDITY_WARNING",
+     "threshold_seconds": 120.0
     },
     {
      "active": false,
@@ -2890,6 +4029,10 @@
     }
    },
    "sensors": {
+    "accel_dyn_g": 0.01,
+    "accel_x": 0.0061,
+    "accel_y": 0.0094,
+    "accel_z": 0.01,
     "confidence": 0.93,
     "fps": 15.0,
     "gyro_x": 0.73,
@@ -2912,17 +4055,24 @@
     "break_interval_effective_seconds": 2700.0,
     "break_remaining_seconds": 0,
     "breaks": 0,
+    "camera_fallback_seconds": 0.0,
+    "confirmed_break_seconds": 0.0,
     "continuous_sitting_seconds": 2.0,
+    "disagreement_seconds": 0.0,
     "duration_seconds": 2.0,
     "elapsed_seconds": 2.0,
     "eye_break_due_in_seconds": 1198.0,
     "good_posture_percent": 100.0,
     "good_posture_seconds": 2.0,
     "id": "session#3",
+    "last_present_at": "1970-01-01T00:18:37Z",
+    "last_present_epoch": 1117.0,
+    "longest_sitting_seconds": 2.0,
     "mode": "demo",
     "noise_warning_seconds": 0.0,
     "observed_posture_seconds": 2.0,
     "pause_reason": null,
+    "reportable": false,
     "sample_count": 3,
     "score_coverage_integral": 200.0,
     "score_integral": 200.0,
@@ -2934,6 +4084,59 @@
     "started_at": "1970-01-01T00:18:35Z",
     "started_epoch": 1115.0,
     "state": "ACTIVE",
+    "structured_summary": {
+     "camera_fallback_seconds": 0.0,
+     "confirmed_break_seconds": 0.0,
+     "environment": {
+      "coverage": {
+       "humidity": 1.0,
+       "noise": 1.0,
+       "temperature": 1.0
+      },
+      "humidity_avg_pct": 53.8,
+      "noise_avg_dbfs": -50.5,
+      "noise_spike_count": 0,
+      "temperature_avg_c": 25.6
+     },
+     "longest_sitting_seconds": 2.0,
+     "mode": "demo",
+     "movement": {
+      "accel_dyn_rms_g": 0.01,
+      "coverage": 1.0,
+      "episode_count": 0,
+      "gyro_rms_deg_s": 1.1,
+      "moving_seconds": 0.0
+     },
+     "occupied_seconds": 2.0,
+     "posture": {
+      "no_person_seconds": 0.0,
+      "posture_entropy": 0.0,
+      "ratio": {
+       "GOOD": 1.0,
+       "LEAN_FORWARD": 0.0,
+       "LEAN_LEFT_RIGHT": 0.0,
+       "SLOUCH": 0.0
+      },
+      "unknown_seconds": 0.0,
+      "valid_coverage": 1.0
+     },
+     "quality": {
+      "sensor_disagreement_ratio": 0.0
+     },
+     "reportable": false,
+     "schema_version": 1,
+     "sci": {
+      "environmental": 100.0,
+      "ergonomic": 100.0,
+      "movement_break": 100.0,
+      "routine": null,
+      "total": null
+     },
+     "session_id": "session#3",
+     "vision_source": "pc_camera",
+     "window_end": "1970-01-01T00:18:37Z",
+     "window_start": "1970-01-01T00:18:35Z"
+    },
     "summary": null,
     "temperature_integral": 51.1,
     "temperature_seconds": 2.0,
@@ -2949,7 +4152,9 @@
     "buzzer_enabled": true,
     "cloud_ai_consent": false,
     "confidence_min": 0.6,
+    "environment_warning_seconds": 120.0,
     "eye_break_interval_minutes": 20.0,
+    "lean_warning_seconds": 180.0,
     "noise_warning_dbfs": -20.0,
     "noise_warning_seconds": 3.0,
     "occupancy_end_minutes": 0.5,
@@ -2957,6 +4162,7 @@
     "posture_warning_seconds": 3.0,
     "quiet_dbfs": -50.0,
     "sensor_stale_seconds": 15.0,
+    "warm_warning_c": 30.0,
     "warning_cooldown_seconds": 60.0,
     "weights": {
      "humidity": 0.15,
@@ -2981,7 +4187,10 @@
     "average_score_coverage_percent": 100.0,
     "average_temperature": 25.6,
     "breaks": 0,
+    "camera_fallback_seconds": 0.0,
+    "confirmed_break_seconds": 0.0,
     "continuous_sitting_seconds": 2.0,
+    "disagreement_seconds": 0.0,
     "duration_seconds": 2.0,
     "elapsed_seconds": 2.0,
     "end_reason": "vision_source_changed",
@@ -2989,10 +4198,14 @@
     "good_posture_percent": 100.0,
     "good_posture_seconds": 2.0,
     "id": "session#3",
+    "last_present_at": "1970-01-01T00:18:37Z",
+    "last_present_epoch": 1117.0,
+    "longest_sitting_seconds": 2.0,
     "mode": "demo",
     "noise_warning_seconds": 0.0,
     "observed_posture_seconds": 2.0,
     "pause_reason": null,
+    "reportable": false,
     "sample_count": 3,
     "score_coverage_integral": 200.0,
     "score_integral": 200.0,
@@ -3004,12 +4217,66 @@
     "started_at": "1970-01-01T00:18:35Z",
     "started_epoch": 1115.0,
     "state": "ENDED",
+    "structured_summary": {
+     "camera_fallback_seconds": 0.0,
+     "confirmed_break_seconds": 0.0,
+     "environment": {
+      "coverage": {
+       "humidity": 1.0,
+       "noise": 1.0,
+       "temperature": 1.0
+      },
+      "humidity_avg_pct": 53.8,
+      "noise_avg_dbfs": -50.5,
+      "noise_spike_count": 0,
+      "temperature_avg_c": 25.6
+     },
+     "longest_sitting_seconds": 2.0,
+     "mode": "demo",
+     "movement": {
+      "accel_dyn_rms_g": 0.01,
+      "coverage": 1.0,
+      "episode_count": 0,
+      "gyro_rms_deg_s": 1.1,
+      "moving_seconds": 0.0
+     },
+     "occupied_seconds": 2.0,
+     "posture": {
+      "no_person_seconds": 0.0,
+      "posture_entropy": 0.0,
+      "ratio": {
+       "GOOD": 1.0,
+       "LEAN_FORWARD": 0.0,
+       "LEAN_LEFT_RIGHT": 0.0,
+       "SLOUCH": 0.0
+      },
+      "unknown_seconds": 0.0,
+      "valid_coverage": 1.0
+     },
+     "quality": {
+      "sensor_disagreement_ratio": 0.0
+     },
+     "reportable": false,
+     "schema_version": 1,
+     "sci": {
+      "environmental": 100.0,
+      "ergonomic": 100.0,
+      "movement_break": 100.0,
+      "routine": null,
+      "total": null
+     },
+     "session_id": "session#3",
+     "vision_source": "pc_camera",
+     "window_end": "1970-01-01T00:18:37Z",
+     "window_start": "1970-01-01T00:18:35Z"
+    },
     "summary": null,
     "temperature_integral": 51.1,
     "temperature_seconds": 2.0,
     "vision_input": "python_backend",
     "vision_source": "pc_camera",
-    "wall_seconds": 2.0
+    "wall_seconds": 2.0,
+    "window_end": "1970-01-01T00:18:37Z"
    }
   ],
   "events": [
@@ -3113,8 +4380,29 @@
      "active": false,
      "cooldown_remaining_seconds": 0,
      "elapsed_seconds": 0.0,
+     "id": "LEAN_WARNING",
+     "threshold_seconds": 180.0
+    },
+    {
+     "active": false,
+     "cooldown_remaining_seconds": 0,
+     "elapsed_seconds": 0.0,
      "id": "NOISE_WARNING",
      "threshold_seconds": 3.0
+    },
+    {
+     "active": false,
+     "cooldown_remaining_seconds": 0,
+     "elapsed_seconds": 0.0,
+     "id": "WARM_WARNING",
+     "threshold_seconds": 120.0
+    },
+    {
+     "active": false,
+     "cooldown_remaining_seconds": 0,
+     "elapsed_seconds": 0.0,
+     "id": "HUMIDITY_WARNING",
+     "threshold_seconds": 120.0
     },
     {
      "active": false,
@@ -3159,6 +4447,10 @@
     }
    },
    "sensors": {
+    "accel_dyn_g": 0.01,
+    "accel_x": 0.0022,
+    "accel_y": 0.0058,
+    "accel_z": 0.01,
     "confidence": 0.94,
     "fps": 18.9,
     "gyro_x": 0.26,
@@ -3181,17 +4473,24 @@
     "break_interval_effective_seconds": 2700.0,
     "break_remaining_seconds": 0,
     "breaks": 0,
+    "camera_fallback_seconds": 0.0,
+    "confirmed_break_seconds": 0.0,
     "continuous_sitting_seconds": 3.0,
+    "disagreement_seconds": 0.0,
     "duration_seconds": 3.0,
     "elapsed_seconds": 3.0,
     "eye_break_due_in_seconds": 1197.0,
     "good_posture_percent": 100.0,
     "good_posture_seconds": 3.0,
     "id": "session#4",
+    "last_present_at": "1970-01-01T00:18:40Z",
+    "last_present_epoch": 1120.0,
+    "longest_sitting_seconds": 3.0,
     "mode": "demo",
     "noise_warning_seconds": 0.0,
     "observed_posture_seconds": 3.0,
     "pause_reason": null,
+    "reportable": false,
     "sample_count": 4,
     "score_coverage_integral": 300.0,
     "score_integral": 300.0,
@@ -3203,6 +4502,59 @@
     "started_at": "1970-01-01T00:18:37Z",
     "started_epoch": 1117.0,
     "state": "ACTIVE",
+    "structured_summary": {
+     "camera_fallback_seconds": 0.0,
+     "confirmed_break_seconds": 0.0,
+     "environment": {
+      "coverage": {
+       "humidity": 1.0,
+       "noise": 1.0,
+       "temperature": 1.0
+      },
+      "humidity_avg_pct": 53.5,
+      "noise_avg_dbfs": -51.0,
+      "noise_spike_count": 0,
+      "temperature_avg_c": 25.5
+     },
+     "longest_sitting_seconds": 3.0,
+     "mode": "demo",
+     "movement": {
+      "accel_dyn_rms_g": 0.01,
+      "coverage": 1.0,
+      "episode_count": 0,
+      "gyro_rms_deg_s": 0.75,
+      "moving_seconds": 0.0
+     },
+     "occupied_seconds": 3.0,
+     "posture": {
+      "no_person_seconds": 0.0,
+      "posture_entropy": 0.0,
+      "ratio": {
+       "GOOD": 1.0,
+       "LEAN_FORWARD": 0.0,
+       "LEAN_LEFT_RIGHT": 0.0,
+       "SLOUCH": 0.0
+      },
+      "unknown_seconds": 0.0,
+      "valid_coverage": 1.0
+     },
+     "quality": {
+      "sensor_disagreement_ratio": 0.0
+     },
+     "reportable": false,
+     "schema_version": 1,
+     "sci": {
+      "environmental": 100.0,
+      "ergonomic": 100.0,
+      "movement_break": 100.0,
+      "routine": null,
+      "total": null
+     },
+     "session_id": "session#4",
+     "vision_source": "simulated",
+     "window_end": "1970-01-01T00:18:40Z",
+     "window_start": "1970-01-01T00:18:37Z"
+    },
     "summary": null,
     "temperature_integral": 76.5,
     "temperature_seconds": 3.0,
@@ -3218,7 +4570,9 @@
     "buzzer_enabled": true,
     "cloud_ai_consent": false,
     "confidence_min": 0.6,
+    "environment_warning_seconds": 120.0,
     "eye_break_interval_minutes": 20.0,
+    "lean_warning_seconds": 180.0,
     "noise_warning_dbfs": -20.0,
     "noise_warning_seconds": 3.0,
     "occupancy_end_minutes": 0.5,
@@ -3226,6 +4580,7 @@
     "posture_warning_seconds": 3.0,
     "quiet_dbfs": -50.0,
     "sensor_stale_seconds": 15.0,
+    "warm_warning_c": 30.0,
     "warning_cooldown_seconds": 60.0,
     "weights": {
      "humidity": 0.15,
@@ -3250,7 +4605,10 @@
     "average_score_coverage_percent": 100.0,
     "average_temperature": 25.5,
     "breaks": 0,
+    "camera_fallback_seconds": 0.0,
+    "confirmed_break_seconds": 0.0,
     "continuous_sitting_seconds": 3.0,
+    "disagreement_seconds": 0.0,
     "duration_seconds": 3.0,
     "elapsed_seconds": 3.0,
     "end_reason": "mode_changed",
@@ -3258,10 +4616,14 @@
     "good_posture_percent": 100.0,
     "good_posture_seconds": 3.0,
     "id": "session#4",
+    "last_present_at": "1970-01-01T00:18:40Z",
+    "last_present_epoch": 1120.0,
+    "longest_sitting_seconds": 3.0,
     "mode": "demo",
     "noise_warning_seconds": 0.0,
     "observed_posture_seconds": 3.0,
     "pause_reason": null,
+    "reportable": false,
     "sample_count": 4,
     "score_coverage_integral": 300.0,
     "score_integral": 300.0,
@@ -3273,12 +4635,66 @@
     "started_at": "1970-01-01T00:18:37Z",
     "started_epoch": 1117.0,
     "state": "ENDED",
+    "structured_summary": {
+     "camera_fallback_seconds": 0.0,
+     "confirmed_break_seconds": 0.0,
+     "environment": {
+      "coverage": {
+       "humidity": 1.0,
+       "noise": 1.0,
+       "temperature": 1.0
+      },
+      "humidity_avg_pct": 53.5,
+      "noise_avg_dbfs": -51.0,
+      "noise_spike_count": 0,
+      "temperature_avg_c": 25.5
+     },
+     "longest_sitting_seconds": 3.0,
+     "mode": "demo",
+     "movement": {
+      "accel_dyn_rms_g": 0.01,
+      "coverage": 1.0,
+      "episode_count": 0,
+      "gyro_rms_deg_s": 0.75,
+      "moving_seconds": 0.0
+     },
+     "occupied_seconds": 3.0,
+     "posture": {
+      "no_person_seconds": 0.0,
+      "posture_entropy": 0.0,
+      "ratio": {
+       "GOOD": 1.0,
+       "LEAN_FORWARD": 0.0,
+       "LEAN_LEFT_RIGHT": 0.0,
+       "SLOUCH": 0.0
+      },
+      "unknown_seconds": 0.0,
+      "valid_coverage": 1.0
+     },
+     "quality": {
+      "sensor_disagreement_ratio": 0.0
+     },
+     "reportable": false,
+     "schema_version": 1,
+     "sci": {
+      "environmental": 100.0,
+      "ergonomic": 100.0,
+      "movement_break": 100.0,
+      "routine": null,
+      "total": null
+     },
+     "session_id": "session#4",
+     "vision_source": "simulated",
+     "window_end": "1970-01-01T00:18:40Z",
+     "window_start": "1970-01-01T00:18:37Z"
+    },
     "summary": null,
     "temperature_integral": 76.5,
     "temperature_seconds": 3.0,
     "vision_input": null,
     "vision_source": "simulated",
-    "wall_seconds": 3.0
+    "wall_seconds": 3.0,
+    "window_end": "1970-01-01T00:18:40Z"
    }
   ],
   "events": [
@@ -3373,8 +4789,29 @@
      "active": false,
      "cooldown_remaining_seconds": 0,
      "elapsed_seconds": 0.0,
+     "id": "LEAN_WARNING",
+     "threshold_seconds": 180.0
+    },
+    {
+     "active": false,
+     "cooldown_remaining_seconds": 0,
+     "elapsed_seconds": 0.0,
      "id": "NOISE_WARNING",
      "threshold_seconds": 3.0
+    },
+    {
+     "active": false,
+     "cooldown_remaining_seconds": 0,
+     "elapsed_seconds": 0.0,
+     "id": "WARM_WARNING",
+     "threshold_seconds": 120.0
+    },
+    {
+     "active": false,
+     "cooldown_remaining_seconds": 0,
+     "elapsed_seconds": 0.0,
+     "id": "HUMIDITY_WARNING",
+     "threshold_seconds": 120.0
     }
    ],
    "running": false,
@@ -3405,6 +4842,10 @@
     }
    },
    "sensors": {
+    "accel_dyn_g": null,
+    "accel_x": null,
+    "accel_y": null,
+    "accel_z": null,
     "confidence": null,
     "fps": null,
     "gyro_x": null,
@@ -3428,7 +4869,9 @@
     "buzzer_enabled": true,
     "cloud_ai_consent": false,
     "confidence_min": 0.6,
+    "environment_warning_seconds": 120.0,
     "eye_break_interval_minutes": 20.0,
+    "lean_warning_seconds": 180.0,
     "noise_warning_dbfs": -20.0,
     "noise_warning_seconds": 3.0,
     "occupancy_end_minutes": 0.5,
@@ -3436,6 +4879,7 @@
     "posture_warning_seconds": 3.0,
     "quiet_dbfs": -50.0,
     "sensor_stale_seconds": 15.0,
+    "warm_warning_c": 30.0,
     "warning_cooldown_seconds": 60.0,
     "weights": {
      "humidity": 0.15,
@@ -3544,8 +4988,29 @@
      "active": false,
      "cooldown_remaining_seconds": 0,
      "elapsed_seconds": 0.0,
+     "id": "LEAN_WARNING",
+     "threshold_seconds": 180.0
+    },
+    {
+     "active": false,
+     "cooldown_remaining_seconds": 0,
+     "elapsed_seconds": 0.0,
      "id": "NOISE_WARNING",
      "threshold_seconds": 3.0
+    },
+    {
+     "active": false,
+     "cooldown_remaining_seconds": 0,
+     "elapsed_seconds": 0.0,
+     "id": "WARM_WARNING",
+     "threshold_seconds": 120.0
+    },
+    {
+     "active": false,
+     "cooldown_remaining_seconds": 0,
+     "elapsed_seconds": 0.0,
+     "id": "HUMIDITY_WARNING",
+     "threshold_seconds": 120.0
     },
     {
      "active": false,
@@ -3590,6 +5055,10 @@
     }
    },
    "sensors": {
+    "accel_dyn_g": null,
+    "accel_x": null,
+    "accel_y": null,
+    "accel_z": null,
     "confidence": 0.9,
     "fps": 12.0,
     "gyro_x": 1.5,
@@ -3612,17 +5081,24 @@
     "break_interval_effective_seconds": 2700.0,
     "break_remaining_seconds": 0,
     "breaks": 0,
+    "camera_fallback_seconds": 0.0,
+    "confirmed_break_seconds": 0.0,
     "continuous_sitting_seconds": 4.0,
+    "disagreement_seconds": 0.0,
     "duration_seconds": 4.0,
     "elapsed_seconds": 4.0,
     "eye_break_due_in_seconds": 1196.0,
     "good_posture_percent": null,
     "good_posture_seconds": 0.0,
     "id": "session#5",
+    "last_present_at": "1970-01-01T00:18:45Z",
+    "last_present_epoch": 1125.0,
+    "longest_sitting_seconds": 4.0,
     "mode": "hardware",
     "noise_warning_seconds": 0.0,
     "observed_posture_seconds": 0.0,
     "pause_reason": null,
+    "reportable": false,
     "sample_count": 5,
     "score_coverage_integral": 260.0,
     "score_integral": 369.2,
@@ -3634,6 +5110,59 @@
     "started_at": "1970-01-01T00:18:41Z",
     "started_epoch": 1121.0,
     "state": "ACTIVE",
+    "structured_summary": {
+     "camera_fallback_seconds": 0.0,
+     "confirmed_break_seconds": 0.0,
+     "environment": {
+      "coverage": {
+       "humidity": 1.0,
+       "noise": 1.0,
+       "temperature": 1.0
+      },
+      "humidity_avg_pct": 50.0,
+      "noise_avg_dbfs": -45.0,
+      "noise_spike_count": 0,
+      "temperature_avg_c": 24.5
+     },
+     "longest_sitting_seconds": 4.0,
+     "mode": "hardware",
+     "movement": {
+      "accel_dyn_rms_g": null,
+      "coverage": 1.0,
+      "episode_count": 0,
+      "gyro_rms_deg_s": 1.6,
+      "moving_seconds": 0.0
+     },
+     "occupied_seconds": 4.0,
+     "posture": {
+      "no_person_seconds": 0.0,
+      "posture_entropy": null,
+      "ratio": {
+       "GOOD": null,
+       "LEAN_FORWARD": null,
+       "LEAN_LEFT_RIGHT": null,
+       "SLOUCH": null
+      },
+      "unknown_seconds": 4.0,
+      "valid_coverage": 0.0
+     },
+     "quality": {
+      "sensor_disagreement_ratio": null
+     },
+     "reportable": false,
+     "schema_version": 1,
+     "sci": {
+      "environmental": 100.0,
+      "ergonomic": null,
+      "movement_break": 100.0,
+      "routine": null,
+      "total": null
+     },
+     "session_id": "session#5",
+     "vision_source": "hardware_camera",
+     "window_end": "1970-01-01T00:18:45Z",
+     "window_start": "1970-01-01T00:18:41Z"
+    },
     "summary": null,
     "temperature_integral": 98.0,
     "temperature_seconds": 4.0,
@@ -3649,7 +5178,9 @@
     "buzzer_enabled": true,
     "cloud_ai_consent": false,
     "confidence_min": 0.6,
+    "environment_warning_seconds": 120.0,
     "eye_break_interval_minutes": 20.0,
+    "lean_warning_seconds": 180.0,
     "noise_warning_dbfs": -20.0,
     "noise_warning_seconds": 3.0,
     "occupancy_end_minutes": 0.5,
@@ -3657,6 +5188,7 @@
     "posture_warning_seconds": 3.0,
     "quiet_dbfs": -50.0,
     "sensor_stale_seconds": 15.0,
+    "warm_warning_c": 30.0,
     "warning_cooldown_seconds": 60.0,
     "weights": {
      "humidity": 0.15,
@@ -3761,8 +5293,29 @@
      "active": false,
      "cooldown_remaining_seconds": 0,
      "elapsed_seconds": 0.0,
+     "id": "LEAN_WARNING",
+     "threshold_seconds": 180.0
+    },
+    {
+     "active": false,
+     "cooldown_remaining_seconds": 0,
+     "elapsed_seconds": 0.0,
      "id": "NOISE_WARNING",
      "threshold_seconds": 3.0
+    },
+    {
+     "active": false,
+     "cooldown_remaining_seconds": 0,
+     "elapsed_seconds": 0.0,
+     "id": "WARM_WARNING",
+     "threshold_seconds": 120.0
+    },
+    {
+     "active": false,
+     "cooldown_remaining_seconds": 0,
+     "elapsed_seconds": 0.0,
+     "id": "HUMIDITY_WARNING",
+     "threshold_seconds": 120.0
     },
     {
      "active": false,
@@ -3807,6 +5360,10 @@
     }
    },
    "sensors": {
+    "accel_dyn_g": null,
+    "accel_x": null,
+    "accel_y": null,
+    "accel_z": null,
     "confidence": 0.9,
     "fps": 12.0,
     "gyro_x": 1.5,
@@ -3829,17 +5386,24 @@
     "break_interval_effective_seconds": 2700.0,
     "break_remaining_seconds": 0,
     "breaks": 0,
+    "camera_fallback_seconds": 0.0,
+    "confirmed_break_seconds": 0.0,
     "continuous_sitting_seconds": 8.0,
+    "disagreement_seconds": 0.0,
     "duration_seconds": 8.0,
     "elapsed_seconds": 8.0,
     "eye_break_due_in_seconds": 1192.0,
     "good_posture_percent": 0.0,
     "good_posture_seconds": 0.0,
     "id": "session#5",
+    "last_present_at": "1970-01-01T00:18:49Z",
+    "last_present_epoch": 1129.0,
+    "longest_sitting_seconds": 8.0,
     "mode": "hardware",
     "noise_warning_seconds": 0.0,
     "observed_posture_seconds": 3.0,
     "pause_reason": null,
+    "reportable": false,
     "sample_count": 9,
     "score_coverage_integral": 625.0,
     "score_integral": 678.1000000000001,
@@ -3851,6 +5415,59 @@
     "started_at": "1970-01-01T00:18:41Z",
     "started_epoch": 1121.0,
     "state": "ACTIVE",
+    "structured_summary": {
+     "camera_fallback_seconds": 0.0,
+     "confirmed_break_seconds": 0.0,
+     "environment": {
+      "coverage": {
+       "humidity": 1.0,
+       "noise": 1.0,
+       "temperature": 1.0
+      },
+      "humidity_avg_pct": 50.0,
+      "noise_avg_dbfs": -45.0,
+      "noise_spike_count": 0,
+      "temperature_avg_c": 24.5
+     },
+     "longest_sitting_seconds": 8.0,
+     "mode": "hardware",
+     "movement": {
+      "accel_dyn_rms_g": null,
+      "coverage": 1.0,
+      "episode_count": 0,
+      "gyro_rms_deg_s": 1.6,
+      "moving_seconds": 0.0
+     },
+     "occupied_seconds": 8.0,
+     "posture": {
+      "no_person_seconds": 0.0,
+      "posture_entropy": 0.0,
+      "ratio": {
+       "GOOD": 0.0,
+       "LEAN_FORWARD": 0.0,
+       "LEAN_LEFT_RIGHT": 0.0,
+       "SLOUCH": 1.0
+      },
+      "unknown_seconds": 5.0,
+      "valid_coverage": 0.375
+     },
+     "quality": {
+      "sensor_disagreement_ratio": 0.0
+     },
+     "reportable": false,
+     "schema_version": 1,
+     "sci": {
+      "environmental": 100.0,
+      "ergonomic": 0.0,
+      "movement_break": 100.0,
+      "routine": null,
+      "total": null
+     },
+     "session_id": "session#5",
+     "vision_source": "hardware_camera",
+     "window_end": "1970-01-01T00:18:49Z",
+     "window_start": "1970-01-01T00:18:41Z"
+    },
     "summary": null,
     "temperature_integral": 196.0,
     "temperature_seconds": 8.0,
@@ -3866,7 +5483,9 @@
     "buzzer_enabled": true,
     "cloud_ai_consent": false,
     "confidence_min": 0.6,
+    "environment_warning_seconds": 120.0,
     "eye_break_interval_minutes": 20.0,
+    "lean_warning_seconds": 180.0,
     "noise_warning_dbfs": -20.0,
     "noise_warning_seconds": 3.0,
     "occupancy_end_minutes": 0.5,
@@ -3874,6 +5493,7 @@
     "posture_warning_seconds": 3.0,
     "quiet_dbfs": -50.0,
     "sensor_stale_seconds": 15.0,
+    "warm_warning_c": 30.0,
     "warning_cooldown_seconds": 60.0,
     "weights": {
      "humidity": 0.15,
@@ -3897,7 +5517,10 @@
     "average_score_coverage_percent": 78.1,
     "average_temperature": 24.5,
     "breaks": 0,
+    "camera_fallback_seconds": 0.0,
+    "confirmed_break_seconds": 0.0,
     "continuous_sitting_seconds": 8.0,
+    "disagreement_seconds": 0.0,
     "duration_seconds": 8.0,
     "elapsed_seconds": 8.0,
     "end_reason": "mode_changed",
@@ -3905,10 +5528,14 @@
     "good_posture_percent": 0.0,
     "good_posture_seconds": 0.0,
     "id": "session#5",
+    "last_present_at": "1970-01-01T00:18:49Z",
+    "last_present_epoch": 1129.0,
+    "longest_sitting_seconds": 8.0,
     "mode": "hardware",
     "noise_warning_seconds": 0.0,
     "observed_posture_seconds": 3.0,
     "pause_reason": null,
+    "reportable": false,
     "sample_count": 9,
     "score_coverage_integral": 625.0,
     "score_integral": 678.1000000000001,
@@ -3920,12 +5547,66 @@
     "started_at": "1970-01-01T00:18:41Z",
     "started_epoch": 1121.0,
     "state": "ENDED",
+    "structured_summary": {
+     "camera_fallback_seconds": 0.0,
+     "confirmed_break_seconds": 0.0,
+     "environment": {
+      "coverage": {
+       "humidity": 1.0,
+       "noise": 1.0,
+       "temperature": 1.0
+      },
+      "humidity_avg_pct": 50.0,
+      "noise_avg_dbfs": -45.0,
+      "noise_spike_count": 0,
+      "temperature_avg_c": 24.5
+     },
+     "longest_sitting_seconds": 8.0,
+     "mode": "hardware",
+     "movement": {
+      "accel_dyn_rms_g": null,
+      "coverage": 1.0,
+      "episode_count": 0,
+      "gyro_rms_deg_s": 1.6,
+      "moving_seconds": 0.0
+     },
+     "occupied_seconds": 8.0,
+     "posture": {
+      "no_person_seconds": 0.0,
+      "posture_entropy": 0.0,
+      "ratio": {
+       "GOOD": 0.0,
+       "LEAN_FORWARD": 0.0,
+       "LEAN_LEFT_RIGHT": 0.0,
+       "SLOUCH": 1.0
+      },
+      "unknown_seconds": 5.0,
+      "valid_coverage": 0.375
+     },
+     "quality": {
+      "sensor_disagreement_ratio": 0.0
+     },
+     "reportable": false,
+     "schema_version": 1,
+     "sci": {
+      "environmental": 100.0,
+      "ergonomic": 0.0,
+      "movement_break": 100.0,
+      "routine": null,
+      "total": null
+     },
+     "session_id": "session#5",
+     "vision_source": "hardware_camera",
+     "window_end": "1970-01-01T00:18:49Z",
+     "window_start": "1970-01-01T00:18:41Z"
+    },
     "summary": null,
     "temperature_integral": 196.0,
     "temperature_seconds": 8.0,
     "vision_input": "python_backend",
     "vision_source": "hardware_camera",
-    "wall_seconds": 8.0
+    "wall_seconds": 8.0,
+    "window_end": "1970-01-01T00:18:49Z"
    }
   ],
   "events": [
@@ -4032,8 +5713,29 @@
      "active": false,
      "cooldown_remaining_seconds": 0,
      "elapsed_seconds": 0.0,
+     "id": "LEAN_WARNING",
+     "threshold_seconds": 180.0
+    },
+    {
+     "active": false,
+     "cooldown_remaining_seconds": 0,
+     "elapsed_seconds": 0.0,
      "id": "NOISE_WARNING",
      "threshold_seconds": 3.0
+    },
+    {
+     "active": false,
+     "cooldown_remaining_seconds": 0,
+     "elapsed_seconds": 0.0,
+     "id": "WARM_WARNING",
+     "threshold_seconds": 120.0
+    },
+    {
+     "active": false,
+     "cooldown_remaining_seconds": 0,
+     "elapsed_seconds": 0.0,
+     "id": "HUMIDITY_WARNING",
+     "threshold_seconds": 120.0
     },
     {
      "active": false,
@@ -4078,6 +5780,10 @@
     }
    },
    "sensors": {
+    "accel_dyn_g": 0.01,
+    "accel_x": 0.0087,
+    "accel_y": 0.0092,
+    "accel_z": 0.01,
     "confidence": 0.94,
     "fps": 18.5,
     "gyro_x": 1.05,
@@ -4100,17 +5806,24 @@
     "break_interval_effective_seconds": 2700.0,
     "break_remaining_seconds": 0,
     "breaks": 0,
+    "camera_fallback_seconds": 0.0,
+    "confirmed_break_seconds": 0.0,
     "continuous_sitting_seconds": 0.0,
+    "disagreement_seconds": 0.0,
     "duration_seconds": 0.0,
     "elapsed_seconds": 0.0,
     "eye_break_due_in_seconds": 1200.0,
     "good_posture_percent": null,
     "good_posture_seconds": 0.0,
     "id": "session#6",
+    "last_present_at": "1970-01-01T00:18:49Z",
+    "last_present_epoch": 1129.0,
+    "longest_sitting_seconds": 0.0,
     "mode": "demo",
     "noise_warning_seconds": 0.0,
     "observed_posture_seconds": 0.0,
     "pause_reason": null,
+    "reportable": false,
     "sample_count": 0,
     "score_coverage_integral": 0.0,
     "score_integral": 0.0,
@@ -4122,6 +5835,59 @@
     "started_at": "1970-01-01T00:18:49Z",
     "started_epoch": 1129.0,
     "state": "ACTIVE",
+    "structured_summary": {
+     "camera_fallback_seconds": 0.0,
+     "confirmed_break_seconds": 0.0,
+     "environment": {
+      "coverage": {
+       "humidity": null,
+       "noise": null,
+       "temperature": null
+      },
+      "humidity_avg_pct": null,
+      "noise_avg_dbfs": null,
+      "noise_spike_count": 0,
+      "temperature_avg_c": null
+     },
+     "longest_sitting_seconds": 0.0,
+     "mode": "demo",
+     "movement": {
+      "accel_dyn_rms_g": null,
+      "coverage": null,
+      "episode_count": 0,
+      "gyro_rms_deg_s": null,
+      "moving_seconds": 0.0
+     },
+     "occupied_seconds": 0.0,
+     "posture": {
+      "no_person_seconds": 0.0,
+      "posture_entropy": null,
+      "ratio": {
+       "GOOD": null,
+       "LEAN_FORWARD": null,
+       "LEAN_LEFT_RIGHT": null,
+       "SLOUCH": null
+      },
+      "unknown_seconds": 0.0,
+      "valid_coverage": null
+     },
+     "quality": {
+      "sensor_disagreement_ratio": null
+     },
+     "reportable": false,
+     "schema_version": 1,
+     "sci": {
+      "environmental": null,
+      "ergonomic": null,
+      "movement_break": null,
+      "routine": null,
+      "total": null
+     },
+     "session_id": "session#6",
+     "vision_source": "simulated",
+     "window_end": "1970-01-01T00:18:49Z",
+     "window_start": "1970-01-01T00:18:49Z"
+    },
     "summary": null,
     "temperature_integral": 0.0,
     "temperature_seconds": 0.0,
@@ -4137,7 +5903,9 @@
     "buzzer_enabled": true,
     "cloud_ai_consent": false,
     "confidence_min": 0.6,
+    "environment_warning_seconds": 120.0,
     "eye_break_interval_minutes": 20.0,
+    "lean_warning_seconds": 180.0,
     "noise_warning_dbfs": -20.0,
     "noise_warning_seconds": 3.0,
     "occupancy_end_minutes": 0.5,
@@ -4145,6 +5913,7 @@
     "posture_warning_seconds": 3.0,
     "quiet_dbfs": -50.0,
     "sensor_stale_seconds": 15.0,
+    "warm_warning_c": 30.0,
     "warning_cooldown_seconds": 60.0,
     "weights": {
      "humidity": 0.15,
@@ -4240,8 +6009,29 @@
      "active": false,
      "cooldown_remaining_seconds": 0,
      "elapsed_seconds": 0.0,
+     "id": "LEAN_WARNING",
+     "threshold_seconds": 180.0
+    },
+    {
+     "active": false,
+     "cooldown_remaining_seconds": 0,
+     "elapsed_seconds": 0.0,
      "id": "NOISE_WARNING",
      "threshold_seconds": 3.0
+    },
+    {
+     "active": false,
+     "cooldown_remaining_seconds": 0,
+     "elapsed_seconds": 0.0,
+     "id": "WARM_WARNING",
+     "threshold_seconds": 120.0
+    },
+    {
+     "active": false,
+     "cooldown_remaining_seconds": 0,
+     "elapsed_seconds": 0.0,
+     "id": "HUMIDITY_WARNING",
+     "threshold_seconds": 120.0
     },
     {
      "active": false,
@@ -4286,6 +6076,10 @@
     }
    },
    "sensors": {
+    "accel_dyn_g": 0.01,
+    "accel_x": 0.0098,
+    "accel_y": 0.01,
+    "accel_z": 0.01,
     "confidence": 0.94,
     "fps": 18.4,
     "gyro_x": 1.17,
@@ -4308,17 +6102,24 @@
     "break_interval_effective_seconds": 2700.0,
     "break_remaining_seconds": 0,
     "breaks": 0,
+    "camera_fallback_seconds": 0.0,
+    "confirmed_break_seconds": 0.0,
     "continuous_sitting_seconds": 2.0,
+    "disagreement_seconds": 0.0,
     "duration_seconds": 2.0,
     "elapsed_seconds": 2.0,
     "eye_break_due_in_seconds": 1198.0,
     "good_posture_percent": 100.0,
     "good_posture_seconds": 2.0,
     "id": "session#6",
+    "last_present_at": "1970-01-01T00:18:51Z",
+    "last_present_epoch": 1131.0,
+    "longest_sitting_seconds": 2.0,
     "mode": "demo",
     "noise_warning_seconds": 0.0,
     "observed_posture_seconds": 2.0,
     "pause_reason": null,
+    "reportable": false,
     "sample_count": 2,
     "score_coverage_integral": 200.0,
     "score_integral": 200.0,
@@ -4330,6 +6131,59 @@
     "started_at": "1970-01-01T00:18:49Z",
     "started_epoch": 1129.0,
     "state": "ACTIVE",
+    "structured_summary": {
+     "camera_fallback_seconds": 0.0,
+     "confirmed_break_seconds": 0.0,
+     "environment": {
+      "coverage": {
+       "humidity": 1.0,
+       "noise": 1.0,
+       "temperature": 1.0
+      },
+      "humidity_avg_pct": 52.1,
+      "noise_avg_dbfs": -53.8,
+      "noise_spike_count": 0,
+      "temperature_avg_c": 25.2
+     },
+     "longest_sitting_seconds": 2.0,
+     "mode": "demo",
+     "movement": {
+      "accel_dyn_rms_g": 0.01,
+      "coverage": 1.0,
+      "episode_count": 0,
+      "gyro_rms_deg_s": 1.29,
+      "moving_seconds": 0.0
+     },
+     "occupied_seconds": 2.0,
+     "posture": {
+      "no_person_seconds": 0.0,
+      "posture_entropy": 0.0,
+      "ratio": {
+       "GOOD": 1.0,
+       "LEAN_FORWARD": 0.0,
+       "LEAN_LEFT_RIGHT": 0.0,
+       "SLOUCH": 0.0
+      },
+      "unknown_seconds": 0.0,
+      "valid_coverage": 1.0
+     },
+     "quality": {
+      "sensor_disagreement_ratio": 0.0
+     },
+     "reportable": false,
+     "schema_version": 1,
+     "sci": {
+      "environmental": 100.0,
+      "ergonomic": 100.0,
+      "movement_break": 100.0,
+      "routine": null,
+      "total": null
+     },
+     "session_id": "session#6",
+     "vision_source": "simulated",
+     "window_end": "1970-01-01T00:18:51Z",
+     "window_start": "1970-01-01T00:18:49Z"
+    },
     "summary": null,
     "temperature_integral": 50.4,
     "temperature_seconds": 2.0,
@@ -4345,7 +6199,9 @@
     "buzzer_enabled": true,
     "cloud_ai_consent": false,
     "confidence_min": 0.6,
+    "environment_warning_seconds": 120.0,
     "eye_break_interval_minutes": 20.0,
+    "lean_warning_seconds": 180.0,
     "noise_warning_dbfs": -20.0,
     "noise_warning_seconds": 3.0,
     "occupancy_end_minutes": 0.5,
@@ -4353,6 +6209,7 @@
     "posture_warning_seconds": 3.0,
     "quiet_dbfs": -50.0,
     "sensor_stale_seconds": 15.0,
+    "warm_warning_c": 30.0,
     "warning_cooldown_seconds": 60.0,
     "weights": {
      "humidity": 0.15,
@@ -4374,7 +6231,10 @@
     "average_score_coverage_percent": 100.0,
     "average_temperature": 25.2,
     "breaks": 0,
+    "camera_fallback_seconds": 0.0,
+    "confirmed_break_seconds": 0.0,
     "continuous_sitting_seconds": 2.0,
+    "disagreement_seconds": 0.0,
     "duration_seconds": 2.0,
     "elapsed_seconds": 2.0,
     "end_reason": "user",
@@ -4382,10 +6242,14 @@
     "good_posture_percent": 100.0,
     "good_posture_seconds": 2.0,
     "id": "session#6",
+    "last_present_at": "1970-01-01T00:18:51Z",
+    "last_present_epoch": 1131.0,
+    "longest_sitting_seconds": 2.0,
     "mode": "demo",
     "noise_warning_seconds": 0.0,
     "observed_posture_seconds": 2.0,
     "pause_reason": null,
+    "reportable": false,
     "sample_count": 2,
     "score_coverage_integral": 200.0,
     "score_integral": 200.0,
@@ -4397,12 +6261,66 @@
     "started_at": "1970-01-01T00:18:49Z",
     "started_epoch": 1129.0,
     "state": "ENDED",
+    "structured_summary": {
+     "camera_fallback_seconds": 0.0,
+     "confirmed_break_seconds": 0.0,
+     "environment": {
+      "coverage": {
+       "humidity": 1.0,
+       "noise": 1.0,
+       "temperature": 1.0
+      },
+      "humidity_avg_pct": 52.1,
+      "noise_avg_dbfs": -53.8,
+      "noise_spike_count": 0,
+      "temperature_avg_c": 25.2
+     },
+     "longest_sitting_seconds": 2.0,
+     "mode": "demo",
+     "movement": {
+      "accel_dyn_rms_g": 0.01,
+      "coverage": 1.0,
+      "episode_count": 0,
+      "gyro_rms_deg_s": 1.29,
+      "moving_seconds": 0.0
+     },
+     "occupied_seconds": 2.0,
+     "posture": {
+      "no_person_seconds": 0.0,
+      "posture_entropy": 0.0,
+      "ratio": {
+       "GOOD": 1.0,
+       "LEAN_FORWARD": 0.0,
+       "LEAN_LEFT_RIGHT": 0.0,
+       "SLOUCH": 0.0
+      },
+      "unknown_seconds": 0.0,
+      "valid_coverage": 1.0
+     },
+     "quality": {
+      "sensor_disagreement_ratio": 0.0
+     },
+     "reportable": false,
+     "schema_version": 1,
+     "sci": {
+      "environmental": 100.0,
+      "ergonomic": 100.0,
+      "movement_break": 100.0,
+      "routine": null,
+      "total": null
+     },
+     "session_id": "session#6",
+     "vision_source": "simulated",
+     "window_end": "1970-01-01T00:18:51Z",
+     "window_start": "1970-01-01T00:18:49Z"
+    },
     "summary": null,
     "temperature_integral": 50.4,
     "temperature_seconds": 2.0,
     "vision_input": null,
     "vision_source": "simulated",
-    "wall_seconds": 2.0
+    "wall_seconds": 2.0,
+    "window_end": "1970-01-01T00:18:51Z"
    }
   ],
   "events": [
@@ -4491,8 +6409,29 @@
      "active": false,
      "cooldown_remaining_seconds": 0,
      "elapsed_seconds": 0.0,
+     "id": "LEAN_WARNING",
+     "threshold_seconds": 180.0
+    },
+    {
+     "active": false,
+     "cooldown_remaining_seconds": 0,
+     "elapsed_seconds": 0.0,
      "id": "NOISE_WARNING",
      "threshold_seconds": 3.0
+    },
+    {
+     "active": false,
+     "cooldown_remaining_seconds": 0,
+     "elapsed_seconds": 0.0,
+     "id": "WARM_WARNING",
+     "threshold_seconds": 120.0
+    },
+    {
+     "active": false,
+     "cooldown_remaining_seconds": 0,
+     "elapsed_seconds": 0.0,
+     "id": "HUMIDITY_WARNING",
+     "threshold_seconds": 120.0
     },
     {
      "active": false,
@@ -4537,6 +6476,10 @@
     }
    },
    "sensors": {
+    "accel_dyn_g": 0.01,
+    "accel_x": 0.0098,
+    "accel_y": 0.01,
+    "accel_z": 0.01,
     "confidence": 0.94,
     "fps": 18.4,
     "gyro_x": 1.17,
@@ -4560,7 +6503,9 @@
     "buzzer_enabled": true,
     "cloud_ai_consent": false,
     "confidence_min": 0.6,
+    "environment_warning_seconds": 120.0,
     "eye_break_interval_minutes": 20.0,
+    "lean_warning_seconds": 180.0,
     "noise_warning_dbfs": -20.0,
     "noise_warning_seconds": 3.0,
     "occupancy_end_minutes": 0.5,
@@ -4568,6 +6513,7 @@
     "posture_warning_seconds": 3.0,
     "quiet_dbfs": -50.0,
     "sensor_stale_seconds": 15.0,
+    "warm_warning_c": 30.0,
     "warning_cooldown_seconds": 60.0,
     "weights": {
      "humidity": 0.15,

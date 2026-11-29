@@ -32,6 +32,8 @@ describe('demo lab workflow', () => {
         expect(options?.method).toBe('PATCH');
         expect(changes.break_interval_minutes).toBe(.5);
         expect(changes.posture_warning_seconds).toBe(3);
+        expect(changes.lean_warning_seconds).toBe(5);
+        expect(changes.environment_warning_seconds).toBe(5);
         expect(changes.cloud_ai_consent).toBeUndefined();
         return Response.json({ ...state.settings, ...changes });
       }

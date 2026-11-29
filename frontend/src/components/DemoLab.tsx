@@ -5,14 +5,14 @@ import { errorMessage, formatNumber, humanize } from '../lib/format';
 import { useDesk, useDeskMutation } from '../lib/queries';
 import type { DeskState, Scenario, Settings } from '../lib/types';
 import { Button, ErrorNotice, Modal } from './ui';
-import { useToast } from './ToastProvider';
+import { useToast } from '../lib/toast';
 
 const demoScenarios = [
   { id: 'normal', title: 'In balance', description: 'Upright, quiet & comfortable', icon: Check },
   { id: 'slouch', title: 'A little slouch', description: 'Sustained posture warning', icon: PersonStanding },
-  { id: 'lean_forward', title: 'Leaning in', description: 'Sustained forward-lean warning', icon: PersonStanding },
+  { id: 'lean_forward', title: 'Leaning in', description: 'Sustained forward-lean hint', icon: PersonStanding },
   { id: 'lean_side', title: 'Leaning to one side', description: 'Watch the posture component', icon: MoveHorizontal },
-  { id: 'movement', title: 'Chair movement', description: 'Watch the gyroscope respond', icon: Activity },
+  { id: 'movement', title: 'Chair movement', description: 'Watch the chair IMU respond', icon: Activity },
   { id: 'noisy', title: 'A noisy room', description: 'A louder room lowers the noise score', icon: Volume2 },
   { id: 'hot', title: 'Feeling the heat', description: 'Temperature and humidity scores drop', icon: Thermometer },
   { id: 'away', title: 'Step away', description: 'Occupancy pauses the session', icon: Coffee },
@@ -37,7 +37,7 @@ export function DemoLab({ open, onClose }: {open: boolean; onClose: () => void})
   }
   async function enableFastRules() {
     try {
-      await timingMutation.mutateAsync({ posture_warning_seconds: 3, noise_warning_seconds: 3, warning_cooldown_seconds: 10, break_interval_minutes: .5, eye_break_interval_minutes: .33, break_duration_seconds: 20, occupancy_pause_seconds: 3, occupancy_end_minutes: 1 });
+      await timingMutation.mutateAsync({ posture_warning_seconds: 3, lean_warning_seconds: 5, noise_warning_seconds: 3, environment_warning_seconds: 5, warning_cooldown_seconds: 10, break_interval_minutes: .5, eye_break_interval_minutes: .33, break_duration_seconds: 20, occupancy_pause_seconds: 3, occupancy_end_minutes: 1 });
       setFast(true); notify('Presentation timing enabled. Change thresholds in Rules & settings to restore normal timing.');
     } catch (error) { notify(errorMessage(error), 'error'); }
   }

@@ -1,6 +1,6 @@
 ﻿# FocusGuard
 
-A local-first smart study desk prototype based on [the project design](FocusGuard_Privacy_Aware_Smart_Study_Desk.md). Its dashboard brings together binary occupancy, camera posture, noise level (dBFS from the Pi's I2S microphone), temperature, humidity, and gyroscope readings. The [Study Condition Score v2](docs/ARCHITECTURE.md#study-condition-score-v2) shows how current conditions contribute to the score and how much sensor data is available.
+A local-first smart study desk prototype based on [the project design](FocusGuard_Privacy_Aware_Smart_Study_Desk.md). Its dashboard brings together binary occupancy, camera posture, noise level (dBFS from the Pi's I2S microphone), temperature, humidity, and Smart Chair IMU readings (gyroscope rotation rates plus gravity-mitigated dynamic acceleration). The [Study Condition Score v2](docs/ARCHITECTURE.md#study-condition-score-v2) shows how current conditions contribute to the score and how much sensor data is available.
 
 The application runs immediately with a sensor simulator. In hardware mode the same decision engine reads the Raspberry Pi's own parts in-process, from the backend: the DHT11 temperature/humidity sensor, the I2S microphone, the CSI camera and the buzzer, plus a continuous-rotation pan servo that keeps the user centred in frame (`backend/hardware/`, `backend/hardware_runtime.py`). There is no separate Pi gateway process and no gateway MQTT topics; MQTT only carries outbound system events and the chair library's own traffic. The chair is the separate [Smart Chair](https://github.com/Okumans/chair) project, installed into the backend as the `chair-mqtt` uv dependency from its [v1.2 release wheel](https://github.com/Okumans/chair/releases/tag/v1.2); FocusGuard must reach it only through that library (`chair_mqtt.ChairClient`), never by subscribing to chair MQTT topics. `backend/chair.py` runs that client (set `CHAIR_ENABLED=true` and the `CHAIR_*` settings; off by default); when it is off or the chair is unavailable, presence falls back to the camera alone. Simulated values are visibly labeled and kept separate from hardware readings. Python performs MediaPipe inference, calibration and all posture logic on the backend PC or Raspberry Pi. Posture is `UNKNOWN` while the camera is moving, and the dashboard's light level is a camera-based *estimate* for display only. The default input captures a camera attached to that backend. An optional **PC camera mode** captures the browser computer's webcam for demos and sends bounded JPEG frames to the same Python pipeline. Frames are not recorded or sent to cloud AI; backend debug preview is off by default.
 
@@ -42,10 +42,10 @@ On Windows, use `npm.cmd` if PowerShell blocks the `npm` shim. `start.ps1` is an
 ## Try the complete flow
 
 1. The overview starts a simulated session automatically when occupancy is detected.
-2. Select **Try a scenario**, then **Enable fast rules** for a presentation. Try **A noisy room**, **Feeling the heat**, **Leaning to one side**, and **Chair movement**. Watch the score contributors and gyroscope change.
+2. Select **Try a scenario**, then **Enable fast rules** for a presentation. Try **A noisy room**, **Feeling the heat**, **Leaning to one side**, and **Chair movement**. Watch the score contributors and the Chair motion (IMU) card change.
 3. Try **Step away**, **Camera disconnected**, **An uncertain pose**, and **Sensor network offline**. Sensor freshness and confidence determine which inputs remain usable.
-4. Pause, resume, or take a movement break. End the session to save its statistics, then generate its reflection in **Session history**.
-5. Inspect score coverage, occupancy and posture timelines, environmental trends, gyroscope readings, and the warning heatmap in **Analytics**. Download timestamped CSV data with **Export data**.
+4. Pause, resume, or take a movement break. End the session to save its time-weighted statistics, structured summary, and 4-part SCI breakdown, then generate its reflection in **Session history**.
+5. Inspect score coverage, occupancy and posture timelines, environmental trends, gyroscope rotation rate, gravity-mitigated dynamic acceleration, and the warning heatmap in **Analytics**. Download timestamped CSV data with **Export data**.
 6. Tune thresholds, weights, and reminders in **Rules & settings**. Cloud summaries are opt-in. Fast demo timing persists until you change it.
 
 The desk illustration displays a categorical posture state. For real camera processing, run these commands from `backend/` to install the vision extra, verify the model, and start with camera support:
@@ -72,7 +72,7 @@ The latest edge-case rules compare the head/shoulder level and reliable upper-bo
 | Local service | Python with uv, FastAPI, Pydantic, Uvicorn, pyright (strict) | Locked backend environment, validated HTTP API, WebSocket feed, deterministic decision engine, strictly typed backend |
 | Local journal | SQLite with timestamped records | Zero-service demo, settings/sessions/history persistence |
 | IoT transport | Mosquitto MQTT 3.1.1, Paho | Outbound `focusguard/system/event` events (hardware mode only); the chair uses its own MQTT 5 library traffic |
-| Smart Chair | [Smart Chair](https://github.com/Okumans/chair) v1.2, `chair-mqtt` release wheel: ESP32-C3 + ESP32-S3, ESP-NOW, Pi bridge, `chair_mqtt` library (MQTT 5) | Digital seat-contact occupancy and raw MPU6050 movement; consumed only through `ChairClient` (`backend/chair.py`) |
+| Smart Chair | [Smart Chair](https://github.com/Okumans/chair) v1.2, `chair-mqtt` release wheel: ESP32-C3 + ESP32-S3, ESP-NOW, Pi bridge, `chair_mqtt` library (MQTT 5) | Digital seat-contact occupancy and raw MPU6050 movement scaled to °/s and gravity-mitigated dynamic `g` (`accel_x/y/z`, `accel_dyn_g`) + motion episodes; consumed only through `ChairClient` (`backend/chair.py`) |
 | Pi hardware (in the backend) | Picamera2, MediaPipe Tasks, Blinka/adafruit_dht, sounddevice, gpiozero + lgpio | Local pose inference, DHT11 temperature/humidity, I2S microphone level (dBFS), buzzer, camera pan servo |
 | Time-series stack | InfluxDB v2 + provisioned Grafana dashboard | Local time-series storage and course-required historical monitoring |
 | Optional AI | AWS Bedrock Converse via boto3 | Aggregate-only session interpretation, with local fallback |
@@ -119,7 +119,7 @@ npm --prefix frontend test
 npm --prefix frontend run build
 ```
 
-Tests exercise rule timing, cooldowns, occupancy, staleness, sensor fusion, break/session accounting, persistence, backend camera lifecycle, Python posture classification, controls, input validation, privacy boundaries, AI failure, and the Pi hardware layer (against fakes). Pyright strict mode must report 0 errors for the backend. They use isolated stores and controlled time.
+Tests exercise rule timing, silent hints (`LEAN_WARNING`, `WARM_WARNING`, `HUMIDITY_WARNING`), cooldowns, occupancy, staleness, sensor fusion, camera-fallback scoring, break/session accounting, time-weighted session summaries and 4-part SCI (`backend/session_summary.py`), gravity-mitigated accelerometer RMS and motion episodes, persistence, backend camera lifecycle, Python posture classification, controls, input validation, privacy boundaries, AI failure, and the Pi hardware layer (against fakes). Pyright strict mode must report 0 errors for the backend. They use isolated stores and controlled time.
 
 See the **[verification record](docs/VERIFICATION.md)** for the software checks and their limits. React behavior tests use Vitest, React Testing Library, and jsdom; Python tests cover backend and hardware-adapter behavior. Browser layout, real services, and physical hardware require separate validation.
 

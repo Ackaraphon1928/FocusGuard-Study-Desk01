@@ -27,6 +27,7 @@ from .sinks import BuzzerSink, MqttEventSink
 from .storage import Store
 from .logging_config import configure_logging
 from .models import JsonObject, RuntimeState, SamplePoint, TrackerState
+from .session_summary import filter_reportable_sessions
 from .vision.service import LocalVisionService, unavailable_metadata
 from .vision.input_mode import InputModeCoordinator
 
@@ -403,8 +404,9 @@ def create_app(db_path: str | Path | None = None, mode: str | None = None, backg
         return runtime().store.history(time.time() - minutes * 60, limit, mode=mode)
 
     @application.get("/api/sessions")
-    async def sessions(limit: int = Query(200, ge=1, le=1000), mode: Literal["demo", "hardware"] | None = None):
-        return runtime().store.sessions(limit, mode=mode)
+    async def sessions(limit: int = Query(200, ge=1, le=1000), mode: Literal["demo", "hardware"] | None = None, reportable_only: bool = False):
+        rows = runtime().store.sessions(limit, mode=mode)
+        return filter_reportable_sessions(rows) if reportable_only else rows
 
     @application.get("/api/sessions/{session_id}")
     async def session_detail(session_id: str):

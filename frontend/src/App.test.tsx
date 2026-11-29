@@ -86,7 +86,7 @@ describe('React workspace routes and privacy', () => {
 
   it('excludes unknown-occupancy and empty samples from the score while retaining distinct occupancy and camera tracks', async () => {
     const history = [
-      { ...historyFixture[0]!, occupancy_input: null, score: 100 },
+      { ...historyFixture[0]!, occupancy_input: null, occupied: false, score: 100 },
       { ...historyFixture[1]!, occupancy_input: 0 as const, posture: 'NO_PERSON' as const, score: 100 },
       { ...historyFixture[2]!, score: 72, score_coverage_percent: 65 },
       { ...historyFixture[3]!, timestamp: '1970-01-01T00:16:50Z', posture: 'UNKNOWN' as const, score: null },
@@ -98,5 +98,19 @@ describe('React workspace routes and privacy', () => {
     expect(screen.getByText('2 of 3 known occupancy readings')).toBeInTheDocument();
     expect(screen.getByTitle(/· No person in frame · Simulated/)).toBeInTheDocument();
     expect(screen.getAllByTitle(/· No telemetry$/)).toHaveLength(2);
+  });
+
+  it('includes camera-fallback readings in average score and occupied share', async () => {
+    const history = [
+      { ...historyFixture[0]!, occupancy_input: null, occupied: true, score: 88, score_coverage_percent: 80 },
+      { ...historyFixture[1]!, occupancy_input: 0 as const, occupied: false, posture: 'NO_PERSON' as const, score: 100 },
+    ];
+    mockMonitoring(makeDesk(), history);
+    renderWorkspace(<App />, '/analytics');
+    expect(await screen.findByText('88.0 / 100')).toBeInTheDocument();
+    expect(screen.getByText('1 scored reading · 80% average coverage')).toBeInTheDocument();
+    expect(screen.getByText('1 of 2 known occupancy readings')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Dynamic acceleration' })).toBeInTheDocument();
+    expect(screen.getByText('Gravity-mitigated dynamic chair acceleration (g)')).toBeInTheDocument();
   });
 });

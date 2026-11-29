@@ -2,7 +2,10 @@ import { z } from 'zod';
 
 export const numericSettingFields = {
   posture_warning_seconds: { label: 'Sustained posture warning', unit: 'sec', min: 1, max: 600, step: 1 },
+  lean_warning_seconds: { label: 'Sustained lean hint', unit: 'sec', min: 1, max: 1800, step: 1 },
   noise_warning_seconds: { label: 'Sustained noise warning', unit: 'sec', min: 1, max: 600, step: 1 },
+  environment_warning_seconds: { label: 'Sustained comfort hint', unit: 'sec', min: 1, max: 1800, step: 1 },
+  warm_warning_c: { label: 'Warm temperature hint', unit: '°C', min: 15, max: 50, step: 0.5 },
   warning_cooldown_seconds: { label: 'Reminder cooldown', unit: 'sec', min: 1, max: 3600, step: 1 },
   break_interval_minutes: { label: 'Movement break every', unit: 'min', min: 0.1, max: 180, step: 0.1 },
   eye_break_interval_minutes: { label: 'Look-away reminder every', unit: 'min', min: 0.1, max: 120, step: 0.01 },
@@ -26,7 +29,10 @@ const weight = z.number().finite().min(0, 'Use a weight between 0 and 1.').max(1
 
 export const settingsSchema = z.object({
   posture_warning_seconds: numericSetting('posture_warning_seconds'),
+  lean_warning_seconds: numericSetting('lean_warning_seconds'),
   noise_warning_seconds: numericSetting('noise_warning_seconds'),
+  environment_warning_seconds: numericSetting('environment_warning_seconds'),
+  warm_warning_c: numericSetting('warm_warning_c'),
   warning_cooldown_seconds: numericSetting('warning_cooldown_seconds'),
   break_interval_minutes: numericSetting('break_interval_minutes'),
   eye_break_interval_minutes: numericSetting('eye_break_interval_minutes'),

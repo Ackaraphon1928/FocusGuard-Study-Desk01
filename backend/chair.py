@@ -64,6 +64,8 @@ from .models import JsonObject
 log = logging.getLogger("focusguard.chair")
 
 RAW_PER_DEG_S = 131.0  # MPU6050 at +/-250 deg/s full scale
+RAW_PER_G = 16384.0  # MPU6050 at +/-2 g full scale
+IMU_UNAVAILABLE_FLAG = 1 << 0
 OCCUPANCY_MARGIN_S = 60.0
 MOVEMENT_MARGIN_S = 2.0
 FINAL_BATCH_S = 1.0  # A final batch (stopped/vacant/disabled) is shown briefly.
@@ -95,6 +97,17 @@ class EngineLike(Protocol):
     def clear_internal(self, source: str) -> None: ...
 
     def step(self, now: float, telemetry: Mapping[str, object] | None = None) -> Mapping[str, object] | None: ...
+
+    def record_chair_motion_batch(
+        self,
+        *,
+        started_episode: bool,
+        duration_s: float,
+        gyro_rms: float | None,
+        accel_dyn_g: float | None,
+    ) -> None: ...
+
+    def record_chair_movement_loss(self, dropped_batches: int, batch_s: float) -> None: ...
 
 
 class ClientLike(Protocol):
@@ -212,6 +225,39 @@ def gyro_rms(batch: MovementBatch) -> dict[str, float] | None:
     return {axis: round(math.sqrt(sum(v * v for v in values) / count) / RAW_PER_DEG_S, 2) for axis, values in axes.items()}
 
 
+def combined_gyro_rms(batch: MovementBatch) -> float | None:
+    """Combined 3-axis RMS rotation rate of one batch in deg/s; None for an empty batch."""
+    if not batch.samples:
+        return None
+    return round(math.sqrt(sum(s.gx * s.gx + s.gy * s.gy + s.gz * s.gz for s in batch.samples) / len(batch.samples)) / RAW_PER_DEG_S, 2)
+
+
+def accel_rms(batch: MovementBatch) -> dict[str, float] | None:
+    """De-meaned per-axis dynamic accel RMS and orientation-invariant dynamic accel in g."""
+    if not batch.samples:
+        return None
+    count = len(batch.samples)
+    ax_g = [s.ax / RAW_PER_G for s in batch.samples]
+    ay_g = [s.ay / RAW_PER_G for s in batch.samples]
+    az_g = [s.az / RAW_PER_G for s in batch.samples]
+    mean_x = sum(ax_g) / count
+    mean_y = sum(ay_g) / count
+    mean_z = sum(az_g) / count
+    accel_x = round(math.sqrt(sum((v - mean_x) ** 2 for v in ax_g) / count), 4)
+    accel_y = round(math.sqrt(sum((v - mean_y) ** 2 for v in ay_g) / count), 4)
+    accel_z = round(math.sqrt(sum((v - mean_z) ** 2 for v in az_g) / count), 4)
+    accel_dyn_g = round(
+        math.sqrt(sum((math.hypot(s.ax, s.ay, s.az) / RAW_PER_G - 1.0) ** 2 for s in batch.samples) / count),
+        4,
+    )
+    return {
+        "accel_x": accel_x,
+        "accel_y": accel_y,
+        "accel_z": accel_z,
+        "accel_dyn_g": accel_dyn_g,
+    }
+
+
 class ChairAdapter:
     """Feed the engine from a ChairClient; safe to construct when disabled."""
 
@@ -239,6 +285,8 @@ class ChairAdapter:
         self._connecting_since: float | None = None
         self._last_tick: float | None = None
         self._cleared = False
+        self._episode_open = False
+        self._episode_until: float | None = None
         self.counters = {"facts": 0, "ignored_facts": 0, "movement_batches": 0, "movement_batches_lost": 0, "command_errors": 0}
         if client is not None:
             client.on_event(self.handle_event)
@@ -335,6 +383,8 @@ class ChairAdapter:
             "last_fact": None if fact is None else {"type": fact.kind, "occupied": fact.occupied, "boot_id": fact.boot_id, "seq": fact.seq},
             "battery_mv": fact.battery_mv if fact else None,
             "health_flags": fact.health_flags if fact else None,
+            "imu_available": None if fact is None else (fact.health_flags & IMU_UNAVAILABLE_FLAG) == 0,
+            "episode_open": self._episode_open,
             "occupancy_valid_until": self._valid_until(fact) if fact else None,
             **self.counters,
         }
@@ -365,14 +415,44 @@ class ChairAdapter:
             self.counters["ignored_facts"] += 1
             return
         self.last_movement = fact
+        if self._episode_open and self._episode_until is not None and now > self._episode_until:
+            self._episode_open = False
+        was_episode_open = self._episode_open
         self._observe(fact)
-        rates = gyro_rms(batch)
         final = batch.end_reason in FINAL_END_REASONS
         horizon = FINAL_BATCH_S if final else self.settings.movement_batch_s + MOVEMENT_MARGIN_S
-        self._feed(lambda: self._ingest_movement(rates, now, now + horizon))
+        if batch.samples and batch.occupied:
+            rates = gyro_rms(batch)
+            accels = accel_rms(batch)
+            started_episode = not was_episode_open
+            self._episode_open = not final
+            self._episode_until = (now + horizon) if self._episode_open else None
+            merged: dict[str, float] = {**(rates or {}), **(accels or {})}
+            gyro_combined = combined_gyro_rms(batch)
+            accel_dyn = accels["accel_dyn_g"] if accels else None
+
+            def _apply() -> None:
+                self._ingest_movement(merged, now, now + horizon)
+                self.engine.record_chair_motion_batch(
+                    started_episode=started_episode,
+                    duration_s=batch.duration_ms / 1000.0,
+                    gyro_rms=gyro_combined,
+                    accel_dyn_g=accel_dyn,
+                )
+
+            self._feed(_apply)
+        else:
+            self._episode_open = False
+            self._episode_until = None
+            self._feed(lambda: self._ingest_movement(None, now, now + horizon))
 
     async def handle_movement_loss(self, loss: MovementLoss) -> None:
         self.counters["movement_batches_lost"] += loss.dropped_batches
+        self._episode_open = False
+        self._episode_until = None
+        with self.engine.lock:
+            if self.engine.mode == "hardware":
+                self.engine.record_chair_movement_loss(loss.dropped_batches, self.settings.movement_batch_s)
         log.info("Smart Chair reported %d lost movement batches", loss.dropped_batches)
 
     async def handle_bridge_status(self, status: BridgeStatus) -> None:
@@ -428,13 +508,26 @@ class ChairAdapter:
 
     def _clear(self) -> None:
         self._cleared = True
+        self._episode_open = False
+        self._episode_until = None
         self._feed(lambda: None, clear=True)
 
     def _ingest_occupancy(self, fact: ChairFact, now: float) -> None:
         captured = max(fact.captured, self._last_captured)
-        self.engine.ingest_internal(CHAIR_SOURCE, {"occupied": 1 if fact.occupied else 0}, now, captured=captured, valid_until=self._valid_until(fact))
+        self.engine.ingest_internal(
+            CHAIR_SOURCE,
+            {
+                "occupied": 1 if fact.occupied else 0,
+                "imu_available": (fact.health_flags & IMU_UNAVAILABLE_FLAG) == 0,
+            },
+            now,
+            captured=captured,
+            valid_until=self._valid_until(fact),
+        )
         self._last_captured = captured
         if not fact.occupied:
+            self._episode_open = False
+            self._episode_until = None
             self.engine.clear_internal(CHAIR_MOVEMENT_SOURCE)
 
     def _ingest_movement(self, rates: dict[str, float] | None, now: float, valid_until: float) -> None:

@@ -25,7 +25,11 @@ def fuse_presence(sensors: SensorSnapshot, vision: SourceObservation | None, set
     # people cannot tell whose desk it is.
     if vision and vision.diagnostics.get("ambiguous_people"):
         return False
-    return sensors["person_detected"] is True and (sensors["confidence"] or 0) >= settings.confidence_min
+    return (
+        sensors["vision_available"] is True
+        and sensors["person_detected"] is True
+        and (sensors["confidence"] or 0) >= settings.confidence_min
+    )
 
 
 class PresenceTracker:

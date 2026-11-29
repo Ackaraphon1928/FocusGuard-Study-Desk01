@@ -50,6 +50,24 @@ class InfluxContractTests(unittest.TestCase):
                       "gyro_x=3.0", "gyro_y=-4.0", "gyro_z=0.0"):
             self.assertIn(field, line)
 
+    def test_influx_line_includes_accel_fields_and_omits_none_or_nan(self):
+        point = {
+            "timestamp": "2026-10-24T00:00:00Z", "mode": "hardware", "score_version": 2,
+            "accel_x": 0.12, "accel_y": 0.08, "accel_z": 0.05, "accel_dyn_g": 0.15,
+        }
+        line = InfluxWriter.line(point)
+        for field in ("accel_x=0.12", "accel_y=0.08", "accel_z=0.05", "accel_dyn_g=0.15"):
+            self.assertIn(field, line)
+
+        missing = InfluxWriter.line({
+            "timestamp": "2026-10-24T00:00:00Z", "mode": "hardware",
+            "accel_x": None, "accel_y": float("nan"), "accel_z": 0.05, "accel_dyn_g": None,
+        })
+        self.assertNotIn("accel_x=", missing)
+        self.assertNotIn("accel_y=", missing)
+        self.assertIn("accel_z=0.05", missing)
+        self.assertNotIn("accel_dyn_g=", missing)
+
     def test_influx_line_fields(self):
         point = {"timestamp": "2026-10-24T00:00:00Z", "mode": "hardware", "lux_estimate": 320.5,
                  "temperature_c": 24.0}

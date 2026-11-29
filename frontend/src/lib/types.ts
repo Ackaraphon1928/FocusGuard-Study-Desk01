@@ -25,6 +25,10 @@ export interface Sensors {
   gyro_x: number | null;
   gyro_y: number | null;
   gyro_z: number | null;
+  accel_x: number | null;
+  accel_y: number | null;
+  accel_z: number | null;
+  accel_dyn_g: number | null;
   temperature_c: number | null;
   humidity_percent: number | null;
   person_detected: boolean | null;
@@ -38,7 +42,10 @@ export interface Sensors {
 
 export interface Settings {
   posture_warning_seconds: number;
+  lean_warning_seconds: number;
   noise_warning_seconds: number;
+  environment_warning_seconds: number;
+  warm_warning_c: number;
   warning_cooldown_seconds: number;
   break_interval_minutes: number;
   eye_break_interval_minutes: number;
@@ -61,11 +68,66 @@ export interface ActuatorState {
   buzzer: boolean;
 }
 
+export interface SessionSummary {
+  schema_version: number;
+  session_id: string;
+  window_start: string;
+  window_end: string;
+  mode: DataMode;
+  vision_source: VisionSource;
+  occupied_seconds: number;
+  camera_fallback_seconds: number;
+  confirmed_break_seconds: number;
+  longest_sitting_seconds: number;
+  reportable: boolean;
+  environment: {
+    temperature_avg_c: number | null;
+    humidity_avg_pct: number | null;
+    noise_avg_dbfs: number | null;
+    noise_spike_count: number;
+    coverage: {
+      temperature: number | null;
+      humidity: number | null;
+      noise: number | null;
+    };
+  };
+  posture: {
+    valid_coverage: number | null;
+    ratio: {
+      GOOD: number | null;
+      SLOUCH: number | null;
+      LEAN_FORWARD: number | null;
+      LEAN_LEFT_RIGHT: number | null;
+    };
+    posture_entropy: number | null;
+    no_person_seconds: number;
+    unknown_seconds: number;
+  };
+  movement: {
+    episode_count: number;
+    moving_seconds: number;
+    gyro_rms_deg_s: number | null;
+    accel_dyn_rms_g: number | null;
+    coverage: number | null;
+  };
+  quality: {
+    sensor_disagreement_ratio: number | null;
+  };
+  sci: {
+    environmental: number | null;
+    ergonomic: number | null;
+    movement_break: number | null;
+    routine: number | null;
+    total: number | null;
+  };
+}
+
 export interface StudySession {
   id: string;
   started_at: string;
   started_epoch: number;
   ended_at?: string;
+  window_end?: string;
   state: 'ACTIVE' | 'PAUSED' | 'BREAK' | 'ENDED';
   mode: DataMode;
   vision_source?: VisionSource;
@@ -73,10 +135,14 @@ export interface StudySession {
   elapsed_seconds: number;
   sitting_seconds: number;
   continuous_sitting_seconds: number;
+  longest_sitting_seconds?: number;
   screen_seconds: number;
   duration_seconds: number;
   wall_seconds?: number;
   breaks: number;
+  confirmed_break_seconds?: number;
+  camera_fallback_seconds?: number;
+  disagreement_seconds?: number;
   good_posture_percent: number | null;
   good_posture_seconds?: number;
   observed_posture_seconds?: number;
@@ -95,6 +161,9 @@ export interface StudySession {
   summary_source?: 'local' | 'aws_bedrock';
   summary_note?: string;
   summary_generated_at?: string;
+  structured_summary?: SessionSummary;
+  last_present_at?: string | null;
+  reportable?: boolean;
   pause_reason: string | null;
   end_reason?: string;
   break_remaining_seconds?: number;
@@ -224,6 +293,10 @@ export interface HistoryPoint {
   gyro_x?: number | null;
   gyro_y?: number | null;
   gyro_z?: number | null;
+  accel_x?: number | null;
+  accel_y?: number | null;
+  accel_z?: number | null;
+  accel_dyn_g?: number | null;
   temperature_c: number | null;
   humidity_percent: number | null;
   posture: Posture;

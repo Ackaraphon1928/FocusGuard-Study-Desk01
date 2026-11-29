@@ -14,7 +14,7 @@ function stateFixture(): DeskState {
     mode: 'demo', now: '2026-10-24T01:00:20Z', devices: [],
     health: { mqtt: 'demo', influxdb: 'not_configured', ai: 'consent_required', storage: 'local_sqlite', vision: 'offline' },
     actuators: { buzzer: true },
-    sensors: { occupied: null, noise_dbfs: null, gyro_x: null, gyro_y: null, gyro_z: null, temperature_c: null, humidity_percent: null, person_detected: null, posture: 'UNKNOWN', confidence: null, fps: null, vision_available: false, lux_estimate: null },
+    sensors: { occupied: null, noise_dbfs: null, gyro_x: null, gyro_y: null, gyro_z: null, accel_x: null, accel_y: null, accel_z: null, accel_dyn_g: null, temperature_c: null, humidity_percent: null, person_detected: null, posture: 'UNKNOWN', confidence: null, fps: null, vision_available: false, lux_estimate: null },
   });
 }
 
@@ -139,5 +139,13 @@ describe('devices and network', () => {
     const chair = within((await screen.findByRole('heading', { name: 'Smart Chair' })).parentElement!.parentElement!.parentElement!);
     expect(chair.queryByText('stale hint')).not.toBeInTheDocument();
     expect(chair.queryByText('Connection')).not.toBeInTheDocument();
+  });
+
+  it('shows dynamic acceleration alongside rotation on the Smart Chair card when available', async () => {
+    const state = makeDesk();
+    vi.stubGlobal('fetch', vi.fn(async () => Response.json(state)));
+    mountPage();
+    const chair = within((await screen.findByRole('heading', { name: 'Smart Chair' })).parentElement!.parentElement!.parentElement!);
+    expect(chair.getByText(/Chair rotation 1\.5 °\/s · Dynamic accel 0\.015 g/)).toBeInTheDocument();
   });
 });
