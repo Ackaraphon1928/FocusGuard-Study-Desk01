@@ -1,6 +1,7 @@
 """Strict pydantic models and typed records shared by the decision engine."""
 
 from dataclasses import dataclass
+from datetime import datetime, timezone
 from typing import ClassVar, Literal, NotRequired, TypedDict
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator, model_validator
@@ -18,6 +19,11 @@ VisionInput = Literal["python_backend", "pc_camera"]
 Mode = Literal["demo", "hardware"]
 VISION_SOURCES: frozenset[VisionSource] = frozenset({"simulated", "pc_camera", "hardware_camera"})
 GYRO_AXES = ("gyro_x", "gyro_y", "gyro_z")
+
+
+def iso(timestamp: float) -> str:
+    """Format epoch seconds as an ISO 8601 UTC string ending in ``Z``."""
+    return datetime.fromtimestamp(timestamp, timezone.utc).isoformat().replace("+00:00", "Z")
 
 
 class StrictModel(BaseModel):

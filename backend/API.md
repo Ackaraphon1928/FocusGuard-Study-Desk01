@@ -365,6 +365,8 @@ fps,vision_confidence,session_seconds`,
 string fields `posture,vision_source`, and boolean fields `occupied,good_posture,
 person_detected,vision_available,buzzer,session_active` with millisecond
 precision. Null measurements are omitted rather than written as false or zero.
+Every sampled point reaches the Influx writer exactly once, including points sampled
+by the steps inside session controls, mode, scenario and vision source/input changes.
 New local events also write measurement `desk_events`, tags `mode,event_type,
 severity` and string fields `message,session_id,vision_source` (session ID when available).
 Event strings and tags are escaped; an SQLite row cursor forwards each newly

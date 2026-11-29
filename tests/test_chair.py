@@ -86,7 +86,8 @@ class ChairAdapterTests(unittest.TestCase):
         self.engine = FocusGuardEngine(self.store, mode="hardware", now=time.time())
         self.points = []
         self.client = FakeClient()
-        self.adapter = ChairAdapter(self.engine, self.points.append, self.client, ChairSettings(heartbeat_s=900, movement_batch_s=3))
+        self.engine.add_sample_listener(self.points.append)
+        self.adapter = ChairAdapter(self.engine, self.client, ChairSettings(heartbeat_s=900, movement_batch_s=3))
         self.addCleanup(self.store.close)
 
     def run_async(self, coroutine):
@@ -201,20 +202,20 @@ class ChairConfigurationTests(unittest.TestCase):
 
     def test_disabled_by_default(self):
         with patch.dict(os.environ, {}, clear=True):
-            adapter = ChairAdapter.from_env(self.engine, lambda point: None)
+            adapter = ChairAdapter.from_env(self.engine)
         self.assertIsNone(adapter.client)
         self.assertEqual(adapter.status, "disabled")
 
     def test_missing_identity_is_reported_without_starting(self):
         with patch.dict(os.environ, {"CHAIR_ENABLED": "true"}, clear=True):
-            adapter = ChairAdapter.from_env(self.engine, lambda point: None)
+            adapter = ChairAdapter.from_env(self.engine)
         self.assertEqual(adapter.status, "misconfigured")
         self.assertEqual(adapter.error, "missing CHAIR_NODE_ID")
 
     def test_plaintext_is_refused_for_a_remote_broker(self):
         with patch.dict(os.environ, {"CHAIR_ENABLED": "true", "CHAIR_NODE_ID": "chair-01", "CHAIR_BRIDGE_ID": "pi-01",
                                      "CHAIR_MQTT_HOST": "broker.lan", "CHAIR_MQTT_PLAINTEXT": "true"}, clear=True):
-            adapter = ChairAdapter.from_env(self.engine, lambda point: None)
+            adapter = ChairAdapter.from_env(self.engine)
         self.assertEqual(adapter.status, "misconfigured")
 
     def test_valid_configuration_builds_a_real_chair_client(self):
@@ -223,7 +224,7 @@ class ChairConfigurationTests(unittest.TestCase):
             with patch.dict(os.environ, {"CHAIR_ENABLED": "true", "CHAIR_NODE_ID": "chair-01", "CHAIR_BRIDGE_ID": "pi-01",
                                          "CHAIR_MQTT_HOST": "127.0.0.1", "CHAIR_MQTT_PORT": "1883", "CHAIR_MQTT_PLAINTEXT": "true",
                                          "CHAIR_DB": str(database)}, clear=True):
-                adapter = ChairAdapter.from_env(self.engine, lambda point: None)
+                adapter = ChairAdapter.from_env(self.engine)
             self.assertEqual(type(adapter.client).__name__, "ChairClient")
             self.assertTrue(database.parent.is_dir())
             self.assertEqual(adapter.status, "connecting")

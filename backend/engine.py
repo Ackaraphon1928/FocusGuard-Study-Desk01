@@ -6,9 +6,8 @@ metadata; the same rules run in both simulator and hardware modes.
 
 from collections.abc import Mapping, Sequence
 from copy import deepcopy
-from datetime import datetime, timezone
+from datetime import datetime
 import math
-import logging
 import threading
 from typing import Literal, TypedDict, Unpack
 import uuid
@@ -16,6 +15,7 @@ import uuid
 from pydantic import ValidationError
 
 from ._narrow import json_object
+from .core.outputs import EventContext, OutputBus, SampleListener, effective_vision_input
 from .events import EventType
 from .models import (
     AUDIO_SOURCE as AUDIO_SOURCE,
@@ -25,7 +25,6 @@ from .models import (
     GYRO_AXES as GYRO_AXES,
     SOURCES,
     VISION_SOURCE as VISION_SOURCE,
-    VISION_SOURCES,
     DeviceStatus,
     EngineState,
     EventMetadata,
@@ -46,6 +45,7 @@ from .models import (
     VisionInput,
     VisionSource,
     describe,
+    iso as iso,
 )
 from .rules import WARNING_RULES, RuleContext, WarningRule, break_interval_seconds, is_noisy
 from .sinks import EventSink
@@ -96,10 +96,6 @@ class SessionEnded(TypedDict):
     session: SessionRecord
 
 
-def iso(timestamp: float) -> str:
-    return datetime.fromtimestamp(timestamp, timezone.utc).isoformat().replace("+00:00", "Z")
-
-
 def numeric(value: object) -> bool:
     return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
 
@@ -139,7 +135,8 @@ class FocusGuardEngine:
         if mode not in ("demo", "hardware"):
             raise ValueError("Mode must be demo or hardware")
         self.store = store or Store()
-        self.sinks: list[EventSink] = list(sinks)
+        # Events, samples and the buzzer pulse leave the engine through one bus.
+        self.outputs = OutputBus(self.store, self._event_context, sinks)
         self.lock = threading.RLock()
         # Unknown saved keys (settings for hardware the desk does not have) are
         # dropped, and a saved value that no longer validates reverts to its default.
@@ -162,7 +159,6 @@ class FocusGuardEngine:
         self.condition_since: dict[str, float] = {}
         self.last_warning: dict[str, float] = {}
         self.rules: list[RuleStatus] = []
-        self.buzzer_until = 0.0
         self.actuators: dict[str, bool] = {"buzzer": False}
         self.sensors = self._empty_sensors()
         self.score = self._score()
@@ -190,45 +186,25 @@ class FocusGuardEngine:
             "gyro_x": None, "gyro_y": None, "gyro_z": None,
         }
 
+    @property
+    def buzzer_until(self) -> float:
+        return self.outputs.buzzer.until
+
+    def _event_context(self) -> EventContext:
+        return EventContext(self.mode, self.vision_source, self.vision_input)
+
     def add_sink(self, sink: EventSink) -> None:
         with self.lock:
-            self.sinks.append(sink)
+            self.outputs.add_sink(sink)
+
+    def add_sample_listener(self, listener: SampleListener) -> None:
+        """Receive each recorded sample point after it is stored, under the engine lock."""
+        with self.lock:
+            self.outputs.add_sample_listener(listener)
 
     def event(self, event_type: EventType, message: str, now: float, severity: str = "info",
               **metadata: Unpack[EventMetadata]) -> EventRecord:
-        vision_source = metadata.get("vision_source", self.vision_source)
-        if vision_source not in VISION_SOURCES:
-            raise ValueError("Invalid event vision source")
-        vision_input = metadata["vision_input"] if "vision_input" in metadata else self._effective_vision_input(vision_source)
-        if vision_input not in {None, "python_backend", "pc_camera"}:
-            raise ValueError("Invalid event vision input")
-        data: EventRecord = {"id": uuid.uuid4().hex, "event_type": event_type, "severity": severity, "message": message,
-                             "timestamp": iso(now), "mode": metadata.get("mode", self.mode),
-                             "vision_source": vision_source, "vision_input": vision_input}
-        if "session_id" in metadata:
-            data["session_id"] = metadata["session_id"]
-        if "scenario" in metadata:
-            data["scenario"] = metadata["scenario"]
-        if "changed" in metadata:
-            data["changed"] = metadata["changed"]
-        if "restorative" in metadata:
-            data["restorative"] = metadata["restorative"]
-        if "source" in metadata:
-            data["source"] = metadata["source"]
-        if "beep" in metadata:
-            data["beep"] = metadata["beep"]
-        self.store.save_event(data, now)
-        logger = logging.getLogger("focusguard.engine")
-        for sink in self.sinks:
-            try:
-                sink.handle(data)
-            except Exception as exc:
-                detail = " ".join(f"{type(exc).__name__}: {exc}".split())
-                logger.warning("event sink failed sink=%s error=%s", type(sink).__name__, detail)
-        logger.log(logging.WARNING if severity in {"warning", "critical"} else logging.INFO,
-                   "event=%s mode=%s vision=%s input=%s session=%s message=%s", event_type, self.mode,
-                   vision_source, vision_input or "-", metadata.get("session_id", "-"), message)
-        return data
+        return self.outputs.emit(event_type, message, now, severity, **metadata)
 
     def ingest_internal(self, source: str, payload: Mapping[str, object], now: float, *,
                         captured: float | None = None, valid_until: float | None = None) -> IngestAck:
@@ -369,7 +345,7 @@ class FocusGuardEngine:
             self.sources.pop(VISION_SOURCE, None)
             self.condition_since.clear()
             self.last_warning.clear()
-            self.buzzer_until = 0.0
+            self.outputs.buzzer.reset()
             self.present = False
             self.occupancy = "EMPTY"
             self.absent_since = None
@@ -382,10 +358,7 @@ class FocusGuardEngine:
             return self.state(now)
 
     def _effective_vision_input(self, source: VisionSource | None = None) -> VisionInput | None:
-        source = self.vision_source if source is None else source
-        if source == "pc_camera":
-            return self.vision_input
-        return "python_backend" if source == "hardware_camera" else None
+        return effective_vision_input(self.vision_source if source is None else source, self.vision_input)
 
     def set_vision_input(self, mode: str, now: float) -> EngineState:
         """Separate evidence and sessions when the physical camera input changes."""
@@ -403,7 +376,7 @@ class FocusGuardEngine:
                 self.sources.pop(VISION_SOURCE, None)
                 self.condition_since.clear()
                 self.last_warning.clear()
-                self.buzzer_until = 0.0
+                self.outputs.buzzer.reset()
                 self.present = False
                 self.occupancy = "EMPTY"
                 self.absent_since = None
@@ -697,7 +670,7 @@ class FocusGuardEngine:
         self.last_warning[key] = now
         beep = rule.beeps and ctx.settings.buzzer_enabled and ctx.active
         if beep:
-            self.buzzer_until = now + 1.0
+            self.outputs.buzzer.pulse(now)
         self.event(key, rule.message, now, "warning", session_id=self.session["id"] if self.session else None, beep=beep)
         self.metrics["warning_counts"][key] = self.metrics["warning_counts"].get(key, 0) + 1
         if self.session and rule.session_counter is not None:
@@ -707,7 +680,7 @@ class FocusGuardEngine:
     def _actuate(self, now: float) -> None:
         # The bounded warning buzzer is the only output; there is no lamp or fan.
         active = self.present and self.session is not None and self.session["state"] == "ACTIVE"
-        self.actuators["buzzer"] = bool(self.settings.buzzer_enabled and active and now < self.buzzer_until)
+        self.actuators["buzzer"] = self.outputs.buzzer.on(now, enabled=self.settings.buzzer_enabled, active=active)
 
     def step(self, now: float, telemetry: Mapping[str, object] | None = None) -> SamplePoint | None:
         """Process one tick at UTC epoch seconds; safe to call with an injected clock."""
@@ -792,7 +765,7 @@ class FocusGuardEngine:
                     "session_active": active,
                     "session_seconds": round(self.session["elapsed_seconds"], 2) if self.session else 0.0,
                 }
-                self.store.sample(now, self.mode, self.session["id"] if self.session else None, point)
+                self.outputs.record_sample(now, self.session["id"] if self.session else None, point)
                 if self.session:
                     self.session["sample_count"] += 1
                 self._persist_session(now)

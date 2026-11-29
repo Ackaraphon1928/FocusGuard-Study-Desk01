@@ -275,6 +275,33 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(queued[0]["measurement"], "desk_events")
         self.assertEqual(queued[0]["mode"], "hardware")
 
+    def test_each_sample_path_enqueues_influx_once(self):
+        # Influx is a sample listener: every recorded point reaches it exactly once,
+        # whichever path stepped the engine. The chair adapter reads its own clock.
+        runtime = self.runtime
+        calls = []
+
+        def sample_rows():
+            return runtime.store.connection.execute("SELECT COUNT(*) FROM samples").fetchone()[0]
+
+        def drive(action):
+            self.now += 1  # samples are limited to one per second; each path makes one
+            before_rows, before_calls = sample_rows(), len(calls)
+            action()
+            self.assertEqual(sample_rows() - before_rows, 1)
+            self.assertEqual(len(calls) - before_calls, 1)
+
+        vision = {"person_detected": True, "posture": "GOOD", "confidence": .95, "fps": 18, "vision_available": True}
+        with patch.object(runtime.influx, "enqueue", side_effect=calls.append), \
+                patch("backend.chair.time.time", side_effect=lambda: self.now):
+            drive(lambda: self.client.portal.call(runtime.tick))
+            runtime.camera_mode = "hardware"
+            drive(lambda: runtime._receive_vision_metadata(vision))
+            drive(lambda: runtime.chair._feed(
+                lambda: runtime.engine.ingest_internal("smartchair", {"occupied": 1}, self.now, captured=self.now)))
+        self.assertEqual([call["timestamp"] for call in calls], [iso(self.now - 2), iso(self.now - 1), iso(self.now)])
+        self.assertEqual(runtime.store.history()[-3:], calls)
+
 
 if __name__ == "__main__":
     unittest.main()

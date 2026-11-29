@@ -195,14 +195,12 @@ class ChairAdapter:
     def __init__(
         self,
         engine: EngineLike,
-        on_point: Callable[[Mapping[str, object]], None],
         client: ClientLike | None,
         settings: ChairSettings | None = None,
         status: ChairStatus | None = None,
         error: str | None = None,
     ) -> None:
         self.engine = engine
-        self.on_point = on_point
         self.client = client
         self.settings = settings or ChairSettings()
         self._status: ChairStatus = status or ("starting" if client else "disabled")
@@ -224,9 +222,9 @@ class ChairAdapter:
 
     # ----------------------------------------------------------------- setup
     @classmethod
-    def from_env(cls, engine: EngineLike, on_point: Callable[[Mapping[str, object]], None]) -> ChairAdapter:
+    def from_env(cls, engine: EngineLike) -> ChairAdapter:
         if os.getenv("CHAIR_ENABLED", "false").strip().lower() not in {"1", "true", "yes", "on"}:
-            return cls(engine, on_point, None)
+            return cls(engine, None)
         try:
             settings = ChairSettings(
                 heartbeat_s=float(os.getenv("CHAIR_HEARTBEAT_S", "900")),
@@ -257,8 +255,8 @@ class ChairAdapter:
             # Never log credentials: report the failing setting class only.
             detail = f"missing {exc.args[0]}" if isinstance(exc, KeyError) else type(exc).__name__
             log.error("Smart Chair adapter disabled: invalid CHAIR_* configuration (%s)", detail)
-            return cls(engine, on_point, None, status="misconfigured", error=detail)
-        return cls(engine, on_point, client, settings)
+            return cls(engine, None, status="misconfigured", error=detail)
+        return cls(engine, client, settings)
 
     async def start(self) -> None:
         if self.client is None:
@@ -404,8 +402,7 @@ class ChairAdapter:
                     engine.clear_internal(CHAIR_MOVEMENT_SOURCE)
                 else:
                     ingest()
-                point = engine.step(max(time.time(), engine.last_step))
-            if point:
-                self.on_point(point)
+                # The engine hands the sample to its listeners (Influx) itself.
+                engine.step(max(time.time(), engine.last_step))
         except Exception:
             log.exception("Smart Chair observation was not applied")
