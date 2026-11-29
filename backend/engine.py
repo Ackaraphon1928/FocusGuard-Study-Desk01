@@ -34,7 +34,6 @@ from .models import (
     JsonObject,
     Mode,
     PrivacyState,
-    RuleStatus,
     SamplePoint,
     ScoreResult,
     SensorSnapshot,
@@ -46,7 +45,7 @@ from .models import (
     describe,
     iso as iso,
 )
-from .rules import WARNING_RULES, RuleContext, WarningRule, break_interval_seconds, is_noisy
+from .rules import WARNING_RULES, RuleContext, RuleEngine, WarningRule, break_interval_seconds, is_noisy
 from .sinks import EventSink
 from .storage import Store
 from .study_score import POSTURE_POINTS, VERSION as SCORE_VERSION, calculate as study_score
@@ -88,7 +87,7 @@ class SessionEnded(TypedDict):
 
 class FocusGuardEngine:
     def __init__(self, store: Store | None = None, mode: str = "demo", now: float = 0.0,
-                 sinks: Sequence[EventSink] = ()) -> None:
+                 sinks: Sequence[EventSink] = (), rules: Sequence[WarningRule] | None = None) -> None:
         if mode not in ("demo", "hardware"):
             raise ValueError("Mode must be demo or hardware")
         self.store = store or Store()
@@ -114,14 +113,12 @@ class FocusGuardEngine:
         self.auto_suppressed = False
         # Presence fusion result, the occupancy label and the absence start.
         self.presence = PresenceTracker()
-        self.condition_since: dict[str, float] = {}
-        self.last_warning: dict[str, float] = {}
-        self.rules: list[RuleStatus] = []
+        # Warning debounce, cooldown, dashboard statuses and warning counts.
+        self.rule_engine = RuleEngine(WARNING_RULES if rules is None else rules)
         self.actuators: dict[str, bool] = {"buzzer": False}
         self.sensors = self._empty_sensors()
         self.score = self._score()
         self._clock_regressions = 0
-        self._warning_counts: dict[str, int] = {}
         self._recover_sessions(now)
 
     @property
@@ -141,7 +138,7 @@ class FocusGuardEngine:
         source = self.registry.metrics
         return {"telemetry_messages": source["telemetry_messages"], "invalid_messages": source["invalid_messages"],
                 "clock_regressions": self._clock_regressions, "latencies_ms": source["latencies_ms"],
-                "warning_counts": self._warning_counts}
+                "warning_counts": self.rule_engine.warning_counts}
 
     def _score(self) -> ScoreResult:
         return study_score(self.sensors, self.settings.weights, self.settings.quiet_dbfs)
@@ -225,7 +222,7 @@ class FocusGuardEngine:
             if self.vision_source == "pc_camera" and scenario not in PC_CAMERA_SCENARIOS:
                 raise ValueError("This scenario simulates vision; choose Use simulated vision before selecting it")
             self.scenario = scenario
-            self.condition_since.clear()
+            self.rule_engine.clear_timers()
             self.event(EventType.DEMO_SCENARIO, f"Simulator scenario: {scenario.replace('_', ' ')}.", now, scenario=scenario)
             self.step(now)
             return self.state(now)
@@ -246,8 +243,7 @@ class FocusGuardEngine:
                 self._end_session(now, "vision_source_changed")
             self.vision_source = source
             self.registry.clear(VISION_SOURCE)
-            self.condition_since.clear()
-            self.last_warning.clear()
+            self.rule_engine.reset()
             self.outputs.buzzer.reset()
             self.presence.reset()
             self.auto_suppressed = False
@@ -275,8 +271,7 @@ class FocusGuardEngine:
                 if self.session:
                     self._end_session(now, "vision_input_changed")
                 self.registry.clear(VISION_SOURCE)
-                self.condition_since.clear()
-                self.last_warning.clear()
+                self.rule_engine.reset()
                 self.outputs.buzzer.reset()
                 self.presence.reset()
                 self.auto_suppressed = False
@@ -312,14 +307,13 @@ class FocusGuardEngine:
             self.vision_input = "python_backend"
             self.scenario = "normal"
             self.registry.clear_all()
-            self.condition_since.clear()
-            self.last_warning.clear()
+            self.rule_engine.reset()
             self.sensors = self._empty_sensors()
             self.presence.reset()
             self.auto_suppressed = False
             self.registry.reset_metrics()
             self._clock_regressions = 0
-            self._warning_counts = {}
+            self.rule_engine.reset_counts()
             self.actuators["buzzer"] = False
             self.event(EventType.MODE_CHANGED, f"Switched to {mode} mode.", now)
             self.step(now)
@@ -394,7 +388,7 @@ class FocusGuardEngine:
         self._persist_session(now)
         ended = deepcopy(self.session)
         self.session = None
-        self.condition_since.clear()
+        self.rule_engine.clear_timers()
         self.auto_suppressed = True
         self._actuate(now)
         self.event(EventType.SESSION_ENDED, "Session saved. Your aggregate summary is ready.", now, session_id=ended["id"])
@@ -479,34 +473,10 @@ class FocusGuardEngine:
                 if actual >= self.settings.break_duration_seconds:
                     self.session["continuous_sitting_seconds"] = 0.0
                 self.event(EventType.BREAK_FINISHED, f"Break completed ({round(actual)} seconds).", now, restorative=actual >= self.settings.break_duration_seconds)
-            self.condition_since.clear()
+            self.rule_engine.clear_timers()
             self._persist_session(now)
             self._actuate(now)
             return self.state(now)
-
-    def _warn(self, rule: WarningRule, ctx: RuleContext, now: float) -> bool:
-        """Evaluate one rule with debounce and cooldown; return whether it fired."""
-        key = rule.key
-        condition = rule.condition(ctx)
-        duration = 0.0 if rule.duration_setting is None else float(getattr(ctx.settings, rule.duration_setting))
-        if not condition:
-            self.condition_since.pop(key, None)
-            elapsed = 0.0
-        else:
-            elapsed = now - self.condition_since.setdefault(key, now)
-        cooldown = ctx.settings.warning_cooldown_seconds
-        self.rules.append({"id": key, "active": bool(condition), "elapsed_seconds": round(elapsed, 1), "threshold_seconds": round(duration, 1), "cooldown_remaining_seconds": max(0, round(cooldown - (now - self.last_warning.get(key, -1e20)), 1))})
-        if not condition or elapsed < duration or now - self.last_warning.get(key, -1e20) < cooldown:
-            return False
-        self.last_warning[key] = now
-        beep = rule.beeps and ctx.settings.buzzer_enabled and ctx.active
-        if beep:
-            self.outputs.buzzer.pulse(now)
-        self.event(key, rule.message, now, "warning", session_id=self.session["id"] if self.session else None, beep=beep)
-        self._warning_counts[key] = self._warning_counts.get(key, 0) + 1
-        if self.session and rule.session_counter is not None:
-            self.session[rule.session_counter] += 1
-        return True
 
     def _actuate(self, now: float) -> None:
         # The bounded warning buzzer is the only output; there is no lamp or fan.
@@ -526,7 +496,7 @@ class FocusGuardEngine:
             if self.mode == "hardware" or self.vision_source == "pc_camera" or self.scenario == "network_offline":
                 self._account(min(dt, max(0, self.observation_valid_until - self.last_step)))
                 if dt > settings.sensor_stale_seconds:
-                    self.condition_since.clear()
+                    self.rule_engine.clear_timers()
             else:
                 self._account(dt)
             self.last_step = now
@@ -568,11 +538,15 @@ class FocusGuardEngine:
                 self.event(EventType.VISION_ONLINE, "Local pose metadata is available.", now)
             self.score = self._score()
             active = self.session is not None and self.session["state"] == "ACTIVE" and self.present
-            self.rules = []
             ctx = RuleContext(self.sensors, self.session, settings, self.present, active, self.score)
-            for rule in WARNING_RULES:
-                if self.session is not None or not rule.requires_session:
-                    self._warn(rule, ctx, now)
+            for firing in self.rule_engine.evaluate(ctx, now, has_session=self.session is not None):
+                rule = firing.rule
+                if firing.beep:
+                    self.outputs.buzzer.pulse(now)
+                self.event(rule.key, rule.message, now, "warning",
+                           session_id=self.session["id"] if self.session else None, beep=firing.beep)
+                if self.session and rule.session_counter is not None:
+                    self.session[rule.session_counter] += 1
             self._actuate(now)
             if self.last_sample is None or now - self.last_sample >= 1:
                 self.last_sample = now
@@ -646,7 +620,7 @@ class FocusGuardEngine:
                 "occupancy": self.occupancy, "sensors": deepcopy(self.sensors), "score": deepcopy(self.score),
                 "session": session, "actuators": deepcopy(self.actuators), "devices": devices,
                 "events": self.store.events(30, mode=self.mode), "settings": settings.model_dump(),
-                "rules": deepcopy(self.rules), "privacy": privacy, "health": health}
+                "rules": deepcopy(self.rule_engine.statuses), "privacy": privacy, "health": health}
 
     def session_aggregates(self, session: SessionRecord) -> dict[str, float | int | None]:
         # Deliberate allowlist is the entire cloud boundary. No samples, event
