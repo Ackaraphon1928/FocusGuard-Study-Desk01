@@ -13,11 +13,12 @@ Regenerate the fixture (only when a behaviour change is intended):
 from collections.abc import Callable
 import argparse
 import json
+import logging
 from pathlib import Path
 import re
 
-from backend.engine import AUDIO_SOURCE, CHAIR_MOVEMENT_SOURCE, CHAIR_SOURCE, ENVIRONMENT_SOURCE, VISION_SOURCE, FocusGuardEngine
-from backend.models import JsonObject
+from backend.engine import FocusGuardEngine
+from backend.models import AUDIO_SOURCE, CHAIR_MOVEMENT_SOURCE, CHAIR_SOURCE, ENVIRONMENT_SOURCE, VISION_SOURCE, JsonObject
 from backend.storage import Store
 
 
@@ -30,7 +31,11 @@ COOLDOWN_SECONDS = 60  # the default warning_cooldown_seconds
 OCCUPANCY_PAUSE_SECONDS = 15  # the default occupancy_pause_seconds
 OCCUPANCY_END_MINUTES = 0.5
 
-# Session ids are uuid4().hex[:12]; event ids are the full uuid4().hex.
+# Ids are random, so they are relabelled by shape rather than by key. The
+# targets are session ids (uuid4().hex[:12], found in session.id, ended_sessions
+# and event session_id) and event ids (the full uuid4().hex). No other string
+# in a record is 12 or 32 lowercase hex characters: rule ids are EventType
+# names, and timestamps, labels and messages contain other characters.
 _ID = re.compile(r"[0-9a-f]{12}|[0-9a-f]{32}")
 
 PC_GOOD_POSE: JsonObject = {"person_detected": True, "posture": "GOOD", "confidence": 0.93, "fps": 15.0,
@@ -52,6 +57,7 @@ class _Ids:
         return self.labels[value]
 
     def normalize(self, value: object) -> object:
+        """Relabel every id-shaped string (see ``_ID``) anywhere in a JSON value."""
         if isinstance(value, str):
             return self.label(value) if _ID.fullmatch(value) else value
         if isinstance(value, dict):
@@ -94,8 +100,12 @@ class _Run:
         state: JsonObject = dict(self.engine.state(self.now))
         del state["events"]
         metrics = dict(self.engine.observed_metrics())
-        # Ingestion latency measures sender clocks, not engine behaviour; nothing else is stripped.
+        # Ingestion latency measures sender clocks, not engine behaviour, and the
+        # telemetry message count depends on how many internal same-now steps the
+        # set_*/control methods make, which a refactor may legitimately change.
+        # Nothing else is stripped.
         del metrics["ingestion_latency_ms"]
+        del metrics["telemetry_messages"]
         record: JsonObject = {"phase": phase, "events": events, "samples": self.samples, "ended_sessions": ended,
                               "warning_counts": metrics["warning_counts"], "metrics": metrics, "state": state}
         normalized = self.ids.normalize(record)
@@ -130,8 +140,13 @@ def run_script() -> list[JsonObject]:
     run.record("01 normal: session auto-starts")
 
     engine.set_scenario("slouch", run.now)
-    run.tick(int(POSTURE_WARNING_SECONDS) + 2)
-    run.record("02 slouch: posture warning fires")
+    # Stop on the tick the warning fires (demo mode beeps too), then one tick
+    # later, so both edges of the 1 s buzzer pulse are pinned.
+    run.tick(int(POSTURE_WARNING_SECONDS))
+    run.record("02a slouch: posture warning fires, buzzer on")
+
+    run.tick(1)
+    run.record("02b slouch: the buzzer pulse is over")
 
     run.tick(COOLDOWN_SECONDS // 2)
     run.record("03 slouch: half the cooldown, second warning suppressed")
@@ -182,6 +197,8 @@ def run_script() -> list[JsonObject]:
     run.record("10 simulated vision again")
 
     engine.set_mode("hardware", run.now)
+    run.record("11 set_mode hardware: nothing fed yet")
+
     # Moving longer than the posture debounce, so a missing camera_moving
     # suppression would show up as a warning here.
     run.tick(int(POSTURE_WARNING_SECONDS) + 2, _hardware_feed(run, camera_moving=True))
@@ -192,12 +209,13 @@ def run_script() -> list[JsonObject]:
     run.tick(int(POSTURE_WARNING_SECONDS) + 1, still)
     run.record("11b hardware: SLOUCH with a still camera, beeping warning")
 
-    run.tick(1, still)
-    run.record("11c hardware: the buzzer pulse is over")
-
+    # Switch on the firing tick, at the same now, to pin what set_mode does to
+    # a buzzer pulse in progress and to the hardware session.
     engine.set_mode("demo", run.now)
+    run.record("12a set_mode demo on the firing tick")
+
     run.tick(2)
-    run.record("12 demo mode again")
+    run.record("12b demo mode again")
 
     engine.control("end", run.now)
     run.record("13 end the session")
@@ -208,7 +226,11 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--write", action="store_true", help="write tests/fixtures/engine_golden.json")
     args = parser.parse_args()
-    records = run_script()
+    logging.disable(logging.CRITICAL)  # the engine logs every event
+    try:
+        records = run_script()
+    finally:
+        logging.disable(logging.NOTSET)
     if args.write:
         FIXTURE.parent.mkdir(parents=True, exist_ok=True)
         FIXTURE.write_text(json.dumps(records, indent=1, sort_keys=True) + "\n", encoding="utf8")
