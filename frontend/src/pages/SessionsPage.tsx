@@ -5,7 +5,7 @@ import { api, exportUrl } from '../lib/api';
 import { useDesk, useSessions, useDeskMutation } from '../lib/queries';
 import { formatDate, formatNumber, formatTime, humanize, shortDuration } from '../lib/format';
 import { Badge, Button, Card, EmptyState, ErrorNotice, Modal, StatCard } from '../components/ui';
-import { useToast } from '../components/ToastProvider';
+import { useToast } from '../lib/toast';
 
 type SummaryResponse = { session_id: string; summary: string; summary_source: string; source: string; cloud_sent: boolean; note: string };
 
@@ -76,7 +76,7 @@ function SessionJournal({ desk }: { desk: DeskState }) {
       {sessionsQuery.isPending ? <p role="status" className="p-10 text-center text-sm text-stone-500">Loading your sessions…</p> : sessions.length ? <div className="overflow-x-auto"><table className="w-full min-w-[710px] text-left text-sm">
         <thead className="bg-stone-50/60 text-xs uppercase tracking-wider text-stone-500"><tr>{['Session', 'Time at desk', 'Conditions', 'Upright', 'Breaks', ''].map((heading) => <th key={heading} scope="col" className="px-6 py-4 font-medium">{heading || <span className="sr-only">Details</span>}</th>)}</tr></thead>
         <tbody className="divide-y divide-stone-100">{sessions.map((session) => <tr key={session.id} className="transition hover:bg-stone-50/60">
-          <td className="px-6 py-5"><p className="font-medium text-stone-800">{formatDate(session.started_at)}</p><p className="mt-1 text-xs text-stone-500">{formatTime(session.started_at)} – {session.ended_at ? formatTime(session.ended_at) : humanize(session.state)}</p><p className="mt-1 text-xs text-stone-500">{visionLabel(session)}</p></td>
+          <td className="px-6 py-5"><div className="flex flex-wrap items-center gap-2"><p className="font-medium text-stone-800">{formatDate(session.started_at)}</p>{session.reportable === false && <Badge tone="muted">Brief (&lt;1m)</Badge>}</div><p className="mt-1 text-xs text-stone-500">{formatTime(session.started_at)} – {session.ended_at ? formatTime(session.ended_at) : humanize(session.state)}</p><p className="mt-1 text-xs text-stone-500">{visionLabel(session)}</p></td>
           <td className="px-6 py-5 tabular-nums text-stone-600">{shortDuration(session.elapsed_seconds ?? session.duration_seconds ?? 0)}</td>
           <td className="px-6 py-5"><Badge tone={session.average_score != null && session.average_score < 60 ? 'warning' : session.average_score == null ? 'muted' : 'good'}>{session.average_score == null ? 'Unobserved' : `${formatNumber(session.average_score)} / 100`}</Badge>{session.average_score != null && <p className="mt-1 text-xs text-stone-500">Score v{session.score_version ?? 1}{session.average_score_coverage_percent == null ? '' : ` · ${formatNumber(session.average_score_coverage_percent)}% coverage`}</p>}</td>
           <td className="px-6 py-5 tabular-nums text-stone-600">{session.good_posture_percent == null ? '—' : `${formatNumber(session.good_posture_percent)}%`}</td>
@@ -89,7 +89,7 @@ function SessionJournal({ desk }: { desk: DeskState }) {
     <div className="flex gap-3 rounded-2xl bg-[#f0f3e9] p-5 text-sm leading-relaxed text-stone-600"><Sparkles className="mt-0.5 shrink-0 text-[#7d9662]" size={20} /><p>Open a session for a local reflection. Enable optional AWS Bedrock summaries in privacy settings to share aggregate statistics with cloud AI.</p></div>
     <Modal open={!!selected} onClose={() => setSelectedId(null)} title={selected ? `${formatDate(selected.started_at)} · ${formatTime(selected.started_at)}` : 'Session details'} description="Your session journal">
       {selected && <div className="space-y-6">
-        <div className="flex flex-wrap gap-2"><Badge tone="muted">{selected.mode === 'demo' ? 'Demo session' : 'Hardware session'}</Badge><Badge tone="muted">{visionLabel(selected)}</Badge><Badge tone={selected.state === 'ACTIVE' ? 'good' : 'muted'}>{selected.ended_at ? 'Completed' : humanize(selected.state)}</Badge></div>
+        <div className="flex flex-wrap gap-2"><Badge tone="muted">{selected.mode === 'demo' ? 'Demo session' : 'Hardware session'}</Badge><Badge tone="muted">{visionLabel(selected)}</Badge><Badge tone={selected.state === 'ACTIVE' ? 'good' : 'muted'}>{selected.ended_at ? 'Completed' : humanize(selected.state)}</Badge>{selected.reportable === false && <Badge tone="muted">Brief (&lt;1m)</Badge>}</div>
         <div className="grid gap-3 sm:grid-cols-3">
           <StatCard label="Time at desk" value={shortDuration(selected.elapsed_seconds ?? selected.duration_seconds ?? 0)} caption="Active seated time" icon={Clock3} />
           <StatCard label="Average score" value={formatNumber(selected.average_score)} caption={`Out of 100 · score v${selected.score_version ?? 1}${selected.average_score_coverage_percent == null ? '' : ` · ${formatNumber(selected.average_score_coverage_percent)}% coverage`}`} icon={Leaf} />
@@ -101,6 +101,35 @@ function SessionJournal({ desk }: { desk: DeskState }) {
             ['Average temperature', selected.average_temperature == null ? '—' : `${formatNumber(selected.average_temperature, 1)} °C`], ['Observed samples', formatNumber(selected.sample_count)],
           ].map(([label, value]) => <div key={label} className="flex flex-wrap justify-between gap-2 border-b border-stone-100 pb-3"><dt className="text-stone-500">{label}</dt><dd className="font-medium text-stone-700">{value}</dd></div>)}
         </dl>
+        {selected.structured_summary && (() => {
+          const structured = selected.structured_summary;
+          const chairMotion = structured.movement.coverage == null && structured.movement.gyro_rms_deg_s == null && structured.movement.accel_dyn_rms_g == null
+            ? '—'
+            : `${shortDuration(structured.movement.moving_seconds)} (${formatNumber(structured.movement.episode_count)} ep)${structured.movement.accel_dyn_rms_g == null ? '' : ` · ${formatNumber(structured.movement.accel_dyn_rms_g, 3)} g`}`;
+          return <div className="space-y-4 rounded-2xl border border-stone-200/80 bg-stone-50/70 p-4 sm:p-5">
+            <h3 className="text-xs font-semibold uppercase tracking-[0.14em] text-stone-500">Session breakdown &amp; SCI</h3>
+            <dl className="grid gap-x-6 gap-y-3 text-sm sm:grid-cols-2">
+              {[
+                ['Confirmed breaks', shortDuration(structured.confirmed_break_seconds)],
+                ['Camera fallback', shortDuration(structured.camera_fallback_seconds)],
+                ['Chair motion', chairMotion],
+                ['Noise energy avg', structured.environment.noise_avg_dbfs == null ? '—' : `${formatNumber(structured.environment.noise_avg_dbfs, 1)} dBFS`],
+                ['Posture coverage', structured.posture.valid_coverage == null ? '—' : `${formatNumber(structured.posture.valid_coverage * 100)}%`],
+              ].map(([label, value]) => <div key={label} className="flex flex-wrap justify-between gap-2 border-b border-stone-200/60 pb-2.5"><dt className="text-stone-500">{label}</dt><dd className="font-medium tabular-nums text-stone-700">{value}</dd></div>)}
+            </dl>
+            <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+              {[
+                ['Environmental', structured.sci.environmental],
+                ['Ergonomic', structured.sci.ergonomic],
+                ['Movement & Break', structured.sci.movement_break],
+                ['Routine', structured.sci.routine],
+              ].map(([label, value]) => <div key={String(label)} className="rounded-xl border border-stone-200/80 bg-white px-3 py-2.5">
+                <p className="text-[11px] text-stone-500">{label}</p>
+                <p className="mt-1 text-base font-semibold tabular-nums text-stone-800">{value == null ? '—' : formatNumber(Number(value), 1)}</p>
+              </div>)}
+            </div>
+          </div>;
+        })()}
         <section className="rounded-2xl bg-[#f1f4eb] p-5 sm:p-6">
           <div className="mb-3 flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.15em] text-[#6b824f]"><Sparkles size={16} />Session reflection</div>
           <p className="whitespace-pre-line text-sm leading-7 text-stone-700">{currentSummary || 'Generate a reflection on your session conditions and habits from its aggregate statistics.'}</p>

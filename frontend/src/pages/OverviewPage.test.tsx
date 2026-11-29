@@ -41,11 +41,13 @@ describe('live session controls', () => {
     const state = makeDesk({ mode: 'hardware', session: null, occupancy: 'EMPTY', running: false });
     const unavailable = { noise: null, temperature: null, humidity: null, posture: null };
     state.score = { ...state.score, total: null, status: 'UNAVAILABLE', components: unavailable, contributions: unavailable, coverage_percent: 0 };
-    state.sensors = { occupied: null, noise_dbfs: null, gyro_x: null, gyro_y: null, gyro_z: null, temperature_c: null, humidity_percent: null, person_detected: null, posture: 'UNKNOWN', confidence: null, fps: null, vision_available: false, lux_estimate: null };
+    state.sensors = { occupied: null, noise_dbfs: null, gyro_x: null, gyro_y: null, gyro_z: null, accel_x: null, accel_y: null, accel_z: null, accel_dyn_g: null, temperature_c: null, humidity_percent: null, person_detected: null, posture: 'UNKNOWN', confidence: null, fps: null, vision_available: false, lux_estimate: null };
     vi.stubGlobal('fetch', vi.fn(async (url: string) => Response.json(url === '/api/state' ? state : [])));
     renderWorkspace(<OverviewPage />);
     expect(await screen.findByText('Not enough data')).toBeInTheDocument();
     expect(screen.getByText('Occupancy unknown')).toBeInTheDocument();
+    expect(screen.getByText('Waiting for the binary occupancy reading.')).toBeInTheDocument();
+    expect(screen.getByText('Awaiting all axes')).toBeInTheDocument();
     expect(screen.getByText('0% coverage')).toBeInTheDocument();
     expect(screen.queryByText('100% confidence')).not.toBeInTheDocument();
     await waitFor(() => expect(screen.getByRole('button', { name: 'Start session' })).toBeEnabled());
@@ -70,7 +72,26 @@ describe('live session controls', () => {
     renderWorkspace(<OverviewPage />);
     expect(await screen.findByText('65% coverage · Partial score')).toBeInTheDocument();
     expect(screen.getByText('-49.8 dBFS')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Chair motion (IMU)' })).toBeInTheDocument();
     expect(screen.getByText('5.0')).toBeInTheDocument();
     expect(screen.getByText('-4.0')).toBeInTheDocument();
+    expect(screen.getByText('0.015')).toBeInTheDocument();
+    expect(screen.getByText('0.012')).toBeInTheDocument();
+    expect(screen.getByText('-0.008')).toBeInTheDocument();
+    expect(screen.getByText('0.004')).toBeInTheDocument();
+  });
+
+  it('shows Camera fallback with green indicator and coverage guidance when chair occupancy is unknown but person is present', async () => {
+    const state = makeDesk({ mode: 'hardware', occupancy: 'USER_PRESENT' });
+    state.sensors = { ...state.sensors, occupied: null };
+    state.score = { ...state.score, total: null, status: 'UNAVAILABLE', coverage_percent: 35, minimum_coverage_percent: 50 };
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => Response.json(url === '/api/state' ? state : [])));
+    renderWorkspace(<OverviewPage />);
+    const badgeText = await screen.findByText('Camera fallback');
+    expect(badgeText).toBeInTheDocument();
+    expect(badgeText.querySelector('.bg-lime')).not.toBeNull();
+    expect(screen.queryByText('Occupancy unknown')).not.toBeInTheDocument();
+    expect(screen.getByText('Scoring requires at least 50% of the configured weight to be observable.')).toBeInTheDocument();
+    expect(screen.queryByText('Waiting for the binary occupancy reading.')).not.toBeInTheDocument();
   });
 });

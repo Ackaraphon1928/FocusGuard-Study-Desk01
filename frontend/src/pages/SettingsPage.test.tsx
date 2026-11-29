@@ -70,6 +70,9 @@ describe('desk preferences', () => {
   it('shows the quiet level control with its saved value', async () => {
     mountPage();
     expect(await screen.findByRole('spinbutton', { name: 'Quiet level (dBFS)' })).toHaveValue(-50);
+    expect(screen.getByRole('spinbutton', { name: 'Sustained lean hint (sec)' })).toHaveValue(180);
+    expect(screen.getByRole('spinbutton', { name: 'Sustained comfort hint (sec)' })).toHaveValue(120);
+    expect(screen.getByRole('spinbutton', { name: 'Warm temperature hint (°C)' })).toHaveValue(30);
   });
 
   it('shows the invalid weight total and blocks the settings request', async () => {

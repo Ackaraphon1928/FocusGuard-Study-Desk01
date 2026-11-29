@@ -7,7 +7,7 @@ import { useDesk, useDeskMutation, useEvents, useHistory } from '../lib/queries'
 import { historyMetrics, type HistoryMetric } from '../lib/studyConditions';
 import type { ControlAction, DeskState } from '../lib/types';
 import { Card, Button, Badge, ErrorNotice, LoadingState } from '../components/ui';
-import { useToast } from '../components/ToastProvider';
+import { useToast } from '../lib/toast';
 import { ConditionScore } from '../components/ConditionScore';
 import { DeskIllustration } from '../components/DeskIllustration';
 import { GyroscopeCard } from '../components/GyroscopeCard';

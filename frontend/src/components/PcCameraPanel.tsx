@@ -1,4 +1,5 @@
-﻿import { Camera, CameraOff, Check, CircleHelp, Info, LoaderCircle, ScanLine, ShieldCheck, SlidersHorizontal, Square } from 'lucide-react';
+﻿import { useRef } from 'react';
+import { Camera, CameraOff, Check, CircleHelp, Info, LoaderCircle, ScanLine, ShieldCheck, SlidersHorizontal, Square } from 'lucide-react';
 import type { DeskState, Posture } from '../lib/types';
 import { formatNumber } from '../lib/format';
 import { usePcCamera } from '../lib/vision/usePcCamera';
@@ -9,7 +10,8 @@ import { Badge, Button, Card, ErrorNotice } from './ui';
 const postureLabels: Posture[] = ['GOOD', 'SLOUCH', 'LEAN_FORWARD', 'LEAN_LEFT_RIGHT', 'NO_PERSON', 'UNKNOWN'];
 
 export function PcCameraPanel({ state }: {state: DeskState}) {
-  const camera = usePcCamera(state);
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const camera = usePcCamera(state, videoRef);
   const active = camera.status === 'loading' || camera.status === 'running';
   const running = camera.status === 'running';
   const observation = camera.observation;
@@ -32,7 +34,7 @@ export function PcCameraPanel({ state }: {state: DeskState}) {
     <div className="grid gap-6 p-5 xl:grid-cols-[minmax(0,1.5fr)_minmax(280px,1fr)]">
       <div className="min-w-0">
         <div className="relative min-h-64 overflow-hidden rounded-xl bg-[#13231b]" style={{ aspectRatio: `${camera.width} / ${camera.height}` }}>
-          <video ref={camera.videoRef} aria-label="PC camera local preview" muted autoPlay playsInline className={`${browserPreview ? 'absolute inset-0 size-full object-contain' : 'hidden'} ${camera.mirrored ? '-scale-x-100' : ''}`} />
+          <video ref={videoRef} aria-label="PC camera local preview" muted autoPlay playsInline className={`${browserPreview ? 'absolute inset-0 size-full object-contain' : 'hidden'} ${camera.mirrored ? '-scale-x-100' : ''}`} />
           {preview && <img src="/api/vision/preview.mjpeg" alt="Optional Python camera preview with pose overlay" className={`absolute inset-0 size-full object-contain ${camera.mirrored ? '-scale-x-100' : ''}`} />}
           {!preview && !browserPreview && <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 px-8 text-center">{running ? <ShieldCheck className="size-8 text-sage" /> : <CameraOff className="size-8 text-sage" />}<p className="text-sm font-medium text-white/85">{running ? 'Python is processing the camera' : 'Use the camera attached to the backend'}</p><p className="max-w-md text-xs leading-6 text-white/50">{running ? 'Posture labels and diagnostics arrive without camera images. Enable the local debug preview below to see the skeleton.' : 'Camera capture and all vision logic run in Python. PC camera mode requests browser webcam access only when you enable it. Start, sit upright, then calibrate.'}</p></div>}
           {active && !running && <div role="status" className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-pine-dark/90 p-6 text-center text-white"><LoaderCircle className="size-7 animate-spin" /><p className="text-xs leading-6">{camera.message}</p></div>}

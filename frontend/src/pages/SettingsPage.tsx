@@ -6,7 +6,7 @@ import { api } from '../lib/api';
 import { useDesk, useDeskMutation } from '../lib/queries';
 import type { DeskState, Settings } from '../lib/types';
 import { numericSettingFields, settingsSchema, type NumericSettingName, type SettingsForm } from '../lib/settings-schema';
-import { useToast } from '../components/ToastProvider';
+import { useToast } from '../lib/toast';
 import { Badge, Button, Card, ErrorNotice, LoadingState } from '../components/ui';
 
 const inputClassName = 'mt-2 block w-full rounded-xl border border-stone-200 bg-stone-50/60 px-3 py-2.5 text-sm text-stone-900 outline-none transition focus:border-emerald-600 focus:ring-2 focus:ring-emerald-100 disabled:cursor-not-allowed disabled:opacity-50';
@@ -86,14 +86,14 @@ function PreferencesForm({ state }: { state: DeskState }) {
         <legend className="sr-only">Desk preferences</legend>
         <div className="space-y-6">
           <SettingsSection title="Your ergonomic boundaries" description="Starting points for your prototype. Calibrate for the person and camera position at your desk.">
-            {fields(['posture_warning_seconds', 'confidence_min', 'warning_cooldown_seconds'])}
+            {fields(['posture_warning_seconds', 'lean_warning_seconds', 'confidence_min', 'warning_cooldown_seconds'])}
           </SettingsSection>
           <SettingsSection title="Make time to step away" description="Reminders that fit your rhythm. A full movement break resets continuous sitting time.">
             {fields(['break_interval_minutes', 'eye_break_interval_minutes', 'break_duration_seconds', 'occupancy_pause_seconds', 'occupancy_end_minutes', 'sensor_stale_seconds'])}
             <div className="mt-6"><SettingToggle name="auto_session" title="Automatic session detection" description="Start and pause using Smart Chair occupancy, or a confident camera person when the chair is unavailable." register={register} /><SettingToggle name="adaptive_reminders" title="Adaptive reminders" description="Shorten the movement reminder interval by 20% while the condition score is below 60." register={register} /></div>
           </SettingsSection>
           <SettingsSection title="A comfortable environment" description="Noise rules use the Pi microphone level in dBFS: 0 is full scale and quieter rooms are more negative. The microphone is uncalibrated, so the threshold is provisional.">
-            {fields(['noise_warning_dbfs', 'quiet_dbfs', 'noise_warning_seconds'])}
+            {fields(['noise_warning_dbfs', 'quiet_dbfs', 'noise_warning_seconds', 'environment_warning_seconds', 'warm_warning_c'])}
             <div className="mt-6"><SettingToggle name="buzzer_enabled" title="Gentle audible reminders" description="Allow short buzzer pulses, with a cooldown between warnings." register={register} /></div>
           </SettingsSection>
           <SettingsSection title="Study Condition Score weights" description="Adjust the influence of noise, temperature, humidity, and posture. Weights must add up to 1.">
