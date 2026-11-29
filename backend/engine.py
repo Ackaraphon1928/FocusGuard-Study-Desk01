@@ -9,13 +9,13 @@ from copy import deepcopy
 import math
 import threading
 from typing import TypedDict, Unpack
-import uuid
 
 from pydantic import ValidationError
 
 from ._narrow import json_object
 from .core.outputs import EventContext, OutputBus, SampleListener, effective_vision_input
 from .core.presence import Occupancy, PresenceTracker, fuse_presence
+from .core.session import SessionTracker, is_session_action
 from .core.sources import IngestAck as IngestAck, SourceRegistry, numeric as numeric
 from .events import EventType
 from .models import (
@@ -48,7 +48,7 @@ from .models import (
 from .rules import WARNING_RULES, RuleContext, RuleEngine, WarningRule, break_interval_seconds, is_noisy
 from .sinks import EventSink
 from .storage import Store
-from .study_score import POSTURE_POINTS, VERSION as SCORE_VERSION, calculate as study_score
+from .study_score import calculate as study_score
 
 
 # Every desk input enters the engine in-process: there are no desk MQTT topics
@@ -109,8 +109,8 @@ class FocusGuardEngine:
         # Source ingest, freshness and the sensor snapshot; settings are read
         # through a callable because patch_settings replaces them.
         self.registry = SourceRegistry(lambda: self.settings)
-        self.session: SessionRecord | None = None
-        self.auto_suppressed = False
+        # The current session, its state machine, accounting and persistence.
+        self.sessions = SessionTracker(self.store, self.outputs.emit, lambda: self.settings)
         # Presence fusion result, the occupancy label and the absence start.
         self.presence = PresenceTracker()
         # Warning debounce, cooldown, dashboard statuses and warning counts.
@@ -119,7 +119,12 @@ class FocusGuardEngine:
         self.sensors = self._empty_sensors()
         self.score = self._score()
         self._clock_regressions = 0
-        self._recover_sessions(now)
+        self.sessions.recover(now)
+
+    @property
+    def session(self) -> SessionRecord | None:
+        """The live session record (read-only attribute; callers may update its fields)."""
+        return self.sessions.session
 
     @property
     def sources(self) -> Mapping[str, SourceObservation]:
@@ -142,15 +147,6 @@ class FocusGuardEngine:
 
     def _score(self) -> ScoreResult:
         return study_score(self.sensors, self.settings.weights, self.settings.quiet_dbfs)
-
-    def _recover_sessions(self, now: float) -> None:
-        # A process restart cannot reconstruct an uninterrupted sitting interval.
-        for old in self.store.sessions():
-            if old.get("state") in {"ACTIVE", "PAUSED", "BREAK"}:
-                old["state"] = "ENDED"
-                old["ended_at"] = iso(now)
-                old["end_reason"] = "backend_restart"
-                self.store.save_session(old, now)
 
     @staticmethod
     def _empty_sensors() -> SensorSnapshot:
@@ -246,7 +242,7 @@ class FocusGuardEngine:
             self.rule_engine.reset()
             self.outputs.buzzer.reset()
             self.presence.reset()
-            self.auto_suppressed = False
+            self.sessions.auto_suppressed = False
             if source == "pc_camera" and self.scenario not in PC_CAMERA_SCENARIOS:
                 self.scenario = "normal"
             self.last_sample = None
@@ -274,7 +270,7 @@ class FocusGuardEngine:
                 self.rule_engine.reset()
                 self.outputs.buzzer.reset()
                 self.presence.reset()
-                self.auto_suppressed = False
+                self.sessions.auto_suppressed = False
                 self.last_sample = None
             self.vision_input = mode
             self.event(EventType.VISION_INPUT_CHANGED, f"Python vision input: {mode}.", now,
@@ -310,7 +306,7 @@ class FocusGuardEngine:
             self.rule_engine.reset()
             self.sensors = self._empty_sensors()
             self.presence.reset()
-            self.auto_suppressed = False
+            self.sessions.auto_suppressed = False
             self.registry.reset_metrics()
             self._clock_regressions = 0
             self.rule_engine.reset_counts()
@@ -362,129 +358,47 @@ class FocusGuardEngine:
         for source, data in source_data.items():
             self.registry.ingest(source, data, now)
 
-    def _noisy(self) -> bool:
-        return is_noisy(self.sensors, self.settings)
-
     def _start_session(self, now: float) -> None:
-        self.session = {
-            "id": uuid.uuid4().hex[:12], "started_at": iso(now), "started_epoch": now, "state": "ACTIVE", "mode": self.mode,
-            "vision_source": self.vision_source, "vision_input": self._effective_vision_input(),
-            "elapsed_seconds": 0.0, "sitting_seconds": 0.0, "continuous_sitting_seconds": 0.0, "screen_seconds": 0.0,
-            "breaks": 0, "good_posture_seconds": 0.0, "observed_posture_seconds": 0.0, "score_integral": 0.0,
-            "score_seconds": 0.0, "good_posture_percent": None, "average_score": None, "slouch_events": 0,
-            "noise_warning_seconds": 0.0, "temperature_integral": 0.0, "temperature_seconds": 0.0, "summary": None,
-            "pause_reason": None, "sample_count": 0, "score_version": SCORE_VERSION, "score_coverage_integral": 0.0,
-            "average_score_coverage_percent": None,
-        }
-        self.auto_suppressed = False
-        self.event(EventType.SESSION_STARTED, "Study session started.", now)
+        self.sessions.start(now, mode=self.mode, vision_source=self.vision_source,
+                            vision_input=self._effective_vision_input())
 
     def _end_session(self, now: float, reason: str = "user") -> SessionRecord:
-        if not self.session:
-            raise ValueError("No current session")
-        self.session["state"] = "ENDED"
-        self.session["ended_at"] = iso(now)
-        self.session["end_reason"] = reason
-        self._persist_session(now)
-        ended = deepcopy(self.session)
-        self.session = None
+        """The only path that ends a session: save it, then clear what it owned."""
+        ended = self.sessions.end(now, reason)
         self.rule_engine.clear_timers()
-        self.auto_suppressed = True
+        if reason == "absence_timeout":
+            self.presence.session_closed()
         self._actuate(now)
-        self.event(EventType.SESSION_ENDED, "Session saved. Your aggregate summary is ready.", now, session_id=ended["id"])
         return ended
-
-    def _persist_session(self, now: float) -> None:
-        if not self.session:
-            return
-        s = self.session
-        s["duration_seconds"] = round(s["elapsed_seconds"], 1)
-        s["wall_seconds"] = max(0, now - s["started_epoch"])
-        s["good_posture_percent"] = round(s["good_posture_seconds"] / s["observed_posture_seconds"] * 100, 1) if s["observed_posture_seconds"] else None
-        s["average_score"] = round(s["score_integral"] / s["score_seconds"], 1) if s["score_seconds"] else None
-        s["average_score_coverage_percent"] = (
-            round(s["score_coverage_integral"] / s["score_seconds"], 1) if s["score_seconds"] else None)
-        s["average_temperature"] = round(s["temperature_integral"] / s["temperature_seconds"], 1) if s["temperature_seconds"] else None
-        self.store.save_session(deepcopy(s), s["started_epoch"])
-
-    def _account(self, dt: float) -> None:
-        if not self.session:
-            return
-        s = self.session
-        if s["state"] == "ACTIVE" and self.present:
-            s["elapsed_seconds"] += dt
-            s["sitting_seconds"] += dt
-            s["continuous_sitting_seconds"] += dt
-            s["screen_seconds"] += dt
-            if self.score["total"] is not None:
-                s["score_integral"] += self.score["total"] * dt
-                s["score_coverage_integral"] += self.score["coverage_percent"] * dt
-                s["score_seconds"] += dt
-            if self.sensors["posture"] in POSTURE_POINTS:
-                s["observed_posture_seconds"] += dt
-                if self.sensors["posture"] == "GOOD":
-                    s["good_posture_seconds"] += dt
-            if self._noisy():
-                s["noise_warning_seconds"] += dt
-            temperature = self.sensors["temperature_c"]
-            if temperature is not None:
-                s["temperature_integral"] += temperature * dt
-                s["temperature_seconds"] += dt
 
     def control(self, action: str, now: float) -> EngineState | SessionEnded:
         with self.lock:
-            if action not in {"start", "pause", "resume", "end", "break", "finish_break"}:
+            if not is_session_action(action):
                 raise ValueError("Unknown session action")
             self.step(now)
             if action == "start":
-                if self.session:
-                    raise ValueError("A session already exists")
                 self._start_session(now)
             elif action == "end":
                 return {"session": self._end_session(now)}
-            elif not self.session:
-                raise ValueError("No current session")
-            elif action == "pause":
-                if self.session["state"] != "ACTIVE":
-                    raise ValueError("Only an active session can be paused")
-                self.session["state"] = "PAUSED"
-                self.session["pause_reason"] = "manual"
-                self.event(EventType.SESSION_PAUSED, "Session paused.", now)
-            elif action == "resume":
-                if self.session["state"] != "PAUSED":
-                    raise ValueError("Only a paused session can be resumed")
-                self.session["state"] = "ACTIVE"
-                self.session["pause_reason"] = None
-                self.event(EventType.SESSION_RESUMED, "Session resumed.", now)
-            elif action == "break":
-                if self.session["state"] != "ACTIVE":
-                    raise ValueError("Start a break from an active session")
-                self.session["state"] = "BREAK"
-                self.session["break_started"] = now
-                self.session["breaks"] += 1
-                self.event(EventType.BREAK_STARTED, "Take a moment away from your screen.", now)
-            elif action == "finish_break":
-                if self.session["state"] != "BREAK":
-                    raise ValueError("No break is in progress")
-                actual = max(0, now - self.session.get("break_started", now))
-                self.session["state"] = "ACTIVE"
-                self.session["pause_reason"] = None
-                self.session["screen_seconds"] = 0.0
-                if actual >= self.settings.break_duration_seconds:
-                    self.session["continuous_sitting_seconds"] = 0.0
-                self.event(EventType.BREAK_FINISHED, f"Break completed ({round(actual)} seconds).", now, restorative=actual >= self.settings.break_duration_seconds)
+            else:
+                self.sessions.control(action, now)
             self.rule_engine.clear_timers()
-            self._persist_session(now)
+            self.sessions.persist(now)
             self._actuate(now)
             return self.state(now)
 
     def _actuate(self, now: float) -> None:
         # The bounded warning buzzer is the only output; there is no lamp or fan.
-        active = self.present and self.session is not None and self.session["state"] == "ACTIVE"
+        active = self.present and self.sessions.active
         self.actuators["buzzer"] = self.outputs.buzzer.on(now, enabled=self.settings.buzzer_enabled, active=active)
 
     def step(self, now: float, telemetry: Mapping[str, object] | None = None) -> SamplePoint | None:
-        """Process one tick at UTC epoch seconds; safe to call with an injected clock."""
+        """Process one tick at UTC epoch seconds; safe to call with an injected clock.
+
+        Pipeline: clock check, account the previous tick, simulate (demo),
+        injected telemetry, snapshot and expiry, presence, auto-start, session
+        follows presence, vision edge, score, rules, buzzer flag, sample, persist.
+        """
         with self.lock:
             if now < self.last_step:
                 self._clock_regressions += 1
@@ -493,12 +407,12 @@ class FocusGuardEngine:
             dt = now - self.last_step
             # Account only the previous observed state. Missing hardware does not
             # fabricate hours of successful sitting after a network outage.
-            if self.mode == "hardware" or self.vision_source == "pc_camera" or self.scenario == "network_offline":
-                self._account(min(dt, max(0, self.observation_valid_until - self.last_step)))
-                if dt > settings.sensor_stale_seconds:
-                    self.rule_engine.clear_timers()
-            else:
-                self._account(dt)
+            clamped = self.mode == "hardware" or self.vision_source == "pc_camera" or self.scenario == "network_offline"
+            observed = min(dt, max(0, self.observation_valid_until - self.last_step)) if clamped else dt
+            self.sessions.account(observed, present=self.present, sensors=self.sensors, score=self.score,
+                                  noisy=is_noisy(self.sensors, settings))
+            if clamped and dt > settings.sensor_stale_seconds:
+                self.rule_engine.clear_timers()
             self.last_step = now
             if self.mode == "demo":
                 self._simulate(now)
@@ -512,68 +426,56 @@ class FocusGuardEngine:
             self.observation_valid_until = self.registry.valid_until(now)
             self.presence.update(now, fuse_presence(self.sensors, self.registry.vision(), settings),
                                  has_session=self.session is not None)
-            if self.present:
-                if settings.auto_session and not self.session and not self.auto_suppressed:
-                    self._start_session(now)
-                if self.session and self.session["state"] == "PAUSED" and self.session["pause_reason"] == "away":
-                    self.session["state"] = "ACTIVE"
-                    self.session["pause_reason"] = None
-                    self.event(EventType.SESSION_RESUMED, "Welcome back. Session resumed automatically.", now)
-            else:
-                absent_for = self.presence.absent_for(now)
-                if self.session and self.session["state"] == "ACTIVE" and absent_for >= settings.occupancy_pause_seconds:
-                    self.session["state"] = "PAUSED"
-                    self.session["pause_reason"] = "away"
-                    self.event(EventType.SESSION_PAUSED, "Desk unoccupied. Session paused automatically.", now)
-                if self.session and absent_for >= settings.occupancy_end_minutes * 60:
-                    self._end_session(now, "absence_timeout")
-                    self.presence.session_closed()
-                if absent_for >= settings.break_duration_seconds and self.session:
-                    self.session["continuous_sitting_seconds"] = 0.0
-                    self.session["screen_seconds"] = 0.0
-                self.auto_suppressed = False
+            present = self.present
+            if present and settings.auto_session and not self.session and not self.sessions.auto_suppressed:
+                self._start_session(now)
+            if self.sessions.follow_presence(now, present=present, absent_for=self.presence.absent_for(now)):
+                self._end_session(now, "absence_timeout")
+            if not present:
+                self.sessions.auto_suppressed = False
             if previous_vision and not self.sensors["vision_available"]:
                 self.event(EventType.VISION_OFFLINE, "Vision unavailable. Chair and environmental sensing continue.", now, "warning")
             elif not previous_vision and self.sensors["vision_available"]:
                 self.event(EventType.VISION_ONLINE, "Local pose metadata is available.", now)
             self.score = self._score()
-            active = self.session is not None and self.session["state"] == "ACTIVE" and self.present
-            ctx = RuleContext(self.sensors, self.session, settings, self.present, active, self.score)
+            active = self.sessions.active and present
+            ctx = RuleContext(self.sensors, self.session, settings, present, active, self.score)
             for firing in self.rule_engine.evaluate(ctx, now, has_session=self.session is not None):
                 rule = firing.rule
                 if firing.beep:
                     self.outputs.buzzer.pulse(now)
                 self.event(rule.key, rule.message, now, "warning",
                            session_id=self.session["id"] if self.session else None, beep=firing.beep)
-                if self.session and rule.session_counter is not None:
-                    self.session[rule.session_counter] += 1
+                if rule.session_counter is not None:
+                    self.sessions.bump(rule.session_counter)
             self._actuate(now)
+            point: SamplePoint | None = None
             if self.last_sample is None or now - self.last_sample >= 1:
                 self.last_sample = now
-                sensors = self.sensors
-                point: SamplePoint = {
-                    "timestamp": iso(now), "mode": self.mode, "vision_source": self.vision_source,
-                    "vision_input": self._effective_vision_input(),
-                    "score": self.score["total"], "score_version": self.score["version"],
-                    "score_coverage_percent": self.score["coverage_percent"],
-                    "occupied": self.present, "occupancy_input": sensors["occupied"],
-                    "vision_confidence": sensors["confidence"],
-                    "noise_dbfs": sensors["noise_dbfs"], "temperature_c": sensors["temperature_c"],
-                    "humidity_percent": sensors["humidity_percent"], "lux_estimate": sensors["lux_estimate"],
-                    "gyro_x": sensors["gyro_x"], "gyro_y": sensors["gyro_y"], "gyro_z": sensors["gyro_z"],
-                    "posture": sensors["posture"], "person_detected": sensors["person_detected"],
-                    "vision_available": sensors["vision_available"], "fps": sensors["fps"],
-                    "buzzer": self.actuators["buzzer"],
-                    "session_active": active,
-                    "session_seconds": round(self.session["elapsed_seconds"], 2) if self.session else 0.0,
-                }
+                point = self._sample_point(now, active)
                 self.outputs.record_sample(now, self.session["id"] if self.session else None, point)
-                if self.session:
-                    self.session["sample_count"] += 1
-                self._persist_session(now)
-                return point
-            self._persist_session(now)
-            return None
+                self.sessions.count_sample()
+            self.sessions.persist(now)
+            return point
+
+    def _sample_point(self, now: float, active: bool) -> SamplePoint:
+        sensors = self.sensors
+        return {
+            "timestamp": iso(now), "mode": self.mode, "vision_source": self.vision_source,
+            "vision_input": self._effective_vision_input(),
+            "score": self.score["total"], "score_version": self.score["version"],
+            "score_coverage_percent": self.score["coverage_percent"],
+            "occupied": self.present, "occupancy_input": sensors["occupied"],
+            "vision_confidence": sensors["confidence"],
+            "noise_dbfs": sensors["noise_dbfs"], "temperature_c": sensors["temperature_c"],
+            "humidity_percent": sensors["humidity_percent"], "lux_estimate": sensors["lux_estimate"],
+            "gyro_x": sensors["gyro_x"], "gyro_y": sensors["gyro_y"], "gyro_z": sensors["gyro_z"],
+            "posture": sensors["posture"], "person_detected": sensors["person_detected"],
+            "vision_available": sensors["vision_available"], "fps": sensors["fps"],
+            "buzzer": self.actuators["buzzer"],
+            "session_active": active,
+            "session_seconds": round(self.session["elapsed_seconds"], 2) if self.session else 0.0,
+        }
 
     def state(self, now: float) -> EngineState:
         with self.lock:
