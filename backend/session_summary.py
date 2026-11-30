@@ -36,8 +36,20 @@ def _new_posture_seconds() -> dict[str, float]:
     return {label: 0.0 for label in VALID_POSTURE_LABELS}
 
 
-def _ratio(numerator: float, denominator: float, digits: int = 4) -> float | None:
+def ratio(numerator: float, denominator: float, digits: int = 4) -> float | None:
     return round(numerator / denominator, digits) if denominator > 0 else None
+
+
+def mean_or_none(integral: float, seconds: float) -> float | None:
+    """A time-weighted mean to 0.1, or ``None`` when nothing was observed."""
+    return round(integral / seconds, 1) if seconds > 0 else None
+
+
+def noise_avg_dbfs(acc: SessionAccumulators) -> float | None:
+    """The energy-averaged noise level in dBFS to 0.1, or ``None`` when no noise was observed."""
+    if acc.noise_seconds > 0 and acc.noise_energy_integral > 0:
+        return round(10.0 * math.log10(acc.noise_energy_integral / acc.noise_seconds), 1)
+    return None
 
 
 @dataclass
@@ -267,29 +279,25 @@ def build_session_summary(
     )
     reportable = occupied_seconds >= MICRO_SESSION_SECONDS
 
-    noise_avg: float | None = None
-    if acc.noise_seconds > 0 and acc.noise_energy_integral > 0:
-        noise_avg = round(10.0 * math.log10(acc.noise_energy_integral / acc.noise_seconds), 1)
-
     env_coverage: EnvironmentCoverage = {
-        "temperature": _ratio(acc.temp_seconds, occupied_seconds),
-        "humidity": _ratio(acc.humidity_seconds, occupied_seconds),
-        "noise": _ratio(acc.noise_seconds, occupied_seconds),
+        "temperature": ratio(acc.temp_seconds, occupied_seconds),
+        "humidity": ratio(acc.humidity_seconds, occupied_seconds),
+        "noise": ratio(acc.noise_seconds, occupied_seconds),
     }
     environment: EnvironmentSummary = {
-        "temperature_avg_c": round(acc.temp_integral / acc.temp_seconds, 1) if acc.temp_seconds > 0 else None,
-        "humidity_avg_pct": round(acc.humidity_integral / acc.humidity_seconds, 1) if acc.humidity_seconds > 0 else None,
-        "noise_avg_dbfs": noise_avg,
+        "temperature_avg_c": mean_or_none(acc.temp_integral, acc.temp_seconds),
+        "humidity_avg_pct": mean_or_none(acc.humidity_integral, acc.humidity_seconds),
+        "noise_avg_dbfs": noise_avg_dbfs(acc),
         "noise_spike_count": acc.noise_spike_count,
         "coverage": env_coverage,
     }
 
     observed_posture_seconds = sum(acc.posture_seconds.values())
     ratios: PostureRatios = {
-        "GOOD": _ratio(acc.posture_seconds["GOOD"], observed_posture_seconds),
-        "SLOUCH": _ratio(acc.posture_seconds["SLOUCH"], observed_posture_seconds),
-        "LEAN_FORWARD": _ratio(acc.posture_seconds["LEAN_FORWARD"], observed_posture_seconds),
-        "LEAN_LEFT_RIGHT": _ratio(acc.posture_seconds["LEAN_LEFT_RIGHT"], observed_posture_seconds),
+        "GOOD": ratio(acc.posture_seconds["GOOD"], observed_posture_seconds),
+        "SLOUCH": ratio(acc.posture_seconds["SLOUCH"], observed_posture_seconds),
+        "LEAN_FORWARD": ratio(acc.posture_seconds["LEAN_FORWARD"], observed_posture_seconds),
+        "LEAN_LEFT_RIGHT": ratio(acc.posture_seconds["LEAN_LEFT_RIGHT"], observed_posture_seconds),
     }
     entropy: float | None = None
     if observed_posture_seconds > 0:
@@ -301,7 +309,7 @@ def build_session_summary(
         entropy = round(h, 4)
 
     posture: PostureSummary = {
-        "valid_coverage": _ratio(observed_posture_seconds, occupied_seconds),
+        "valid_coverage": ratio(observed_posture_seconds, occupied_seconds),
         "ratio": ratios,
         "posture_entropy": entropy,
         "no_person_seconds": round(acc.no_person_seconds, 1),
@@ -329,7 +337,7 @@ def build_session_summary(
     }
 
     quality: QualitySummary = {
-        "sensor_disagreement_ratio": _ratio(acc.disagreement_seconds, acc.comparable_presence_seconds),
+        "sensor_disagreement_ratio": ratio(acc.disagreement_seconds, acc.comparable_presence_seconds),
     }
 
     env_ratios: list[float] = []
@@ -401,7 +409,7 @@ def summary_from_legacy_record(session: SessionRecord, *, now: float | None = No
     temp_avg = session.get("average_temperature")
     if temp_avg is None and temp_seconds > 0:
         temp_avg = round(float(session.get("temperature_integral", 0.0)) / temp_seconds, 1)
-    good_ratio = _ratio(good_posture, observed_posture)
+    good_ratio = ratio(good_posture, observed_posture)
     sci_ergo = round(good_posture / observed_posture * 100.0, 1) if observed_posture > 0 else None
     ref_now = now if now is not None else float(session.get("started_epoch", 0.0))
     return {
@@ -425,13 +433,13 @@ def summary_from_legacy_record(session: SessionRecord, *, now: float | None = No
             "noise_avg_dbfs": None,
             "noise_spike_count": 0,
             "coverage": {
-                "temperature": _ratio(temp_seconds, occupied_seconds),
+                "temperature": ratio(temp_seconds, occupied_seconds),
                 "humidity": None,
                 "noise": None,
             },
         },
         "posture": {
-            "valid_coverage": _ratio(observed_posture, occupied_seconds),
+            "valid_coverage": ratio(observed_posture, occupied_seconds),
             "ratio": {
                 "GOOD": good_ratio,
                 "SLOUCH": None,

@@ -5,6 +5,21 @@ export type ClientOptions = {
 };
 
 /**
+ * AdminSession
+ */
+export type AdminSession = {
+    /**
+     * Expires At
+     */
+    expires_at: string;
+};
+
+/**
+ * AgeProfile
+ */
+export type AgeProfile = 'elementary' | 'lower_secondary' | 'solo';
+
+/**
  * ApiCalibrationStatus
  */
 export type ApiCalibrationStatus = {
@@ -468,6 +483,88 @@ export type ApiVisionSubject = {
 };
 
 /**
+ * AssignmentKind
+ */
+export type AssignmentKind = 'study_block' | 'homework';
+
+/**
+ * AssignmentState
+ */
+export type AssignmentState = 'SCHEDULED' | 'ACTIVE' | 'PAUSED' | 'HANDIN_PENDING' | 'SUBMITTED' | 'ACCEPTED' | 'FINISHED' | 'OVERDUE' | 'CANCELLED';
+
+/**
+ * AssignmentView
+ */
+export type AssignmentView = {
+    /**
+     * Allow Late
+     */
+    allow_late: boolean;
+    /**
+     * Assignment Id
+     */
+    assignment_id: string;
+    /**
+     * Created By
+     */
+    created_by: string;
+    current: LiveStatus | null;
+    /**
+     * Due By
+     */
+    due_by: string;
+    /**
+     * Expected Minutes
+     */
+    expected_minutes: number;
+    handin_default: HandinMethod | null;
+    /**
+     * Handin Methods
+     */
+    handin_methods: Array<HandinMethod>;
+    /**
+     * Household Id
+     */
+    household_id: string;
+    kind: AssignmentKind;
+    ledger: LedgerTotals | null;
+    /**
+     * Redo Count
+     */
+    redo_count?: number;
+    /**
+     * Repeat
+     */
+    repeat?: null;
+    /**
+     * Seen At
+     */
+    seen_at?: string | null;
+    /**
+     * Start After
+     */
+    start_after: string;
+    state?: AssignmentState;
+    /**
+     * Student Id
+     */
+    student_id: string;
+    /**
+     * Subject
+     */
+    subject: string;
+    /**
+     * Thing Id
+     */
+    thing_id: string;
+    /**
+     * Title
+     */
+    title: string;
+    work_type: WorkType;
+};
+
+/**
  * ControlRequest
  */
 export type ControlRequest = {
@@ -635,6 +732,18 @@ export type EnvironmentSummary = {
 };
 
 /**
+ * ErrorDetail
+ *
+ * FastAPI's error body, declared so the generated client can type it.
+ */
+export type ErrorDetail = {
+    /**
+     * Detail
+     */
+    detail: string;
+};
+
+/**
  * EventRecord
  */
 export type EventRecord = {
@@ -698,6 +807,73 @@ export type EventRecord = {
 };
 
 /**
+ * EvidencePhotoRules
+ */
+export type EvidencePhotoRules = {
+    /**
+     * Off Task
+     */
+    off_task?: boolean;
+    /**
+     * Posture
+     */
+    posture?: boolean;
+};
+
+/**
+ * FamilyRules
+ */
+export type FamilyRules = {
+    age_profile: AgeProfile;
+    /**
+     * Ai Images
+     */
+    ai_images?: boolean;
+    /**
+     * Cousin Name
+     */
+    cousin_name?: string;
+    /**
+     * Enforcement Buzzer
+     */
+    enforcement_buzzer: boolean;
+    evidence_photos?: EvidencePhotoRules;
+    report_persona?: ReportPersona;
+    spot_checks?: SpotChecks;
+};
+
+/**
+ * FamilyRulesView
+ */
+export type FamilyRulesView = {
+    /**
+     * Locked
+     */
+    locked: boolean;
+    /**
+     * Paired
+     */
+    paired: boolean;
+    rules: FamilyRules | null;
+};
+
+/**
+ * GuardianView
+ */
+export type GuardianView = {
+    active: AssignmentView | null;
+    rules: FamilyRules | null;
+    /**
+     * Shares
+     */
+    shares: Array<string>;
+    /**
+     * Sharing Paused
+     */
+    sharing_paused: boolean;
+};
+
+/**
  * HTTPValidationError
  */
 export type HttpValidationError = {
@@ -706,6 +882,11 @@ export type HttpValidationError = {
      */
     detail?: Array<ValidationError>;
 };
+
+/**
+ * HandinMethod
+ */
+export type HandinMethod = 'photo' | 'file' | 'mark_done';
 
 /**
  * HardwareSnapshot
@@ -770,6 +951,88 @@ export type IngestionLatency = {
      * Samples
      */
     samples: number;
+};
+
+/**
+ * LedgerCategory
+ */
+export type LedgerCategory = 'on_task' | 'screen' | 'off_task' | 'break' | 'unverified' | 'paused' | 'offline';
+
+/**
+ * LedgerRun
+ */
+export type LedgerRun = {
+    category: LedgerCategory;
+    reason: UnverifiedReason | null;
+    /**
+     * Seconds
+     */
+    seconds: number;
+    /**
+     * Start
+     */
+    start: string;
+};
+
+/**
+ * LedgerTotals
+ */
+export type LedgerTotals = {
+    /**
+     * Seconds
+     */
+    seconds: {
+        [key in LedgerCategory]?: number;
+    };
+    /**
+     * Unverified By Reason
+     */
+    unverified_by_reason: {
+        [key in UnverifiedReason]?: number;
+    };
+};
+
+/**
+ * LedgerView
+ */
+export type LedgerView = {
+    /**
+     * Assignment Id
+     */
+    assignment_id: string;
+    /**
+     * Attempt
+     */
+    attempt: number;
+    /**
+     * Provisional Seconds
+     */
+    provisional_seconds: number;
+    /**
+     * Runs
+     */
+    runs: Array<LedgerRun>;
+    totals: LedgerTotals;
+};
+
+/**
+ * LiveStatus
+ */
+export type LiveStatus = {
+    category: LedgerCategory;
+    /**
+     * Elapsed Seconds
+     */
+    elapsed_seconds: number;
+    reason: UnverifiedReason | null;
+    /**
+     * Remaining Seconds
+     */
+    remaining_seconds: number | null;
+    /**
+     * Since
+     */
+    since: string;
 };
 
 /**
@@ -858,6 +1121,36 @@ export type ObservedMetrics = {
 };
 
 /**
+ * PairingView
+ */
+export type PairingView = {
+    /**
+     * Code
+     */
+    code: string | null;
+    /**
+     * Expires At
+     */
+    expires_at: string | null;
+    /**
+     * Household Name
+     */
+    household_name: string | null;
+    /**
+     * Paired
+     */
+    paired: boolean;
+    /**
+     * Pin Set
+     */
+    pin_set: boolean;
+    /**
+     * Student Name
+     */
+    student_name: string | null;
+};
+
+/**
  * PartStatus
  */
 export type PartStatus = {
@@ -869,6 +1162,18 @@ export type PartStatus = {
      * Status
      */
     status: 'ok' | 'stand_in' | 'unavailable' | 'disabled';
+};
+
+/**
+ * PinRequest
+ *
+ * A request body, so deliberately not strict: JSON carries no native 6-digit type.
+ */
+export type PinRequest = {
+    /**
+     * Pin
+     */
+    pin: string;
 };
 
 /**
@@ -955,6 +1260,11 @@ export type QualitySummary = {
      */
     sensor_disagreement_ratio: number | null;
 };
+
+/**
+ * ReportPersona
+ */
+export type ReportPersona = 'supportive' | 'asian_parent';
 
 /**
  * RuleStatus
@@ -1659,6 +1969,11 @@ export type Settings = {
 };
 
 /**
+ * SpotChecks
+ */
+export type SpotChecks = 'off' | 'normal' | 'frequent';
+
+/**
  * SummaryResponse
  */
 export type SummaryResponse = {
@@ -1704,6 +2019,11 @@ export type TrackingStatus = {
      */
     enabled: boolean;
 };
+
+/**
+ * UnverifiedReason
+ */
+export type UnverifiedReason = 'no_check' | 'unclear' | 'budget_exhausted' | 'ai_unavailable' | 'camera_dark' | 'no_person_seen' | 'camera_moving' | 'chair_unavailable' | 'model_unknown' | 'sensors_stale' | 'lock_violation';
 
 /**
  * ValidationError
@@ -1864,6 +2184,412 @@ export type VisionViewRequest = {
     view: 'front' | 'side';
 };
 
+/**
+ * WorkType
+ */
+export type WorkType = 'paper' | 'screen' | 'mixed';
+
+export type SetPinData = {
+    body: PinRequest;
+    path?: never;
+    query?: never;
+    url: '/api/admin/pin';
+};
+
+export type SetPinErrors = {
+    /**
+     * Unknown assignment
+     */
+    404: ErrorDetail;
+    /**
+     * Not allowed in the assignment's current state
+     */
+    409: ErrorDetail;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * Locked while an assignment is running
+     */
+    423: ErrorDetail;
+    /**
+     * Too many wrong PIN tries
+     */
+    429: ErrorDetail;
+};
+
+export type SetPinError = SetPinErrors[keyof SetPinErrors];
+
+export type SetPinResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type SetPinResponse = SetPinResponses[keyof SetPinResponses];
+
+export type AdminUnlockData = {
+    body: PinRequest;
+    path?: never;
+    query?: never;
+    url: '/api/admin/unlock';
+};
+
+export type AdminUnlockErrors = {
+    /**
+     * Wrong PIN
+     */
+    401: ErrorDetail;
+    /**
+     * Unknown assignment
+     */
+    404: ErrorDetail;
+    /**
+     * Not allowed in the assignment's current state
+     */
+    409: ErrorDetail;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * Locked while an assignment is running
+     */
+    423: ErrorDetail;
+    /**
+     * Too many wrong PIN tries
+     */
+    429: ErrorDetail;
+};
+
+export type AdminUnlockError = AdminUnlockErrors[keyof AdminUnlockErrors];
+
+export type AdminUnlockResponses = {
+    /**
+     * Successful Response
+     */
+    200: AdminSession;
+};
+
+export type AdminUnlockResponse = AdminUnlockResponses[keyof AdminUnlockResponses];
+
+export type ListAssignmentsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/assignments';
+};
+
+export type ListAssignmentsErrors = {
+    /**
+     * Unknown assignment
+     */
+    404: ErrorDetail;
+    /**
+     * Not allowed in the assignment's current state
+     */
+    409: ErrorDetail;
+    /**
+     * Locked while an assignment is running
+     */
+    423: ErrorDetail;
+    /**
+     * Too many wrong PIN tries
+     */
+    429: ErrorDetail;
+};
+
+export type ListAssignmentsError = ListAssignmentsErrors[keyof ListAssignmentsErrors];
+
+export type ListAssignmentsResponses = {
+    /**
+     * Response Listassignments
+     *
+     * Successful Response
+     */
+    200: Array<AssignmentView>;
+};
+
+export type ListAssignmentsResponse = ListAssignmentsResponses[keyof ListAssignmentsResponses];
+
+export type FinishAssignmentData = {
+    body?: never;
+    path: {
+        /**
+         * Assignment Id
+         */
+        assignment_id: string;
+    };
+    query?: never;
+    url: '/api/assignments/{assignment_id}/finish';
+};
+
+export type FinishAssignmentErrors = {
+    /**
+     * Unknown assignment
+     */
+    404: ErrorDetail;
+    /**
+     * Not allowed in the assignment's current state
+     */
+    409: ErrorDetail;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * Locked while an assignment is running
+     */
+    423: ErrorDetail;
+    /**
+     * Too many wrong PIN tries
+     */
+    429: ErrorDetail;
+};
+
+export type FinishAssignmentError = FinishAssignmentErrors[keyof FinishAssignmentErrors];
+
+export type FinishAssignmentResponses = {
+    /**
+     * Successful Response
+     */
+    200: AssignmentView;
+};
+
+export type FinishAssignmentResponse = FinishAssignmentResponses[keyof FinishAssignmentResponses];
+
+export type GetLedgerData = {
+    body?: never;
+    path: {
+        /**
+         * Assignment Id
+         */
+        assignment_id: string;
+    };
+    query?: never;
+    url: '/api/assignments/{assignment_id}/ledger';
+};
+
+export type GetLedgerErrors = {
+    /**
+     * Unknown assignment
+     */
+    404: ErrorDetail;
+    /**
+     * Not allowed in the assignment's current state
+     */
+    409: ErrorDetail;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * Locked while an assignment is running
+     */
+    423: ErrorDetail;
+    /**
+     * Too many wrong PIN tries
+     */
+    429: ErrorDetail;
+};
+
+export type GetLedgerError = GetLedgerErrors[keyof GetLedgerErrors];
+
+export type GetLedgerResponses = {
+    /**
+     * Successful Response
+     */
+    200: LedgerView;
+};
+
+export type GetLedgerResponse = GetLedgerResponses[keyof GetLedgerResponses];
+
+export type PauseAssignmentData = {
+    body?: never;
+    path: {
+        /**
+         * Assignment Id
+         */
+        assignment_id: string;
+    };
+    query?: never;
+    url: '/api/assignments/{assignment_id}/pause';
+};
+
+export type PauseAssignmentErrors = {
+    /**
+     * Unknown assignment
+     */
+    404: ErrorDetail;
+    /**
+     * Not allowed in the assignment's current state
+     */
+    409: ErrorDetail;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * Locked while an assignment is running
+     */
+    423: ErrorDetail;
+    /**
+     * Too many wrong PIN tries
+     */
+    429: ErrorDetail;
+};
+
+export type PauseAssignmentError = PauseAssignmentErrors[keyof PauseAssignmentErrors];
+
+export type PauseAssignmentResponses = {
+    /**
+     * Successful Response
+     */
+    200: AssignmentView;
+};
+
+export type PauseAssignmentResponse = PauseAssignmentResponses[keyof PauseAssignmentResponses];
+
+export type ResumeAssignmentData = {
+    body?: never;
+    path: {
+        /**
+         * Assignment Id
+         */
+        assignment_id: string;
+    };
+    query?: never;
+    url: '/api/assignments/{assignment_id}/resume';
+};
+
+export type ResumeAssignmentErrors = {
+    /**
+     * Unknown assignment
+     */
+    404: ErrorDetail;
+    /**
+     * Not allowed in the assignment's current state
+     */
+    409: ErrorDetail;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * Locked while an assignment is running
+     */
+    423: ErrorDetail;
+    /**
+     * Too many wrong PIN tries
+     */
+    429: ErrorDetail;
+};
+
+export type ResumeAssignmentError = ResumeAssignmentErrors[keyof ResumeAssignmentErrors];
+
+export type ResumeAssignmentResponses = {
+    /**
+     * Successful Response
+     */
+    200: AssignmentView;
+};
+
+export type ResumeAssignmentResponse = ResumeAssignmentResponses[keyof ResumeAssignmentResponses];
+
+export type MarkSeenData = {
+    body?: never;
+    path: {
+        /**
+         * Assignment Id
+         */
+        assignment_id: string;
+    };
+    query?: never;
+    url: '/api/assignments/{assignment_id}/seen';
+};
+
+export type MarkSeenErrors = {
+    /**
+     * Unknown assignment
+     */
+    404: ErrorDetail;
+    /**
+     * Not allowed in the assignment's current state
+     */
+    409: ErrorDetail;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * Locked while an assignment is running
+     */
+    423: ErrorDetail;
+    /**
+     * Too many wrong PIN tries
+     */
+    429: ErrorDetail;
+};
+
+export type MarkSeenError = MarkSeenErrors[keyof MarkSeenErrors];
+
+export type MarkSeenResponses = {
+    /**
+     * Successful Response
+     */
+    200: AssignmentView;
+};
+
+export type MarkSeenResponse = MarkSeenResponses[keyof MarkSeenResponses];
+
+export type StartAssignmentData = {
+    body?: never;
+    path: {
+        /**
+         * Assignment Id
+         */
+        assignment_id: string;
+    };
+    query?: never;
+    url: '/api/assignments/{assignment_id}/start';
+};
+
+export type StartAssignmentErrors = {
+    /**
+     * Unknown assignment
+     */
+    404: ErrorDetail;
+    /**
+     * Not allowed in the assignment's current state
+     */
+    409: ErrorDetail;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * Locked while an assignment is running
+     */
+    423: ErrorDetail;
+    /**
+     * Too many wrong PIN tries
+     */
+    429: ErrorDetail;
+};
+
+export type StartAssignmentError = StartAssignmentErrors[keyof StartAssignmentErrors];
+
+export type StartAssignmentResponses = {
+    /**
+     * Successful Response
+     */
+    200: AssignmentView;
+};
+
+export type StartAssignmentResponse = StartAssignmentResponses[keyof StartAssignmentResponses];
+
 export type ControlData = {
     body: ControlRequest;
     path?: never;
@@ -1903,6 +2629,10 @@ export type DemoErrors = {
      * Validation Error
      */
     422: HttpValidationError;
+    /**
+     * Locked while an assignment is running
+     */
+    423: ErrorDetail;
 };
 
 export type DemoError = DemoErrors[keyof DemoErrors];
@@ -1928,6 +2658,10 @@ export type VisionSourceErrors = {
      * Validation Error
      */
     422: HttpValidationError;
+    /**
+     * Locked while an assignment is running
+     */
+    423: ErrorDetail;
 };
 
 export type VisionSourceError = VisionSourceErrors[keyof VisionSourceErrors];
@@ -2031,6 +2765,80 @@ export type ExportResponses = {
     200: unknown;
 };
 
+export type GetFamilyRulesData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/family-rules';
+};
+
+export type GetFamilyRulesErrors = {
+    /**
+     * Unknown assignment
+     */
+    404: ErrorDetail;
+    /**
+     * Not allowed in the assignment's current state
+     */
+    409: ErrorDetail;
+    /**
+     * Locked while an assignment is running
+     */
+    423: ErrorDetail;
+    /**
+     * Too many wrong PIN tries
+     */
+    429: ErrorDetail;
+};
+
+export type GetFamilyRulesError = GetFamilyRulesErrors[keyof GetFamilyRulesErrors];
+
+export type GetFamilyRulesResponses = {
+    /**
+     * Successful Response
+     */
+    200: FamilyRulesView;
+};
+
+export type GetFamilyRulesResponse = GetFamilyRulesResponses[keyof GetFamilyRulesResponses];
+
+export type GetGuardianViewData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/guardian-view';
+};
+
+export type GetGuardianViewErrors = {
+    /**
+     * Unknown assignment
+     */
+    404: ErrorDetail;
+    /**
+     * Not allowed in the assignment's current state
+     */
+    409: ErrorDetail;
+    /**
+     * Locked while an assignment is running
+     */
+    423: ErrorDetail;
+    /**
+     * Too many wrong PIN tries
+     */
+    429: ErrorDetail;
+};
+
+export type GetGuardianViewError = GetGuardianViewErrors[keyof GetGuardianViewErrors];
+
+export type GetGuardianViewResponses = {
+    /**
+     * Successful Response
+     */
+    200: GuardianView;
+};
+
+export type GetGuardianViewResponse = GetGuardianViewResponses[keyof GetGuardianViewResponses];
+
 export type HealthData = {
     body?: never;
     path?: never;
@@ -2117,6 +2925,10 @@ export type ModeChangeErrors = {
      * Validation Error
      */
     422: HttpValidationError;
+    /**
+     * Locked while an assignment is running
+     */
+    423: ErrorDetail;
 };
 
 export type ModeChangeError = ModeChangeErrors[keyof ModeChangeErrors];
@@ -2129,6 +2941,43 @@ export type ModeChangeResponses = {
 };
 
 export type ModeChangeResponse = ModeChangeResponses[keyof ModeChangeResponses];
+
+export type GetPairingData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/pairing';
+};
+
+export type GetPairingErrors = {
+    /**
+     * Unknown assignment
+     */
+    404: ErrorDetail;
+    /**
+     * Not allowed in the assignment's current state
+     */
+    409: ErrorDetail;
+    /**
+     * Locked while an assignment is running
+     */
+    423: ErrorDetail;
+    /**
+     * Too many wrong PIN tries
+     */
+    429: ErrorDetail;
+};
+
+export type GetPairingError = GetPairingErrors[keyof GetPairingErrors];
+
+export type GetPairingResponses = {
+    /**
+     * Successful Response
+     */
+    200: PairingView;
+};
+
+export type GetPairingResponse = GetPairingResponses[keyof GetPairingResponses];
 
 export type SessionsData = {
     body?: never;
@@ -2266,9 +3115,17 @@ export type PatchSettingsData = {
 
 export type PatchSettingsErrors = {
     /**
+     * An admin session is required
+     */
+    401: ErrorDetail;
+    /**
      * Validation Error
      */
     422: HttpValidationError;
+    /**
+     * Locked while an assignment is running
+     */
+    423: ErrorDetail;
 };
 
 export type PatchSettingsError = PatchSettingsErrors[keyof PatchSettingsErrors];
@@ -2310,6 +3167,10 @@ export type VisionCalibrateErrors = {
      * Validation Error
      */
     422: HttpValidationError;
+    /**
+     * Locked while an assignment is running
+     */
+    423: ErrorDetail;
 };
 
 export type VisionCalibrateError = VisionCalibrateErrors[keyof VisionCalibrateErrors];
@@ -2335,6 +3196,10 @@ export type VisionInputErrors = {
      * Validation Error
      */
     422: HttpValidationError;
+    /**
+     * Locked while an assignment is running
+     */
+    423: ErrorDetail;
 };
 
 export type VisionInputError = VisionInputErrors[keyof VisionInputErrors];
@@ -2360,6 +3225,10 @@ export type VisionPreviewErrors = {
      * Validation Error
      */
     422: HttpValidationError;
+    /**
+     * Locked while an assignment is running
+     */
+    423: ErrorDetail;
 };
 
 export type VisionPreviewError = VisionPreviewErrors[keyof VisionPreviewErrors];
@@ -2385,6 +3254,10 @@ export type VisionStartErrors = {
      * Validation Error
      */
     422: HttpValidationError;
+    /**
+     * Locked while an assignment is running
+     */
+    423: ErrorDetail;
 };
 
 export type VisionStartError = VisionStartErrors[keyof VisionStartErrors];
@@ -2426,6 +3299,10 @@ export type VisionStopErrors = {
      * Validation Error
      */
     422: HttpValidationError;
+    /**
+     * Locked while an assignment is running
+     */
+    423: ErrorDetail;
 };
 
 export type VisionStopError = VisionStopErrors[keyof VisionStopErrors];
@@ -2451,6 +3328,10 @@ export type VisionViewErrors = {
      * Validation Error
      */
     422: HttpValidationError;
+    /**
+     * Locked while an assignment is running
+     */
+    423: ErrorDetail;
 };
 
 export type VisionViewError = VisionViewErrors[keyof VisionViewErrors];

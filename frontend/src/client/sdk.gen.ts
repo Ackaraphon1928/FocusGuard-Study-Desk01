@@ -2,7 +2,7 @@
 
 import type { Client, ClientMeta, Options as Options2, RequestResult, TDataShape } from './client';
 import { client } from './client.gen';
-import type { ControlData, ControlErrors, ControlResponses, DemoData, DemoErrors, DemoResponses, EvaluationData, EvaluationResponses, EventsData, EventsErrors, EventsResponses, ExportData, ExportErrors, ExportResponses, HealthData, HealthResponses, HistoryData, HistoryErrors, HistoryResponses, MetricsData, MetricsResponses, ModeChangeData, ModeChangeErrors, ModeChangeResponses, PatchSettingsData, PatchSettingsErrors, PatchSettingsResponses, SessionDetailData, SessionDetailErrors, SessionDetailResponses, SessionsData, SessionsErrors, SessionsResponses, SettingsData, SettingsResponses, StateData, StateResponses, SummaryData, SummaryErrors, SummaryResponses, VisionCalibrateData, VisionCalibrateErrors, VisionCalibrateResponses, VisionInputData, VisionInputErrors, VisionInputResponses, VisionPreviewData, VisionPreviewErrors, VisionPreviewResponses, VisionSourceData, VisionSourceErrors, VisionSourceResponses, VisionStartData, VisionStartErrors, VisionStartResponses, VisionStatusData, VisionStatusResponses, VisionStopData, VisionStopErrors, VisionStopResponses, VisionViewData, VisionViewErrors, VisionViewResponses } from './types.gen';
+import type { AdminUnlockData, AdminUnlockErrors, AdminUnlockResponses, ControlData, ControlErrors, ControlResponses, DemoData, DemoErrors, DemoResponses, EvaluationData, EvaluationResponses, EventsData, EventsErrors, EventsResponses, ExportData, ExportErrors, ExportResponses, FinishAssignmentData, FinishAssignmentErrors, FinishAssignmentResponses, GetFamilyRulesData, GetFamilyRulesErrors, GetFamilyRulesResponses, GetGuardianViewData, GetGuardianViewErrors, GetGuardianViewResponses, GetLedgerData, GetLedgerErrors, GetLedgerResponses, GetPairingData, GetPairingErrors, GetPairingResponses, HealthData, HealthResponses, HistoryData, HistoryErrors, HistoryResponses, ListAssignmentsData, ListAssignmentsErrors, ListAssignmentsResponses, MarkSeenData, MarkSeenErrors, MarkSeenResponses, MetricsData, MetricsResponses, ModeChangeData, ModeChangeErrors, ModeChangeResponses, PatchSettingsData, PatchSettingsErrors, PatchSettingsResponses, PauseAssignmentData, PauseAssignmentErrors, PauseAssignmentResponses, ResumeAssignmentData, ResumeAssignmentErrors, ResumeAssignmentResponses, SessionDetailData, SessionDetailErrors, SessionDetailResponses, SessionsData, SessionsErrors, SessionsResponses, SetPinData, SetPinErrors, SetPinResponses, SettingsData, SettingsResponses, StartAssignmentData, StartAssignmentErrors, StartAssignmentResponses, StateData, StateResponses, SummaryData, SummaryErrors, SummaryResponses, VisionCalibrateData, VisionCalibrateErrors, VisionCalibrateResponses, VisionInputData, VisionInputErrors, VisionInputResponses, VisionPreviewData, VisionPreviewErrors, VisionPreviewResponses, VisionSourceData, VisionSourceErrors, VisionSourceResponses, VisionStartData, VisionStartErrors, VisionStartResponses, VisionStatusData, VisionStatusResponses, VisionStopData, VisionStopErrors, VisionStopResponses, VisionViewData, VisionViewErrors, VisionViewResponses } from './types.gen';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
     /**
@@ -17,6 +17,65 @@ export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends 
      */
     meta?: keyof ClientMeta extends never ? Record<string, unknown> : ClientMeta;
 };
+
+/**
+ * Set Pin
+ */
+export const setPin = <ThrowOnError extends boolean = false>(options: Options<SetPinData, ThrowOnError>): RequestResult<SetPinResponses, SetPinErrors, ThrowOnError> => (options.client ?? client).post<SetPinResponses, SetPinErrors, ThrowOnError>({
+    url: '/api/admin/pin',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Admin Unlock
+ */
+export const adminUnlock = <ThrowOnError extends boolean = false>(options: Options<AdminUnlockData, ThrowOnError>): RequestResult<AdminUnlockResponses, AdminUnlockErrors, ThrowOnError> => (options.client ?? client).post<AdminUnlockResponses, AdminUnlockErrors, ThrowOnError>({
+    url: '/api/admin/unlock',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * List Assignments
+ */
+export const listAssignments = <ThrowOnError extends boolean = false>(options?: Options<ListAssignmentsData, ThrowOnError>): RequestResult<ListAssignmentsResponses, ListAssignmentsErrors, ThrowOnError> => (options?.client ?? client).get<ListAssignmentsResponses, ListAssignmentsErrors, ThrowOnError>({ url: '/api/assignments', ...options });
+
+/**
+ * Finish Assignment
+ */
+export const finishAssignment = <ThrowOnError extends boolean = false>(options: Options<FinishAssignmentData, ThrowOnError>): RequestResult<FinishAssignmentResponses, FinishAssignmentErrors, ThrowOnError> => (options.client ?? client).post<FinishAssignmentResponses, FinishAssignmentErrors, ThrowOnError>({ url: '/api/assignments/{assignment_id}/finish', ...options });
+
+/**
+ * Get Ledger
+ */
+export const getLedger = <ThrowOnError extends boolean = false>(options: Options<GetLedgerData, ThrowOnError>): RequestResult<GetLedgerResponses, GetLedgerErrors, ThrowOnError> => (options.client ?? client).get<GetLedgerResponses, GetLedgerErrors, ThrowOnError>({ url: '/api/assignments/{assignment_id}/ledger', ...options });
+
+/**
+ * Pause Assignment
+ */
+export const pauseAssignment = <ThrowOnError extends boolean = false>(options: Options<PauseAssignmentData, ThrowOnError>): RequestResult<PauseAssignmentResponses, PauseAssignmentErrors, ThrowOnError> => (options.client ?? client).post<PauseAssignmentResponses, PauseAssignmentErrors, ThrowOnError>({ url: '/api/assignments/{assignment_id}/pause', ...options });
+
+/**
+ * Resume Assignment
+ */
+export const resumeAssignment = <ThrowOnError extends boolean = false>(options: Options<ResumeAssignmentData, ThrowOnError>): RequestResult<ResumeAssignmentResponses, ResumeAssignmentErrors, ThrowOnError> => (options.client ?? client).post<ResumeAssignmentResponses, ResumeAssignmentErrors, ThrowOnError>({ url: '/api/assignments/{assignment_id}/resume', ...options });
+
+/**
+ * Mark Seen
+ */
+export const markSeen = <ThrowOnError extends boolean = false>(options: Options<MarkSeenData, ThrowOnError>): RequestResult<MarkSeenResponses, MarkSeenErrors, ThrowOnError> => (options.client ?? client).post<MarkSeenResponses, MarkSeenErrors, ThrowOnError>({ url: '/api/assignments/{assignment_id}/seen', ...options });
+
+/**
+ * Start Assignment
+ */
+export const startAssignment = <ThrowOnError extends boolean = false>(options: Options<StartAssignmentData, ThrowOnError>): RequestResult<StartAssignmentResponses, StartAssignmentErrors, ThrowOnError> => (options.client ?? client).post<StartAssignmentResponses, StartAssignmentErrors, ThrowOnError>({ url: '/api/assignments/{assignment_id}/start', ...options });
 
 /**
  * Control
@@ -72,6 +131,16 @@ export const events = <ThrowOnError extends boolean = false>(options?: Options<E
 export const export_ = <ThrowOnError extends boolean = false>(options?: Options<ExportData, ThrowOnError>): RequestResult<ExportResponses, ExportErrors, ThrowOnError> => (options?.client ?? client).get<ExportResponses, ExportErrors, ThrowOnError>({ url: '/api/export', ...options });
 
 /**
+ * Get Family Rules
+ */
+export const getFamilyRules = <ThrowOnError extends boolean = false>(options?: Options<GetFamilyRulesData, ThrowOnError>): RequestResult<GetFamilyRulesResponses, GetFamilyRulesErrors, ThrowOnError> => (options?.client ?? client).get<GetFamilyRulesResponses, GetFamilyRulesErrors, ThrowOnError>({ url: '/api/family-rules', ...options });
+
+/**
+ * Get Guardian View
+ */
+export const getGuardianView = <ThrowOnError extends boolean = false>(options?: Options<GetGuardianViewData, ThrowOnError>): RequestResult<GetGuardianViewResponses, GetGuardianViewErrors, ThrowOnError> => (options?.client ?? client).get<GetGuardianViewResponses, GetGuardianViewErrors, ThrowOnError>({ url: '/api/guardian-view', ...options });
+
+/**
  * Health
  */
 export const health = <ThrowOnError extends boolean = false>(options?: Options<HealthData, ThrowOnError>): RequestResult<HealthResponses, unknown, ThrowOnError> => (options?.client ?? client).get<HealthResponses, unknown, ThrowOnError>({ url: '/api/health', ...options });
@@ -99,6 +168,11 @@ export const modeChange = <ThrowOnError extends boolean = false>(options: Option
         ...options.headers
     }
 });
+
+/**
+ * Get Pairing
+ */
+export const getPairing = <ThrowOnError extends boolean = false>(options?: Options<GetPairingData, ThrowOnError>): RequestResult<GetPairingResponses, GetPairingErrors, ThrowOnError> => (options?.client ?? client).get<GetPairingResponses, GetPairingErrors, ThrowOnError>({ url: '/api/pairing', ...options });
 
 /**
  * Sessions

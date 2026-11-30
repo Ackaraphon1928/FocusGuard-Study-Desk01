@@ -1,0 +1,197 @@
+"""The local ParentSense HTTP API (spec v3 section 9): frozen shape, thin handlers.
+
+Handlers reach the runtime through ``request.app.state.parentsense``; the router is built at
+``create_app`` time, before the runtime exists. ``lock_guard`` and ``guard_settings`` are the
+window-lock checks for the engine's own routes and do nothing while ParentSense is off.
+"""
+
+from __future__ import annotations
+
+import logging
+from collections.abc import Awaitable, Callable, Generator
+from contextlib import contextmanager
+from datetime import datetime
+from typing import TYPE_CHECKING, Any, Final, cast
+
+from fastapi import APIRouter, HTTPException, Request, Response
+
+from parentsense_contracts.assignment import Assignment
+
+from .lifecycle import AssignmentConflict, AssignmentManager, AssignmentNotFound
+from .lock import COMFORT_FIELDS, Locked
+from .pin import ADMIN_COOKIE, ADMIN_SESSION_TTL, TooManyTries
+from .views import (
+    AdminSession, AssignmentView, ErrorDetail, FamilyRulesView, GuardianView, LedgerView,
+    PairingView, PinRequest,
+)
+
+if TYPE_CHECKING:
+    from .runtime import ParentSenseRuntime
+
+_log = logging.getLogger(__name__)
+LOCKED_DETAIL: Final = "Locked during an assignment"
+Change = Callable[[str, datetime], Assignment]  # a manager action: (assignment id, now) -> assignment
+
+_ERRORS: dict[int | str, dict[str, Any]] = {
+    404: {"model": ErrorDetail, "description": "Unknown assignment"},
+    409: {"model": ErrorDetail, "description": "Not allowed in the assignment's current state"},
+    423: {"model": ErrorDetail, "description": "Locked while an assignment is running"},
+    429: {"model": ErrorDetail, "description": "Too many wrong PIN tries"},
+}
+_UNAUTHORIZED: dict[int | str, dict[str, Any]] = {401: {"model": ErrorDetail, "description": "Wrong PIN"}}
+
+# Declared on the engine routes the window lock guards, whether or not ParentSense is on.
+LOCKED_RESPONSE: dict[int | str, dict[str, Any]] = {423: {"model": ErrorDetail, "description": "Locked while an assignment is running"}}
+SETTINGS_RESPONSES: dict[int | str, dict[str, Any]] = {
+    **LOCKED_RESPONSE, 401: {"model": ErrorDetail, "description": "An admin session is required"},
+}
+
+
+def _runtime(request: Request) -> ParentSenseRuntime | None:
+    return cast("ParentSenseRuntime | None", getattr(request.app.state, "parentsense", None))
+
+
+def _required(request: Request) -> ParentSenseRuntime:
+    runtime = _runtime(request)
+    if runtime is None:
+        raise HTTPException(status_code=404, detail="ParentSense is not enabled")
+    return runtime
+
+
+@contextmanager
+def _http_errors() -> Generator[None]:
+    try:
+        yield
+    except AssignmentNotFound as exc:
+        raise HTTPException(status_code=404, detail="Unknown assignment") from exc
+    except AssignmentConflict as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except Locked as exc:
+        raise HTTPException(status_code=423, detail=LOCKED_DETAIL) from exc
+    except TooManyTries as exc:
+        raise HTTPException(status_code=429, detail=str(exc)) from exc
+
+
+def check_lock(request: Request, route: str) -> None:
+    """423 (and a recorded violation) while a window is open; nothing while ParentSense is off.
+    For a route whose guard depends on its body; the rest use ``lock_guard``."""
+    runtime = _runtime(request)
+    if runtime is not None:
+        with _http_errors():
+            runtime.lock.check(route, runtime.now())
+
+
+def refuse_if_locked(request: Request) -> None:
+    """423 while a window is open, without a violation: for reads that cleanup must not punish."""
+    runtime = _runtime(request)
+    if runtime is not None and runtime.lock.locked():
+        raise HTTPException(status_code=423, detail=LOCKED_DETAIL)
+
+
+def lock_guard(route: str) -> Callable[[Request], Awaitable[None]]:
+    """A dependency for an engine route: 423 (and a recorded violation) while a window is open."""
+
+    async def guard(request: Request) -> None:
+        check_lock(request, route)
+
+    return guard
+
+
+def guard_settings(request: Request, changes: dict[str, object]) -> None:
+    """``PATCH /api/settings``: 423 for engine keys in a window, 401 without an admin session once a PIN is set."""
+    runtime = _runtime(request)
+    if runtime is None:
+        return
+    now = runtime.now()
+    with _http_errors():
+        runtime.lock.check_settings_patch(changes, now)
+    if COMFORT_FIELDS.issuperset(changes) or not runtime.pins.is_set():
+        return
+    if not runtime.sessions.valid(request.cookies.get(ADMIN_COOKIE), now):
+        raise HTTPException(status_code=401, detail="Unlock the Console with the PIN first")
+
+
+def build_router() -> APIRouter:
+    router = APIRouter(responses=_ERRORS)
+
+    @router.get("/api/assignments", response_model=list[AssignmentView], operation_id="listAssignments")
+    async def list_assignments(request: Request):
+        runtime = _required(request)
+        return [runtime.assignment_view(a) for a in runtime.manager.list()]
+
+    def action(path: str, operation_id: str, name: str, change: Callable[[AssignmentManager], Change]) -> None:
+        async def handler(assignment_id: str, request: Request):
+            runtime = _required(request)
+            with _http_errors():
+                changed = change(runtime.manager)(assignment_id, runtime.now())
+            return runtime.assignment_view(changed)
+
+        handler.__name__ = name  # FastAPI derives the summary from the function name
+        router.post(path, response_model=AssignmentView, operation_id=operation_id)(handler)
+
+    action("/api/assignments/{assignment_id}/seen", "markSeen", "mark_seen", lambda m: m.mark_seen)
+
+    @router.post("/api/assignments/{assignment_id}/start", response_model=AssignmentView, operation_id="startAssignment")
+    async def start_assignment(assignment_id: str, request: Request):
+        runtime = _required(request)
+        with _http_errors():
+            started = await runtime.start(assignment_id)
+        return runtime.assignment_view(started)
+
+    action("/api/assignments/{assignment_id}/pause", "pauseAssignment", "pause_assignment", lambda m: m.pause)
+    action("/api/assignments/{assignment_id}/resume", "resumeAssignment", "resume_assignment", lambda m: m.resume)
+    action("/api/assignments/{assignment_id}/finish", "finishAssignment", "finish_assignment", lambda m: m.finish)
+
+    @router.get("/api/assignments/{assignment_id}/ledger", response_model=LedgerView, operation_id="getLedger")
+    async def get_ledger(assignment_id: str, request: Request):
+        with _http_errors():
+            return _required(request).ledger_view(assignment_id)
+
+    @router.get("/api/family-rules", response_model=FamilyRulesView, operation_id="getFamilyRules")
+    async def get_family_rules(request: Request):
+        runtime = _required(request)
+        return FamilyRulesView(rules=runtime.family_rules(), locked=runtime.lock.locked(), paired=False)
+
+    @router.get("/api/guardian-view", response_model=GuardianView, operation_id="getGuardianView")
+    async def get_guardian_view(request: Request):
+        return _required(request).guardian_view()
+
+    @router.get("/api/pairing", response_model=PairingView, operation_id="getPairing")
+    async def get_pairing(request: Request):
+        return _required(request).pairing_view()
+
+    @router.post("/api/admin/pin", status_code=204, response_class=Response, operation_id="setPin")
+    async def set_pin(body: PinRequest, request: Request):
+        runtime = _required(request)
+        with _http_errors():
+            if runtime.lock.locked():  # the Console is not an admin surface in a window; no violation
+                raise Locked("POST /api/admin/pin")
+            runtime.pins.set_pin(body.pin)
+        return Response(status_code=204)
+
+    @router.post("/api/admin/unlock", response_model=AdminSession, responses=_UNAUTHORIZED, operation_id="adminUnlock")
+    async def admin_unlock(body: PinRequest, request: Request, response: Response):
+        runtime = _required(request)
+        now = runtime.now()
+        with _http_errors():
+            if runtime.lock.locked():  # the lock holds even for the admin; a guardian's PIN is no violation
+                raise Locked("POST /api/admin/unlock")
+            if not runtime.pins.is_set():  # nothing to guess: not a wrong try, so not rate limited
+                raise HTTPException(status_code=409, detail="No PIN set")
+            try:
+                correct = runtime.pins.verify(body.pin, now)
+            except TooManyTries:
+                _log.info("admin unlock refused: too many wrong PINs")
+                raise
+            if not correct:
+                _log.info("admin unlock failed: wrong PIN")
+                raise HTTPException(status_code=401, detail="Wrong PIN")
+        _log.info("admin unlocked")
+        token, expires = runtime.sessions.issue(now)
+        response.set_cookie(
+            ADMIN_COOKIE, token, max_age=int(ADMIN_SESSION_TTL.total_seconds()), path="/api",
+            httponly=True, samesite="strict",
+        )
+        return AdminSession(expires_at=expires)
+
+    return router

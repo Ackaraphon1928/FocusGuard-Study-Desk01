@@ -1,0 +1,38 @@
+[
+  {
+    "assignment_id": "a-demo-read",
+    "household_id": "hh-demo",
+    "thing_id": "desk001",
+    "student_id": "stu-demo",
+    "created_by": "guardian-demo",
+    "kind": "study_block",
+    "title": "Read chapter 3",
+    "subject": "History",
+    "work_type": "paper",
+    "start_after": "2026-12-01T16:00:00+07:00",
+    "due_by": "2026-12-01T17:00:00+07:00",
+    "expected_minutes": 30,
+    "handin_methods": [],
+    "handin_default": null,
+    "allow_late": false,
+    "repeat": null
+  },
+  {
+    "assignment_id": "a-demo-math",
+    "household_id": "hh-demo",
+    "thing_id": "desk001",
+    "student_id": "stu-demo",
+    "created_by": "guardian-demo",
+    "kind": "homework",
+    "title": "Math worksheet 4.2",
+    "subject": "Math",
+    "work_type": "paper",
+    "start_after": "2026-12-01T17:30:00+07:00",
+    "due_by": "2026-12-01T19:30:00+07:00",
+    "expected_minutes": 45,
+    "handin_methods": ["photo", "mark_done"],
+    "handin_default": "photo",
+    "allow_late": true,
+    "repeat": null
+  }
+]

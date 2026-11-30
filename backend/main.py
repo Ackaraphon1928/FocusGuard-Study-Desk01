@@ -8,24 +8,31 @@ import logging
 import os
 from pathlib import Path
 import time
+from datetime import UTC, datetime
 from typing import Awaitable, Callable, Literal, cast, get_args
 from urllib.parse import urlsplit
 
 from anyio import CancelScope
 
-from fastapi import FastAPI, HTTPException, Query, Request, WebSocket, WebSocketDisconnect
+from fastapi import Depends, FastAPI, HTTPException, Query, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import HTMLResponse, JSONResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field
 
 from .chair import ChairAdapter
-from .config import BACKEND_DIR, configured_path, database_path, load_backend_env
+from .config import BACKEND_DIR, configured_path, database_path, load_backend_env, parentsense_dev, parentsense_enabled
 from .engine import VISION_SOURCE, FocusGuardEngine
 from .hardware_runtime import HardwareRuntime
 from .integrations import InfluxWriter, MqttBridge, SessionNotFound, SummaryService
 from .sinks import BuzzerSink, MqttEventSink
 from .storage import Store
 from .logging_config import configure_logging
+from .parentsense.api import (
+    LOCKED_RESPONSE, SETTINGS_RESPONSES, build_router as build_parentsense_router, check_lock, guard_settings,
+    lock_guard, refuse_if_locked,
+)
+from .parentsense.clock import clock_from_env
+from .parentsense.runtime import ParentSenseRuntime
 from .models import (
     ApiRuntimeState, EngineState, EventRecord, JsonObject, ObservedMetrics, RuntimeHealthState,
     RuntimeState, SamplePoint, SessionEndedResponse, SessionRecord, Settings,
@@ -90,8 +97,10 @@ VisionFactory = Callable[[Callable[[JsonObject], None]], LocalVisionService]
 class Runtime:
     def __init__(self, db_path: str | Path | None = None, mode: str | None = None,
                  vision_factory: VisionFactory | None = None,
-                 hardware_factory: Callable[[], HardwareRuntime] | None = None) -> None:
-        self.store = Store(db_path or database_path())
+                 hardware_factory: Callable[[], HardwareRuntime] | None = None,
+                 parentsense: bool = False) -> None:
+        db_path = db_path or database_path()
+        self.store = Store(db_path)
         self.engine = FocusGuardEngine(self.store, mode=mode or os.getenv("FOCUSGUARD_MODE", "demo"), now=time.time())
         self.mqtt = MqttBridge()
         self.influx = InfluxWriter()
@@ -116,6 +125,12 @@ class Runtime:
         else:
             self.vision = vision_factory(self._receive_vision_metadata)
         self.vision_input = InputModeCoordinator(self)
+        # Built only when enabled: a disabled desk creates no ParentSense tables or objects.
+        self.parentsense = ParentSenseRuntime(
+            db_path=db_path, engine=self.engine, store=self.store, clock=clock_from_env(),
+            dev=parentsense_dev(), state=self.state, switch_mode=self.switch_mode,
+            preview_off=self.disable_preview,
+        ) if parentsense else None
 
     def _record_sample(self, point: SamplePoint) -> None:
         self.influx.enqueue(point)
@@ -222,12 +237,40 @@ class Runtime:
             "vision_runtime": vision_runtime,
         }
 
+    async def disable_preview(self) -> None:
+        """Turn the optional camera preview off (a ParentSense window never shows it)."""
+        async with self.vision_controls:
+            self.vision.set_preview(False)
+
+    async def switch_mode(self, mode: str) -> EngineState:
+        """The one mode-switch path: ``/api/mode`` and a ParentSense assignment start both use it."""
+        async with self.vision_controls:
+            if mode != self.engine.mode:
+                await self.vision_input.cancel()
+                await asyncio.to_thread(self.stop_vision)
+            # An explicit safe command clears physical outputs before demo mode.
+            if self.engine.mode == "hardware" and mode == "demo":
+                self.engine.actuators.update(buzzer=False)
+                self.hardware.buzzer_off()
+            result = self.engine.set_mode(mode, time.time())
+            await asyncio.to_thread(self.hardware.sync_mode, mode)
+            if mode == "hardware":
+                self.chair.resync(time.time())
+                result = self.engine.state(time.time())
+            await self.process_events()
+            return result
+
     async def tick(self) -> None:
         """One runtime tick: feed the Pi sensors and chair, step, forward new events."""
         await asyncio.to_thread(self.hardware.sync_mode, self.engine.mode)
         self.hardware.pump(self.engine, time.time())
         self.chair.tick(time.time())
         self.engine.step(time.time())
+        if self.parentsense is not None:
+            try:
+                await self.parentsense.tick(datetime.fromtimestamp(time.time(), UTC))
+            except Exception:
+                log.exception("ParentSense tick failed; retrying next tick")
         await self.process_events()
         self.tick_count += 1
         if self.tick_count % 3600 == 0:
@@ -246,14 +289,18 @@ class Runtime:
 
 def create_app(db_path: str | Path | None = None, mode: str | None = None, background: bool = True,
                frontend_dir: str | Path | None = None, vision_factory: VisionFactory | None = None,
-               hardware_factory: Callable[[], HardwareRuntime] | None = None) -> FastAPI:
+               hardware_factory: Callable[[], HardwareRuntime] | None = None,
+               parentsense: bool | None = None) -> FastAPI:
+    """``parentsense`` mounts the ParentSense API; None follows PARENTSENSE_ENABLED."""
     load_backend_env()
+    enabled = parentsense_enabled() if parentsense is None else parentsense
 
     @asynccontextmanager
     async def lifespan(application: FastAPI):
         configure_logging()
-        runtime = Runtime(db_path, mode, vision_factory, hardware_factory)
+        runtime = Runtime(db_path, mode, vision_factory, hardware_factory, parentsense=enabled)
         application.state.runtime = runtime
+        application.state.parentsense = runtime.parentsense
         runtime.mqtt.start()
         runtime.influx.start()
         await runtime.chair.start()
@@ -285,6 +332,8 @@ def create_app(db_path: str | Path | None = None, mode: str | None = None, backg
             await runtime.wait_summaries()
             await runtime.process_events()
             runtime.influx.stop()
+            if runtime.parentsense is not None:
+                runtime.parentsense.close()
             runtime.store.close()
 
     application = FastAPI(title="FocusGuard", version="1.0.0", description="Local-first smart desk prototype. Engineering condition score; no mental-focus inference.", lifespan=lifespan, generate_unique_id_function=lambda route: route.name)
@@ -318,7 +367,7 @@ def create_app(db_path: str | Path | None = None, mode: str | None = None, backg
     async def vision_status():
         return runtime().vision_input.snapshot()
 
-    @application.post("/api/vision/input", response_model=VisionSnapshot)
+    @application.post("/api/vision/input", response_model=VisionSnapshot, dependencies=[Depends(lock_guard("POST /api/vision/input"))], responses=LOCKED_RESPONSE)
     async def vision_input(data: VisionInputRequest):
         owner = runtime()
         async with owner.vision_controls:
@@ -336,7 +385,7 @@ def create_app(db_path: str | Path | None = None, mode: str | None = None, backg
             await owner.process_events()
             return result
 
-    @application.post("/api/vision/start", response_model=VisionSnapshot)
+    @application.post("/api/vision/start", response_model=VisionSnapshot, dependencies=[Depends(lock_guard("POST /api/vision/start"))], responses=LOCKED_RESPONSE)
     async def vision_start(data: VisionStartRequest):
         async with runtime().vision_controls:
             try:
@@ -346,7 +395,7 @@ def create_app(db_path: str | Path | None = None, mode: str | None = None, backg
             await runtime().process_events()
             return runtime().vision_input.snapshot()
 
-    @application.post("/api/vision/stop", response_model=VisionSnapshot)
+    @application.post("/api/vision/stop", response_model=VisionSnapshot, dependencies=[Depends(lock_guard("POST /api/vision/stop"))], responses=LOCKED_RESPONSE)
     async def vision_stop(data: EmptyRequest = EmptyRequest()):
         async with runtime().vision_controls:
             await runtime().vision_input.cancel()
@@ -354,7 +403,7 @@ def create_app(db_path: str | Path | None = None, mode: str | None = None, backg
             await runtime().process_events()
             return runtime().vision_input.snapshot()
 
-    @application.post("/api/vision/calibrate", response_model=VisionSnapshot)
+    @application.post("/api/vision/calibrate", response_model=VisionSnapshot, dependencies=[Depends(lock_guard("POST /api/vision/calibrate"))], responses=LOCKED_RESPONSE)
     async def vision_calibrate(data: EmptyRequest = EmptyRequest()):
         async with runtime().vision_controls:
             try:
@@ -363,14 +412,16 @@ def create_app(db_path: str | Path | None = None, mode: str | None = None, backg
             except RuntimeError as exc:
                 raise HTTPException(409, str(exc))
 
-    @application.post("/api/vision/view", response_model=VisionSnapshot)
+    @application.post("/api/vision/view", response_model=VisionSnapshot, dependencies=[Depends(lock_guard("POST /api/vision/view"))], responses=LOCKED_RESPONSE)
     async def vision_view(data: VisionViewRequest):
         async with runtime().vision_controls:
             runtime().vision.set_view(data.view)
             return runtime().vision_input.snapshot()
 
-    @application.post("/api/vision/preview", response_model=VisionSnapshot)
-    async def vision_preview(data: VisionPreviewRequest):
+    @application.post("/api/vision/preview", response_model=VisionSnapshot, responses=LOCKED_RESPONSE)
+    async def vision_preview(data: VisionPreviewRequest, request: Request):
+        if data.enabled:  # turning the preview off is cleanup, never a violation
+            check_lock(request, "POST /api/vision/preview")
         async with runtime().vision_controls:
             runtime().vision.set_preview(data.enabled)
             return runtime().vision_input.snapshot()
@@ -380,6 +431,7 @@ def create_app(db_path: str | Path | None = None, mode: str | None = None, backg
         origin = request.headers.get("origin")
         if request.headers.get("sec-fetch-site") == "cross-site" or (origin and origin.rstrip("/") != str(request.base_url).rstrip("/")):
             raise HTTPException(403, "Camera preview is restricted to this dashboard origin")
+        refuse_if_locked(request)  # no preview in a window; a leftover tab is not a violation
         if not runtime().vision.snapshot()["previewEnabled"]:
             raise HTTPException(409, "Enable the optional local camera preview first")
 
@@ -433,8 +485,9 @@ def create_app(db_path: str | Path | None = None, mode: str | None = None, backg
     async def settings():
         return runtime().engine.settings.model_dump()
 
-    @application.patch("/api/settings", response_model=Settings)
-    async def patch_settings(changes: dict[str, object]):
+    @application.patch("/api/settings", response_model=Settings, responses=SETTINGS_RESPONSES)
+    async def patch_settings(request: Request, changes: dict[str, object]):
+        guard_settings(request, changes)
         return runtime().engine.patch_settings(changes, time.time()).model_dump()
 
     @application.post("/api/control", response_model=EngineState | SessionEndedResponse)
@@ -443,11 +496,11 @@ def create_app(db_path: str | Path | None = None, mode: str | None = None, backg
         await runtime().process_events()
         return result
 
-    @application.post("/api/demo", response_model=EngineState)
+    @application.post("/api/demo", response_model=EngineState, dependencies=[Depends(lock_guard("POST /api/demo"))], responses=LOCKED_RESPONSE)
     async def demo(data: DemoRequest):
         return runtime().engine.set_scenario(data.scenario, time.time())
 
-    @application.post("/api/demo/vision-source", response_model=EngineState)
+    @application.post("/api/demo/vision-source", response_model=EngineState, dependencies=[Depends(lock_guard("POST /api/demo/vision-source"))], responses=LOCKED_RESPONSE)
     async def vision_source(data: VisionSourceRequest):
         if runtime().engine.mode != "demo":
             raise HTTPException(409, "PC camera demo requires demo mode")
@@ -459,23 +512,11 @@ def create_app(db_path: str | Path | None = None, mode: str | None = None, backg
             await runtime().process_events()
             return result
 
-    @application.post("/api/mode", response_model=EngineState)
-    async def mode_change(data: ModeRequest):
-        async with runtime().vision_controls:
-            if data.mode != runtime().engine.mode:
-                await runtime().vision_input.cancel()
-                await asyncio.to_thread(runtime().stop_vision)
-            # An explicit safe command clears physical outputs before demo mode.
-            if runtime().engine.mode == "hardware" and data.mode == "demo":
-                runtime().engine.actuators.update(buzzer=False)
-                runtime().hardware.buzzer_off()
-            result = runtime().engine.set_mode(data.mode, time.time())
-            await asyncio.to_thread(runtime().hardware.sync_mode, data.mode)
-            if data.mode == "hardware":
-                runtime().chair.resync(time.time())
-                result = runtime().engine.state(time.time())
-            await runtime().process_events()
-            return result
+    @application.post("/api/mode", response_model=EngineState, responses=LOCKED_RESPONSE)
+    async def mode_change(data: ModeRequest, request: Request):
+        if data.mode != runtime().engine.mode:  # asking for the mode already in use changes nothing
+            check_lock(request, "POST /api/mode")
+        return await runtime().switch_mode(data.mode)
 
     @application.post("/api/sessions/{session_id}/summary", response_model=SummaryResponse)
     async def summary(session_id: str):
@@ -588,6 +629,9 @@ def create_app(db_path: str | Path | None = None, mode: str | None = None, backg
                         await owner.process_events()
                 with suppress(WebSocketDisconnect, RuntimeError, OSError):
                     await websocket.close(code=1000)
+
+    if enabled:
+        application.include_router(build_parentsense_router())
 
     frontend = Path(frontend_dir) if frontend_dir is not None else (
         configured_path("FOCUSGUARD_FRONTEND_DIST") or BACKEND_DIR.parent / "frontend" / "dist"
