@@ -38,6 +38,31 @@ AUTO_ATTRIBUTES = frozenset(
 UNKNOWN_ADDRESS = "<unknown address>"
 UNPARSEABLE_PLAN = "<unparseable plan>"
 PLAN_ERRORED = "<plan errored>"
+PLAN_UNSUPPORTED = "<plan has unsupported content>"
+# Top-level keys of `terraform show -json` on a normal plan (1.15 jsonplan, from
+# memory of its source: it was not checked against a real plan). Any other key
+# with a non-empty value is not understood, so the plan needs a human.
+KNOWN_PLAN_KEYS = frozenset(
+    {
+        "format_version",
+        "terraform_version",
+        "planned_values",
+        "resource_changes",
+        "output_changes",
+        "prior_state",
+        "configuration",
+        "relevant_attributes",
+        "variables",
+        "checks",
+        "timestamp",
+        "applyable",
+        "complete",
+        "errored",
+        "resource_drift",
+    }
+)
+# Must be empty or absent: side effects or unfinished work outside resource_changes.
+EMPTY_PLAN_KEYS = frozenset({"action_invocations", "deferred_changes"})
 _MISSING = object()
 
 
@@ -98,12 +123,22 @@ def _item(raw: object) -> _Item:
     )
 
 
+def _unsupported(root: dict[str, Any]) -> bool:
+    """True when the plan has signals that resource_changes alone doesn't cover."""
+    if root.get("complete") is False or root.get("applyable") is False:
+        return True
+    return any(
+        value and (key in EMPTY_PLAN_KEYS or key not in KNOWN_PLAN_KEYS)
+        for key, value in root.items()
+    )
+
+
 def _items(plan: object) -> list[_Item] | None:
     """The plan's resource changes, or None when the plan can't be trusted."""
     root = _as_dict(plan)
     if root is None:
         return None
-    if root.get("errored"):
+    if root.get("errored") or _unsupported(root):
         return None
     if "resource_changes" not in root:
         # A plan with no changes omits the key. A bare `{}` is not a plan.
@@ -119,8 +154,15 @@ def changes(plan: object) -> list[tuple[str, str]]:
     items = _items(plan)
     if items is None:
         root = _as_dict(plan)
-        errored = root is not None and bool(root.get("errored"))
-        return [(PLAN_ERRORED if errored else UNPARSEABLE_PLAN, "unknown")]
+        if root is None:
+            label = UNPARSEABLE_PLAN
+        elif root.get("errored"):
+            label = PLAN_ERRORED
+        elif _unsupported(root):
+            label = PLAN_UNSUPPORTED
+        else:
+            label = UNPARSEABLE_PLAN
+        return [(label, "unknown")]
     return sorted((i.address, i.label) for i in items if not i.is_noop)
 
 
@@ -252,9 +294,9 @@ def redact(text: str, account_id: str | None) -> str:
 
 
 def _cell(text: str) -> str:
-    return redact(html.escape(text).replace("|", "&#124;").replace("`", "&#96;"), None).replace(
-        "\n", " "
-    )
+    escaped = html.escape(text).replace("|", "&#124;").replace("`", "&#96;")
+    account_id = os.environ.get("AWS_ACCOUNT_ID") or None
+    return redact(escaped, account_id).replace("\r", " ").replace("\n", " ")
 
 
 def summary_markdown(plan: object) -> str:

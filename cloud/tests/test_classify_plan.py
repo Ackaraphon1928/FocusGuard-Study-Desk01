@@ -223,6 +223,52 @@ class ClassifyTest(unittest.TestCase):
             mod.changes(g)
             mod.fingerprint(g)
 
+    def test_unsupported_top_level_signals_are_approve(self):
+        good = plan(lam(BASE, with_(source_code_hash="new")))
+        self.assertEqual(mod.classify(good), "auto")
+        signals: dict[str, Any] = {
+            "action_invocations": [{"address": "action.aws_lambda_invoke.x"}],
+            "deferred_changes": [{"reason": "x"}],
+            "complete": False,
+            "applyable": False,
+            "something_new": {"a": 1},
+            "other_new": True,
+        }
+        for key, value in signals.items():
+            p = {**good, key: value}
+            self.assertEqual(mod.classify(p), "approve", key)
+            self.assertEqual(mod.changes(p), [(mod.PLAN_UNSUPPORTED, "unknown")], key)
+        # a plan with nothing to do is still none, but not when it carries a signal
+        self.assertEqual(mod.classify({"format_version": "1.2", "deferred_changes": [1]}), "approve")
+        self.assertEqual(mod.classify({"format_version": "1.2", "action_invocations": [1]}), "approve")
+
+    def test_known_or_empty_top_level_keys_stay_auto(self):
+        good = plan(lam(BASE, with_(source_code_hash="new")))
+        extras: dict[str, Any] = {
+            "terraform_version": "1.15.9",
+            "planned_values": {"root_module": {}},
+            "output_changes": {"o": {"actions": ["update"]}},
+            "prior_state": {"values": {}},
+            "configuration": {"provider_config": {}},
+            "relevant_attributes": [{"resource": "x"}],
+            "variables": {"v": {"value": "x"}},
+            "checks": [{"status": "pass"}],
+            "timestamp": "2026-12-01T00:00:00Z",
+            "applyable": True,
+            "complete": True,
+            "errored": False,
+            "action_invocations": [],
+            "deferred_changes": [],
+            "unknown_but_empty": {},
+        }
+        self.assertEqual(mod.classify({**good, **extras}), "auto")
+
+    def test_resource_drift_alone_does_not_block_auto(self):
+        good = plan(lam(BASE, with_(source_code_hash="new")))
+        drift = {**good, "resource_drift": [{"address": "aws_s3_bucket.a", "change": {"actions": ["update"]}}]}
+        self.assertEqual(mod.classify(drift), "auto")
+        self.assertEqual(mod.changes(drift), mod.changes(good))
+
     def test_garbage_shows_up_in_changes(self):
         self.assertTrue(mod.changes({}))
         self.assertTrue(mod.changes({"resource_changes": [{}]}))
@@ -342,6 +388,20 @@ class CliTest(unittest.TestCase):
         for line in text.splitlines():
             if "aws_x" in line:
                 self.assertEqual(line.count("|") - line.count("\\|"), 3, line)
+
+    def test_summary_redacts_account_id_and_carriage_returns(self):
+        p = plan(rc("aws_x.a_123456789012\rb\nc", "aws_x", ["create"]))
+        with tempfile.TemporaryDirectory() as d:
+            summary = Path(d) / "s.md"
+            self.run_cli(
+                ["classify"],
+                json.dumps(p),
+                {"GITHUB_STEP_SUMMARY": str(summary), "AWS_ACCOUNT_ID": "123456789012"},
+            )
+            text = summary.read_text()
+        self.assertNotIn("123456789012", text)
+        self.assertNotIn("\r", text)
+        self.assertEqual(len([ln for ln in text.splitlines() if "aws_x" in ln]), 1)
 
     def test_redact_cli(self):
         out = self.run_cli(
