@@ -7,12 +7,13 @@ backend's runtime loop calls ``tick`` about every 0.25 s; the ledger wants one t
 
 from __future__ import annotations
 
-import json
 import logging
 import math
+import secrets
 import time
 from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime, timedelta
+from hashlib import sha256
 from pathlib import Path
 from typing import Final, cast
 
@@ -20,13 +21,18 @@ from fastapi import APIRouter
 from parentsense_contracts.assignment import Assignment, AssignmentKind, AssignmentState
 from parentsense_contracts.family import FamilyRules
 from parentsense_contracts.ledger import LedgerCategory, LedgerTotals
+from parentsense_contracts.mqtt import Source
 
-from ..config import parentsense_fixture
+from ..config import parentsense_cloud_config, parentsense_fixture
 from ..engine import FocusGuardEngine
 from ..models import RuntimeState
 from ..storage import Store
 from .api import build_router
 from .clock import ClockStatus
+from .cloud.publishers import PublishContext
+from .cloud.runtime import CloudRuntime
+from .cloud.sharing import SharingFilter
+from .family import FamilyRulesStore
 from .inputs import ledger_input_from_state
 from .ledger import EvidenceLedger
 from .lifecycle import AssignmentManager, AssignmentNotFound
@@ -42,24 +48,8 @@ _log = logging.getLogger(__name__)
 _MAX_CATCH_UP: Final = 60  # seconds of stall to replay; a bigger gap is a clock jump
 _SECOND: Final = timedelta(seconds=1)
 _SWITCH_RETRY: Final = timedelta(seconds=5)  # between attempts to move a running assignment onto hardware
-_RULES_KEY: Final = "family_rules"
-_SHARING_PAUSED_KEY: Final = "sharing_paused"
-_SELF_SHARING_KEY: Final = "self_sharing"
-_ALWAYS_SHARED: Final[tuple[str, ...]] = (
-    "Assignment status and window summaries",
-    "Desk health (online, versions, clock sync, lock status; never whether someone is seated)",
-)
-_DURING_ASSIGNMENT: Final[tuple[str, ...]] = (
-    "Chair seat and movement summaries",
-    "Room temperature, humidity and noise level",
-    "Posture label and tracking state",
-    "What the desk judged you were doing, with how sure it was",
-)
-_SELF_TIME: Final[dict[str, str]] = {
-    "posture": "Posture and chair summaries, in self time",
-    "environment": "Room temperature, humidity and noise level, in self time",
-    "session_reports": "Study session reports, in self time",
-}
+_PAIRING_ALPHABET: Final = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"
+_PAIRING_TTL: Final = timedelta(minutes=10)
 
 
 class ParentSenseRuntime:
@@ -76,13 +66,16 @@ class ParentSenseRuntime:
         preview_off: Callable[[], Awaitable[object]] | None = None,
     ) -> None:
         self._engine = engine
+        self._clock = clock
         self._dev = dev
         self._switch_mode = switch_mode
         self._preview_off = preview_off
         # Without the backend's runtime the engine's own state is used; it has no chair or camera
         # sections, which the ledger input reads as "no usable reading".
         self._state = state or (lambda: cast(RuntimeState, engine.state(time.time())))
-        self._store = AssignmentStore(db_path)
+        self._store = AssignmentStore(db_path, now=self.now)
+        self._family = FamilyRulesStore(self._store)
+        self._pairing: tuple[str, datetime] | None = None
         self._manager = AssignmentManager(self._store, clock, conditions=conditions_from_store(store))
         self._lock = WindowLock(self._manager)
         self._pins = PinStore(self._store)
@@ -100,6 +93,17 @@ class ParentSenseRuntime:
         if fixture is not None:
             loaded = load_fixture(self._store, fixture, today=bangkok_today(self.now()))
             _log.info("loaded %d new demo assignments from %s", loaded, fixture)
+        self.cloud: CloudRuntime | None = None
+        try:
+            cloud_config = parentsense_cloud_config()
+        except ValueError as exc:
+            _log.warning("ParentSense cloud bridge disabled: %s", exc)
+        else:
+            if cloud_config is not None:
+                self.cloud = CloudRuntime(
+                    cloud_config, Path(db_path), self._manager, self._family,
+                    now=self.now, source=self._source, dev=dev,
+                )
 
     # -- parts ------------------------------------------------------------------------------
 
@@ -126,11 +130,20 @@ class ParentSenseRuntime:
     def router(self) -> APIRouter:
         return build_router()
 
+    def start_cloud(self) -> None:
+        if self.cloud is not None:
+            self.cloud.start()
+
+    def _source(self) -> Source:
+        return "simulator" if self._engine.mode == "demo" else "hardware"
+
     def close(self) -> None:
         """Checkpoint the running ledgers (a clean shutdown drops no seconds), then close the store."""
         if self._closed:
             return
         self._closed = True
+        if self.cloud is not None:
+            self.cloud.close()
         try:
             self._manager.checkpoint_running(self.now())
         except Exception:
@@ -157,7 +170,8 @@ class ParentSenseRuntime:
         else:
             _log.warning("wall clock jumped by %d s; feeding one second", gap)
             seconds = [wall]
-        inp = ledger_input_from_state(self._state())
+        state = self._state()
+        inp = ledger_input_from_state(state)
         for second in seconds:
             at = datetime.fromtimestamp(second, UTC)
             if self._last_at is not None and at <= self._last_at:
@@ -169,6 +183,20 @@ class ParentSenseRuntime:
                 await self._try_hardware(now)
                 self._preview_pending = True
                 await self._try_preview_off()
+        if self.cloud is not None:
+            if state["mode"] != self._engine.mode:
+                state = self._state()
+            assignment = self._manager.locking()
+            paused, shares = self._family.sharing()
+            source = self._source()
+            self.cloud.publishers.on_tick(now, state, PublishContext(
+                assignment_id=assignment.assignment_id if assignment else None,
+                attempt=assignment.attempt if assignment else None,
+                in_assignment=assignment is not None,
+                paused=assignment is not None and assignment.state is not AssignmentState.ACTIVE,
+                clock_synced=self._clock.synced(), self_sharing=shares,
+                sharing_paused=paused or (source == "simulator" and not self._dev), source=source,
+            ))
 
     async def ensure_hardware(self) -> None:
         """Outside a development build an assignment runs on hardware data, never the simulator
@@ -254,40 +282,45 @@ class ParentSenseRuntime:
         )
 
     def family_rules(self) -> FamilyRules | None:
-        raw = self._store.get_kv(_RULES_KEY)
-        if raw is None:
-            return None
-        try:
-            return FamilyRules.model_validate_json(raw)
-        except ValueError:
-            _log.warning("stored family rules are invalid; ignoring them")
-            return None
+        return self._family.get()
 
     def guardian_view(self) -> GuardianView:
         running = self._manager.active()
-        paused = self._store.get_kv(_SHARING_PAUSED_KEY)
+        locked = self._manager.locking()
+        paused, shares = self._family.sharing()
+        sharing = self.cloud.sharing if self.cloud is not None else SharingFilter()
         return GuardianView(
             rules=self.family_rules(),
             active=None if running is None else self.assignment_view(running),
-            sharing_paused=paused is not None and paused.strip().lower() in {"1", "true"},
-            shares=self._shares(),
+            sharing_paused=paused,
+            shares=sharing.guardian_lines(
+                in_assignment=locked is not None, self_sharing=shares,
+                sharing_paused=paused or (locked is not None and locked.state is not AssignmentState.ACTIVE)
+                or (self.cloud is not None and self._source() == "simulator" and not self._dev),
+            ),
         )
 
-    def _shares(self) -> list[str]:
-        lines: list[str] = list(_ALWAYS_SHARED)
-        if self._manager.locking() is not None:
-            return lines + list(_DURING_ASSIGNMENT)
-        raw = self._store.get_kv(_SELF_SHARING_KEY)
-        parsed: object = {}
-        try:
-            parsed = cast(object, json.loads(raw)) if raw else {}
-        except ValueError:
-            pass
-        enabled = cast("dict[str, object]", parsed) if isinstance(parsed, dict) else {}
-        return lines + [text for key, text in _SELF_TIME.items() if enabled.get(key) is True]
-
-    def pairing_view(self) -> PairingView:
+    def pairing_view(self, *, rotate: bool = False) -> PairingView:
+        pin_set = self._pins.is_set()
+        paired = self._family.paired() is not None
+        code, expires_at = None, None
+        if paired:
+            self._pairing = None
+        elif pin_set and self.cloud is not None:
+            now = self.now()
+            cached = self._pairing
+            if cached is None or rotate or now >= cached[1]:
+                while True:
+                    chars = "".join(secrets.choice(_PAIRING_ALPHABET) for _ in range(8))
+                    code = f"{chars[:4]}-{chars[4:]}"
+                    if cached is None or code != cached[0]:
+                        break
+                expires_at = now + _PAIRING_TTL
+                self.cloud.shadows.report_pairing(sha256(code.encode()).hexdigest(), expires_at)
+                self._pairing = (code, expires_at)
+            else:
+                code, expires_at = cached
         return PairingView(
-            paired=False, pin_set=self._pins.is_set(), code=None, expires_at=None,
+            paired=paired, pin_set=pin_set, code=code, expires_at=expires_at,
             household_name=None, student_name=None,
         )

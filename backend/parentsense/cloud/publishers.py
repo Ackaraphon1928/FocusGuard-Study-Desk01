@@ -58,6 +58,7 @@ class _Metadata(TypedDict):
 class _TransitionPublication:
     transition: Transition
     source: Source
+    ordinal: int | None
 
 
 _Publication = tuple[DeviceTopic, Envelope, Qos] | _TransitionPublication
@@ -72,7 +73,6 @@ class Publishers:
         self._model = posture_model_name()
         self._queue: SimpleQueue[_Publication] = SimpleQueue()
         self._pending: _Publication | None = None
-        self._depth = 0
         self._last: dict[DeviceTopic, datetime] = {}
         self._last_posture: str | None = None
         self._last_seat: Literal[0, 1] | None = None
@@ -111,7 +111,7 @@ class Publishers:
             link = status if status in ("connected", "disabled") else "not_reporting"
             self._emit("health", HealthMessage(
                 **self._context_metadata(now, ctx), online=True, versions={"parentsense_schema": "1"},
-                pi_temperature_c=None, outbox_depth=self._depth, locked=ctx.assignment_id is not None,
+                pi_temperature_c=None, outbox_depth=0, locked=ctx.assignment_id is not None,
                 chair_link=link,
             ))
             self._last["health"] = now
@@ -165,8 +165,8 @@ class Publishers:
         if self._allow("chair", ctx):
             self._emit_chair(now, ctx, 1, imu_ok, duration_ms=duration_ms, gyro_rms=gyro_rms, accel_dyn=accel_dyn)
 
-    def on_transition(self, t: Transition, *, source: Source | None = None) -> None:
-        self._queue.put(_TransitionPublication(t, source if source is not None else self._source))
+    def on_transition(self, t: Transition, *, source: Source | None = None, ordinal: int | None = None) -> None:
+        self._queue.put(_TransitionPublication(t, source if source is not None else self._source, ordinal))
 
     def on_verdict(self, v: Verdict, ctx: PublishContext) -> None:
         if self._allow("activity", ctx):
@@ -185,7 +185,6 @@ class Publishers:
                 try:
                     self._pending = self._queue.get_nowait()
                 except Empty:
-                    self._depth = self._outbox.depth()
                     return
             publication = self._pending
             if isinstance(publication, _TransitionPublication):
@@ -199,8 +198,14 @@ class Publishers:
                     at=t.at, state=t.to_state, summary=summary,
                     totals=summary.totals if summary else None, handin_id=summary.handin_id if summary else None,
                 )
-                self._outbox.enqueue(device_topic(self._thing_id, "assignment"), message, qos=1)
+                topic = device_topic(self._thing_id, "assignment")
+                if publication.ordinal is None:
+                    self._outbox.enqueue(topic, message, qos=1)
+                else:
+                    self._outbox.enqueue_transition(topic, message, publication.ordinal)
             else:
                 topic, message, qos = publication
+                if isinstance(message, HealthMessage):
+                    message = message.model_copy(update={"outbox_depth": self._outbox.depth()})
                 self._outbox.enqueue(device_topic(self._thing_id, topic), message, qos=qos)
             self._pending = None

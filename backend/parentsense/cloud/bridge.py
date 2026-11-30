@@ -121,9 +121,13 @@ class CloudBridge:
     def _serve(self, client: MqttClient) -> None:
         subscriptions: set[str] = set()
         inflight: dict[int, mqtt.MQTTMessageInfo] = {}
+        direct_info: mqtt.MQTTMessageInfo | None = None
         announced = False
         while not self._stop.is_set():
             result = client.loop(timeout=0.1)
+            if direct_info is not None and direct_info.is_published():
+                self._direct_pending = None
+                direct_info = None
             acked = [row_id for row_id, info in inflight.items() if info.is_published()]
             if acked:
                 self._outbox.ack(acked)
@@ -143,24 +147,20 @@ class CloudBridge:
             for handler in handlers:
                 handler()
             announced = True
-            if not self._send_direct(client):
-                return
+            if direct_info is None:
+                if self._direct_pending is None:
+                    try:
+                        self._direct_pending = self._direct.get_nowait()
+                    except Empty:
+                        pass
+                if self._direct_pending is not None:
+                    topic, payload, qos = self._direct_pending
+                    direct_info = client.publish(topic, payload, qos=qos)
+                    if direct_info.rc != mqtt.MQTT_ERR_SUCCESS:
+                        return
             if not inflight:
                 for row in self._outbox.peek(_BATCH_SIZE):
                     info = client.publish(row.topic, row.payload_json, qos=row.qos)
                     if info.rc != mqtt.MQTT_ERR_SUCCESS:
                         return
                     inflight[row.id] = info
-
-    def _send_direct(self, client: MqttClient) -> bool:
-        for _ in range(_BATCH_SIZE):
-            if self._direct_pending is None:
-                try:
-                    self._direct_pending = self._direct.get_nowait()
-                except Empty:
-                    break
-            topic, payload, qos = self._direct_pending
-            if client.publish(topic, payload, qos=qos).rc != mqtt.MQTT_ERR_SUCCESS:
-                return False
-            self._direct_pending = None
-        return True

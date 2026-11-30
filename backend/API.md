@@ -476,7 +476,8 @@ the lock and the `ps_*` SQLite tables do not exist, and the engine routes behave
 | GET | `/api/assignments` | `AssignmentView[]`: the assignment plus `ledger` totals and, while ACTIVE/PAUSED, `current` |
 | POST | `/api/assignments/{id}/seen` `/start` `/pause` `/resume` `/finish` | The updated `AssignmentView`. 404 unknown id; 409 not allowed from the current state (a second start, `finish` on homework, another assignment running) |
 | GET | `/api/assignments/{id}/ledger` | `LedgerView`: totals, runs, provisional seconds |
-| GET | `/api/family-rules`, `/api/guardian-view`, `/api/pairing` | Rules and pairing are empty until the cloud pairing work package lands |
+| GET | `/api/family-rules`, `/api/guardian-view` | Applied family rules and the desk's sharing policy |
+| GET | `/api/pairing` | With the cloud bridge enabled and a PIN set, an unpaired desk returns an eight-character code valid for 10 minutes. Repeat calls reuse it. Send `X-ParentSense-New-Code: true` to rotate it. The settings Shadow receives the SHA-256 hash of the displayed code and its expiry. After the Shadow applies both IDs, the response returns `paired: true` and no code. |
 | POST | `/api/admin/pin` | `{ "pin": "123456" }`; 204, or 409 when a PIN is already set; 423 during an assignment (no violation) |
 | POST | `/api/admin/unlock` | 200 sets the `ps_admin` cookie (HttpOnly, SameSite=Strict, Path=/api, 10 minutes, no `Secure`: the Pi serves plain http on the LAN). 401 wrong PIN; 409 `No PIN set` (not a wrong try, not rate limited); 429 after 5 wrong PINs in 10 minutes; 423 during an assignment (no violation). Outcomes are logged at info, never the PIN |
 
@@ -497,12 +498,18 @@ strictly after the newest second a recovered ledger holds, so a restart with the
 checkpoint adds no offline run, flags the attempt as clock-unsynced, and never makes ledger time run
 backwards. A clean shutdown checkpoints the running ledger.
 
+The paired response currently has null display names. WP06/WP08 own the later additive `SettingsDesired` change for optional `household_name` and `student_name`.
+
 | Variable | Meaning | Default |
 | --- | --- | --- |
 | `PARENTSENSE_ENABLED` | Mount the API, the lock and the assignment store | `false` |
 | `PARENTSENSE_DEV` | Development build: demo (simulator) mode may run an assignment; otherwise starting one switches the desk to hardware mode | `false` |
 | `PARENTSENSE_ASSIGNMENTS_FIXTURE` | JSON file of `Assignment` objects loaded at start, relative to the working directory | unset |
 | `PARENTSENSE_ASSUME_CLOCK_SYNCED` | Treat the clock as synced (laptops, tests); otherwise `/run/systemd/timesync/synchronized` (systemd-timesyncd, Raspberry Pi OS) decides, and only where `/run/systemd/timesync` does not exist, `timedatectl` (answers cached 30 s) | `false` |
+| `PARENTSENSE_CLOUD_ENABLED` | Start the MQTT/TLS bridge and outbox when ParentSense is enabled | `false` |
+| `PARENTSENSE_THING_NAME` | IoT Thing name | unset |
+| `PARENTSENSE_IOT_ENDPOINT` | AWS IoT data endpoint hostname for MQTT over TLS on port 8883 | unset |
+| `PARENTSENSE_CERT_DIR` | Directory containing `certificate.pem.crt`, `private.pem.key` and `AmazonRootCA1.pem` | `/etc/parentsense` |
 
 Official API references used for implementation:
 [FastAPI lifespan](https://fastapi.tiangolo.com/advanced/events/),

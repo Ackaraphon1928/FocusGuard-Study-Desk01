@@ -45,6 +45,9 @@ class Outbox:
                     id INTEGER PRIMARY KEY CHECK (id = 1), dropped INTEGER NOT NULL
                 );
                 INSERT OR IGNORE INTO ps_outbox_stats VALUES (1, 0);
+                CREATE TABLE IF NOT EXISTS ps_outbox_transition_cursor (
+                    assignment_id TEXT PRIMARY KEY, ordinal INTEGER NOT NULL
+                );
             """)
 
     def close(self) -> None:
@@ -57,8 +60,31 @@ class Outbox:
     def enqueue_ack(self, topic: str, ack: CommandAck) -> None:
         self._enqueue_json(topic, ack.model_dump_json(), ack.at, 1)
 
-    def _enqueue_json(self, topic: str, payload: str, at: datetime, qos: Qos) -> None:
+    def transition_cursor(self, assignment_id: str) -> int:
+        with self._lock:
+            row = self._db.execute(
+                "SELECT ordinal FROM ps_outbox_transition_cursor WHERE assignment_id = ?", (assignment_id,),
+            ).fetchone()
+            return 0 if row is None else cast(int, row[0])
+
+    def enqueue_transition(self, topic: str, message: Envelope, ordinal: int) -> None:
+        assert message.assignment_id is not None
+        self._enqueue_json(topic, message.model_dump_json(), message.ts, 1, (message.assignment_id, ordinal))
+
+    def _enqueue_json(
+        self, topic: str, payload: str, at: datetime, qos: Qos,
+        transition: tuple[str, int] | None = None,
+    ) -> None:
         with self._lock, self._db:
+            if transition is not None:
+                cursor = self._db.execute(
+                    "INSERT INTO ps_outbox_transition_cursor VALUES (?, ?) "
+                    "ON CONFLICT(assignment_id) DO UPDATE SET ordinal = excluded.ordinal "
+                    "WHERE excluded.ordinal > ps_outbox_transition_cursor.ordinal",
+                    transition,
+                )
+                if cursor.rowcount == 0:
+                    return
             self._db.execute(
                 "INSERT INTO ps_outbox(topic, payload_json, qos, enqueued_at) VALUES (?, ?, ?, ?)",
                 (topic, payload, qos, at.astimezone(UTC).isoformat()),

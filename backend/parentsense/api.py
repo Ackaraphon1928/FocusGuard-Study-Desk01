@@ -157,8 +157,10 @@ def build_router() -> APIRouter:
         return _required(request).guardian_view()
 
     @router.get("/api/pairing", response_model=PairingView, operation_id="getPairing")
-    async def get_pairing(request: Request):
-        return _required(request).pairing_view()
+    async def get_pairing(request: Request, response: Response):
+        response.headers["Cache-Control"] = "no-store"
+        rotate = request.headers.get("X-ParentSense-New-Code") == "true"
+        return _required(request).pairing_view(rotate=rotate)
 
     @router.post("/api/admin/pin", status_code=204, response_class=Response, operation_id="setPin")
     async def set_pin(body: PinRequest, request: Request):

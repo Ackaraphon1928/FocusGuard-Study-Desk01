@@ -309,6 +309,8 @@ def create_app(db_path: str | Path | None = None, mode: str | None = None, backg
         runtime.engine.step(time.time())
         task = asyncio.create_task(runtime.loop()) if background else None
         try:
+            if runtime.parentsense is not None:
+                runtime.parentsense.start_cloud()
             if os.getenv("VISION_AUTOSTART", "false").lower() == "true":
                 if runtime.engine.mode != "hardware":
                     log.warning("VISION_AUTOSTART ignored in demo mode; start the camera explicitly from the dashboard")
@@ -333,7 +335,7 @@ def create_app(db_path: str | Path | None = None, mode: str | None = None, backg
             await runtime.process_events()
             runtime.influx.stop()
             if runtime.parentsense is not None:
-                runtime.parentsense.close()
+                await asyncio.to_thread(runtime.parentsense.close)
             runtime.store.close()
 
     application = FastAPI(title="FocusGuard", version="1.0.0", description="Local-first smart desk prototype. Engineering condition score; no mental-focus inference.", lifespan=lifespan, generate_unique_id_function=lambda route: route.name)
