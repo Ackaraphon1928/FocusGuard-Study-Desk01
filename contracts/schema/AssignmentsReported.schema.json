@@ -33,6 +33,7 @@
       "type": "object"
     },
     "version": {
+      "minimum": 0,
       "title": "Version",
       "type": "integer"
     }

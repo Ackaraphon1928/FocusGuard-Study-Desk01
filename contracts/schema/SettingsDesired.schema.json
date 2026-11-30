@@ -105,6 +105,7 @@
       "title": "Comfort Proposal"
     },
     "config_version": {
+      "minimum": 0,
       "title": "Config Version",
       "type": "integer"
     },

@@ -54,8 +54,9 @@ class Envelope(BaseModel):
     @field_validator("event_id")
     @classmethod
     def _uuid4(cls, value: str) -> str:
-        if uuid.UUID(value).version != 4:
-            raise ValueError("event_id must be a UUID4")
+        parsed = uuid.UUID(value)
+        if parsed.version != 4 or str(parsed) != value:
+            raise ValueError("event_id must be a lower-case hyphenated UUID4")
         return value
 
     @model_validator(mode="after")

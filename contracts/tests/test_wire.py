@@ -3,7 +3,7 @@ import unittest
 import uuid
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 from pydantic import ValidationError
 
@@ -34,7 +34,7 @@ from parentsense_contracts.shadow import (
     AssignmentsDesired,
     AssignmentsReported,
     Decision,
-    PairingReport,
+    ReportedPairing,
     SettingsDesired,
     SettingsReported,
     assignments_shadow_fits,
@@ -60,6 +60,16 @@ def envelope_fields(**overrides: Any) -> dict[str, Any]:
     }
     fields.update(overrides)
     return fields
+
+
+def strip_nones(value: Any) -> Any:
+    """Recursively drop ``None`` values, as AWS IoT Shadows drop nulls."""
+    if isinstance(value, dict):
+        d = cast("dict[str, Any]", value)
+        return {k: strip_nones(v) for k, v in d.items() if v is not None}
+    if isinstance(value, list):
+        return [strip_nones(v) for v in cast("list[Any]", value)]
+    return value
 
 
 def merged(fields: dict[str, Any], **overrides: Any) -> dict[str, Any]:
@@ -124,6 +134,18 @@ class EnvelopeTests(unittest.TestCase):
         for bad in ("not-a-uuid", "", str(uuid.uuid1()), "x" * 36):
             with self.subTest(bad=bad), self.assertRaises(ValidationError):
                 Envelope(**envelope_fields(event_id=bad))
+
+    def test_event_id_must_be_canonical(self) -> None:
+        canonical = str(uuid.uuid4())
+        bad = (
+            canonical.upper(),
+            canonical.replace("-", ""),
+            "{" + canonical + "}",
+            "urn:uuid:" + canonical,
+        )
+        for value in bad:
+            with self.subTest(value=value), self.assertRaises(ValidationError):
+                Envelope(**envelope_fields(event_id=value))
 
     def test_defaults_and_schema_version(self) -> None:
         e = Envelope(**envelope_fields())
@@ -269,6 +291,21 @@ class ShadowTests(unittest.TestCase):
         reported = load("settings_shadow.json")["reported"]
         reported["future_field"] = 1
         SettingsReported.model_validate_json(json.dumps(reported))
+        nested = load("settings_shadow.json")["reported"]
+        nested["family"]["future_rule"] = 1
+        nested["family"]["evidence_photos"]["future_kind"] = True
+        nested["pairing"] = {
+            "code_hash": "abc",
+            "expires_at": "2026-12-01T10:00:00Z",
+            "future_field": 1,
+        }
+        parsed = SettingsReported.model_validate_json(json.dumps(nested))
+        assert parsed.pairing is not None
+        self.assertEqual(parsed.pairing.code_hash, "abc")
+        desired_family = load("settings_shadow.json")["desired"]
+        desired_family["family"]["future_rule"] = 1
+        with self.assertRaises(ValidationError):
+            SettingsDesired.model_validate_json(json.dumps(desired_family))
         desired = load("settings_shadow.json")["desired"]
         desired["future_field"] = 1
         with self.assertRaises(ValidationError):
@@ -281,13 +318,64 @@ class ShadowTests(unittest.TestCase):
         with self.assertRaises(ValidationError):
             AssignmentsDesired.model_validate_json(json.dumps(a_desired))
 
+    def test_null_stripped_documents_parse(self) -> None:
+        settings = strip_nones(load("settings_shadow.json")["desired"])
+        SettingsDesired.model_validate_json(json.dumps(settings))
+        doc = load("assignments_shadow.json")["desired"]
+        doc["items"].append(
+            {
+                "id": "a-0143",
+                "kind": "study_block",
+                "title": "Revise",
+                "subject": "math",
+                "work_type": "paper",
+                "start_after": "2026-12-01T13:00:00Z",
+                "due_by": "2026-12-01T14:00:00Z",
+                "expected_minutes": 45,
+                "handin_methods": [],
+                "handin_default": None,
+                "allow_late": False,
+            }
+        )
+        doc["decisions"]["a-0141"] = {"action": "ACCEPT", "due_by": None, "note": None}
+        stripped = strip_nones(doc)
+        self.assertNotIn("handin_default", stripped["items"][1])
+        self.assertNotIn("due_by", stripped["decisions"]["a-0141"])
+        parsed = AssignmentsDesired.model_validate_json(json.dumps(stripped))
+        self.assertIsNone(parsed.items[1].handin_default)
+        self.assertEqual(parsed.decisions["a-0141"], Decision(action="ACCEPT"))
+
+    def test_empty_containers_may_be_dropped(self) -> None:
+        doc = AssignmentsDesired.model_validate_json('{"version": 1, "items": []}')
+        self.assertEqual(doc.decisions, {})
+        self.assertEqual(doc.cancelled, ())
+
+    def test_decision_parses_with_only_action(self) -> None:
+        d = Decision.model_validate_json('{"action":"ACCEPT"}')
+        self.assertIsNone(d.due_by)
+        self.assertIsNone(d.note)
+        with self.assertRaises(ValidationError):
+            Decision.model_validate_json('{"action":"REDO"}')
+
+    def test_versions_are_not_negative(self) -> None:
+        with self.assertRaises(ValidationError):
+            SettingsDesired(config_version=-1)
+        with self.assertRaises(ValidationError):
+            SettingsReported(config_version=-1)
+        with self.assertRaises(ValidationError):
+            make_doc((), version=-1)
+        with self.assertRaises(ValidationError):
+            AssignmentsReported(version=-1, states={}, seen={})
+        SettingsDesired(config_version=0)
+        make_doc((), version=0)
+
     def test_settings_defaults(self) -> None:
         d = SettingsDesired(config_version=1)
         self.assertIsNone(d.family)
         self.assertIsNone(d.comfort_proposal)
         r = SettingsReported(config_version=1)
         self.assertEqual(r.self_sharing, {})
-        pairing = PairingReport(code_hash="abc", expires_at=T0)
+        pairing = ReportedPairing(code_hash="abc", expires_at=T0)
         self.assertEqual(SettingsReported(config_version=1, pairing=pairing).pairing, pairing)
 
     def test_shadow_budget(self) -> None:

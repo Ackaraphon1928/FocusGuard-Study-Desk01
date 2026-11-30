@@ -13,7 +13,7 @@ from parentsense_contracts.assignment import (
     WorkType,
     _check_schedule_and_handin,  # pyright: ignore[reportPrivateUsage]
 )
-from parentsense_contracts.family import FamilyRules
+from parentsense_contracts.family import EvidencePhotoRules, FamilyRules
 
 MAX_SHADOW_ITEMS = 20
 MAX_SHADOW_BYTES = 7000  # margin under the 8 KB Shadow limit
@@ -26,10 +26,32 @@ class PairingReport(BaseModel):
     expires_at: AwareDatetime
 
 
+class ReportedPairing(PairingReport):
+    """``PairingReport`` for the reported side: ignores fields a newer device adds."""
+
+    model_config = ConfigDict(frozen=True, strict=True, extra="ignore")
+
+
+class ReportedEvidencePhotoRules(EvidencePhotoRules):
+    model_config = ConfigDict(frozen=True, strict=True, extra="ignore")
+
+
+class ReportedFamilyRules(FamilyRules):
+    """``FamilyRules`` for the reported side: ignores rules a newer device adds."""
+
+    model_config = ConfigDict(frozen=True, strict=True, extra="ignore")
+
+    evidence_photos: ReportedEvidencePhotoRules = (  # pyright: ignore[reportIncompatibleVariableOverride]
+        ReportedEvidencePhotoRules()
+    )
+
+
+# AWS IoT Shadows delete null attributes (and may drop empty containers), so a stored
+# ``desired`` document never contains them: every nullable field there defaults to None.
 class SettingsDesired(BaseModel):
     model_config = ConfigDict(frozen=True, strict=True, extra="forbid")
 
-    config_version: int
+    config_version: int = Field(ge=0)
     household_id: str | None = None
     student_id: str | None = None
     family: FamilyRules | None = None
@@ -39,12 +61,12 @@ class SettingsDesired(BaseModel):
 class SettingsReported(BaseModel):
     model_config = ConfigDict(frozen=True, strict=True, extra="ignore")
 
-    config_version: int
-    family: FamilyRules | None = None
+    config_version: int = Field(ge=0)
+    family: ReportedFamilyRules | None = None
     comfort_proposal: dict[str, object] | None = None
     self_sharing: dict[str, bool] = Field(default_factory=dict[str, bool])
     sharing_paused: bool = False
-    pairing: PairingReport | None = None
+    pairing: ReportedPairing | None = None
     paired: bool = False
 
 
@@ -62,7 +84,7 @@ class AssignmentItem(BaseModel):
     due_by: AwareDatetime
     expected_minutes: int = Field(ge=5, le=240)
     handin_methods: tuple[HandinMethod, ...]
-    handin_default: HandinMethod | None
+    handin_default: HandinMethod | None = None
     allow_late: bool
 
     @model_validator(mode="after")
@@ -81,8 +103,8 @@ class Decision(BaseModel):
     model_config = ConfigDict(frozen=True, strict=True, extra="forbid")
 
     action: Literal["ACCEPT", "REDO"]
-    due_by: AwareDatetime | None
-    note: str | None = Field(max_length=140)
+    due_by: AwareDatetime | None = None
+    note: str | None = Field(default=None, max_length=140)
 
     @model_validator(mode="after")
     def _check_due_by(self) -> Self:
@@ -96,16 +118,16 @@ class Decision(BaseModel):
 class AssignmentsDesired(BaseModel):
     model_config = ConfigDict(frozen=True, strict=True, extra="forbid")
 
-    version: int
+    version: int = Field(ge=0)
     items: tuple[AssignmentItem, ...]
-    decisions: dict[str, Decision]
-    cancelled: tuple[str, ...]
+    decisions: dict[str, Decision] = Field(default_factory=dict[str, Decision])
+    cancelled: tuple[str, ...] = ()
 
 
 class AssignmentsReported(BaseModel):
     model_config = ConfigDict(frozen=True, strict=True, extra="ignore")
 
-    version: int
+    version: int = Field(ge=0)
     states: dict[str, AssignmentState]
     seen: dict[str, AwareDatetime]
 

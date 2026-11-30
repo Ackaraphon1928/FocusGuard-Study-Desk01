@@ -27,7 +27,8 @@
             {
               "type": "null"
             }
-          ]
+          ],
+          "default": null
         },
         "handin_methods": {
           "items": {
@@ -74,7 +75,6 @@
         "due_by",
         "expected_minutes",
         "handin_methods",
-        "handin_default",
         "allow_late"
       ],
       "title": "AssignmentItem",
@@ -109,6 +109,7 @@
               "type": "null"
             }
           ],
+          "default": null,
           "title": "Due By"
         },
         "note": {
@@ -121,13 +122,12 @@
               "type": "null"
             }
           ],
+          "default": null,
           "title": "Note"
         }
       },
       "required": [
-        "action",
-        "due_by",
-        "note"
+        "action"
       ],
       "title": "Decision",
       "type": "object"
@@ -154,6 +154,7 @@
   "additionalProperties": false,
   "properties": {
     "cancelled": {
+      "default": [],
       "items": {
         "type": "string"
       },
@@ -175,15 +176,14 @@
       "type": "array"
     },
     "version": {
+      "minimum": 0,
       "title": "Version",
       "type": "integer"
     }
   },
   "required": [
     "version",
-    "items",
-    "decisions",
-    "cancelled"
+    "items"
   ],
   "title": "AssignmentsDesired",
   "type": "object"

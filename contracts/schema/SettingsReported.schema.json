@@ -9,8 +9,15 @@
       "title": "AgeProfile",
       "type": "string"
     },
-    "EvidencePhotoRules": {
-      "additionalProperties": false,
+    "ReportPersona": {
+      "enum": [
+        "supportive",
+        "asian_parent"
+      ],
+      "title": "ReportPersona",
+      "type": "string"
+    },
+    "ReportedEvidencePhotoRules": {
       "properties": {
         "off_task": {
           "default": false,
@@ -23,11 +30,11 @@
           "type": "boolean"
         }
       },
-      "title": "EvidencePhotoRules",
+      "title": "ReportedEvidencePhotoRules",
       "type": "object"
     },
-    "FamilyRules": {
-      "additionalProperties": false,
+    "ReportedFamilyRules": {
+      "description": "``FamilyRules`` for the reported side: ignores rules a newer device adds.",
       "properties": {
         "age_profile": {
           "$ref": "#/$defs/AgeProfile"
@@ -49,7 +56,7 @@
           "type": "boolean"
         },
         "evidence_photos": {
-          "$ref": "#/$defs/EvidencePhotoRules",
+          "$ref": "#/$defs/ReportedEvidencePhotoRules",
           "default": {
             "off_task": false,
             "posture": false
@@ -68,11 +75,11 @@
         "enforcement_buzzer",
         "age_profile"
       ],
-      "title": "FamilyRules",
+      "title": "ReportedFamilyRules",
       "type": "object"
     },
-    "PairingReport": {
-      "additionalProperties": false,
+    "ReportedPairing": {
+      "description": "``PairingReport`` for the reported side: ignores fields a newer device adds.",
       "properties": {
         "code_hash": {
           "title": "Code Hash",
@@ -88,16 +95,8 @@
         "code_hash",
         "expires_at"
       ],
-      "title": "PairingReport",
+      "title": "ReportedPairing",
       "type": "object"
-    },
-    "ReportPersona": {
-      "enum": [
-        "supportive",
-        "asian_parent"
-      ],
-      "title": "ReportPersona",
-      "type": "string"
     },
     "SpotChecks": {
       "enum": [
@@ -124,13 +123,14 @@
       "title": "Comfort Proposal"
     },
     "config_version": {
+      "minimum": 0,
       "title": "Config Version",
       "type": "integer"
     },
     "family": {
       "anyOf": [
         {
-          "$ref": "#/$defs/FamilyRules"
+          "$ref": "#/$defs/ReportedFamilyRules"
         },
         {
           "type": "null"
@@ -146,7 +146,7 @@
     "pairing": {
       "anyOf": [
         {
-          "$ref": "#/$defs/PairingReport"
+          "$ref": "#/$defs/ReportedPairing"
         },
         {
           "type": "null"
