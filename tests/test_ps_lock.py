@@ -9,6 +9,7 @@ from backend.parentsense.lifecycle import AssignmentManager
 from backend.parentsense.lock import COMFORT_FIELDS, Locked, WindowLock
 from backend.parentsense.store import AssignmentStore
 from parentsense_contracts.assignment import AssignmentState
+from parentsense_contracts.ledger import UnverifiedReason
 from tests.test_ps_lifecycle import DUE, T0, homework, make
 
 S = AssignmentState
@@ -29,6 +30,14 @@ class LockCase(unittest.TestCase):
         got = self.store.get(assignment_id)
         assert got is not None
         return got.state
+
+    def assert_counted_only(self, assignment_id: str) -> None:
+        """A HANDIN_PENDING violation is counted in the ledger but classifies no second."""
+        ledger = self.manager.ledger(assignment_id)
+        assert ledger is not None
+        self.assertEqual(ledger.lock_violations, 1)
+        self.assertEqual(ledger.snapshot().unconsumed_violations, ())
+        self.assertNotIn(UnverifiedReason.lock_violation, {r.reason for r in ledger.runs()})
 
 
 class Locking(LockCase):
@@ -78,6 +87,33 @@ class Locking(LockCase):
         self.manager.begin_handin("a1", T0 + timedelta(minutes=3))
         with self.assertRaises(Locked):
             self.lock.check("POST /api/mode", self.now)
+        self.assert_counted_only("a1")
+
+    def test_violation_during_handin_pending_reaches_the_submitted_summary(self) -> None:
+        self.store.upsert(homework())
+        self.manager.start("a1", T0)
+        self.manager.begin_handin("a1", T0 + timedelta(minutes=3))
+        with self.assertRaises(Locked):
+            self.lock.check("POST /api/mode", self.now)
+        with self.assertRaises(Locked):
+            self.lock.check("POST /api/mode", self.now + timedelta(seconds=1))
+        t = self.manager.handin_recorded("a1", T0 + timedelta(minutes=6))
+        self.assertEqual(t.state, S.SUBMITTED)
+        closing = self.store.transitions("a1")[-1]
+        self.assertEqual(closing.to_state, S.SUBMITTED)
+        assert closing.summary is not None
+        self.assertEqual(closing.summary.lock_violations, 2)
+
+    def test_handin_pending_violation_survives_a_restart(self) -> None:
+        self.store.upsert(homework())
+        self.manager.start("a1", T0)
+        self.manager.begin_handin("a1", T0 + timedelta(minutes=3))
+        with self.assertRaises(Locked):
+            self.lock.check("POST /api/mode", self.now)
+        restarted = AssignmentManager(self.store, FixedClock(True))
+        ledger = restarted.ledger("a1")
+        assert ledger is not None
+        self.assertEqual(ledger.lock_violations, 1)
 
     def test_scheduled_item_does_not_lock(self) -> None:
         self.store.upsert(make(start_after=(DUE - timedelta(minutes=5)).isoformat()))
@@ -120,8 +156,10 @@ class SettingsPatch(LockCase):
         self.store.upsert(homework())
         self.manager.start("a1", T0)
         self.manager.begin_handin("a1", T0 + timedelta(minutes=3))
-        with self.assertRaises(Locked):
+        with self.assertRaises(Locked) as caught:
             self.lock.check_settings_patch({"confidence_min": 0.3}, self.now)
+        self.assertEqual(caught.exception.route, PATCH_ROUTE)
+        self.assert_counted_only("a1")
 
 
 class ComfortList(unittest.TestCase):

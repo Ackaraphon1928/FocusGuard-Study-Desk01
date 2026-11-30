@@ -142,6 +142,10 @@ class EvidenceLedger:
 
     def record_lock_violation(self, at: datetime) -> None:
         self._violations.append(_sec(at))
+        self.count_lock_violation()
+
+    def count_lock_violation(self) -> None:
+        """Count a violation that classifies no second (the ledger is not fed, e.g. in HANDIN_PENDING)."""
         self._violation_count += 1
 
     def record_verdict(self, v: Verdict) -> None:

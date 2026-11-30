@@ -131,13 +131,22 @@ class AssignmentManager:
     # -- ledger inputs ----------------------------------------------------------------------
 
     def record_lock_violation(self, now: datetime, route: str) -> None:
-        """A lock-guarded route was refused while an assignment runs; no-op without one."""
+        """A lock-guarded route was refused while an assignment's window is open; no-op without one.
+
+        While ACTIVE or PAUSED the violation also marks a ledger second. While HANDIN_PENDING the
+        ledger is not fed, so it is only counted (and checkpointed) for the window summary.
+        """
         with self._lock:
-            a = self.active()
+            a = self.locking()
             if a is None:
                 return
             _log.info("lock violation on %s during %s", route, a.assignment_id)
-            self._running_ledger(a, now).record_lock_violation(now)
+            ledger = self._running_ledger(a, now)
+            if a.state in _RUNNING:
+                ledger.record_lock_violation(now)
+            else:
+                ledger.count_lock_violation()
+                self._checkpoint(a.assignment_id, now)
 
     def record_verdict(self, v: Verdict) -> None:
         """An activity verdict for the running assignment; no-op without one."""

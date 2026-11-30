@@ -53,10 +53,14 @@ class Setting(PinCase):
         with sqlite3.connect(self.path) as db:
             rows = db.execute("SELECT key, value FROM ps_kv").fetchall()
         self.assertTrue(rows)
-        for key, value in rows:
-            self.assertNotIn(PIN, f"{key} {value}")
-        raw = self.path.read_bytes()
-        self.assertNotIn(PIN.encode(), raw)
+        # structural, not substring: the random hex salt and hash can contain any digit run
+        self.assertEqual([key for key, _ in rows], ["pin.record"])
+        record = json.loads(rows[0][1])
+        self.assertEqual(set(record), {"salt", "hash", "n", "r", "p", "dklen"})
+        for field in ("salt", "hash"):
+            self.assertIsInstance(record[field], str)
+            self.assertNotEqual(record[field], PIN)
+        self.assertEqual(len(bytes.fromhex(record["salt"])), 16)
 
     def test_scrypt_params_are_stored_with_the_hash(self) -> None:
         self.pins.set_pin(PIN)
@@ -140,9 +144,11 @@ class Verifying(PinCase):
             rows = db.execute("SELECT key, value FROM ps_kv").fetchall()
         failure_rows = [v for k, v in rows if "fail" in k]
         self.assertEqual(len(failure_rows), 1)
-        self.assertEqual(len(json.loads(failure_rows[0])), 1)
-        for _, value in rows:
-            self.assertNotIn("99999", value)
+        stored = json.loads(failure_rows[0])
+        self.assertEqual(len(stored), 1)
+        # only a timestamp is kept: no guess, not even a fragment of one
+        self.assertEqual(datetime.fromisoformat(stored[0]), T0 + timedelta(minutes=11))
+        self.assertEqual(len(failure_rows[0]), len(json.dumps(stored)))
 
     def test_new_pinstore_verifies_the_stored_hash(self) -> None:
         self.assertTrue(PinStore(self.store).verify(PIN, T0))
