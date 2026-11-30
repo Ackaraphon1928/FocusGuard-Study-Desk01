@@ -1,5 +1,6 @@
 from fastapi import FastAPI, HTTPException, Response
 
+from parentsense_cloud.device import routes_handin
 from parentsense_cloud.device.views import (
     CreateEvidenceRequest,
     CreateEvidenceResponse,
@@ -25,11 +26,11 @@ def create_device_app() -> FastAPI:
 
     @app.post(f"{base}/handins", operation_id="createHandin")
     def create_handin(thingId: str, body: CreateHandinRequest) -> CreateHandinResponse:
-        raise HTTPException(501)
+        return routes_handin.create_handin(thingId, body)
 
     @app.post(f"{base}/handins/{{handin_id}}/submit", operation_id="submitHandin", status_code=202)
     def submit_handin(thingId: str, handin_id: str) -> SubmitHandinResponse:
-        raise HTTPException(501)
+        return routes_handin.submit_handin(thingId, handin_id)
 
     @app.post(
         f"{base}/evidence", operation_id="createEvidence",
