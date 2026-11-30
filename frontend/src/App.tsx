@@ -8,6 +8,7 @@ import { ReminderHost } from './components/ReminderHost';
 
 const HomePage = lazy(() => import('./pages/HomePage').then(module => ({ default: module.HomePage })));
 const AssignmentPage = lazy(() => import('./pages/AssignmentPage').then(module => ({ default: module.AssignmentPage })));
+const GuardianViewPage = lazy(() => import('./pages/GuardianViewPage').then(module => ({ default: module.GuardianViewPage })));
 const MyDeskPage = lazy(() => import('./pages/MyDeskPage').then(module => ({ default: module.MyDeskPage })));
 const HistoryPage = lazy(() => import('./pages/HistoryPage').then(module => ({ default: module.HistoryPage })));
 const SessionSummaryPage = lazy(() => import('./pages/SessionSummaryPage').then(module => ({ default: module.SessionSummaryPage })));
@@ -24,6 +25,7 @@ const navigation: Array<{ path: string; label: string; icon: LucideIcon }> = [
 ];
 
 function pageTitle(pathname: string): string {
+  if (pathname === '/guardian-view') return 'What my guardian sees';
   if (pathname.startsWith('/assignments/')) return 'Assignment';
   if (pathname.startsWith('/history/')) return 'Session';
   if (pathname.startsWith('/settings/admin')) return 'Admin';
@@ -91,6 +93,7 @@ export function App() {
           <Routes>
             <Route path="/home" element={<HomePage />} />
             <Route path="/assignments/:id" element={<AssignmentPage />} />
+            <Route path="/guardian-view" element={<GuardianViewPage />} />
             <Route path="/desk" element={<MyDeskPage />} />
             <Route path="/history" element={<HistoryPage />} />
             <Route path="/history/:id" element={<SessionSummaryPage />} />

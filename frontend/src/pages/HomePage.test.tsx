@@ -63,6 +63,7 @@ describe('Home', () => {
     expect(screen.getByRole('button', { name: 'Start' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /My desk/ })).toHaveAttribute('href', '/desk');
     expect(screen.getByRole('link', { name: /My history/ })).toHaveAttribute('href', '/history');
+    expect(screen.getByRole('link', { name: /What my guardian sees/ })).toHaveAttribute('href', '/guardian-view');
   });
 
   it('says what the session is doing and opens My desk instead of offering Start', async () => {

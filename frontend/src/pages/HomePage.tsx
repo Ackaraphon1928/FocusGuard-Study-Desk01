@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import { History, Play, Sofa } from 'lucide-react';
+import { Eye, History, Play, Sofa } from 'lucide-react';
 import { elapsedSecondsFromTotals, formatTimer, kindLabel } from '../lib/assignments';
 import { useAssignments, useDesk } from '../lib/queries';
 import { breakLine, liveSession, sessionHeadline, useDeskControl } from '../lib/desk';
@@ -60,6 +60,7 @@ export function HomePage() {
     <div className="flex flex-wrap gap-3">
       <Link to="/desk" className={buttonClasses({ variant: 'secondary' })}><Sofa aria-hidden />My desk</Link>
       <Link to="/history" className={buttonClasses({ variant: 'secondary' })}><History aria-hidden />My history</Link>
+      <Link to="/guardian-view" className={buttonClasses({ variant: 'secondary' })}><Eye aria-hidden />What my guardian sees</Link>
     </div>
   </div>;
 }
