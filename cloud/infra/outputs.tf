@@ -52,3 +52,8 @@ output "device_api_url" {
   description = "Base URL of the Device IAM-authenticated HTTP API."
   value       = aws_apigatewayv2_api.device.api_endpoint
 }
+
+output "portal_url" {
+  description = "HTTPS CloudFront URL hosting the static Guardian Portal."
+  value       = "https://${aws_cloudfront_distribution.portal.domain_name}"
+}

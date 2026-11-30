@@ -19,7 +19,15 @@ mock_resource "aws_lambda_function" {
 
 mock_resource "aws_s3_bucket" {
   defaults = {
-    arn = "arn:aws:s3:::ps-dev-media-123456789012"
+    arn                         = "arn:aws:s3:::ps-dev-media-123456789012"
+    bucket_regional_domain_name = "ps-dev-portal-123456789012.s3.ap-southeast-1.amazonaws.com"
+  }
+}
+
+mock_resource "aws_cloudfront_distribution" {
+  defaults = {
+    arn         = "arn:aws:cloudfront::123456789012:distribution/E1234567890ABC"
+    domain_name = "d111111abcdef8.cloudfront.net"
   }
 }
 

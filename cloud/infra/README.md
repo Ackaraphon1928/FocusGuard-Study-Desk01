@@ -77,8 +77,15 @@ Optional overrides:
 - `-var="portal_origin=https://<your-cloudfront-domain>"` (set after the first apply so CORS allows your Portal URL)
 
 After applying:
-1. Check your email (`alert_email`) and confirm any AWS Budgets notification if prompted.
-2. Download the AWS IoT Root CA and copy each desk's certificate bundle onto the Pi (`/etc/parentsense/`):
+1. Lock CORS on the Portal API and Media bucket to your new CloudFront URL:
+
+```sh
+PORTAL_URL=$(terraform output -raw portal_url)
+terraform apply -var="alert_email=you@example.com" -var="portal_origin=${PORTAL_URL}"
+```
+
+2. Check your email (`alert_email`) and confirm any AWS Budgets notification if prompted.
+3. Download the AWS IoT Root CA and copy each desk's certificate bundle onto the Pi (`/etc/parentsense/`):
 
 ```sh
 curl -fsSL https://www.amazontrust.com/repository/AmazonRootCA1.pem -o out/desk001/AmazonRootCA1.pem
@@ -86,11 +93,14 @@ curl -fsSL https://www.amazontrust.com/repository/AmazonRootCA1.pem -o out/desk0
 # and set AWS_REGION=ap-southeast-1 (plus the terraform outputs) in backend/.env.
 ```
 
-3. View outputs (without secrets):
+4. Verify your first desk exists in IoT Core and view all outputs (without secrets):
 
 ```sh
+aws iot describe-thing --thing-name desk001 --region ap-southeast-1
 terraform output
 ```
+
+Once WP06 is ready to deploy, build the arm64 Lambda archive (`make -C cloud package`) and re-apply with `-var="lambda_zip=../dist/lambda.zip"`.
 
 ## 4. Stopping and starting the InfluxDB EC2 instance (save credits)
 
