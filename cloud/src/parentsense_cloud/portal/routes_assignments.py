@@ -239,4 +239,10 @@ def decide_handin(
         except table.meta.client.exceptions.ConditionalCheckFailedException:
             raise HTTPException(409, "The assignment changed. Reload and try again.") from None
     _publish(assignment.thing_id, tables, shadows, review=(assignment.assignment_id, decision))
+    tables.handins.table.update_item(
+        Key={"pk": handinId},
+        UpdateExpression="SET decision = :decision",
+        ExpressionAttributeValues={":decision": model_item(decision)},
+        ConditionExpression=Attr("pk").exists(),
+    )
     return Response(status_code=204)

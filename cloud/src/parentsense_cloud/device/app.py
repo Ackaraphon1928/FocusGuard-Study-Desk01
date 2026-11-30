@@ -1,6 +1,6 @@
 from fastapi import FastAPI, HTTPException, Response
 
-from parentsense_cloud.device import routes_handin
+from parentsense_cloud.device import routes_evidence, routes_handin
 from parentsense_cloud.device.views import (
     CreateEvidenceRequest,
     CreateEvidenceResponse,
@@ -37,10 +37,10 @@ def create_device_app() -> FastAPI:
         responses={403: {"description": "Forbidden"}},
     )
     def create_evidence(thingId: str, body: CreateEvidenceRequest) -> CreateEvidenceResponse:
-        raise HTTPException(501)
+        return routes_evidence.create_evidence(thingId, body)
 
     @app.post(f"{base}/evidence/{{evidence_id}}/dispute", operation_id="disputeEvidence", status_code=204)
     def dispute_evidence(thingId: str, evidence_id: str, body: DisputeEvidenceRequest) -> Response:
-        raise HTTPException(501)
+        return routes_evidence.dispute_evidence(thingId, evidence_id, body)
 
     return app
