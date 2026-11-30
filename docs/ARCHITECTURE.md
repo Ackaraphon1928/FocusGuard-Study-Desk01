@@ -119,18 +119,18 @@ New modules in the same edge program, so all real-time decisions stay on the des
 | **`cmd` topic** | Human actions with a time-to-live: `nudge`, `capture_now` (Peek), `calibrate_posture`; the desk answers on `cmd/ack` |
 | **IoT Rules → ingest Lambda** | Validates every message (schema, registered desk, inside the assignment's time range), writes it to storage, and republishes live values for the Portal |
 | **DynamoDB** | Households, members, students, desks, assignments, ledgers, hand-ins, evidence metadata, reports, commands, audit |
-| **Time-series DB** | InfluxDB (self-hosted) or Timestream for InfluxDB, for charts |
+| **Time-series DB** | InfluxDB v2 on one small EC2 instance, written by the ingest Lambda over HTTPS, for charts; stopped between demos |
 | **S3** | Hand-in photos/files and evidence photos, 30-day lifecycle; uploaded by the desk with presigned URLs |
 | **vision-check Lambda** | Tier-3 activity checks: desk crop → Bedrock vision model → strict JSON verdict; stores nothing |
 | **hand-in Lambda** | Checks submitted work with Bedrock (matches subject? how complete?) and publishes the result to the desk |
 | **report Lambda** | Writes the narrative in the household's persona (Supportive or Asian Parent Mode, with the fictional cousin) from numbers computed deterministically |
 | **Cognito** | Guardian sign-in, and browser credentials scoped to the household's live topics |
-| **Portal API** | API Gateway + Cognito authorizer; checks household → desk on every call |
+| **Portal API** | One Python FastAPI app on Lambda, behind API Gateway and the Cognito authorizer; checks household → desk on every call. Its OpenAPI document generates the Portal's client |
 | **Hosting, logs** | S3 + CloudFront for the Portal; CloudWatch without payload bodies |
 
 ### 3.6 Guardian Portal (proposed)
 
-A phone-first React app, built from the same `frontend/` codebase as the Console. Home (desk card, today's assignments), Assignments, a live view during an assignment (with Peek and Nudge), reports with the evidence ledger, hand-in and evidence photos, the weekly report with the fictional cousin, Family rules (persona, photos, checks, buzzer) and desk health.
+A phone-first static React app in its own folder, `portal/`, separate from the Console (they share design tokens only), calling the Portal API through a generated client. Home (desk card, today's assignments), Assignments, a live view during an assignment (with Peek and Nudge), reports with the evidence ledger, hand-in and evidence photos, the weekly report with the fictional cousin, Family rules (persona, photos, checks, buzzer) and desk health.
 
 ### 3.7 Personas
 
@@ -232,7 +232,7 @@ Everything keeps working at the desk. Messages wait in the outbox on disk and re
 | Camera frames, pose landmarks, audio | Pi memory only | Never stored (except evidence photos below) |
 | Chair facts | Chair bridge SQLite outbox | Until delivered |
 | Assignments, ledgers, reports *(proposed)* | DynamoDB | Household lifetime |
-| Charts history *(proposed)* | Time-series DB | Retention policy |
+| Charts history *(proposed)* | InfluxDB on EC2 | Retention policy |
 | Hand-ins and evidence photos *(proposed)* | S3 | 30 days |
 | Desk crops for AI checks *(proposed)* | Lambda memory | Never stored |
 

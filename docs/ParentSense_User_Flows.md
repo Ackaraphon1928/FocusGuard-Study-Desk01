@@ -166,7 +166,7 @@ sequenceDiagram
 | Rule | Shown as | Default |
 |---|---|---|
 | `enforcement_buzzer` | "Buzz when phone use or head-down is confirmed twice" | Off for elementary, on for lower secondary (proposal) |
-| `spot_checks` | "Random checks during assignments" | On |
+| `spot_checks` | "Random checks during assignments": Off / Normal / Frequent | Normal (Asian Parent Mode: Frequent) |
 | `ai_images` | "Send a desk-area photo (below the shoulders, never stored) to cloud AI when the desk can't decide" | On; off means those checks become *unverified* |
 | `age_profile` | "Elementary / Lower secondary" | From grade |
 | `report_persona` | "Supportive / Asian Parent Mode", shown first, as two cards; choosing one applies its preset to the rules below (D26) | Supportive |
