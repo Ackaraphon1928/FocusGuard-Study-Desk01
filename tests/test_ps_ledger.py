@@ -1,3 +1,4 @@
+import json
 import unittest
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
@@ -297,6 +298,48 @@ class CaptureOrder(unittest.TestCase):
         self.assertEqual(restored.totals(), ledger.totals())
         self.assertEqual(restored.runs(), ledger.runs())
 
+    def test_restored_ledger_brackets_positively_like_the_original(self) -> None:
+        ledger = fresh()
+        ledger.add_second(at(0), make_input(on_break=True), ACTIVE)  # a close before the span
+        ledger.record_verdict(verdict(ActivityLabel.WRITING, 1))
+        feed(ledger, 1, 59)
+        ledger.add_second(at(60), make_input(posture="UNKNOWN"), ACTIVE)  # a close after it
+        feed(ledger, 61, 10)
+        restored = EvidenceLedger.restore(snapshot_from_json(snapshot_to_json(ledger.snapshot())))
+        for each in (ledger, restored):
+            each.record_verdict(verdict(ActivityLabel.WRITING, 40))  # late, ahead of the close at 60
+        self.assertEqual(ledger.totals().seconds[C.on_task], 39)  # 1..39
+        self.assertEqual(restored.totals(), ledger.totals())
+        self.assertEqual(restored.runs(), ledger.runs())
+        for each in (ledger, restored):
+            each.record_verdict(verdict(ActivityLabel.WRITING, 71))  # the span at 40 is dead
+        self.assertEqual(restored.totals(), ledger.totals())
+        self.assertEqual(ledger.totals().seconds[C.on_task], 39)
+
+    def test_a_long_closing_stretch_is_one_interval(self) -> None:
+        ledger = fresh()
+        feed(ledger, 0, 7200, make_input(posture="UNKNOWN"))
+        snap = ledger.snapshot()
+        self.assertEqual(snap.closing_intervals, ((at(0), at(7199)),))
+        self.assertLess(len(snapshot_to_json(snap)), 2048)
+
+    def test_closing_intervals_merge_and_stay_disjoint(self) -> None:
+        ledger = fresh()
+        for second in (10, 12, 11, 30, 5):
+            ledger.add_second(at(second), make_input(on_break=True), ACTIVE)
+        ledger.add_offline(at(13), 4)  # 13..16 touches 12 and leaves 30 alone
+        got = [(a, b) for a, b in ledger.snapshot().closing_intervals]
+        self.assertEqual(got, [(at(5), at(5)), (at(10), at(16)), (at(30), at(30))])
+
+    def test_old_checkpoints_with_one_entry_per_second_still_load(self) -> None:
+        ledger = fresh()
+        feed(ledger, 0, 3)
+        old = json.loads(snapshot_to_json(ledger.snapshot()))
+        del old["closing_intervals"]
+        old["closing_seconds"] = [at(s).isoformat() for s in (1, 2, 3, 9)]
+        restored = EvidenceLedger.restore(snapshot_from_json(json.dumps(old)))
+        self.assertEqual(restored.snapshot().closing_intervals, ((at(1), at(3)), (at(9), at(9))))
+
     def test_restored_ledger_keeps_a_custom_gap_and_offline_closes(self) -> None:
         ledger = EvidenceLedger("a1", 1, T0, bracket_max_gap_s=30)
         ledger.record_verdict(verdict(ActivityLabel.WRITING, 0))
@@ -320,7 +363,7 @@ class CaptureOrder(unittest.TestCase):
         ledger.record_lock_violation(at(30))
         ledger.record_lock_violation(at(31))
         snap = ledger.snapshot()
-        self.assertEqual(snap.closing_seconds, (at(5),))
+        self.assertEqual(snap.closing_intervals, ((at(5), at(5)),))
         self.assertEqual(snap.unconsumed_violations, (at(30), at(31)))
         self.assertEqual(snapshot_from_json(snapshot_to_json(snap)), snap)
         self.assertEqual(snap.bracket_max_gap_s, 45.5)

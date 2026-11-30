@@ -35,8 +35,9 @@ class LedgerSnapshot:
     clock_unsynced: bool = False
     # Lock violations recorded but not yet matched to a second (each is consumed once).
     unconsumed_violations: tuple[datetime, ...] = ()
-    # Break/paused/offline/NO_PERSON/UNKNOWN seconds that stop a verdict bracket, and the gap limit.
-    closing_seconds: tuple[datetime, ...] = ()
+    # Break/paused/offline/NO_PERSON/UNKNOWN stretches that stop a verdict bracket, as inclusive
+    # (first, last) second intervals, and the gap limit.
+    closing_intervals: tuple[tuple[datetime, datetime], ...] = ()
     bracket_max_gap_s: float = 120.0
 
 
@@ -51,9 +52,18 @@ def snapshot_to_json(s: LedgerSnapshot) -> str:
         "lock_violations": s.lock_violations,
         "clock_unsynced": s.clock_unsynced,
         "unconsumed_violations": [at.isoformat() for at in s.unconsumed_violations],
-        "closing_seconds": [at.isoformat() for at in s.closing_seconds],
+        "closing_intervals": [[a.isoformat(), b.isoformat()] for a, b in s.closing_intervals],
         "bracket_max_gap_s": s.bracket_max_gap_s,
     })
+
+
+def _closing_intervals(raw: Mapping[str, object]) -> tuple[tuple[datetime, datetime], ...]:
+    if "closing_intervals" in raw:
+        pairs = cast("list[list[str]]", raw["closing_intervals"])
+        return tuple((datetime.fromisoformat(a), datetime.fromisoformat(b)) for a, b in pairs)
+    # Early checkpoints stored one entry per closing second.
+    old = cast("list[str]", raw.get("closing_seconds", []))
+    return tuple((at, at) for at in map(datetime.fromisoformat, old))
 
 
 def snapshot_from_json(text: str) -> LedgerSnapshot:
@@ -70,8 +80,6 @@ def snapshot_from_json(text: str) -> LedgerSnapshot:
         unconsumed_violations=tuple(
             datetime.fromisoformat(at) for at in cast("list[str]", raw.get("unconsumed_violations", []))
         ),
-        closing_seconds=tuple(
-            datetime.fromisoformat(at) for at in cast("list[str]", raw.get("closing_seconds", []))
-        ),
+        closing_intervals=_closing_intervals(raw),
         bracket_max_gap_s=cast(float, raw.get("bracket_max_gap_s", 120.0)),
     )

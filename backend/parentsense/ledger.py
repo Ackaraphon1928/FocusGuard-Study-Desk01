@@ -23,7 +23,7 @@ from __future__ import annotations
 
 import logging
 import math
-from bisect import bisect_left, insort
+from bisect import bisect_left
 from dataclasses import dataclass
 from datetime import UTC, datetime
 
@@ -44,6 +44,14 @@ _CLOSING_POSTURES = frozenset({"NO_PERSON", "UNKNOWN"})
 
 def _sec(moment: datetime) -> int:
     return math.floor(moment.timestamp())
+
+
+def _last(interval: tuple[int, int]) -> int:
+    return interval[1]
+
+
+def _after(interval: tuple[int, int]) -> int:
+    return interval[1] + 1
 
 
 def _moment(sec: int) -> datetime:
@@ -81,7 +89,9 @@ class EvidenceLedger:
         self._gap = bracket_max_gap_s
         self._runs: list[_Run] = []
         self._span: _Span | None = None
-        self._closes: list[int] = []  # sorted closing seconds, pruned below the open span's start
+        # Closing seconds as sorted, disjoint, non-adjacent inclusive intervals (first, last),
+        # so a long stretch is one entry. Intervals ending before the open span's start are dropped.
+        self._closes: list[tuple[int, int]] = []
         self._horizon: int | None = None  # newest second the ledger knows about
         self._violations: list[int] = []  # recorded, not yet consumed
         self._violation_count = 0
@@ -99,7 +109,7 @@ class EvidenceLedger:
         self._append(category, reason, sec)
         self._horizon = sec if self._horizon is None else max(self._horizon, sec)
         if category in {_C.paused, _C.break_} or inp.posture in _CLOSING_POSTURES:
-            self._mark_close(sec)
+            self._mark_close(sec, sec)
         return category, reason
 
     @staticmethod
@@ -148,7 +158,7 @@ class EvidenceLedger:
         dead = self._horizon is not None and self._closed_in(t, self._horizon + 1)
         self._span = None if dead else _Span(t, v.label)
         if self._span is not None:
-            del self._closes[: bisect_left(self._closes, t)]
+            del self._closes[: bisect_left(self._closes, t, key=_last)]
 
     def add_offline(self, start: datetime, seconds: int) -> None:
         """Record ``seconds`` of downtime starting at ``start`` (a restart gap)."""
@@ -158,8 +168,7 @@ class EvidenceLedger:
         self._runs.append(_Run(_C.offline, None, begin, seconds))
         end = begin + seconds - 1
         self._horizon = end if self._horizon is None else max(self._horizon, end)
-        self._mark_close(begin)
-        self._mark_close(end)
+        self._mark_close(begin, end)
 
     # -- reading ----------------------------------------------------------------------------
 
@@ -201,7 +210,7 @@ class EvidenceLedger:
             lock_violations=self._violation_count,
             clock_unsynced=self.clock_unsynced,
             unconsumed_violations=tuple(_moment(v) for v in self._violations),
-            closing_seconds=tuple(_moment(c) for c in self._closes),
+            closing_intervals=tuple((_moment(a), _moment(b)) for a, b in self._closes),
             bracket_max_gap_s=self._gap,
         )
 
@@ -210,7 +219,8 @@ class EvidenceLedger:
         ledger = cls(s.assignment_id, s.attempt, s.started_at, bracket_max_gap_s=s.bracket_max_gap_s)
         ledger._runs = [_Run(r.category, r.reason, _sec(r.start), r.seconds) for r in s.runs]
         ledger._horizon = max((r.end - 1 for r in ledger._runs), default=None)
-        ledger._closes = sorted(_sec(c) for c in s.closing_seconds)
+        for first, last in s.closing_intervals:
+            ledger._mark_close(_sec(first), _sec(last))
         if s.pending is not None:
             since = datetime.fromisoformat(str(s.pending["since"]))
             ledger._span = _Span(_sec(since), ActivityLabel(str(s.pending["label"])))
@@ -221,17 +231,21 @@ class EvidenceLedger:
 
     # -- internals --------------------------------------------------------------------------
 
-    def _mark_close(self, sec: int) -> None:
-        if self._span is not None and sec < self._span.since:
+    def _mark_close(self, first: int, last: int) -> None:
+        """Add the closing seconds ``first..last`` (inclusive), merging touching intervals."""
+        if self._span is not None and last < self._span.since:
             return  # cannot affect any bracket the open span could still make
-        i = bisect_left(self._closes, sec)
-        if i == len(self._closes) or self._closes[i] != sec:
-            insort(self._closes, sec)
+        i = bisect_left(self._closes, first, key=_after)  # first interval reaching `first`
+        j = i
+        while j < len(self._closes) and self._closes[j][0] <= last + 1:
+            first, last = min(first, self._closes[j][0]), max(last, self._closes[j][1])
+            j += 1
+        self._closes[i:j] = [(first, last)]
 
     def _closed_in(self, lo: int, hi: int) -> bool:
         """Is there a closing second in ``[lo, hi)``?"""
-        i = bisect_left(self._closes, lo)
-        return i < len(self._closes) and self._closes[i] < hi
+        i = bisect_left(self._closes, lo, key=_last)
+        return i < len(self._closes) and self._closes[i][0] < hi
 
     def _append(self, category: LedgerCategory, reason: UnverifiedReason | None, sec: int) -> None:
         last = self._runs[-1] if self._runs else None
