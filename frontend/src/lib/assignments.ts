@@ -1,3 +1,4 @@
+import { useSyncExternalStore } from 'react';
 import type {
   AssignmentKind,
   AssignmentState,
@@ -202,4 +203,59 @@ export function assignmentErrorMessage(error: unknown): string {
     if (error.status === 429) return 'Too many tries. Wait 10 minutes.';
   }
   return errorMessage(error);
+}
+
+export const ADMIN_SESSION_MS = 10 * 60 * 1000;
+
+let adminUnlockedUntil: number | null = null;
+let adminExpiryTimer: ReturnType<typeof setTimeout> | null = null;
+const adminListeners = new Set<() => void>();
+
+function emitAdminSession(): void {
+  adminListeners.forEach(listener => listener());
+}
+
+export function clearAdminUnlocked(): void {
+  if (adminExpiryTimer !== null) {
+    clearTimeout(adminExpiryTimer);
+    adminExpiryTimer = null;
+  }
+  if (adminUnlockedUntil !== null) {
+    adminUnlockedUntil = null;
+    emitAdminSession();
+  }
+}
+
+export function markAdminUnlocked(durationMs = ADMIN_SESSION_MS): void {
+  if (adminExpiryTimer !== null) {
+    clearTimeout(adminExpiryTimer);
+    adminExpiryTimer = null;
+  }
+  if (!Number.isFinite(durationMs) || durationMs <= 0) {
+    if (adminUnlockedUntil !== null) {
+      adminUnlockedUntil = null;
+      emitAdminSession();
+    }
+    return;
+  }
+  adminUnlockedUntil = Date.now() + durationMs;
+  adminExpiryTimer = setTimeout(() => {
+    clearAdminUnlocked();
+  }, durationMs);
+  emitAdminSession();
+}
+
+export function isAdminUnlocked(): boolean {
+  return adminUnlockedUntil !== null && Date.now() < adminUnlockedUntil;
+}
+
+function subscribeAdminSession(listener: () => void): () => void {
+  adminListeners.add(listener);
+  return () => {
+    adminListeners.delete(listener);
+  };
+}
+
+export function useAdminUnlocked(): boolean {
+  return useSyncExternalStore(subscribeAdminSession, isAdminUnlocked, isAdminUnlocked);
 }

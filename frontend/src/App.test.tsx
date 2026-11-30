@@ -156,4 +156,87 @@ describe('Student Console shell', () => {
     expect(banners[0]).toHaveTextContent('Assignment running · checks on · settings locked');
     expect(within(banners[0]!).queryByRole('link', { name: 'Open assignment' })).not.toBeInTheDocument();
   });
+
+  it('redirects /home to /setup when pairing reports pin_set is false and no assignment is locking', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
+      const path = String(input).split('?')[0]!;
+      if (path === '/api/state') return Response.json(makeDesk());
+      if (path === '/api/assignments') return Response.json([]);
+      if (path === '/api/pairing') {
+        return Response.json({
+          paired: false,
+          code: null,
+          expires_at: null,
+          household_name: null,
+          student_name: null,
+          pin_set: false,
+        });
+      }
+      return Response.json([]);
+    }));
+
+    renderWorkspace(<App />, '/home');
+    expect(await screen.findByRole('heading', { level: 1, name: 'Choose a desk PIN' }, { timeout: 5000 })).toBeInTheDocument();
+    expect(document.title).toBe('Setup · ParentSense');
+  });
+
+  it('stays on /home when pairing reports pin_set is true or returns 404', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
+      const path = String(input).split('?')[0]!;
+      if (path === '/api/state') return Response.json(makeDesk());
+      if (path === '/api/assignments') return Response.json([]);
+      if (path === '/api/pairing') {
+        return Response.json({
+          paired: false,
+          code: null,
+          expires_at: null,
+          household_name: null,
+          student_name: null,
+          pin_set: true,
+        });
+      }
+      return Response.json([]);
+    }));
+
+    const { unmount } = renderWorkspace(<App />, '/home');
+    expect(await screen.findByRole('heading', { level: 1, name: 'Hi. This time is yours.' }, { timeout: 5000 })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { level: 1, name: 'Choose a desk PIN' })).not.toBeInTheDocument();
+    unmount();
+
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
+      const path = String(input).split('?')[0]!;
+      if (path === '/api/state') return Response.json(makeDesk());
+      if (path === '/api/assignments') return Response.json([]);
+      if (path === '/api/pairing') return Response.json({ detail: 'Not found' }, { status: 404 });
+      return Response.json([]);
+    }));
+
+    renderWorkspace(<App />, '/home');
+    expect(await screen.findByRole('heading', { level: 1, name: 'Hi. This time is yours.' }, { timeout: 5000 })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { level: 1, name: 'Choose a desk PIN' })).not.toBeInTheDocument();
+  });
+
+  it('does not redirect to /setup when an assignment is locking even if pin_set is false', async () => {
+    const active = makeAssignment({ assignment_id: 'a-live', state: 'ACTIVE' });
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
+      const path = String(input).split('?')[0]!;
+      if (path === '/api/state') return Response.json(makeDesk());
+      if (path === '/api/assignments') return Response.json([active]);
+      if (path === '/api/pairing') {
+        return Response.json({
+          paired: false,
+          code: null,
+          expires_at: null,
+          household_name: null,
+          student_name: null,
+          pin_set: false,
+        });
+      }
+      return Response.json([]);
+    }));
+
+    renderWorkspace(<App />, '/home');
+    expect(await screen.findByText('Assignment running · checks on · settings locked', undefined, { timeout: 5000 })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { level: 1, name: 'Choose a desk PIN' })).not.toBeInTheDocument();
+  });
 });

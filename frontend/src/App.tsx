@@ -1,12 +1,13 @@
 import { Component, Suspense, lazy, useEffect, type ReactNode } from 'react';
 import { Link, NavLink, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { Cpu, History, House, Settings, Sofa, type LucideIcon } from 'lucide-react';
-import { useAssignments, useDesk } from './lib/queries';
+import { useAssignments, useDesk, usePairing } from './lib/queries';
 import { LockBanner } from './components/assignments';
 import { Badge, Button, Card, ErrorNotice, LoadingState } from './components/console';
 import { ReminderHost } from './components/ReminderHost';
 
 const HomePage = lazy(() => import('./pages/HomePage').then(module => ({ default: module.HomePage })));
+const SetupPage = lazy(() => import('./pages/SetupPage').then(module => ({ default: module.SetupPage })));
 const AssignmentPage = lazy(() => import('./pages/AssignmentPage').then(module => ({ default: module.AssignmentPage })));
 const GuardianViewPage = lazy(() => import('./pages/GuardianViewPage').then(module => ({ default: module.GuardianViewPage })));
 const MyDeskPage = lazy(() => import('./pages/MyDeskPage').then(module => ({ default: module.MyDeskPage })));
@@ -25,6 +26,7 @@ const navigation: Array<{ path: string; label: string; icon: LucideIcon }> = [
 ];
 
 function pageTitle(pathname: string): string {
+  if (pathname === '/setup') return 'Setup';
   if (pathname === '/guardian-view') return 'What my guardian sees';
   if (pathname.startsWith('/assignments/')) return 'Assignment';
   if (pathname.startsWith('/history/')) return 'Session';
@@ -46,13 +48,20 @@ export function App() {
   const location = useLocation();
   const desk = useDesk();
   const assignments = useAssignments();
+  const pairing = usePairing();
   const state = desk.data;
   const title = pageTitle(location.pathname);
   const unreachable = desk.isError;
   const status = unreachable ? 'Reconnecting…' : state ? 'Desk online' : 'Connecting…';
-  const shellLocking = assignments.locking && location.pathname !== `/assignments/${assignments.locking.assignment_id}`
+  const shellLocking = assignments.locking
+    && location.pathname !== `/assignments/${assignments.locking.assignment_id}`
+    && location.pathname !== '/guardian-view'
     ? assignments.locking
     : null;
+  const needsSetup = pairing.data?.pin_set === false
+    && !assignments.isLoading
+    && !assignments.locked
+    && location.pathname !== '/setup';
 
   useEffect(() => {
     document.title = `${title} · ParentSense`;
@@ -90,22 +99,27 @@ export function App() {
       )}
       <PageErrorBoundary key={location.pathname}>
         <Suspense fallback={<LoadingState />}>
-          <Routes>
-            <Route path="/home" element={<HomePage />} />
-            <Route path="/assignments/:id" element={<AssignmentPage />} />
-            <Route path="/guardian-view" element={<GuardianViewPage />} />
-            <Route path="/desk" element={<MyDeskPage />} />
-            <Route path="/history" element={<HistoryPage />} />
-            <Route path="/history/:id" element={<SessionSummaryPage />} />
-            <Route path="/sensors" element={<SensorsPage />} />
-            <Route path="/settings" element={<SettingsPage />} />
-            <Route path="/settings/admin" element={<AdminPage />} />
-            <Route path="/overview" element={<Navigate to="/desk" replace />} />
-            <Route path="/sessions" element={<Navigate to="/history" replace />} />
-            <Route path="/analytics" element={<Navigate to="/history" replace />} />
-            <Route path="/devices" element={<Navigate to="/sensors" replace />} />
-            <Route path="*" element={<Navigate to="/home" replace />} />
-          </Routes>
+          {needsSetup ? (
+            <Navigate to="/setup" replace />
+          ) : (
+            <Routes>
+              <Route path="/setup" element={<SetupPage />} />
+              <Route path="/home" element={<HomePage />} />
+              <Route path="/assignments/:id" element={<AssignmentPage />} />
+              <Route path="/guardian-view" element={<GuardianViewPage />} />
+              <Route path="/desk" element={<MyDeskPage />} />
+              <Route path="/history" element={<HistoryPage />} />
+              <Route path="/history/:id" element={<SessionSummaryPage />} />
+              <Route path="/sensors" element={<SensorsPage />} />
+              <Route path="/settings" element={<SettingsPage />} />
+              <Route path="/settings/admin" element={<AdminPage />} />
+              <Route path="/overview" element={<Navigate to="/desk" replace />} />
+              <Route path="/sessions" element={<Navigate to="/history" replace />} />
+              <Route path="/analytics" element={<Navigate to="/history" replace />} />
+              <Route path="/devices" element={<Navigate to="/sensors" replace />} />
+              <Route path="*" element={<Navigate to="/home" replace />} />
+            </Routes>
+          )}
         </Suspense>
       </PageErrorBoundary>
     </main>
