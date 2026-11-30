@@ -3,7 +3,7 @@ locals {
   iot_cred_thing_var  = "$${credentials-iot:ThingName}"
   iot_role_alias_name = "${local.name_prefix}-device-alias"
   iot_arn_prefix      = "arn:aws:iot:${data.aws_region.current.region}:${data.aws_caller_identity.current.account_id}"
-  device_api_exec_id  = "*"
+  device_api_exec_id  = aws_apigatewayv2_api.device.id
   desk_publish_topics = ["chair", "environment", "posture", "activity", "assignment", "session", "health", "cmd/ack"]
   desk_receive_topics = ["cmd", "handin/result"]
   desk_shadow_names   = ["settings", "assignments"]

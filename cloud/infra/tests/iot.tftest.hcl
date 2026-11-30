@@ -1,4 +1,6 @@
-mock_provider "aws" {}
+mock_provider "aws" {
+  source = "./tests/mocks"
+}
 mock_provider "local" {}
 
 variables {
@@ -7,7 +9,7 @@ variables {
 }
 
 run "creates_things_certificates_policy_and_credentials_provider" {
-  command = plan
+  command = apply
 
   assert {
     condition     = length(aws_iot_thing.desk) == 2 && toset(keys(aws_iot_thing.desk)) == toset(["desk001", "desk002"])

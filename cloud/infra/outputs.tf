@@ -32,3 +32,23 @@ output "influx_token_parameter" {
   description = "SSM Parameter Store SecureString path holding the InfluxDB admin token."
   value       = local.influx_token_parameter
 }
+
+output "cognito_user_pool_id" {
+  description = "Cognito User Pool ID for Guardian Portal sign-in."
+  value       = aws_cognito_user_pool.portal.id
+}
+
+output "cognito_client_id" {
+  description = "Cognito public app client ID for Guardian Portal sign-in."
+  value       = aws_cognito_user_pool_client.portal.id
+}
+
+output "portal_api_url" {
+  description = "Base URL of the Guardian Portal HTTP API."
+  value       = aws_apigatewayv2_api.portal.api_endpoint
+}
+
+output "device_api_url" {
+  description = "Base URL of the Device IAM-authenticated HTTP API."
+  value       = aws_apigatewayv2_api.device.api_endpoint
+}

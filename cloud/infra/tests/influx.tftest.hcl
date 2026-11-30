@@ -1,4 +1,6 @@
 mock_provider "aws" {
+  source = "./tests/mocks"
+
   override_resource {
     target = aws_eip.influx
     values = {

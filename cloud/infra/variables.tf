@@ -61,3 +61,21 @@ variable "portal_origin" {
   type        = string
   default     = ""
 }
+
+variable "bedrock_region" {
+  description = "AWS region for Bedrock API calls (defaults to var.region when empty)."
+  type        = string
+  default     = ""
+}
+
+variable "bedrock_vision_model_id" {
+  description = "Bedrock model or inference profile ID for vision checks and hand-in grading (WP09/WP10)."
+  type        = string
+  default     = ""
+}
+
+variable "bedrock_text_model_id" {
+  description = "Bedrock model or inference profile ID for report narratives (WP11)."
+  type        = string
+  default     = ""
+}
