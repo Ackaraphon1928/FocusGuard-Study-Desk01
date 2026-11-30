@@ -5,8 +5,10 @@ from typing import Literal
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
 
 from parentsense_contracts.activity import CheckTrigger, Verdict
-from parentsense_contracts.assignment import Assignment
+from parentsense_contracts.assignment import Assignment, HandinMethod
+from parentsense_contracts.evidence import EvidencePhoto
 from parentsense_contracts.family import FamilyRules
+from parentsense_contracts.handin import HandinVerdict
 from parentsense_contracts.ledger import LedgerCategory, LedgerRun, LedgerTotals, UnverifiedReason
 
 
@@ -77,6 +79,39 @@ class PinRequest(BaseModel):
 
 class AdminSession(_View):
     expires_at: AwareDatetime
+
+
+class BeginHandinRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    method: HandinMethod
+
+
+class SubmitHandinRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    note: str | None = None
+    link: str | None = None
+
+
+class DisputeEvidenceRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    note: str = Field(max_length=140)
+
+
+class HandinView(_View):
+    handin_id: str
+    assignment_id: str
+    method: HandinMethod
+    pages: int
+    status: Literal["capturing", "queued", "uploading", "checking", "failed", "done"]
+    error: str | None
+    verdict: HandinVerdict | None
+
+
+class EvidenceView(EvidencePhoto):
+    uploaded: bool
 
 
 class CheckStatus(_View):

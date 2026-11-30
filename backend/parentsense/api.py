@@ -25,8 +25,9 @@ from .lifecycle import AssignmentConflict, AssignmentManager, AssignmentNotFound
 from .lock import COMFORT_FIELDS, Locked
 from .pin import ADMIN_COOKIE, ADMIN_SESSION_TTL, TooManyTries
 from .views import (
-    AdminSession, AssignmentView, ErrorDetail, FamilyRulesView, GuardianView, LedgerView,
-    CheckStatus, PairingView, PinRequest,
+    AdminSession, AssignmentView, BeginHandinRequest, CheckStatus, DisputeEvidenceRequest,
+    ErrorDetail, EvidenceView, FamilyRulesView, GuardianView, HandinView, LedgerView,
+    PairingView, PinRequest, SubmitHandinRequest,
 )
 
 if TYPE_CHECKING:
@@ -48,6 +49,9 @@ _UNAUTHORIZED: dict[int | str, dict[str, Any]] = {401: {"model": ErrorDetail, "d
 LOCKED_RESPONSE: dict[int | str, dict[str, Any]] = {423: {"model": ErrorDetail, "description": "Locked while an assignment is running"}}
 SETTINGS_RESPONSES: dict[int | str, dict[str, Any]] = {
     **LOCKED_RESPONSE, 401: {"model": ErrorDetail, "description": "An admin session is required"},
+}
+_JPEG_RESPONSE: dict[int | str, dict[str, Any]] = {
+    200: {"content": {"image/jpeg": {"schema": {"type": "string", "format": "binary"}}}},
 }
 
 
@@ -206,6 +210,55 @@ def build_router() -> APIRouter:
     @router.get("/api/checks/current", response_model=CheckStatus, operation_id="getCurrentCheck")
     async def get_current_check(request: Request):
         return _required(request).current_check()
+
+    @router.post("/api/assignments/{assignment_id}/handin", response_model=HandinView, operation_id="beginHandin")
+    async def begin_handin(assignment_id: str, body: BeginHandinRequest) -> HandinView:
+        raise HTTPException(status_code=501)
+
+    @router.delete("/api/assignments/{assignment_id}/handin", status_code=204, response_class=Response, operation_id="cancelHandin")
+    async def cancel_handin(assignment_id: str) -> Response:
+        raise HTTPException(status_code=501)
+
+    @router.post("/api/handin/{handin_id}/capture", response_model=HandinView, operation_id="captureHandinPage")
+    async def capture_handin_page(handin_id: str) -> HandinView:
+        raise HTTPException(status_code=501)
+
+    @router.get("/api/handin/{handin_id}/pages/{n}", response_class=Response, responses=_JPEG_RESPONSE, operation_id="getHandinPage")
+    async def get_handin_page(handin_id: str, n: int) -> Response:
+        raise HTTPException(status_code=501)
+
+    @router.delete("/api/handin/{handin_id}/pages/{n}", status_code=204, response_class=Response, operation_id="deleteHandinPage")
+    async def delete_handin_page(handin_id: str, n: int) -> Response:
+        raise HTTPException(status_code=501)
+
+    @router.post("/api/handin/{handin_id}/submit", response_model=HandinView, operation_id="submitHandin")
+    async def submit_handin(handin_id: str, body: SubmitHandinRequest) -> HandinView:
+        raise HTTPException(status_code=501)
+
+    @router.get("/api/handin/preview", response_class=Response, responses=_JPEG_RESPONSE, operation_id="getHandinPreview")
+    async def get_handin_preview() -> Response:
+        raise HTTPException(status_code=501)
+
+    @router.get("/api/handin/{handin_id}", response_model=HandinView, operation_id="getHandin")
+    async def get_handin(handin_id: str) -> HandinView:
+        raise HTTPException(status_code=501)
+
+    @router.get("/api/evidence", response_model=list[EvidenceView], operation_id="listEvidence")
+    async def list_evidence() -> list[EvidenceView]:
+        raise HTTPException(status_code=501)
+
+    @router.get(
+        "/api/evidence/{evidence_id}/image",
+        response_class=Response,
+        responses={**_JPEG_RESPONSE, 410: {"model": ErrorDetail, "description": "Photo has been uploaded"}},
+        operation_id="getEvidenceImage",
+    )
+    async def get_evidence_image(evidence_id: str) -> Response:
+        raise HTTPException(status_code=501)
+
+    @router.post("/api/evidence/{evidence_id}/dispute", status_code=204, response_class=Response, operation_id="disputeEvidence")
+    async def dispute_evidence(evidence_id: str, body: DisputeEvidenceRequest) -> Response:
+        raise HTTPException(status_code=501)
 
     @router.post("/api/admin/pin", status_code=204, response_class=Response, operation_id="setPin")
     async def set_pin(body: PinRequest, request: Request):
