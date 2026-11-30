@@ -81,6 +81,16 @@ class AssignmentStore:
                 (a.assignment_id, a.model_dump_json(), a.state.value, _utc_text(self._now())),
             )
 
+    def save(self, a: Assignment) -> None:
+        """Insert or replace the body and the state column together (the lifecycle's write)."""
+        with self._lock, self._connection:
+            self._connection.execute(
+                "INSERT INTO ps_assignments(id, body, state, updated_at) VALUES(?,?,?,?) "
+                "ON CONFLICT(id) DO UPDATE SET body=excluded.body, state=excluded.state, "
+                "updated_at=excluded.updated_at",
+                (a.assignment_id, a.model_dump_json(), a.state.value, _utc_text(self._now())),
+            )
+
     def get(self, assignment_id: str) -> Assignment | None:
         with self._lock:
             row = self._connection.execute(

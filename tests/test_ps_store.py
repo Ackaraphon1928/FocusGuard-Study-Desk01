@@ -108,6 +108,21 @@ class AssignmentRows(StoreCase):
         assert again is not None
         self.assertEqual(again.state, AssignmentState.ACTIVE)
 
+    def test_save_writes_body_and_state(self) -> None:
+        self.store.upsert(make_assignment())
+        self.store.save(make_assignment(state="ACTIVE", redo_count=1))
+        got = self.store.get("a1")
+        assert got is not None
+        self.assertEqual(got.state, AssignmentState.ACTIVE)
+        self.assertEqual(got.redo_count, 1)
+        self.store.save(make_assignment(assignment_id="a2", state="PAUSED"))
+        self.assertEqual(len(self.store.all()), 2)
+        # an upsert after a save keeps the saved state
+        self.store.upsert(make_assignment(title="Edited"))
+        again = self.store.get("a1")
+        assert again is not None
+        self.assertEqual((again.title, again.state), ("Edited", AssignmentState.ACTIVE))
+
     def test_all_is_ordered_by_start(self) -> None:
         late = make_assignment(
             assignment_id="late",
