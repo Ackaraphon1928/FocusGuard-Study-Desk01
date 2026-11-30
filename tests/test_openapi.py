@@ -79,6 +79,14 @@ class OpenApiTests(unittest.TestCase):
                 expected = json.loads((FIXTURES / f"{name}.json").read_text())
                 self.assertEqual(capture(chair=chair), expected)
 
+    def test_committed_openapi_is_fresh(self):
+        from backend.openapi import export
+
+        with tempfile.TemporaryDirectory() as directory:
+            output = Path(directory) / "openapi.json"
+            export(output)
+            self.assertEqual(output.read_bytes(), (Path(__file__).parent.parent / "frontend" / "openapi.json").read_bytes())
+
 
 if __name__ == "__main__":
     unittest.main()
