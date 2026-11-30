@@ -1,23 +1,35 @@
-import { Activity, Bell, Check, Clock3, Coffee, Droplets, PersonStanding, Thermometer, Volume2 } from 'lucide-react';
+import { Bell, Check, Clock3, Coffee, Droplets, PersonStanding, Thermometer, Volume2 } from 'lucide-react';
 import { formatTime, humanize } from '../lib/format';
 import type { DeskEvent } from '../lib/types';
+import { cx } from './console';
 
-export function EventsList({ events, limit = 5 }: {events: DeskEvent[]; limit?: number}) {
-  if (!events.length) return <p className="py-10 text-center text-xs leading-7 text-muted">All quiet here.<br />Desk activity and reminders will appear here.</p>;
-  return <ul className="divide-y divide-line/60">{events.slice(0, limit).map(event => {
-    const name = event.event_type;
-    const Icon = (name.includes('POSTURE') || name.includes('LEAN')) ? PersonStanding
-      : name.includes('WARM') ? Thermometer
-      : name.includes('HUMIDITY') ? Droplets
-      : name.includes('BREAK') ? Coffee
-      : name.includes('SESSION') ? Clock3
-      : name.includes('NOISE') ? Volume2
-      : event.severity === 'info' ? Check
-      : Bell;
-    return <li key={event.id} className="flex items-start gap-3 py-3.5"><div className={`mt-0.5 grid size-8 shrink-0 place-items-center rounded-lg ${event.severity === 'info' ? 'bg-sage-light text-pine' : event.severity === 'critical' ? 'bg-rose-50 text-rose-600' : 'bg-amber-50 text-amber-600'}`}><Icon className="size-3.5" /></div><div className="min-w-0"><p className="text-xs font-medium text-ink">{humanize(name)}</p><p className="mt-1 text-[11px] leading-5 text-muted">{event.message}</p></div><time dateTime={event.timestamp} className="ml-auto shrink-0 pt-1 text-[10px] tabular-nums text-muted">{formatTime(event.timestamp)}</time></li>;
-  })}</ul>;
+function iconFor(event: DeskEvent) {
+  const name = event.event_type;
+  return (name.includes('POSTURE') || name.includes('LEAN')) ? PersonStanding
+    : name.includes('WARM') ? Thermometer
+    : name.includes('HUMIDITY') ? Droplets
+    : name.includes('BREAK') ? Coffee
+    : name.includes('SESSION') ? Clock3
+    : name.includes('NOISE') ? Volume2
+    : event.severity === 'info' ? Check
+    : Bell;
 }
 
-export function LiveLabel({ demo, pcCamera = false, offline = false }: {demo: boolean; pcCamera?: boolean; offline?: boolean}) {
-  return <span className="inline-flex items-center gap-2 text-[10px] font-medium tracking-wide text-pine"><Activity className="size-3.5" />{offline ? 'RECONNECTING' : pcCamera ? 'PC VISION · DEMO SENSORS' : demo ? 'LIVE SIMULATION' : 'LIVE MONITORING'}</span>;
+const tones: Record<DeskEvent['severity'], string> = {
+  info: 'bg-sage-light text-pine',
+  warning: 'bg-warning-bg text-warning-ink-strong',
+  critical: 'bg-danger-bg text-danger-ink',
+};
+
+/** The newest events, one row each: an icon, what happened and when. */
+export function EventsList({ events, limit = 5 }: { events: DeskEvent[]; limit?: number }) {
+  if (!events.length) return <p className="py-8 text-center text-sm text-muted-strong">Nothing yet. Reminders and desk events show up here.</p>;
+  return <ul className="divide-y divide-line">{events.slice(0, limit).map(event => {
+    const Icon = iconFor(event);
+    return <li key={event.id} className="flex items-start gap-3 py-3">
+      <span className={cx('mt-0.5 grid size-9 shrink-0 place-items-center rounded-lg', tones[event.severity])}><Icon aria-hidden className="size-4" /></span>
+      <span className="min-w-0 flex-1"><span className="block text-sm font-medium text-ink">{humanize(event.event_type)}</span><span className="mt-0.5 block text-xs leading-5 text-muted-strong">{event.message}</span></span>
+      <time dateTime={event.timestamp} className="shrink-0 pt-0.5 text-xs tabular-nums text-muted-strong">{formatTime(event.timestamp)}</time>
+    </li>;
+  })}</ul>;
 }

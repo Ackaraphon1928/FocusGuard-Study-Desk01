@@ -1,6 +1,62 @@
-﻿# FocusGuard
+# FocusGuard
 
-A local-first smart study desk prototype based on [the project design](FocusGuard_Privacy_Aware_Smart_Study_Desk.md). Its dashboard brings together binary occupancy, camera posture, noise level (dBFS from the Pi's I2S microphone), temperature, humidity, and Smart Chair IMU readings (gyroscope rotation rates plus gravity-mitigated dynamic acceleration). The [Study Condition Score v2](docs/ARCHITECTURE.md#study-condition-score-v2) shows how current conditions contribute to the score and how much sensor data is available.
+## ParentSense, in one paragraph
+
+ParentSense is a smart study desk for a university IoT final project. It plays on the stereotype of the Asian parent who wants their child to succeed so badly that they control everything, and it is built for exactly that parent: assign homework from your phone, see whether the time was spent on task, read a report in **Asian Parent Mode**, and compare your child with a cousin who doesn't exist. The joke works because the data is real.
+
+This repository is the desk side of ParentSense: FocusGuard, the program on the Raspberry Pi, and the Student Console. The desk side is built and runs on real hardware; the assignments, activity checks, cloud and Guardian Portal are designed but not yet written. For how it is built, read the [architecture guide](docs/ARCHITECTURE.md) (every part and how they interact), then the [user flows](docs/ParentSense_User_Flows.md) and the [v3 spec](docs/Asian_Parent_V3_IDEA.md).
+
+## Why each feature exists
+
+Every feature answers a gap in one parent question: **"Was it good study time?"** That means three things: the time was spent on task, in conditions that let the student work, and without the student's body paying for it; and, when there was work, the work was done. The tables below pair each gap with the feature that closes it and the reason it is built that way. Spec references: [`Asian_Parent_V3_IDEA.md`](docs/Asian_Parent_V3_IDEA.md) §1 (principles), §5 (checks), §6 (hand-in, evidence photos), §7 (reports), §7.3 (personas, cousin); the decisions list in [`ParentSense_User_Flows.md`](docs/ParentSense_User_Flows.md).
+
+### The core gap: "I was studying" can't be checked
+
+| Gap | Feature | Why this way |
+|---|---|---|
+| The parent can't watch all evening | **Assignments with a time window**, set from the phone | The parent defines what "studying" means up front. The desk opens and closes the window itself, even offline |
+| Sitting at the desk isn't studying | **Evidence ledger**: every minute is on task, screen, off task, break, unverified or offline | A missing reading counts as **unverified**, never "studied", so gaps can't inflate the result |
+| The student is there but on the phone | **Activity checks**: posture, then an on-device detector, then cloud AI only when unsure | Tiers keep most decisions on the Pi. **Random spot checks** make them unpredictable. A **phone parking spot** gives the phone a visible place to be away |
+| Being at the desk doesn't prove the work got done | **Hand-in**: photo at the desk, file upload, or mark as done; AI checks subject and completeness; the guardian taps **Accept** or **Redo** | A faked pose doesn't fake a filled-in page. **Study blocks** ("read for 30 min") skip the hand-in because there's nothing to hand in |
+| The student switches the desk to demo mode or changes settings mid-assignment | **Window lock** | Demo mode and setting changes are blocked during an assignment, and every attempt is recorded |
+
+### Is it good study time? Posture and the room
+
+Being on task is half the answer. The other half is whether the desk let the student work well, and whether three hours at it cost them their back or their eyes. These are the oldest parts of the project (FocusGuard) and they run on real hardware today.
+
+| Gap | Feature | Why this way |
+|---|---|---|
+| Hours of slouching hurt the student, and the parent worries about it as much as grades | **Posture**: the camera classifies six labels; a sustained slouch fires a warning and two beeps, a lean gives a silent hint | Health is a parent goal ("Sit up straight. Doctors don't slouch."). Low-confidence or stale posture never warns, so the buzzer is earned |
+| Long sitting and screen time go unnoticed | **Break and eye-break reminders**, timed by the Smart Chair's sitting time and the session's screen time | The chair knows when the student actually sat down and whether they have moved, so a break is suggested when it is due, not on a fixed clock |
+| A report that only says "12 min off task" blames the student for a bad room | **Room readings** (temperature, humidity, noise level) with limits, and a **Conditions** block in every assignment report | The report can say off-task time rose after 19:40, while the room was 31 °C and louder than the limit. The parent can fix the room instead of scolding the kid |
+| The student has no way to say "it was too hot, too loud" | The same readings, visible to the student on My desk and in the shared report | Conditions back the student's side of the story, which fits the dispute and transparency ideas |
+| Nobody agrees what a good desk is | **Study conditions score** (posture 35 %, noise 30 %, temperature 20 %, humidity 15 %) and **comfort proposals**: the guardian suggests limits, the student accepts them on the desk | One number to track, with its four parts shown. Limits are agreed rather than imposed |
+
+Guardrails: the score describes the desk, never how focused the student is. Reports say conditions **coincided** with off-task time, never that they caused it, because no such link has been measured. Noise is a relative level (uncalibrated dBFS), not decibels. A missing reading is "No reading", never 0. In Asian Parent Mode the tone changes ("Posture warnings: 4. Your back will thank you later. Cousin Bank sits straight."), the numbers don't.
+
+### What the stereotypical parent wants on top
+
+| Want | Feature | Why this way |
+|---|---|---|
+| "Show me proof" | **Evidence photos** of phone use or slouching, turned on per kind by the guardian | Numbers alone feel abstract to this parent. The student sees each photo and can tap **"That's not right"**, so a wrong detection (a calculator taken for a phone) can be disputed |
+| "Fix it right now" | **Nudge** (message and chirp), **Peek** (check now), the **buzzer** for confirmed phone use | The parent acts in the moment without a live camera feed. Every command expires and is acknowledged |
+| "Why can't you be like your cousin?" | **Fictional cousin** in reports | The "son of mom's friend" trope. One invented cousin, not a leaderboard, so no real child is ever compared. Their figure is the student's real number × 1.10–1.35, so the cousin improves when the student does, and a footnote says it's fictional |
+| The parent doesn't want ten switches | **Asian Parent Mode** persona preset | One tap turns on photos, denser checks, the buzzer, strict nudges and the cousin. **Supportive** is the gentle alternative |
+| Is one bad evening a pattern? | **Weekly report** | Trends over the week instead of judging a single session |
+
+### Gaps that would sink the product at home
+
+| Gap | Feature | Why this way |
+|---|---|---|
+| A student fights a pure spy device | **Self time belongs to the student**: no monitoring outside assignments, plus a posture coach, break reminders and their own history | It gives the student a reason to like the desk. This is the original FocusGuard project |
+| Hidden monitoring breeds distrust | **Transparency**: "What my guardian sees" on the Console, and calm Console wording even in Asian Parent Mode | The joke is aimed at the parent, not the student |
+| The camera alone gets presence wrong (out of frame, turned away) | **Smart Chair** seat contact and IMU | Presence comes from the chair first, with the camera as fallback. The chair also gives sitting time and movement for break reminders |
+| Home Wi-Fi drops | **The edge decides everything**, with a durable outbox | Nothing breaks at the desk. Offline minutes show up honestly in the ledger |
+| No parent on the account | **Solo mode** | The same desk as a self-discipline tool, with reports private to the learner |
+
+## FocusGuard
+
+A local-first smart study desk prototype based on [the project design](FocusGuard_Privacy_Aware_Smart_Study_Desk.md). Its dashboard brings together binary occupancy, camera posture, noise level (dBFS from the Pi's I2S microphone), temperature, humidity, and Smart Chair IMU readings (gyroscope rotation rates plus gravity-mitigated dynamic acceleration). The [Study Condition Score v2](docs/ARCHITECTURE.md#92-study-condition-score-v2) shows how current conditions contribute to the score and how much sensor data is available.
 
 The application runs immediately with a sensor simulator. In hardware mode the same decision engine reads the Raspberry Pi's own parts in-process, from the backend: the DHT11 temperature/humidity sensor, the I2S microphone, the CSI camera and the buzzer, plus a continuous-rotation pan servo that keeps the user centred in frame (`backend/hardware/`, `backend/hardware_runtime.py`). There is no separate Pi gateway process and no gateway MQTT topics; MQTT only carries outbound system events and the chair library's own traffic. The chair is the separate [Smart Chair](https://github.com/Okumans/chair) project, installed into the backend as the `chair-mqtt` uv dependency from its [v1.2 release wheel](https://github.com/Okumans/chair/releases/tag/v1.2); FocusGuard must reach it only through that library (`chair_mqtt.ChairClient`), never by subscribing to chair MQTT topics. `backend/chair.py` runs that client (set `CHAIR_ENABLED=true` and the `CHAIR_*` settings; off by default); when it is off or the chair is unavailable, presence falls back to the camera alone. Simulated values are visibly labeled and kept separate from hardware readings. Python performs MediaPipe inference, calibration and all posture logic on the backend PC or Raspberry Pi. Posture is `UNKNOWN` while the camera is moving, and the dashboard's light level is a camera-based *estimate* for display only. The default input captures a camera attached to that backend. An optional **PC camera mode** captures the browser computer's webcam for demos and sends bounded JPEG frames to the same Python pipeline. Frames are not recorded or sent to cloud AI; backend debug preview is off by default.
 

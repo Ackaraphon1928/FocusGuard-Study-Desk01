@@ -1,102 +1,155 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { act, cleanup, render, screen } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, describe, expect, it, vi } from 'vitest';
-import { ToastProvider } from '../components/ToastProvider';
+import { describe, expect, it, vi } from 'vitest';
 import { deskKeys } from '../lib/queries';
+import { THEME_STORAGE_KEY } from '../lib/theme';
 import type { DeskState, Settings } from '../lib/types';
 import { makeDesk } from '../test/fixtures';
+import { renderWorkspace } from '../test/render';
 import { SettingsPage } from './SettingsPage';
 
-const clients: QueryClient[] = [];
-
-function mountPage(initialState = makeDesk()) {
-  let state = initialState;
+function mountPage(initial = makeDesk(), patch?: (settings: Settings) => Response) {
+  let state = initial;
   const fetchMock = vi.fn(async (input: RequestInfo | URL, options?: RequestInit) => {
     const path = String(input);
     if (path === '/api/state') return Response.json(state);
     if (path === '/api/settings' && options?.method === 'PATCH') {
       const settings = JSON.parse(String(options.body)) as Settings;
+      if (patch) return patch(settings);
       state = { ...state, settings };
       return Response.json(settings);
     }
     throw new Error(`Unexpected request: ${path}`);
   });
   vi.stubGlobal('fetch', fetchMock);
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 }, mutations: { retry: false } } });
-  clients.push(client);
-  render(<QueryClientProvider client={client}><ToastProvider><SettingsPage /></ToastProvider></QueryClientProvider>);
+  const view = renderWorkspace(<SettingsPage />, '/settings');
   return {
-    client,
+    ...view,
     fetchMock,
     setServerState: (next: DeskState) => { state = next; },
-    writesTo: (path: string) => fetchMock.mock.calls.filter(([input, options]) => String(input) === path && options?.method !== undefined),
+    writes: () => fetchMock.mock.calls.filter(([, options]) => options?.method === 'PATCH'),
   };
 }
 
-afterEach(() => { cleanup(); clients.splice(0).forEach((client) => client.clear()); });
+describe('Settings', () => {
+  it('lists the reminder settings with human labels and units, and no admin or consent controls', async () => {
+    mountPage();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Settings' })).toBeInTheDocument();
+    expect(await screen.findByRole('spinbutton', { name: 'Slouch reminder delay' })).toHaveValue(30);
+    expect(screen.getByRole('spinbutton', { name: 'Movement break interval' })).toHaveValue(45);
+    expect(screen.getByRole('spinbutton', { name: 'Noise threshold' })).toHaveValue(-20);
+    expect(screen.getByRole('spinbutton', { name: 'Quiet level' })).toHaveValue(-50);
+    expect(screen.getByRole('switch', { name: /Beep for reminders/ })).toBeChecked();
+    expect(screen.getByRole('switch', { name: /Adapt reminders/ })).toBeChecked();
+    expect(screen.queryByRole('switch', { name: /Start a session/ })).not.toBeInTheDocument();
+    expect(screen.queryByText(/cloud AI|Optional AI/i)).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /Admin/ })).toHaveAttribute('href', '/settings/admin');
+  });
 
-describe('desk preferences', () => {
-  it('keeps unsaved edits through a state refetch and saves the selected numbers and consent', async () => {
+  it('shows the sharing switches disabled, with the reason and no request', async () => {
+    const { fetchMock } = mountPage();
+    await screen.findByRole('spinbutton', { name: 'Slouch reminder delay' });
+    for (const name of [/Room conditions/, /^Posture/, /Session reports/]) expect(screen.getByRole('switch', { name })).toBeDisabled();
+    expect(screen.getByText('Available once your desk is paired with a guardian.')).toBeInTheDocument();
+    expect(fetchMock.mock.calls.every(([input]) => String(input) === '/api/state')).toBe(true);
+  });
+
+  it('says what stays on the desk', async () => {
+    mountPage();
+    expect(await screen.findByText(/Camera frames and audio stay on this desk/)).toBeInTheDocument();
+    expect(screen.getByText(/Nothing is uploaded unless a guardian turns it on later/)).toBeInTheDocument();
+  });
+
+  it('changes the theme at once without touching the form', async () => {
+    const user = userEvent.setup();
+    const { writes } = mountPage();
+    await screen.findByRole('spinbutton', { name: 'Slouch reminder delay' });
+    await user.click(screen.getByRole('radio', { name: 'Dark' }));
+    expect(document.documentElement).toHaveAttribute('data-theme', 'dark');
+    expect(window.localStorage.getItem(THEME_STORAGE_KEY)).toBe('dark');
+    expect(screen.getByRole('button', { name: 'Save changes' })).toBeDisabled();
+    expect(writes()).toHaveLength(0);
+    await user.click(screen.getByRole('radio', { name: 'System' }));
+  });
+
+  it('keeps unsaved edits through a refetch, then saves the whole settings object with the admin fields and consent unchanged', async () => {
     const user = userEvent.setup();
     const original = makeDesk();
-    const { client, fetchMock, setServerState } = mountPage(original);
-    const postureDelay = await screen.findByRole('spinbutton', { name: 'Sustained posture warning (sec)' });
-    const cloudConsent = screen.getByRole('checkbox', { name: /^Optional AI session summaries/ });
-    expect(postureDelay).toHaveValue(30);
-    expect(cloudConsent).not.toBeChecked();
+    const { queryClient, fetchMock, setServerState } = mountPage(original);
+    const delay = await screen.findByRole('spinbutton', { name: 'Slouch reminder delay' });
+    const save = screen.getByRole('button', { name: 'Save changes' });
+    expect(save).toBeDisabled();
 
-    await user.clear(postureDelay);
-    await user.type(postureDelay, '55');
-    await user.click(cloudConsent);
-    setServerState({ ...original, settings: { ...original.settings, posture_warning_seconds: 45 } });
-    await act(async () => { await client.refetchQueries({ queryKey: deskKeys.state }); });
-
-    expect(client.getQueryData<DeskState>(deskKeys.state)?.settings.posture_warning_seconds).toBe(45);
-    expect(postureDelay).toHaveValue(55);
-    expect(cloudConsent).toBeChecked();
+    await user.clear(delay);
+    await user.type(delay, '55');
     expect(screen.getByText('Unsaved changes')).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Save preferences' }));
+    setServerState({ ...original, settings: { ...original.settings, posture_warning_seconds: 45 } });
+    await act(async () => { await queryClient.refetchQueries({ queryKey: deskKeys.state }); });
+    expect(delay).toHaveValue(55);
 
-    expect(await screen.findByText('Preferences saved. Your desk is up to date.')).toBeInTheDocument();
+    expect(save).toBeEnabled();
+    await user.click(save);
+    expect(await screen.findByText('Settings saved')).toBeInTheDocument();
     expect(fetchMock).toHaveBeenCalledWith('/api/settings', expect.objectContaining({
       method: 'PATCH',
-      body: JSON.stringify({ ...original.settings, posture_warning_seconds: 55, cloud_ai_consent: true }),
+      body: JSON.stringify({ ...original.settings, posture_warning_seconds: 55 }),
     }));
-    expect(screen.getByText('Preferences up to date')).toBeInTheDocument();
-    expect(postureDelay).toHaveValue(55);
+    const sent = JSON.parse(String(fetchMock.mock.calls.find(([, options]) => options?.method === 'PATCH')?.[1]?.body)) as Settings;
+    expect(sent.cloud_ai_consent).toBe(false);
+    expect(sent.auto_session).toBe(true);
+    expect(sent.weights).toEqual(original.settings.weights);
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Save changes' })).toBeDisabled());
   });
 
-  it('shows the quiet level control with its saved value', async () => {
-    mountPage();
-    expect(await screen.findByRole('spinbutton', { name: 'Quiet level (dBFS)' })).toHaveValue(-50);
-    expect(screen.getByRole('spinbutton', { name: 'Sustained lean hint (sec)' })).toHaveValue(180);
-    expect(screen.getByRole('spinbutton', { name: 'Sustained comfort hint (sec)' })).toHaveValue(120);
-    expect(screen.getByRole('spinbutton', { name: 'Warm temperature hint (°C)' })).toHaveValue(30);
-  });
-
-  it('shows the invalid weight total and blocks the settings request', async () => {
+  it('saves the sound switch', async () => {
     const user = userEvent.setup();
-    const { writesTo } = mountPage();
-    const postureWeight = await screen.findByRole('spinbutton', { name: 'Posture weight' });
-    await user.clear(postureWeight);
-    await user.type(postureWeight, '0.6');
-    await user.click(screen.getByRole('button', { name: 'Save preferences' }));
+    const original = makeDesk();
+    const { fetchMock } = mountPage(original);
+    await user.click(await screen.findByRole('switch', { name: /Beep for reminders/ }));
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+    await screen.findByText('Settings saved');
+    expect(fetchMock).toHaveBeenCalledWith('/api/settings', expect.objectContaining({ body: JSON.stringify({ ...original.settings, buzzer_enabled: false }) }));
+  });
 
-    expect(await screen.findByText('Weights add up to 1.250. Adjust them to total 1.00.')).toBeInTheDocument();
-    expect(screen.getByText('Total weight: 1.250 / 1.000')).toBeInTheDocument();
-    expect(writesTo('/api/settings')).toHaveLength(0);
+  it('shows validation next to the field and sends nothing', async () => {
+    const user = userEvent.setup();
+    const { writes } = mountPage();
+    const delay = await screen.findByRole('spinbutton', { name: 'Slouch reminder delay' });
+    await user.clear(delay);
+    await user.type(delay, '9999');
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+    expect(await screen.findByText('Slouch reminder delay must be at most 600.')).toBeInTheDocument();
+    expect(delay).toHaveAccessibleDescription(/must be at most 600/);
+    expect(delay).toHaveAttribute('aria-invalid', 'true');
+    expect(writes()).toHaveLength(0);
     expect(screen.getByText('Unsaved changes')).toBeInTheDocument();
   });
 
-  it('offers no lamp or fan controls and edits the noise threshold in dBFS', async () => {
-    mountPage();
-    const threshold = await screen.findByRole('spinbutton', { name: /Noise warning threshold/ });
-    expect(threshold).toHaveValue(-20);
-    expect(threshold).toHaveAttribute('min', '-90');
-    expect(threshold).toHaveAttribute('max', '0');
-    expect(screen.queryByRole('combobox', { name: /Lamp mode|Fan mode/ })).not.toBeInTheDocument();
-    expect(screen.queryByRole('slider', { name: 'Lamp brightness' })).not.toBeInTheDocument();
-    expect(screen.queryByText(/lux|Turn fan on/)).not.toBeInTheDocument();
+  it('requires the quiet level to stay below the noise threshold', async () => {
+    const user = userEvent.setup();
+    const { writes } = mountPage();
+    const quiet = await screen.findByRole('spinbutton', { name: 'Quiet level' });
+    await user.clear(quiet);
+    await user.type(quiet, '-10');
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+    expect(await screen.findByText('Quiet level must be below the noise threshold.')).toBeInTheDocument();
+    expect(writes()).toHaveLength(0);
+  });
+
+  it('raises an error toast with Retry when saving fails, keeps the edit, and retries', async () => {
+    const user = userEvent.setup();
+    let fail = true;
+    mountPage(makeDesk(), settings => fail ? Response.json({ detail: 'Disk is full' }, { status: 500 }) : Response.json(settings));
+    const delay = await screen.findByRole('spinbutton', { name: 'Slouch reminder delay' });
+    await user.clear(delay);
+    await user.type(delay, '40');
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+    const toast = await screen.findByRole('alert');
+    expect(toast).toHaveTextContent('Disk is full');
+    expect(delay).toHaveValue(40);
+    expect(screen.getByText('Unsaved changes')).toBeInTheDocument();
+    fail = false;
+    await user.click(within(toast).getByRole('button', { name: 'Retry' }));
+    expect(await screen.findByText('Settings saved')).toBeInTheDocument();
   });
 });

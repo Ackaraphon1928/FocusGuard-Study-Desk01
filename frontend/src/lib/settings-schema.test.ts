@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { settingsSchema } from './settings-schema';
+import { adminFieldNames, adminSchema, comfortFieldNames, comfortSchema, settingsSchema, weightTotal } from './settings-schema';
 import type { Settings } from './types';
 
 // Independent API contract fixture: backend/API.md default settings.
@@ -94,5 +94,34 @@ describe('settings API contract validation', () => {
 
   it.each(['auto_session', 'adaptive_reminders', 'buzzer_enabled', 'cloud_ai_consent'])('requires %s to be a boolean', (name) => {
     expect(settingsSchema.safeParse({ ...defaults, [name]: 'true' }).success).toBe(false);
+  });
+});
+
+describe('split schemas', () => {
+  it('comfortSchema validates only the reminder and sound fields', () => {
+    const comfort = Object.fromEntries(comfortFieldNames.map(name => [name, defaults[name]]));
+    expect(comfortSchema.parse(comfort)).toEqual(comfort);
+    expect(comfortSchema.safeParse({ ...comfort, quiet_dbfs: -10 }).success).toBe(false);
+    expect(comfortSchema.safeParse({ ...comfort, posture_warning_seconds: 0 }).success).toBe(false);
+    expect('weights' in comfortSchema.parse(comfort)).toBe(false);
+  });
+
+  it('adminSchema validates session timing, confidence and the weights total', () => {
+    const admin = Object.fromEntries(adminFieldNames.map(name => [name, defaults[name]]));
+    expect(adminSchema.parse(admin)).toEqual(admin);
+    expect(adminSchema.safeParse({ ...admin, occupancy_end_minutes: 0.1 }).success).toBe(false);
+    expect(adminSchema.safeParse({ ...admin, weights: { ...defaults.weights, posture: 0.6 } }).success).toBe(false);
+    expect(adminSchema.safeParse({ ...admin, auto_session: 'yes' }).success).toBe(false);
+  });
+
+  it('gives a plain message when a number field is left empty', () => {
+    const result = settingsSchema.safeParse({ ...defaults, posture_warning_seconds: Number.NaN });
+    expect(result.success).toBe(false);
+    if (!result.success) expect(result.error.issues[0]?.message).toBe('Slouch reminder delay must be a number.');
+  });
+
+  it('adds up weights for display and treats a missing weight as nothing', () => {
+    expect(weightTotal(defaults.weights)).toBeCloseTo(1, 10);
+    expect(weightTotal({ ...defaults.weights, posture: Number.NaN })).toBeCloseTo(0.65, 10);
   });
 });
