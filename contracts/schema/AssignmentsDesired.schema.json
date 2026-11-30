@@ -31,6 +31,7 @@
           "default": null
         },
         "handin_methods": {
+          "default": [],
           "items": {
             "$ref": "#/$defs/HandinMethod"
           },
@@ -74,7 +75,6 @@
         "start_after",
         "due_by",
         "expected_minutes",
-        "handin_methods",
         "allow_late"
       ],
       "title": "AssignmentItem",

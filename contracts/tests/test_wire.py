@@ -15,7 +15,7 @@ from parentsense_contracts.assignment import (
     WorkType,
 )
 from parentsense_contracts.cmd import AckStatus, Command, CommandAck, CommandKind
-from parentsense_contracts.family import SpotChecks
+from parentsense_contracts.family import AgeProfile, FamilyRules, SpotChecks
 from parentsense_contracts.handin import Completion, HandinVerdict
 from parentsense_contracts.mqtt import (
     ActivityMessage,
@@ -34,6 +34,8 @@ from parentsense_contracts.shadow import (
     AssignmentsDesired,
     AssignmentsReported,
     Decision,
+    PairingReport,
+    ReportedFamilyRules,
     ReportedPairing,
     SettingsDesired,
     SettingsReported,
@@ -368,6 +370,52 @@ class ShadowTests(unittest.TestCase):
             AssignmentsReported(version=-1, states={}, seen={})
         SettingsDesired(config_version=0)
         make_doc((), version=0)
+
+    def test_reported_accepts_base_family_and_pairing(self) -> None:
+        rules = FamilyRules(enforcement_buzzer=True, age_profile=AgeProfile.solo)
+        report = PairingReport(code_hash="abc", expires_at=T0)
+        r = SettingsReported(config_version=1, family=rules, pairing=report)  # pyright: ignore[reportArgumentType]
+        assert r.family is not None and r.pairing is not None
+        self.assertIsInstance(r.family, ReportedFamilyRules)
+        self.assertIsInstance(r.pairing, ReportedPairing)
+        self.assertEqual(r.family.model_dump(), rules.model_dump())
+        self.assertEqual(r.pairing.model_dump(), report.model_dump())
+        again = SettingsReported(config_version=1, family=r.family, pairing=r.pairing)
+        self.assertEqual(again, r)
+
+    def test_from_rules_and_from_report_round_trip(self) -> None:
+        rules = FamilyRules(enforcement_buzzer=False, age_profile=AgeProfile.elementary)
+        reported = ReportedFamilyRules.from_rules(rules)
+        self.assertEqual(reported.model_dump(), rules.model_dump())
+        self.assertEqual(ReportedFamilyRules.from_rules(rules), reported)
+        report = PairingReport(code_hash="abc", expires_at=T0)
+        rp = ReportedPairing.from_report(report)
+        self.assertEqual(rp.model_dump(), report.model_dump())
+        r = SettingsReported(config_version=1, family=reported, pairing=rp)
+        self.assertEqual(r.family, reported)
+
+    def test_study_block_without_handin_methods_parses(self) -> None:
+        raw = {
+            "id": "a-1",
+            "kind": "study_block",
+            "title": "Revise",
+            "subject": "math",
+            "work_type": "paper",
+            "start_after": "2026-12-01T13:00:00Z",
+            "due_by": "2026-12-01T14:00:00Z",
+            "expected_minutes": 45,
+            "allow_late": False,
+        }
+        item = AssignmentItem.model_validate_json(json.dumps(raw))
+        self.assertEqual(item.handin_methods, ())
+        homework = {**raw, "kind": "homework"}
+        with self.assertRaises(ValidationError):
+            AssignmentItem.model_validate_json(json.dumps(homework))
+
+    def test_reported_containers_may_be_dropped(self) -> None:
+        r = AssignmentsReported.model_validate_json('{"version": 1}')
+        self.assertEqual(r.states, {})
+        self.assertEqual(r.seen, {})
 
     def test_settings_defaults(self) -> None:
         d = SettingsDesired(config_version=1)

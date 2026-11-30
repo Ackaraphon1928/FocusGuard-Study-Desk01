@@ -39,9 +39,7 @@
     }
   },
   "required": [
-    "version",
-    "states",
-    "seen"
+    "version"
   ],
   "title": "AssignmentsReported",
   "type": "object"

@@ -2,9 +2,16 @@
 
 from __future__ import annotations
 
-from typing import Literal, Self
+from typing import TYPE_CHECKING, Annotated, Literal, Self
 
-from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, model_validator
+from pydantic import (
+    AfterValidator,
+    AwareDatetime,
+    BaseModel,
+    ConfigDict,
+    Field,
+    model_validator,
+)
 
 from parentsense_contracts.assignment import (
     AssignmentKind,
@@ -31,6 +38,10 @@ class ReportedPairing(PairingReport):
 
     model_config = ConfigDict(frozen=True, strict=True, extra="ignore")
 
+    @classmethod
+    def from_report(cls, report: PairingReport) -> Self:
+        return cls.model_validate(report.model_dump())
+
 
 class ReportedEvidencePhotoRules(EvidencePhotoRules):
     model_config = ConfigDict(frozen=True, strict=True, extra="ignore")
@@ -44,6 +55,26 @@ class ReportedFamilyRules(FamilyRules):
     evidence_photos: ReportedEvidencePhotoRules = (  # pyright: ignore[reportIncompatibleVariableOverride]
         ReportedEvidencePhotoRules()
     )
+
+    @classmethod
+    def from_rules(cls, rules: FamilyRules) -> Self:
+        return cls.model_validate(rules.model_dump())
+
+
+# JSON input must stay in JSON mode (strict mode only accepts ISO strings there), which a
+# before/wrap function validator would break. So accept the base models through a union
+# branch instead; type checkers see only the reported variant (use ``from_rules`` /
+# ``from_report`` in typed code).
+if TYPE_CHECKING:
+    ReportedFamily = ReportedFamilyRules
+    ReportedPairingField = ReportedPairing
+else:
+    ReportedFamily = ReportedFamilyRules | Annotated[
+        FamilyRules, AfterValidator(ReportedFamilyRules.from_rules)
+    ]
+    ReportedPairingField = ReportedPairing | Annotated[
+        PairingReport, AfterValidator(ReportedPairing.from_report)
+    ]
 
 
 # AWS IoT Shadows delete null attributes (and may drop empty containers), so a stored
@@ -62,11 +93,11 @@ class SettingsReported(BaseModel):
     model_config = ConfigDict(frozen=True, strict=True, extra="ignore")
 
     config_version: int = Field(ge=0)
-    family: ReportedFamilyRules | None = None
+    family: ReportedFamily | None = None
     comfort_proposal: dict[str, object] | None = None
     self_sharing: dict[str, bool] = Field(default_factory=dict[str, bool])
     sharing_paused: bool = False
-    pairing: ReportedPairing | None = None
+    pairing: ReportedPairingField | None = None
     paired: bool = False
 
 
@@ -83,7 +114,7 @@ class AssignmentItem(BaseModel):
     start_after: AwareDatetime
     due_by: AwareDatetime
     expected_minutes: int = Field(ge=5, le=240)
-    handin_methods: tuple[HandinMethod, ...]
+    handin_methods: tuple[HandinMethod, ...] = ()
     handin_default: HandinMethod | None = None
     allow_late: bool
 
@@ -128,8 +159,8 @@ class AssignmentsReported(BaseModel):
     model_config = ConfigDict(frozen=True, strict=True, extra="ignore")
 
     version: int = Field(ge=0)
-    states: dict[str, AssignmentState]
-    seen: dict[str, AwareDatetime]
+    states: dict[str, AssignmentState] = Field(default_factory=dict[str, AssignmentState])
+    seen: dict[str, AwareDatetime] = Field(default_factory=dict[str, AwareDatetime])
 
 
 def assignments_shadow_fits(doc: AssignmentsDesired) -> bool:
