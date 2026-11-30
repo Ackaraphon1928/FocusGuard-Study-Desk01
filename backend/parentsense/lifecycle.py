@@ -22,6 +22,7 @@ from parentsense_contracts.assignment import (
     can_transition,
 )
 from parentsense_contracts.activity import Verdict
+from parentsense_contracts.ledger import ConditionsSummary, WindowSummary
 from parentsense_contracts.shadow import Decision
 from pydantic import ValidationError
 
@@ -29,6 +30,7 @@ from .clock import ClockStatus
 from .inputs import LedgerInput
 from .ledger import EvidenceLedger
 from .store import AssignmentStore
+from .summary import EMPTY_CONDITIONS, ConditionsProvider, build_window_summary
 from .types import Transition
 
 __all__ = [
@@ -41,6 +43,7 @@ __all__ = [
 _log = logging.getLogger(__name__)
 _S = AssignmentState
 _RUNNING: Final = frozenset({_S.ACTIVE, _S.PAUSED})
+_CLOSING: Final = frozenset({_S.FINISHED, _S.OVERDUE, _S.SUBMITTED, _S.CANCELLED})  # may carry a WindowSummary
 CHECKPOINT_EVERY_S: Final = 10  # ledger seconds between checkpoints
 
 # ``AssignmentManager.list`` shadows the builtin inside the class body, so annotate with aliases.
@@ -57,9 +60,17 @@ class AssignmentNotFound(Exception):
 
 
 class AssignmentManager:
-    def __init__(self, store: AssignmentStore, clock: ClockStatus, *, auto_start: bool = True) -> None:
+    def __init__(
+        self,
+        store: AssignmentStore,
+        clock: ClockStatus,
+        *,
+        auto_start: bool = True,
+        conditions: ConditionsProvider | None = None,
+    ) -> None:
         self._store = store
         self._clock = clock
+        self._conditions = conditions
         self._auto_start = auto_start
         self._lock = threading.RLock()
         self._listeners: list[Callable[[Transition], None]] = []
@@ -343,7 +354,7 @@ class AssignmentManager:
         if not can_transition(a.state, to):
             raise AssignmentConflict(f"cannot go from {a.state} to {to}")
         new = a.model_copy(update={**(update or {}), "state": to})
-        t = Transition(a.assignment_id, new.attempt, a.state, to, now, reason)
+        t = Transition(a.assignment_id, new.attempt, a.state, to, now, reason, self._close_summary(a, to, now))
         self._store.save(new)
         self._store.record_transition(t)
         # Settle the per-attempt flag before listeners run: a REDO ends the attempt (flag
@@ -363,6 +374,35 @@ class AssignmentManager:
         return t
 
     # -- ledger plumbing --------------------------------------------------------------------
+
+    def _close_summary(self, a: Assignment, to: AssignmentState, now: datetime) -> WindowSummary | None:
+        """The window summary for a transition that ends an attempt that has a ledger, else None.
+
+        ``a`` is the assignment before the change, so ``a.attempt`` is the attempt that ends. An
+        attempt that never started (SCHEDULED, or one a REDO just opened) has no ledger. The
+        unsynced flag is the manager's, or the ledger's persisted one after a restart."""
+        if to not in _CLOSING:
+            return None
+        ledger = self.ledger(a.assignment_id, a.attempt)
+        if ledger is None:
+            return None
+        return build_window_summary(
+            a,
+            ledger,
+            to,
+            now,
+            self._conditions_for(ledger.started_at, now),
+            clock_unsynced=a.assignment_id in self._unsynced or ledger.clock_unsynced,
+        )
+
+    def _conditions_for(self, start: datetime, end: datetime) -> ConditionsSummary:
+        if self._conditions is None:
+            return EMPTY_CONDITIONS
+        try:
+            return self._conditions(start, end)
+        except Exception:  # a failing store must not stop the attempt from closing
+            _log.exception("conditions for the window summary failed")
+            return EMPTY_CONDITIONS
 
     def _ledger_transition(self, a: Assignment, to: AssignmentState, now: datetime) -> None:
         """Start the attempt's ledger on its start transition; checkpoint on every transition."""

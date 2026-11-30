@@ -230,6 +230,8 @@ class ClockArrival(LifecycleCase):
         out = self.manager.tick(DUE + timedelta(minutes=1), make_input(present=True))
         self.assertEqual([(t.to_state, t.reason) for t in out], [(S.FINISHED, "due_by")])
         self.assertIs(self.manager.clock_unsynced("a1"), True)
+        assert out[0].summary is not None
+        self.assertIs(out[0].summary.clock_unsynced, True)
 
     def test_flag_is_set_by_an_unsynced_tick_after_a_synced_start(self) -> None:
         self.clock.set(True)

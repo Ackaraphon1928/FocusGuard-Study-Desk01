@@ -136,6 +136,10 @@ class EvidenceLedger:
             return _C.unverified, _R.sensors_stale
         return _C.unverified, _R.no_check
 
+    @property
+    def lock_violations(self) -> int:
+        return self._violation_count
+
     def record_lock_violation(self, at: datetime) -> None:
         self._violations.append(_sec(at))
         self._violation_count += 1
