@@ -6,11 +6,11 @@ To claim an unassigned WP: assign yourself on its issue, push the empty branch `
 
 | WP | Issue | Branch | Owner | Status | Depends on | Wave |
 |---|---|---|---|---|---|---|
-| 00 contracts | [#7](https://github.com/Ackaraphon1928/FocusGuard-Study-Desk01/issues/7) | `wp/00-contracts` | Okumans (Claude) | In review | — | 1 |
-| 01 local OpenAPI client | [#8](https://github.com/Ackaraphon1928/FocusGuard-Study-Desk01/issues/8) | `wp/01-local-openapi-client` | Ackaraphon1928 | Assigned | — | 1 |
+| 00 contracts | [#7](https://github.com/Ackaraphon1928/FocusGuard-Study-Desk01/issues/7) | `wp/00-contracts` | Okumans (Claude) | Merged ([#21](https://github.com/Ackaraphon1928/FocusGuard-Study-Desk01/pull/21)) | — | 1 |
+| 01 local OpenAPI client | [#8](https://github.com/Ackaraphon1928/FocusGuard-Study-Desk01/issues/8) | `wp/01-local-openapi-client` | Ackaraphon1928 | Merged ([#22](https://github.com/Ackaraphon1928/FocusGuard-Study-Desk01/pull/22)) | — | 1 |
 | 02a Pi bench | [#9](https://github.com/Ackaraphon1928/FocusGuard-Study-Desk01/issues/9) | `wp/02a-pi-bench` | — | Open (human with the Pi) | — | 1 |
-| 02b posture contract | [#10](https://github.com/Ackaraphon1928/FocusGuard-Study-Desk01/issues/10) | `wp/02b-posture-contract` | Ackaraphon1928 | Assigned | — | 1 |
-| 03 edge assignments | [#11](https://github.com/Ackaraphon1928/FocusGuard-Study-Desk01/issues/11) | `wp/03-edge-assignments` | — | Open | 00 (01 for the client) | 2 |
+| 02b posture contract | [#10](https://github.com/Ackaraphon1928/FocusGuard-Study-Desk01/issues/10) | `wp/02b-posture-contract` | Ackaraphon1928 | Merged ([#23](https://github.com/Ackaraphon1928/FocusGuard-Study-Desk01/pull/23)) | — | 1 |
+| 03 edge assignments | [#11](https://github.com/Ackaraphon1928/FocusGuard-Study-Desk01/issues/11) | `wp/03-edge-assignments` | Okumans (Claude) | In progress | 00 (01 for the client) | 2 |
 | 04 Console screens | [#12](https://github.com/Ackaraphon1928/FocusGuard-Study-Desk01/issues/12) | `wp/04-console-assignments` | — | Open | 01, 03 Task 1 | 3 |
 | 05 Terraform | [#13](https://github.com/Ackaraphon1928/FocusGuard-Study-Desk01/issues/13) | `wp/05-cloud-infra` | — | Open (AWS account holder applies) | — | 1 |
 | 06 cloud API + ingest | [#14](https://github.com/Ackaraphon1928/FocusGuard-Study-Desk01/issues/14) | `wp/06-cloud-api-ingest` | — | Open | 00; 05 for deploy | 2 |
