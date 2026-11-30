@@ -23,7 +23,7 @@ from paho.mqtt.reasoncodes import ReasonCode
 from ._narrow import json_object
 from .engine import GYRO_AXES, FocusGuardEngine, iso
 from .events import EventType
-from .models import ACCEL_FIELDS, VISION_SOURCES, EventRecord
+from .models import ACCEL_FIELDS, VISION_SOURCES, EventMetadata, EventRecord
 from .session_summary import summary_from_legacy_record
 from .study_score import VERSION as SCORE_VERSION
 
@@ -32,6 +32,10 @@ log = logging.getLogger("focusguard")
 
 def enabled(name: str, default: bool = False) -> bool:
     return os.getenv(name, str(default)).strip().lower() in {"1", "true", "yes", "on"}
+
+
+class SessionNotFound(KeyError):
+    """The requested session does not exist."""
 
 
 class MqttBridge:
@@ -290,7 +294,7 @@ class SummaryService:
         with self.engine.lock:
             session = self.engine.store.get_session(session_id)
             if not session:
-                raise KeyError("Session not found")
+                raise SessionNotFound("Session not found")
             stats = self.engine.session_aggregates(session)
             consent = self.engine.settings.cloud_ai_consent and allow_cloud
         text = self.local_summary(stats)
@@ -330,7 +334,12 @@ class SummaryService:
             self.engine.store.save_session(latest, latest.get("started_epoch", now))
             if self.engine.session and self.engine.session["id"] == session_id:
                 self.engine.session.update(summary=text, summary_source=source, summary_generated_at=iso(now), summary_note=reason)
-            self.engine.event(EventType.SUMMARY_CREATED, "Session summary created " + ("with AWS Bedrock." if source == "aws_bedrock" else "locally."), now, session_id=session_id, source=source, mode=session.get("mode", self.engine.mode), vision_source=session.get("vision_source", "unknown"), vision_input=session.get("vision_input"))
+            metadata: EventMetadata = {"session_id": session_id, "source": source,
+                                       "mode": session.get("mode", self.engine.mode),
+                                       "vision_input": session.get("vision_input")}
+            if "vision_source" in session:
+                metadata["vision_source"] = session["vision_source"]
+            self.engine.event(EventType.SUMMARY_CREATED, "Session summary created " + ("with AWS Bedrock." if source == "aws_bedrock" else "locally."), now, **metadata)
             structured_summary = summary_from_legacy_record(latest, now=now)
         return {
             "session_id": session_id,

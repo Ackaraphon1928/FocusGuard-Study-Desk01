@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { FlaskConical } from 'lucide-react';
-import { api } from '../../lib/api';
+import { setMode, setVisionSource } from '../../lib/actions-api';
 import { errorMessage, formatNumber, humanize } from '../../lib/format';
 import { useDeskMutation, useMetrics, useQueryErrorToast } from '../../lib/queries';
 import { notifyError } from '../../lib/toast';
@@ -34,8 +34,8 @@ export function DeveloperSection({ state }: { state: DeskState }) {
   const [pcLabOpen, setPcLabOpen] = useState(false);
   const metrics = useMetrics();
   useQueryErrorToast(metrics, 'Couldn’t load the diagnostics.');
-  const switchMode = useDeskMutation<DataMode>(mode => api<DeskState>('/mode', { method: 'POST', body: JSON.stringify({ mode }) }));
-  const switchVision = useDeskMutation<'simulated' | 'pc_camera'>(source => api<DeskState>('/demo/vision-source', { method: 'POST', body: JSON.stringify({ source }) }));
+  const switchMode = useDeskMutation<DataMode, unknown>(setMode);
+  const switchVision = useDeskMutation<'simulated' | 'pc_camera', unknown>(setVisionSource);
   const demo = state.mode === 'demo';
   const data = metrics.data?.mode === state.mode ? metrics.data : undefined;
   const warnings = Object.entries(data?.warning_counts ?? {});

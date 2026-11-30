@@ -2,7 +2,8 @@ import { useCallback } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import type { LucideIcon } from 'lucide-react';
 import { Bell, Camera, Cloud, Cpu, Database, Mic, Move, Sofa, Thermometer } from 'lucide-react';
-import { api } from './api';
+import { sendControl } from './actions-api';
+import { getVisionStatus } from './vision-api';
 import { formatTime } from './format';
 import { REMINDER_COPY } from './reminders';
 import { rotationRate } from './studyConditions';
@@ -91,7 +92,7 @@ const CONTROL_VERBS: Record<ControlAction, string> = {
 
 /** POST /api/control. Failures are a toast with Retry; success shows nothing (the screen changing is the confirmation). */
 export function useDeskControl() {
-  const mutation = useDeskMutation<ControlAction, DeskState>(action => api<DeskState>('/control', { method: 'POST', body: JSON.stringify({ action }) }));
+  const mutation = useDeskMutation<ControlAction, unknown>(sendControl);
   const { notifyError } = useToast();
   const { mutateAsync } = mutation;
   const run = useCallback(async function run(action: ControlAction): Promise<void> {
@@ -202,7 +203,7 @@ export function calibrationOf(body: VisionStatusBody | undefined): Calibration |
 export function useVisionStatus(enabled: boolean) {
   return useQuery({
     queryKey: ['focusguard', 'vision-status'] as const,
-    queryFn: ({ signal }) => api<VisionStatusBody>('/vision/status', { signal }),
+    queryFn: ({ signal }) => getVisionStatus(signal),
     enabled,
     refetchInterval: 3000,
     staleTime: 2000,

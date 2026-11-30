@@ -25,6 +25,20 @@ function mountPage(respond: (path: string, options?: RequestInit) => Response) {
 }
 
 describe('Session summary', () => {
+  it('explains when an older session cannot be displayed', async () => {
+    mountPage(() => Response.json({ id: 'abc', mode: 'demo' }));
+    expect(await screen.findByText('This older session can’t be displayed')).toBeInTheDocument();
+    expect(screen.getByText(/still stored on the desk and can be exported/)).toBeInTheDocument();
+  });
+
+  it('shows a legacy session with a partial structured summary', async () => {
+    const legacy: Record<string, unknown> = { ...stored(), structured_summary: { posture: {}, environment: {} } };
+    for (const key of ['vision_input', 'camera_fallback_seconds', 'confirmed_break_seconds', 'disagreement_seconds', 'reportable', 'last_present_at', 'last_present_epoch']) delete legacy[key];
+    mountPage(() => Response.json(legacy));
+    expect(await screen.findByRole('heading', { level: 1, name: /Mon 30 Nov/ })).toBeInTheDocument();
+    expect(screen.getByText('Posture split').nextElementSibling).toHaveTextContent('No reading');
+  });
+
   it('shows the key numbers, a back link and "No reading" for nulls', async () => {
     mountPage(() => Response.json(stored({ average_score: null, average_temperature: null, good_posture_percent: null, longest_sitting_seconds: undefined })));
     expect(await screen.findByRole('heading', { level: 1, name: /Mon 30 Nov, 16:05–17:17/ })).toBeInTheDocument();

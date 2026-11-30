@@ -1,4 +1,4 @@
-import { api } from '../../lib/api';
+import { saveSettings } from '../../lib/settings-api';
 import { errorMessage } from '../../lib/format';
 import { useDeskMutation } from '../../lib/queries';
 import { notify, notifyError } from '../../lib/toast';
@@ -10,7 +10,7 @@ import type { Settings } from '../../lib/types';
  * Resolves to the saved settings, or null after showing an error toast with Retry.
  */
 export function useSettingsSave() {
-  const mutation = useDeskMutation<Settings, Settings>(settings => api<Settings>('/settings', { method: 'PATCH', body: JSON.stringify(settings) }));
+  const mutation = useDeskMutation<Settings, Settings>(saveSettings);
   async function save(values: Partial<Settings>, current: Settings): Promise<Settings | null> {
     try {
       const saved = await mutation.mutateAsync({ ...current, ...values });

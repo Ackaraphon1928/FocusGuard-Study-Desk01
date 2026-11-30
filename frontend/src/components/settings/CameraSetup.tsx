@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import { Camera, CameraOff, Eye, EyeOff, ScanLine } from 'lucide-react';
 import { useQueryClient } from '@tanstack/react-query';
 import { Badge, Button, ErrorNotice, type BadgeTone } from '../console';
-import { api, ApiError } from '../../lib/api';
+import { ApiError } from '../../lib/api';
+import { calibrateVision, setVisionPreview, setVisionView, startVision, stopVision } from '../../lib/vision-api';
 import { errorMessage, formatNumber } from '../../lib/format';
 import { deskKeys, useVisionStatus, visionStatusKey } from '../../lib/queries';
 import { notifyError } from '../../lib/toast';
@@ -52,7 +53,7 @@ export function CameraSetup() {
       if (!previewOwned.current) return;
       previewOwned.current = false;
       previewAsked.current = false;
-      void api('/vision/preview', { method: 'POST', body: JSON.stringify({ enabled: false }), keepalive: true }).catch(() => {});
+      void setVisionPreview(false, true).catch(() => {});
     };
     window.addEventListener('pagehide', off);
     return () => { window.removeEventListener('pagehide', off); off(); };
@@ -72,7 +73,6 @@ export function CameraSetup() {
     } finally { setBusy(null); }
   }
 
-  const post = (path: string, body: unknown) => () => api<VisionSnapshot>(path, { method: 'POST', body: JSON.stringify(body) });
   const running = snapshot?.status === 'running' || snapshot?.status === 'loading';
   const words = snapshot ? statusWords(snapshot) : null;
   const preview = Boolean(snapshot?.previewEnabled);
@@ -83,7 +83,7 @@ export function CameraSetup() {
     if (!cameraOn || preview || hidden || previewAsked.current) return;
     previewAsked.current = true;
     previewOwned.current = true;
-    void api<VisionSnapshot>('/vision/preview', { method: 'POST', body: JSON.stringify({ enabled: true }) })
+    void setVisionPreview(true)
       .then(next => queryClient.setQueryData(visionStatusKey, next))
       .catch(() => { previewAsked.current = false; });
   }, [cameraOn, preview, hidden, queryClient]);
@@ -92,7 +92,7 @@ export function CameraSetup() {
     setHidden(!enabled);
     previewOwned.current = enabled;
     previewAsked.current = enabled;
-    void run('preview', post('/vision/preview', { enabled }));
+    void run('preview', () => setVisionPreview(enabled));
   }
 
   return <FormSection id="camera" title="Camera" description="The camera reads your posture on this desk. Pictures are never saved or sent anywhere.">
@@ -105,14 +105,14 @@ export function CameraSetup() {
 
       <div className="flex flex-wrap gap-3">
         {running
-          ? <Button variant="secondary" touch disabled={busy !== null} onClick={() => void run('stop', post('/vision/stop', {}))}><CameraOff aria-hidden />Stop camera</Button>
-          : <Button touch disabled={busy !== null} onClick={() => void run('start', post('/vision/start', { camera_index: snapshot?.cameraIndex ?? 0, view: snapshot?.view ?? 'front' }))}><Camera aria-hidden />Start camera</Button>}
+          ? <Button variant="secondary" touch disabled={busy !== null} onClick={() => void run('stop', () => stopVision())}><CameraOff aria-hidden />Stop camera</Button>
+          : <Button touch disabled={busy !== null} onClick={() => void run('start', () => startVision({ camera_index: snapshot?.cameraIndex ?? 0, view: snapshot?.view ?? 'front' }))}><Camera aria-hidden />Start camera</Button>}
       </div>
 
       <div>
         <p className="text-sm font-medium">View</p>
         <SegmentedControl className="mt-2" label="Camera view" value={snapshot?.view ?? 'front'} options={viewOptions} disabled={busy !== null || !snapshot}
-          onChange={view => void run('view', post('/vision/view', { view }))} />
+          onChange={view => void run('view', () => setVisionView(view))} />
         <p className="mt-2 max-w-prose text-xs leading-5 text-muted-strong">Front: the camera faces you, with your head and shoulders in view. Side: the camera sees you from the side. Changing the view clears your calibration.</p>
       </div>
 
@@ -121,7 +121,7 @@ export function CameraSetup() {
         <p className="mt-2 max-w-prose text-sm leading-6 text-muted-strong">Sit upright, look at your work, hold still for a few seconds.</p>
         <p className="mt-2 text-sm tabular-nums" role="status">{snapshot ? calibrationWords(snapshot) : ''}</p>
         <Button className="mt-4" variant="secondary" touch disabled={busy !== null}
-          onClick={() => void run('calibrate', post('/vision/calibrate', {}), error => error instanceof ApiError && error.status === 409 ? 'Start the camera first.' : errorMessage(error))}>
+          onClick={() => void run('calibrate', calibrateVision, error => error instanceof ApiError && error.status === 409 ? 'Start the camera first.' : errorMessage(error))}>
           <ScanLine aria-hidden />Calibrate posture
         </Button>
       </div>

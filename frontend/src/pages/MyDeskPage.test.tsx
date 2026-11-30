@@ -48,7 +48,7 @@ describe('My desk', () => {
     expect(await screen.findByText('≈ 312')).toBeInTheDocument();
     expect(screen.getByText('Estimate from the camera')).toBeInTheDocument();
     first.unmount();
-    serve({ ...base, sensors, vision_runtime: { cameraMoving: true } });
+    serve({ ...base, sensors, vision_runtime: { ...base.vision_runtime, cameraMoving: true } });
     renderWorkspace(<MyDeskPage />, '/desk');
     expect(await screen.findByText('Hidden while the camera turns')).toBeInTheDocument();
     expect(screen.queryByText('≈ 312')).not.toBeInTheDocument();
@@ -167,7 +167,7 @@ describe('My desk', () => {
 
   it('lists the last reminders, or says there are none', async () => {
     const base = makeDesk();
-    serve({ ...base, events: [{ id: 'r1', event_type: 'POSTURE_WARNING', severity: 'warning', message: 'Sit back a little.', timestamp: '1970-01-01T00:20:00Z', mode: 'demo' }, ...base.events] });
+    serve({ ...base, events: [{ id: 'r1', event_type: 'POSTURE_WARNING', severity: 'warning', message: 'Sit back a little.', timestamp: '1970-01-01T00:20:00Z', mode: 'demo', vision_source: 'simulated', vision_input: null }, ...base.events] });
     const view = renderWorkspace(<MyDeskPage />, '/desk');
     expect(await screen.findByText('Sit back a little.')).toBeInTheDocument();
     expect(screen.queryByText('Study session started.')).not.toBeInTheDocument();

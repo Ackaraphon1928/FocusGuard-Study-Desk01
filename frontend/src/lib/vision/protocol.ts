@@ -1,39 +1,12 @@
-﻿import type { Posture } from '../types';
-import type { CameraView, PostureResult } from './posture';
-
-/** Derived diagnostics only. Body landmarks never travel in the JSON response. */
-export interface PoseObservation {
-  type: 'result';
-  result: PostureResult;
-  landmarks: [];
-  people: number;
-  fps: number;
-  inferenceMs: number;
-  width: number;
-  height: number;
-}
-
-export interface VisionSnapshot {
-  inputMode: 'python_backend' | 'pc_camera';
-  status: 'idle' | 'loading' | 'running' | 'stopped' | 'error';
-  error: string | null;
-  message: string;
-  delegate: 'CPU' | 'GPU' | null;
-  cameraIndex: number;
-  view: CameraView;
-  observation: PoseObservation | null;
-  fps: number;
-  inferenceMs: number;
-  frames: number;
-  updatedAt: string | null;
-  previewEnabled: boolean;
-}
+import type { Posture } from '../types';
+import type { VisionSnapshot } from '../../client/types.gen';
+export type { VisionSnapshot, ApiPoseObservation as PoseObservation } from '../../client/types.gen';
 
 export const initialVisionSnapshot: VisionSnapshot = {
   inputMode: 'python_backend',
   status: 'idle', error: null, message: 'Python camera is off. Start it when you are ready.',
   delegate: null, cameraIndex: 0, view: 'front', observation: null,
-  fps: 0, inferenceMs: 0, frames: 0, updatedAt: null, previewEnabled: false,
+  fps: 0, inferenceMs: 0, frames: 0, updatedAt: null, previewEnabled: false, trackerState: null, cameraMoving: false,
 };
 
 export const poseDescriptions: Record<Posture, string> = {

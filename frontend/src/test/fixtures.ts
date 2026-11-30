@@ -5,6 +5,7 @@ import type { ChairSnapshot, DeskState, HistoryPoint, Metrics } from '../lib/typ
 /** The Smart Chair adapter as `backend/chair.py` reports it when CHAIR_ENABLED is off. */
 export const chairFixture: ChairSnapshot = {
   status: 'disabled', bridge_online: null, last_fact: null, battery_mv: null, health_flags: null, occupancy_valid_until: null,
+  imu_available: null, episode_open: false,
   error: null, hint: null, connecting_since: null,
   facts: 0, ignored_facts: 0, movement_batches: 0, movement_batches_lost: 0, command_errors: 0,
 };
@@ -12,6 +13,7 @@ export const chairFixture: ChairSnapshot = {
 export const deskFixture = {
   "mode": "demo",
   "vision_source": "simulated",
+  "vision_input": null,
   "vision_last_seen": "1970-01-01T00:16:43Z",
   "now": "1970-01-01T00:16:43Z",
   "running": true,
@@ -67,6 +69,16 @@ export const deskFixture = {
     "started_epoch": 1000,
     "state": "ACTIVE",
     "mode": "demo",
+    "vision_source": "simulated",
+    "vision_input": null,
+    "camera_fallback_seconds": 0,
+    "confirmed_break_seconds": 0,
+    "disagreement_seconds": 0,
+    "last_present_at": "1970-01-01T00:16:43Z",
+    "last_present_epoch": 1003,
+    "longest_sitting_seconds": 3,
+    "reportable": false,
+    "score_coverage_integral": 300,
     "elapsed_seconds": 3.0,
     "sitting_seconds": 3.0,
     "continuous_sitting_seconds": 3.0,
@@ -135,7 +147,9 @@ export const deskFixture = {
       "severity": "info",
       "message": "Local pose metadata is available.",
       "timestamp": "1970-01-01T00:16:40Z",
-      "mode": "demo"
+      "mode": "demo",
+      "vision_source": "simulated",
+      "vision_input": null
     },
     {
       "id": "53895b467432463e9d09e0bd1c6bc386",
@@ -143,7 +157,9 @@ export const deskFixture = {
       "severity": "info",
       "message": "Study session started.",
       "timestamp": "1970-01-01T00:16:40Z",
-      "mode": "demo"
+      "mode": "demo",
+      "vision_source": "simulated",
+      "vision_input": null
     }
   ],
   "settings": {
@@ -205,6 +221,8 @@ export const deskFixture = {
   ],
   "privacy": {
     "video_upload": false,
+    "cloud_video_upload": false,
+    "camera_frame_transport": "backend_local",
     "audio_recording": false,
     "cloud_ai_consent": false,
     "stored_data": "Derived sensor metadata and aggregate session statistics only"
@@ -215,9 +233,14 @@ export const deskFixture = {
     "ai": "consent_required",
     "storage": "local_sqlite",
     "vision": "online",
+    "service": "running",
+    "influx_pending": 0,
+    "influx_dropped": 0,
     "chair": "disabled"
   },
   "chair": chairFixture,
+  "vision_runtime": { "status": "idle", "delegate": null, "cameraIndex": 0, "view": "front", "previewEnabled": false,
+    "inputMode": "python_backend", "trackerState": null, "cameraMoving": false },
   "hardware": {
     "profile": "none",
     "parts": {
@@ -236,6 +259,9 @@ export const historyFixture: HistoryPoint[] = [
   {
     "timestamp": "1970-01-01T00:16:40Z",
     "mode": "demo",
+    "vision_source": "simulated",
+    "vision_input": null,
+    "lux_estimate": null,
     "score": 99.8,
     "score_version": 2,
     "score_coverage_percent": 100,
@@ -263,6 +289,9 @@ export const historyFixture: HistoryPoint[] = [
   {
     "timestamp": "1970-01-01T00:16:41Z",
     "mode": "demo",
+    "vision_source": "simulated",
+    "vision_input": null,
+    "lux_estimate": null,
     "score": 99.8,
     "score_version": 2,
     "score_coverage_percent": 100,
@@ -290,6 +319,9 @@ export const historyFixture: HistoryPoint[] = [
   {
     "timestamp": "1970-01-01T00:16:42Z",
     "mode": "demo",
+    "vision_source": "simulated",
+    "vision_input": null,
+    "lux_estimate": null,
     "score": 99.8,
     "score_version": 2,
     "score_coverage_percent": 100,
@@ -317,6 +349,9 @@ export const historyFixture: HistoryPoint[] = [
   {
     "timestamp": "1970-01-01T00:16:43Z",
     "mode": "demo",
+    "vision_source": "simulated",
+    "vision_input": null,
+    "lux_estimate": null,
     "score": 99.8,
     "score_version": 2,
     "score_coverage_percent": 100,
@@ -344,6 +379,8 @@ export const historyFixture: HistoryPoint[] = [
 ];
 
 export const metricsFixture: Metrics = {
+  "vision_source": "simulated",
+  "vision_input": null,
   "telemetry_messages": 16,
   "invalid_messages": 0,
   "observed_fps": 18.4,

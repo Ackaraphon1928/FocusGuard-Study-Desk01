@@ -1,0 +1,56 @@
+name: Checks
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: uv sync --project backend --locked
+      - run: uv run --project backend --locked python -m unittest discover -s tests -v
+      - run: uv run --project backend --locked pyright -p backend
+      - name: Verify OpenAPI is current
+        run: |
+          uv run --project backend --locked python -m backend.openapi /tmp/focusguard-openapi.json
+          diff -u frontend/openapi.json /tmp/focusguard-openapi.json
+
+  contracts:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Check contracts when present
+        run: |
+          if [ -f contracts/pyproject.toml ]; then
+            uv sync --project contracts --locked
+            uv run --project contracts --locked python -m unittest discover -s contracts/tests -v
+            uv run --project contracts --locked pyright -p contracts
+          else
+            echo 'Contracts package is not present on this branch yet.'
+          fi
+
+  frontend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24.15.0'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm --prefix frontend ci
+      - run: npm --prefix frontend run typecheck
+      - run: npm --prefix frontend run lint
+      - run: npm --prefix frontend test
+      - run: npm --prefix frontend run check:api
+      - run: npm --prefix frontend run build

@@ -2,6 +2,24 @@ import '@testing-library/jest-dom/vitest';
 import { afterEach, vi } from 'vitest';
 import { cleanup } from '@testing-library/react';
 import { dismissToast } from '../lib/toast';
+import { configureClient } from '../lib/api';
+import { client } from '../client/client.gen';
+
+configureClient();
+// Existing component fixtures mock relative fetch calls. Adapt the generated
+// client's Request objects at the test boundary without changing production.
+client.setConfig({ fetch: async (input, init) => {
+  if (!(input instanceof Request)) return globalThis.fetch(input, init);
+  const url = new URL(input.url);
+  return globalThis.fetch(`${url.pathname}${url.search}`, {
+    method: input.method,
+    headers: input.headers,
+    body: input.body ? await input.clone().text() : undefined,
+    signal: input.signal,
+    keepalive: input.keepalive,
+    cache: input.cache,
+  });
+} });
 
 afterEach(() => { cleanup(); dismissToast(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 

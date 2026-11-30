@@ -22,11 +22,15 @@ from .chair import ChairAdapter
 from .config import BACKEND_DIR, configured_path, database_path, load_backend_env
 from .engine import VISION_SOURCE, FocusGuardEngine
 from .hardware_runtime import HardwareRuntime
-from .integrations import InfluxWriter, MqttBridge, SummaryService
+from .integrations import InfluxWriter, MqttBridge, SessionNotFound, SummaryService
 from .sinks import BuzzerSink, MqttEventSink
 from .storage import Store
 from .logging_config import configure_logging
-from .models import JsonObject, RuntimeState, SamplePoint, TrackerState
+from .models import (
+    ApiRuntimeState, EngineState, EventRecord, JsonObject, ObservedMetrics, RuntimeHealthState,
+    RuntimeState, SamplePoint, SessionEndedResponse, SessionRecord, Settings,
+    SummaryResponse, TrackerState, VisionSnapshot,
+)
 from .session_summary import filter_reportable_sessions
 from .vision.service import LocalVisionService, unavailable_metadata
 from .vision.input_mode import InputModeCoordinator
@@ -283,7 +287,7 @@ def create_app(db_path: str | Path | None = None, mode: str | None = None, backg
             runtime.influx.stop()
             runtime.store.close()
 
-    application = FastAPI(title="FocusGuard", version="1.0.0", description="Local-first smart desk prototype. Engineering condition score; no mental-focus inference.", lifespan=lifespan)
+    application = FastAPI(title="FocusGuard", version="1.0.0", description="Local-first smart desk prototype. Engineering condition score; no mental-focus inference.", lifespan=lifespan, generate_unique_id_function=lambda route: route.name)
 
     @application.middleware("http")
     async def local_boundary(request: Request, call_next: Callable[[Request], Awaitable[Response]]) -> Response:
@@ -310,11 +314,11 @@ def create_app(db_path: str | Path | None = None, mode: str | None = None, backg
     def runtime() -> Runtime:
         return cast(Runtime, application.state.runtime)
 
-    @application.get("/api/vision/status")
+    @application.get("/api/vision/status", response_model=VisionSnapshot)
     async def vision_status():
         return runtime().vision_input.snapshot()
 
-    @application.post("/api/vision/input")
+    @application.post("/api/vision/input", response_model=VisionSnapshot)
     async def vision_input(data: VisionInputRequest):
         owner = runtime()
         async with owner.vision_controls:
@@ -332,7 +336,7 @@ def create_app(db_path: str | Path | None = None, mode: str | None = None, backg
             await owner.process_events()
             return result
 
-    @application.post("/api/vision/start")
+    @application.post("/api/vision/start", response_model=VisionSnapshot)
     async def vision_start(data: VisionStartRequest):
         async with runtime().vision_controls:
             try:
@@ -342,7 +346,7 @@ def create_app(db_path: str | Path | None = None, mode: str | None = None, backg
             await runtime().process_events()
             return runtime().vision_input.snapshot()
 
-    @application.post("/api/vision/stop")
+    @application.post("/api/vision/stop", response_model=VisionSnapshot)
     async def vision_stop(data: EmptyRequest = EmptyRequest()):
         async with runtime().vision_controls:
             await runtime().vision_input.cancel()
@@ -350,7 +354,7 @@ def create_app(db_path: str | Path | None = None, mode: str | None = None, backg
             await runtime().process_events()
             return runtime().vision_input.snapshot()
 
-    @application.post("/api/vision/calibrate")
+    @application.post("/api/vision/calibrate", response_model=VisionSnapshot)
     async def vision_calibrate(data: EmptyRequest = EmptyRequest()):
         async with runtime().vision_controls:
             try:
@@ -359,13 +363,13 @@ def create_app(db_path: str | Path | None = None, mode: str | None = None, backg
             except RuntimeError as exc:
                 raise HTTPException(409, str(exc))
 
-    @application.post("/api/vision/view")
+    @application.post("/api/vision/view", response_model=VisionSnapshot)
     async def vision_view(data: VisionViewRequest):
         async with runtime().vision_controls:
             runtime().vision.set_view(data.view)
             return runtime().vision_input.snapshot()
 
-    @application.post("/api/vision/preview")
+    @application.post("/api/vision/preview", response_model=VisionSnapshot)
     async def vision_preview(data: VisionPreviewRequest):
         async with runtime().vision_controls:
             runtime().vision.set_preview(data.enabled)
@@ -391,53 +395,59 @@ def create_app(db_path: str | Path | None = None, mode: str | None = None, backg
         return StreamingResponse(frames(), media_type="multipart/x-mixed-replace; boundary=frame",
                                  headers={"Cache-Control": "no-store", "Cross-Origin-Resource-Policy": "same-origin", "X-Accel-Buffering": "no"})
 
-    @application.get("/api/state")
+    @application.get("/api/state", response_model=ApiRuntimeState)
     async def state():
         return runtime().state()
 
-    @application.get("/api/health")
+    @application.get("/api/health", response_model=RuntimeHealthState)
     async def health():
         return runtime().state()["health"]
 
-    @application.get("/api/history")
+    @application.get("/api/history", response_model=list[SamplePoint | JsonObject])
     async def history(minutes: float = Query(60, ge=1, le=43200), limit: int = Query(3600, ge=1, le=10000), mode: Literal["demo", "hardware"] | None = None):
-        return runtime().store.history(time.time() - minutes * 60, limit, mode=mode)
+        """Read stored samples. Older rows may omit or add fields and are returned unchanged."""
+        # Old databases can contain partial or extended records. Return the
+        # stored JSON unchanged instead of filtering it through today's model.
+        return JSONResponse(runtime().store.history(time.time() - minutes * 60, limit, mode=mode))
 
-    @application.get("/api/sessions")
+    @application.get("/api/sessions", response_model=list[SessionRecord | JsonObject])
     async def sessions(limit: int = Query(200, ge=1, le=1000), mode: Literal["demo", "hardware"] | None = None, reportable_only: bool = False):
+        """Read stored sessions, including older records with incomplete or additional fields."""
         rows = runtime().store.sessions(limit, mode=mode)
-        return filter_reportable_sessions(rows) if reportable_only else rows
+        return JSONResponse(filter_reportable_sessions(rows) if reportable_only else rows)
 
-    @application.get("/api/sessions/{session_id}")
+    @application.get("/api/sessions/{session_id}", response_model=SessionRecord | JsonObject)
     async def session_detail(session_id: str):
+        """Read one stored session without changing fields from earlier versions."""
         result = runtime().store.get_session(session_id)
         if not result:
             raise HTTPException(404, "Session not found")
-        return result
+        return JSONResponse(result)
 
-    @application.get("/api/events")
+    @application.get("/api/events", response_model=list[EventRecord | JsonObject])
     async def events(limit: int = Query(200, ge=1, le=5000), mode: Literal["demo", "hardware"] | None = None):
-        return runtime().store.events(limit, mode=mode)
+        """Read stored events, including older records with incomplete or additional fields."""
+        return JSONResponse(runtime().store.events(limit, mode=mode))
 
-    @application.get("/api/settings")
+    @application.get("/api/settings", response_model=Settings)
     async def settings():
         return runtime().engine.settings.model_dump()
 
-    @application.patch("/api/settings")
+    @application.patch("/api/settings", response_model=Settings)
     async def patch_settings(changes: dict[str, object]):
         return runtime().engine.patch_settings(changes, time.time()).model_dump()
 
-    @application.post("/api/control")
+    @application.post("/api/control", response_model=EngineState | SessionEndedResponse)
     async def control(data: ControlRequest):
         result = runtime().engine.control(data.action, time.time())
         await runtime().process_events()
         return result
 
-    @application.post("/api/demo")
+    @application.post("/api/demo", response_model=EngineState)
     async def demo(data: DemoRequest):
         return runtime().engine.set_scenario(data.scenario, time.time())
 
-    @application.post("/api/demo/vision-source")
+    @application.post("/api/demo/vision-source", response_model=EngineState)
     async def vision_source(data: VisionSourceRequest):
         if runtime().engine.mode != "demo":
             raise HTTPException(409, "PC camera demo requires demo mode")
@@ -449,7 +459,7 @@ def create_app(db_path: str | Path | None = None, mode: str | None = None, backg
             await runtime().process_events()
             return result
 
-    @application.post("/api/mode")
+    @application.post("/api/mode", response_model=EngineState)
     async def mode_change(data: ModeRequest):
         async with runtime().vision_controls:
             if data.mode != runtime().engine.mode:
@@ -467,18 +477,18 @@ def create_app(db_path: str | Path | None = None, mode: str | None = None, backg
             await runtime().process_events()
             return result
 
-    @application.post("/api/sessions/{session_id}/summary")
+    @application.post("/api/sessions/{session_id}/summary", response_model=SummaryResponse)
     async def summary(session_id: str):
         try:
             pending = runtime().summary_tasks.get(session_id)
             if pending:
                 await pending
             return await asyncio.to_thread(runtime().summary.generate, session_id, time.time())
-        except KeyError:
+        except SessionNotFound:
             raise HTTPException(404, "Session not found")
 
-    @application.get("/api/metrics")
-    @application.get("/api/evaluation")
+    @application.get("/api/metrics", response_model=ObservedMetrics)
+    @application.get("/api/evaluation", response_model=ObservedMetrics, operation_id="evaluation")
     async def metrics():
         return runtime().engine.observed_metrics()
 
