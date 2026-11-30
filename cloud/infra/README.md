@@ -73,7 +73,7 @@ Optional overrides:
 - `-var="region=ap-southeast-1"` (default `ap-southeast-1`)
 - `-var="monthly_budget_usd=20"` (default `20`)
 - `-var="desks=[\"desk001\"]"` (default `["desk001"]`)
-- `-var="lambda_zip=out/wp06-lambda.zip"` (after preparing the WP06 deployment package below)
+- `-var="lambda_zip=out/lambda.zip"` (after preparing the WP06 deployment package below)
 - `-var="portal_origin=https://<your-cloudfront-domain>"` (set after the first apply so CORS allows your Portal URL)
 
 After applying:
@@ -102,21 +102,13 @@ terraform output
 
 ### Deploy WP06 to the existing dev stack
 
-Terraform uses the same archive for all seven functions. The source archive includes the WP06 Portal, Device, Ingest, and Pairing handlers, the WP09 Vision handler, and the WP10 Hand-in handler. Include the existing Report stub so that function still has a handler.
+Terraform uses the same archive for all seven functions. The source archive includes the WP06 Portal, Device, Ingest, and Pairing handlers, the WP09 Vision handler, and the WP10 Hand-in handler. The build adds the Report stub so that function still has a handler.
 
-To build the archive again, run this from the repository root with WP05 and WP06 merged.
+To build the archive again, run this from the repository root. It writes `cloud/infra/out/lambda.zip`, adds the stub modules that have no real handler yet (currently `report`), and produces identical bytes for identical inputs.
 
 ```sh
-make -C cloud package
-mkdir -p cloud/infra/out
-cp cloud/dist/lambda.zip cloud/infra/out/wp06-lambda.zip
-unzip -qn cloud/infra/placeholder.zip -d cloud/build/placeholder
-(
-  cd cloud/build/placeholder &&
-  zip -qr ../../infra/out/wp06-lambda.zip \
-    parentsense_cloud/report
-)
-unzip -tq cloud/infra/out/wp06-lambda.zip
+make -C cloud deploy-archive
+unzip -tq cloud/infra/out/lambda.zip
 ```
 
 From the already initialized `cloud/infra/` directory for dev, verify the account and plan the update. Use the same budget alert email used for the original stack.
@@ -127,7 +119,7 @@ aws sts get-caller-identity
 read -r -p 'Existing budget alert email: ' TF_VAR_alert_email
 TF_VAR_portal_origin=$(terraform output -raw portal_url)
 export TF_VAR_alert_email TF_VAR_portal_origin
-export TF_VAR_lambda_zip=out/wp06-lambda.zip
+export TF_VAR_lambda_zip=out/lambda.zip
 terraform plan
 ```
 
