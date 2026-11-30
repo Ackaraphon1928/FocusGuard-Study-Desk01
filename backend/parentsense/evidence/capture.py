@@ -135,4 +135,5 @@ class EvidenceCapture:
             changes["next_try"] = now
         if self._queue.update_evidence(evidence_id, **changes) is None:
             raise EvidenceNotFound(evidence_id)
+        self._queue.wake()
         return photo

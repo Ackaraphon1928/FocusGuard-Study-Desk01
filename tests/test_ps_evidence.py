@@ -22,25 +22,42 @@ class EvidenceTests(TestCase):
         self.tmp = TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         self.events: list[httpx.Request] = []
-        transport = httpx.MockTransport(self.respond)
-        client = AuthenticatedClient("https://device.example", token="")
-        client.set_httpx_client(httpx.Client(base_url="https://device.example", transport=transport))
-        self.queue = UploadQueue(Path(self.tmp.name) / "queue", client, "desk", s3=httpx.Client(transport=transport))
-        self.addCleanup(self.queue.close)
-        self.forbidden = False
+        self.transport = httpx.MockTransport(self.respond)
+        self.queue = self.open_queue()
+        self.forbidden: dict[str, str] | None = None
+        self.not_ready = False
+        self.put_statuses: list[int] = []
+        self.dispute_statuses: list[int] = []
         self.active = homework().model_copy(update={"state": S.ACTIVE})
         self.clock = T0
         self.evidence = EvidenceCapture(queue=self.queue, now=lambda: self.clock, codec=PillowCodec())
 
+    def open_queue(self) -> UploadQueue:
+        client = AuthenticatedClient("https://device.example", token="")
+        client.set_httpx_client(httpx.Client(base_url="https://device.example", transport=self.transport))
+        queue = UploadQueue(Path(self.tmp.name) / "queue", client, "desk", s3=httpx.Client(transport=self.transport))
+        self.addCleanup(queue.close)
+        return queue
+
     def respond(self, request: httpx.Request) -> httpx.Response:
         self.events.append(request)
         if request.method == "PUT":
-            return httpx.Response(200)
+            return httpx.Response(self.put_statuses.pop(0) if self.put_statuses else 200)
         if request.url.path.endswith("/dispute"):
-            return httpx.Response(204)
-        if self.forbidden:
-            return httpx.Response(403)
-        return httpx.Response(200, json={"put_url": "https://media.example/photo.jpg", "max_bytes": 524_288})
+            return httpx.Response(self.dispute_statuses.pop(0) if self.dispute_statuses else 204)
+        if self.not_ready:
+            return httpx.Response(409, json={"detail": "This desk is not ready for evidence photos yet"})
+        if self.forbidden is not None:
+            return httpx.Response(403, json=self.forbidden)
+        return httpx.Response(200, json={
+            "put_url": f"https://media.example/photo-{len(self.events)}.jpg", "max_bytes": 524_288,
+        })
+
+    def calls(self) -> list[str]:
+        return [
+            "dispute" if event.url.path.endswith("/dispute") else "create" if event.method == "POST" else "put"
+            for event in self.events
+        ]
 
     def episode(self, at=T0, kind=EvidenceKind.off_task):
         self.clock = at
@@ -86,13 +103,72 @@ class EvidenceTests(TestCase):
             np.full((600, 600, 3), 9, np.uint8), episode="e1",
         ))
 
-    def test_dispute_before_upload(self):
+    def test_dispute_before_upload_sends_dispute_after_create(self):
         photo = self.episode()
         self.evidence.dispute(photo.evidence_id, "It's a calculator", T0)
         self.queue.run_once(T0 + timedelta(seconds=8))
-        self.assertEqual([event.method for event in self.events], ["POST", "POST", "PUT"])
-        self.assertTrue(self.events[1].url.path.endswith("/dispute"))
-        self.assertEqual(json.loads(self.events[1].content), {"note": "It's a calculator"})
+        self.assertEqual(self.calls(), ["create", "put", "dispute"])
+        self.assertTrue(self.events[2].url.path.endswith(f"/{photo.evidence_id}/dispute"))
+        self.assertEqual(json.loads(self.events[2].content), {"note": "It's a calculator"})
+        self.assertNotIn("disputed", json.loads(self.events[0].content))
+        self.assertNotIn("note", json.loads(self.events[0].content))
+        self.assertEqual(list(self.queue.root.rglob("*.jpg")), [])
+
+    def test_queued_dispute_survives_restart(self):
+        photo = self.episode()
+        self.evidence.dispute(photo.evidence_id, "A calculator", T0)
+        self.queue.close()
+        reopened = self.open_queue()
+        self.assertTrue(reopened.get_evidence(photo.evidence_id).dispute_pending)
+        reopened.run_once(T0 + timedelta(seconds=8))
+        self.assertEqual(self.calls(), ["create", "put", "dispute"])
+        self.assertEqual(json.loads(self.events[2].content), {"note": "A calculator"})
+
+    def test_dispute_retried_until_204(self):
+        photo = self.episode()
+        self.evidence.dispute(photo.evidence_id, "A calculator", T0)
+        self.dispute_statuses = [503, 500]
+        self.queue.run_once(T0 + timedelta(seconds=8))
+        self.assertEqual(self.calls(), ["create", "put", "dispute"])
+        self.assertEqual(list(self.queue.root.rglob("*.jpg")), [])  # the file goes once the PUT and create succeeded
+        row = self.queue.get_evidence(photo.evidence_id)
+        self.assertTrue(row.uploaded and row.dispute_pending)
+        self.queue.run_once(T0 + timedelta(seconds=8, milliseconds=500))  # inside the backoff
+        self.assertEqual(len(self.events), 3)
+        self.queue.run_once(T0 + timedelta(seconds=11))
+        self.queue.run_once(T0 + timedelta(seconds=20))
+        self.assertEqual(self.calls(), ["create", "put", "dispute", "dispute", "dispute"])
+        self.assertFalse(self.queue.get_evidence(photo.evidence_id).dispute_pending)
+        self.queue.run_once(T0 + timedelta(minutes=10))
+        self.assertEqual(len(self.events), 5)  # done: nothing more is sent
+
+    def test_a_failed_put_does_not_register_the_photo_again(self):
+        photo = self.episode()
+        self.put_statuses = [503]
+        self.queue.run_once(T0 + timedelta(seconds=8))
+        self.assertTrue(self.queue.get_evidence(photo.evidence_id).created)
+        self.assertEqual(len(list(self.queue.root.rglob("*.jpg"))), 1)
+        self.queue.run_once(T0 + timedelta(seconds=20))
+        self.assertEqual(self.calls(), ["create", "put", "put"])
+        self.assertEqual(self.events[1].url, self.events[2].url)
+        self.assertEqual(list(self.queue.root.rglob("*.jpg")), [])
+
+    def test_an_expired_upload_url_is_registered_again(self):
+        """The frozen API only gives a fresh URL from createEvidence, which the cloud accepts again."""
+        photo = self.episode()
+        self.put_statuses = [403]
+        self.queue.run_once(T0 + timedelta(seconds=8))
+        self.queue.run_once(T0 + timedelta(seconds=20))
+        self.assertEqual(self.calls(), ["create", "put", "create", "put"])
+        self.assertTrue(self.queue.get_evidence(photo.evidence_id).uploaded)
+
+    def test_an_old_upload_url_is_registered_again_before_use(self):
+        photo = self.episode()
+        self.put_statuses = [503]
+        self.queue.run_once(T0 + timedelta(seconds=8))
+        self.queue.run_once(T0 + timedelta(minutes=30))
+        self.assertEqual(self.calls(), ["create", "put", "create", "put"])
+        self.assertTrue(self.queue.get_evidence(photo.evidence_id).uploaded)
 
     def test_file_deleted_after_upload(self):
         photo = self.episode()
@@ -106,9 +182,52 @@ class EvidenceTests(TestCase):
 
     def test_opt_out_discards_photo_and_ends_retry(self):
         self.episode()
-        self.forbidden = True
+        self.forbidden = {"detail": "This kind of evidence photo is off"}
         self.queue.run_once(T0 + timedelta(seconds=8))
         self.queue.run_once(T0 + timedelta(minutes=10))
         self.assertEqual(len(self.events), 1)
         self.assertEqual(list(self.queue.root.rglob("*.jpg")), [])
         self.assertEqual(self.evidence.list(self.active), [])
+
+    def test_other_403s_keep_the_photo_and_retry(self):
+        photo = self.episode()
+        self.forbidden = {"message": "The security token included in the request is expired"}
+        self.queue.run_once(T0 + timedelta(seconds=8))
+        self.assertEqual(len(list(self.queue.root.rglob("*.jpg"))), 1)
+        self.assertFalse(self.queue.get_evidence(photo.evidence_id).rejected)
+        self.forbidden = None
+        self.queue.run_once(T0 + timedelta(seconds=20))
+        self.assertEqual(self.calls(), ["create", "create", "put"])
+        self.assertTrue(self.queue.get_evidence(photo.evidence_id).uploaded)
+
+    def test_a_desk_that_is_not_ready_keeps_the_photo(self):
+        photo = self.episode()
+        self.forbidden = None
+        self.not_ready = True
+        self.queue.run_once(T0 + timedelta(seconds=8))
+        self.assertFalse(self.queue.get_evidence(photo.evidence_id).rejected)
+        self.assertEqual(len(list(self.queue.root.rglob("*.jpg"))), 1)
+
+    def test_finished_journals_are_pruned_after_a_day(self):
+        uploaded = self.episode()
+        self.queue.run_once(T0 + timedelta(seconds=8))
+        rejected = self.episode(T0 + timedelta(minutes=6))
+        self.forbidden = {"detail": "This kind of evidence photo is off"}
+        self.queue.run_once(T0 + timedelta(minutes=7))
+        waiting = self.episode(T0 + timedelta(minutes=12))
+        self.forbidden = None
+        self.not_ready = True  # never reaches the cloud, so it stays
+        self.queue.run_once(T0 + timedelta(hours=23))
+        self.assertEqual(len(self.queue.evidence_items()), 3)
+        self.queue.run_once(T0 + timedelta(hours=25))
+        self.assertEqual([row.ref for row in self.queue.evidence_items()], [waiting.evidence_id])
+        self.assertIsNone(self.queue.get_evidence(uploaded.evidence_id))
+        self.assertIsNone(self.queue.get_evidence(rejected.evidence_id))
+
+    def test_an_undisputed_dispute_keeps_the_journal(self):
+        photo = self.episode()
+        self.queue.run_once(T0 + timedelta(seconds=8))
+        self.evidence.dispute(photo.evidence_id, "A calculator", T0 + timedelta(hours=26))
+        self.dispute_statuses = [503]
+        self.queue.run_once(T0 + timedelta(hours=26))
+        self.assertIsNotNone(self.queue.get_evidence(photo.evidence_id))  # a pending dispute is never pruned

@@ -1,3 +1,4 @@
+import time
 from datetime import timedelta
 import json
 from pathlib import Path
@@ -170,3 +171,39 @@ class UploadTests(LifecycleCase):
         self.assertEqual(len(self.requests), 1)
         self.queue.run_once(T0 + timedelta(minutes=1))
         self.assertTrue(self.requests[-1].url.path.endswith("/cloud-id/submit"))
+
+    def test_worker_sleeps_until_something_is_due(self) -> None:
+        runs: list[int] = []
+        real = self.queue.run_once
+        self.queue.run_once = lambda now: (runs.append(1), real(now))[1]  # type: ignore[method-assign]
+        self.sync.start(lambda: T0)
+        self.addCleanup(self.sync.close)
+        time.sleep(1.5)
+        self.assertLessEqual(len(runs), 2)  # no polling when nothing is queued
+        self.submit(HandinMethod.mark_done)
+        deadline = time.monotonic() + 3
+        while not self.requests and time.monotonic() < deadline:
+            time.sleep(0.05)
+        self.assertEqual(len(self.requests), 1)  # woken by the new item, not by a timer
+        settled = len(runs)
+        time.sleep(1.5)
+        self.assertLessEqual(len(runs) - settled, 1)  # the next replay is a minute away
+
+    def test_next_due_follows_the_backoff(self) -> None:
+        self.assertEqual(self.queue.next_due(T0), 300)
+        self.submit()
+        self.assertEqual(self.queue.next_due(T0), 1)  # due now, never a busy loop
+        self.offline = True
+        self.queue.run_once(T0)
+        self.assertEqual(self.queue.next_due(T0), 2)
+        self.assertEqual(self.queue.next_due(T0 + timedelta(seconds=1)), 1)
+
+    def test_decided_hand_in_journals_are_pruned_after_a_day(self) -> None:
+        self.submit()
+        self.queue.run_once(T0)
+        self.sync.on_result(self.result(), T0)
+        self.queue.run_once(T0 + timedelta(hours=23))
+        self.assertIsNotNone(self.sync.get("local-id"))
+        self.queue.run_once(T0 + timedelta(hours=25))
+        self.assertIsNone(self.sync.get("local-id"))
+        self.assertEqual([path for path in self.root.iterdir() if path.is_dir()], [])

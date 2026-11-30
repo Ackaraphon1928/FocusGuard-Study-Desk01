@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import logging
 import os
 import re
@@ -9,8 +10,8 @@ import shutil
 from datetime import datetime, timedelta
 from pathlib import Path
 from tempfile import TemporaryDirectory, mkstemp
-from threading import RLock
-from typing import Literal
+from threading import Event, RLock
+from typing import Literal, cast
 
 import httpx
 from pydantic import AwareDatetime, BaseModel, Field, ValidationError
@@ -39,6 +40,15 @@ _log = logging.getLogger(__name__)
 _REF = re.compile(r"[A-Za-z0-9_-]{1,128}")
 _ERROR = "Couldn't upload. Retrying."
 _EVIDENCE_PREFIX = "ev-"
+# The only 403 on createEvidence that discards a photo: the guardian turned this kind off. Any other 403
+# (an expired desk credential, say) is transient and the photo stays queued.
+_VETO = "This kind of evidence photo is off"
+# A presigned upload URL lasts 10 minutes; ask for a fresh one a minute early.
+_URL_FRESH = timedelta(minutes=9)
+# Finished journals (hand-ins with a verdict, evidence uploaded or rejected) are kept this long, then deleted.
+_KEEP_FINISHED = timedelta(hours=24)
+_IDLE = 300.0
+_MIN_WAIT = 1.0
 _UPLOAD_ERRORS = (httpx.HTTPError, httpx.InvalidURL, OSError, UnexpectedStatus, ValueError, KeyError)
 
 
@@ -53,6 +63,7 @@ class UploadItem(BaseModel):
     next_try: AwareDatetime | None = None
     note: str | None = None
     link: str | None = None
+    done_at: AwareDatetime | None = None
 
     @property
     def ref(self) -> str:
@@ -79,10 +90,19 @@ class EvidenceUpload(BaseModel):
     next_try: AwareDatetime | None = None
     # When the photo was saved on the desk (the desk's clock): the notice and the delay count from here.
     queued_at: AwareDatetime | None = None
+    # The cloud registered the photo and handed out an upload URL (createEvidence is sent once per URL).
+    created: bool = False
+    put_url: str | None = None
+    max_bytes: int | None = None
+    url_at: AwareDatetime | None = None
 
     @property
     def ref(self) -> str:
         return self.photo.evidence_id
+
+    @property
+    def finished(self) -> bool:
+        return self.rejected or (self.uploaded and not self.dispute_pending)
 
     @property
     def dispute_pending(self) -> bool:
@@ -113,6 +133,7 @@ class UploadQueue:
         self._thing_id = thing_id
         self._s3 = s3 or httpx.Client(trust_env=False, timeout=15)
         self._lock = RLock()
+        self._wake = Event()
         for staging in root.glob(".stage-*"):
             if staging.is_dir():
                 shutil.rmtree(staging)
@@ -134,6 +155,16 @@ class UploadQueue:
                 _write_private(staging / name, data)
             _write_private(staging / "item.json", item.model_dump_json().encode())
             staging.rename(self._path(item.ref))
+        self.wake()
+
+    def wake(self) -> None:
+        """Tell the upload worker that something new may be due."""
+        self._wake.set()
+
+    def wait(self, timeout: float) -> None:
+        """Sleep until `wake()` or the timeout; the next call starts from a clean flag."""
+        self._wake.wait(timeout)
+        self._wake.clear()
 
     def get(self, ref: str) -> UploadItem | None:
         with self._lock:
@@ -175,14 +206,16 @@ class UploadQueue:
                 return None
             retry = item.status("queued").model_copy(update={"next_try": None})
             self._save(retry)
-            return retry.view
+        self.wake()
+        return retry.view
 
-    def complete(self, item: UploadItem, verdict: HandinVerdict) -> None:
+    def complete(self, item: UploadItem, verdict: HandinVerdict, now: datetime) -> None:
         with self._lock:
             done = item.status("done")
             self._save(done.model_copy(update={
                 "view": done.view.model_copy(update={"verdict": verdict}),
                 "sent": len(item.sizes),
+                "done_at": now,
             }))
             for index in range(len(item.sizes)):
                 (self._path(item.ref) / item.page_name(index)).unlink(missing_ok=True)
@@ -259,27 +292,56 @@ class UploadQueue:
                 raise ValueError("The cloud did not accept the dispute")
             self.update_evidence(item.ref, sent_note=note)
 
-    def _send_evidence(self, item: EvidenceUpload, client: AuthenticatedClient) -> None:
-        if item.uploaded:
-            self._send_dispute(item, client)
-            return
+    @staticmethod
+    def _vetoed(status: int, content: bytes) -> bool:
+        if status != 403:
+            return False
+        try:
+            body: object = json.loads(content)
+        except ValueError:
+            return False
+        return isinstance(body, dict) and cast(dict[str, object], body).get("detail") == _VETO
+
+    def _register_evidence(self, item: EvidenceUpload, client: AuthenticatedClient, now: datetime) -> EvidenceUpload | None:
+        """Ask the cloud to register the photo and give an upload URL; None once the cloud vetoed the kind."""
         photo = item.photo
         response = create_evidence.sync_detailed(self._thing_id, client=client, body=CreateEvidenceRequest(
             evidence_id=item.ref, assignment_id=photo.assignment_id, kind=CloudEvidenceKind(photo.kind.value),
             label=photo.label, at=photo.at, bytes_=item.size,
         ))
-        if response.status_code == 403:
+        if self._vetoed(response.status_code, response.content):
             self.update_evidence(item.ref, rejected=True)
-            return
+            return None
         upload = response.parsed
         if not isinstance(upload, CreateEvidenceResponse):
             raise ValueError("The cloud did not register the evidence photo")
+        return self.update_evidence(
+            item.ref, created=True, put_url=upload.put_url, max_bytes=upload.max_bytes, url_at=now,
+        )
+
+    def _send_evidence(self, item: EvidenceUpload, client: AuthenticatedClient, now: datetime) -> None:
+        """Register, upload, then dispute, in that order. createEvidence is sent once per upload URL:
+        a failed PUT or dispute retries from where it stopped, and only an expired URL registers the photo again
+        (the cloud accepts the same photo twice, because the frozen API has no other way to get a new URL)."""
+        if not item.uploaded:
+            if not item.created or item.put_url is None or item.max_bytes is None or item.url_at is None or (
+                now - item.url_at > _URL_FRESH
+            ):
+                registered = self._register_evidence(item, client, now)
+                if registered is None:
+                    return
+                item = registered
+            assert item.put_url is not None and item.max_bytes is not None
+            try:
+                self._put_jpeg(item.put_url, self.evidence_jpeg(item.ref), item.size, item.max_bytes)
+            except httpx.HTTPStatusError as exc:
+                if exc.response.status_code == 403:
+                    self.update_evidence(item.ref, created=False, put_url=None)  # the URL has expired
+                raise
+            self.update_evidence(item.ref, uploaded=True, tries=0, next_try=None, put_url=None)
         latest = self.get_evidence(item.ref)
         if latest is not None:
             self._send_dispute(latest, client)
-            data = self.evidence_jpeg(latest.ref)
-            self._put_jpeg(upload.put_url, data, latest.size, upload.max_bytes)
-            self.update_evidence(latest.ref, uploaded=True, tries=0, next_try=None)
 
     def _presign(self, item: UploadItem, client: AuthenticatedClient) -> CreateHandinResponse:
         response = create_handin.sync(self._thing_id, client=client, body=CreateHandinRequest(
@@ -329,11 +391,36 @@ class UploadQueue:
         finished = item.status("checking").model_copy(update={"next_try": now + timedelta(seconds=60)})
         return self._save(finished) and not checking
 
+    def prune(self, now: datetime, hand_ins: list[UploadItem], evidence: list[EvidenceUpload]) -> None:
+        """Delete finished journals once they are a day old, so the directory stays small."""
+        for item in hand_ins:
+            if item.view.status == "done" and item.done_at is not None and now - item.done_at > _KEEP_FINISHED:
+                self.discard(item.ref)
+        for photo in evidence:
+            since = photo.queued_at or photo.photo.at
+            if photo.finished and now - since > _KEEP_FINISHED:
+                self.discard(photo.ref)
+
+    def next_due(self, now: datetime) -> float:
+        """Seconds until the earliest queued work is due (a long idle wait when there is none)."""
+        if self._client is None:
+            return _IDLE
+        due = _IDLE
+        waiting = [
+            item.next_try for item in self.items() if item.view.status in {"queued", "uploading", "failed", "checking"}
+        ] + [photo.next_try for photo in self.evidence_items() if not photo.finished]
+        for next_try in waiting:
+            due = min(due, 0.0 if next_try is None else (next_try - now).total_seconds())
+        return max(_MIN_WAIT, due)
+
     def run_once(self, now: datetime) -> int:
         if self._client is None:
             return 0
+        hand_ins = self.items()
+        evidence_items = self.evidence_items()
+        self.prune(now, hand_ins, evidence_items)
         completed = 0
-        for item in self.items():
+        for item in hand_ins:
             if item.view.status not in {"queued", "uploading", "failed", "checking"}:
                 continue
             if item.next_try is not None and item.next_try > now:
@@ -355,16 +442,17 @@ class UploadQueue:
                         "tries": tries, "next_try": now + timedelta(seconds=min(2 ** min(tries, 9), 300)),
                     }))
                 _log.info("Upload %s will retry (%s)", item.ref, type(exc).__name__)
-        for evidence in self.evidence_items():
-            if evidence.rejected or (evidence.uploaded and not evidence.dispute_pending):
+        for evidence in evidence_items:
+            if evidence.finished:
                 continue
             if evidence.next_try is not None and evidence.next_try > now:
                 continue
             try:
-                self._send_evidence(evidence, self._client)
+                self._send_evidence(evidence, self._client, now)
                 completed += 1
             except _UPLOAD_ERRORS as exc:
-                tries = evidence.tries + 1
+                latest = self.get_evidence(evidence.ref) or evidence
+                tries = latest.tries + 1
                 self.update_evidence(
                     evidence.ref, tries=tries, next_try=now + timedelta(seconds=min(2 ** min(tries, 9), 300)),
                 )
@@ -372,6 +460,7 @@ class UploadQueue:
         return completed
 
     def close(self) -> None:
+        self.wake()
         self._s3.close()
         if self._client is not None:
             self._client.get_httpx_client().close()

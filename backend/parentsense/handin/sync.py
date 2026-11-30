@@ -110,6 +110,7 @@ class HandinSync:
 
     def accept_wire(self, _topic: str, raw: bytes) -> None:
         self._results.put(raw)
+        self.queue.wake()
 
     def on_result(self, message: HandinResultMessage, now: datetime) -> None:
         if message.thing_id != self._thing_id:
@@ -123,7 +124,7 @@ class HandinSync:
                     and message.verdict.method is item.view.method
                     and self._waiting(item)
                 ):
-                    self.queue.complete(item, message.verdict)
+                    self.queue.complete(item, message.verdict, now)
                     try:
                         self._assignments.handin_recorded(item.view.assignment_id, now)
                     except (AssignmentConflict, AssignmentNotFound):
@@ -137,7 +138,9 @@ class HandinSync:
             self._worker.start()
 
     def _run(self, now: Callable[[], datetime]) -> None:
+        # Sleep until work is queued, a result arrives, or the earliest retry is due, instead of polling the disk.
         while not self._stop.is_set():
+            delay = 1.0
             try:
                 self.queue.run_once(now())
                 while not self._results.empty():
@@ -147,12 +150,15 @@ class HandinSync:
                         _log.warning("Ignored an invalid hand-in result")
                         continue
                     self.on_result(result, now())
+                delay = self.queue.next_due(now())
             except OSError:
                 _log.warning("The upload queue could not be read or written")
-            self._stop.wait(0.25)
+            if not self._stop.is_set():
+                self.queue.wait(delay)
 
     def close(self) -> None:
         self._stop.set()
+        self.queue.wake()
         if self._worker is not None:
             self._worker.join()
         self.queue.close()
