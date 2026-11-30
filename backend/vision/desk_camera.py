@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING, cast, get_args
 from ..models import JsonObject, PostureLabel
 from .contract import BGRImage, Capability, LocalPostureDetails, Point, PosturePrediction
 from .desk_geometry import OMNI_MP_INDICES, CanonicalCalibration
+from .desk_phone import PhoneEvidenceConfig
 if TYPE_CHECKING:
     from .desk_runtime import DeskCameraEngine, DeskPose
 from .model import ensure_model
@@ -34,7 +35,7 @@ def _engine() -> DeskCameraEngine:
         with path.open("rb") as stream:
             if hashlib.file_digest(stream, "sha256").hexdigest() != digest:
                 raise ValueError(f"Desk model SHA256 mismatch: {path}")
-    return DeskCameraEngine(weights, ensure_model(), video=True)
+    return DeskCameraEngine(weights, ensure_model(), video=True, phone_evidence=PhoneEvidenceConfig.from_env())
 
 
 class DeskPostureModel:

@@ -1,4 +1,3 @@
-# pyright: basic
 """CPU ONNX session and GeoLifter interface for the adapted desk model."""
 
 from __future__ import annotations
@@ -7,7 +6,10 @@ from dataclasses import dataclass
 from pathlib import Path
 import importlib
 import platform
+from typing import Any
+
 import numpy as np
+from numpy.typing import NDArray
 
 
 @dataclass(frozen=True)
@@ -20,8 +22,8 @@ class OmniPrediction:
     has_face: bool
     is_side_view: bool
     detail: str
-    pts_2d: np.ndarray | None = None
-    vis_2d: np.ndarray | None = None
+    pts_2d: NDArray[Any] | None = None
+    vis_2d: NDArray[Any] | None = None
 
 
 def _default_ort_threads() -> int:
@@ -30,7 +32,7 @@ def _default_ort_threads() -> int:
     return 2 if ("arm" in arch or "aarch64" in arch) else 4
 
 
-def _make_ort_session(onnx_path: str | Path, num_threads: int | None = None):
+def make_ort_session(onnx_path: str | Path, num_threads: int | None = None):
     ort = importlib.import_module("onnxruntime")
     so = ort.SessionOptions()
     so.intra_op_num_threads = num_threads if num_threads is not None else _default_ort_threads()
@@ -46,10 +48,10 @@ class OmniGeoLifterONNX:
     """ONNX Runtime predictor for `omni_geolifter.onnx`."""
 
     def __init__(self, onnx_path: str | Path, num_threads: int | None = None) -> None:
-        self.sess = _make_ort_session(onnx_path, num_threads=num_threads)
+        self.sess = make_ort_session(onnx_path, num_threads=num_threads)
         self.in_name = self.sess.get_inputs()[0].name
 
-    def predict(self, features_76: np.ndarray) -> tuple[np.ndarray, np.ndarray, float]:
+    def predict(self, features_76: NDArray[Any]) -> tuple[NDArray[Any], NDArray[Any], float]:
         features = np.asarray(features_76, dtype=np.float32)[None, :]
         outputs = self.sess.run(None, {self.in_name: features})
         probs, angles, uncertainty = (np.asarray(output, dtype=np.float32) for output in outputs)
