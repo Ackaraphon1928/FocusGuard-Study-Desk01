@@ -126,7 +126,8 @@ class Runtime:
         self.vision_controls = asyncio.Lock()
         if vision_factory is None:
             self.vision = LocalVisionService(self._receive_vision_metadata, profile=self.hardware.profile,
-                                             tracker=self.hardware.tracker, servo=self.hardware.servo)
+                                             tracker=self.hardware.tracker, servo=self.hardware.servo,
+                                             keep_desk=parentsense)
         else:
             self.vision = vision_factory(self._receive_vision_metadata)
         self.vision_input = InputModeCoordinator(self)

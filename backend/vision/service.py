@@ -229,7 +229,8 @@ class LocalVisionService:
     def __init__(self, on_metadata: Callable[[JsonObject], None], on_unavailable: Callable[[], None] | None = None,
                  *, camera_factory: CameraFactory | None = None, inference_factory: InferenceFactory | None = None,
                  profile: str = "laptop", tracker: PanTracker | None = None, servo: PanServo | None = None,
-                 model_factory: ModelFactory | None = None):
+                 model_factory: ModelFactory | None = None, keep_desk: bool = False):
+        self._keep_desk = keep_desk  # hold the newest frame for ParentSense desk checks; off otherwise
         self._on_metadata = on_metadata
         self._on_unavailable = on_unavailable
         self._camera_factory: CameraFactory = camera_factory or _camera_factory
@@ -735,8 +736,9 @@ class LocalVisionService:
                         if sequence is not None:
                             self._complete_browser_frame(sequence)
                         continue
-                with self._lock:
-                    self._desk = DeskFrame(bgr, prediction, captured, _mean_luma(rgb))
+                if self._keep_desk:
+                    with self._lock:
+                        self._desk = DeskFrame(bgr, prediction, captured, _mean_luma(rgb))
                 landmarks = posture_model.landmarks if isinstance(posture_model, MediaPipePostureModel) else []
                 height, width = rgb.shape[:2]
                 if isinstance(posture_model, MediaPipePostureModel):

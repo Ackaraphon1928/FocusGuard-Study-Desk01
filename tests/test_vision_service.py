@@ -150,6 +150,19 @@ class LocalVisionTests(unittest.TestCase):
         self.assertTrue(any("posture=GOOD" in line and "mode=upper_body" in line for line in logs.output))
         self.assertTrue(all(right > left for left, right in zip(self.inference.timestamps, self.inference.timestamps[1:])))
 
+    def test_no_desk_frame_is_kept_unless_parentsense_asks_for_it(self):
+        self.running()
+        eventually(lambda: any(item["vision_available"] for item in self.metadata))
+        self.assertIsNone(self.service.latest_desk())
+        self.assertIsNone(self.service.latest_luma())
+        self.service.stop()
+        keeper = LocalVisionService(self.metadata.append, camera_factory=Mock(return_value=Camera()),
+                                    inference_factory=Mock(return_value=Inference()), keep_desk=True)
+        self.addCleanup(keeper.close)
+        keeper.start()
+        eventually(lambda: keeper.latest_desk() is not None)
+        self.assertIsNotNone(keeper.latest_luma())
+
     def test_same_start_is_idempotent_and_active_camera_cannot_be_replaced(self):
         self.running()
         self.service.start()
