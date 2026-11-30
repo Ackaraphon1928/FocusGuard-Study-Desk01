@@ -1,0 +1,69 @@
+{
+  "$defs": {
+    "EvidenceKind": {
+      "enum": [
+        "off_task",
+        "posture"
+      ],
+      "title": "EvidenceKind",
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "assignment_id": {
+      "title": "Assignment Id",
+      "type": "string"
+    },
+    "at": {
+      "format": "date-time",
+      "title": "At",
+      "type": "string"
+    },
+    "attempt": {
+      "minimum": 1,
+      "title": "Attempt",
+      "type": "integer"
+    },
+    "dispute_note": {
+      "anyOf": [
+        {
+          "maxLength": 140,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Dispute Note"
+    },
+    "disputed": {
+      "default": false,
+      "title": "Disputed",
+      "type": "boolean"
+    },
+    "evidence_id": {
+      "title": "Evidence Id",
+      "type": "string"
+    },
+    "kind": {
+      "$ref": "#/$defs/EvidenceKind"
+    },
+    "label": {
+      "minLength": 1,
+      "title": "Label",
+      "type": "string"
+    }
+  },
+  "required": [
+    "evidence_id",
+    "assignment_id",
+    "attempt",
+    "kind",
+    "label",
+    "at"
+  ],
+  "title": "EvidencePhoto",
+  "type": "object"
+}

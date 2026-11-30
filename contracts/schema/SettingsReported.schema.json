@@ -1,0 +1,265 @@
+{
+  "$defs": {
+    "AgeProfile": {
+      "enum": [
+        "elementary",
+        "lower_secondary",
+        "solo"
+      ],
+      "title": "AgeProfile",
+      "type": "string"
+    },
+    "EvidencePhotoRules": {
+      "additionalProperties": false,
+      "properties": {
+        "off_task": {
+          "default": false,
+          "title": "Off Task",
+          "type": "boolean"
+        },
+        "posture": {
+          "default": false,
+          "title": "Posture",
+          "type": "boolean"
+        }
+      },
+      "title": "EvidencePhotoRules",
+      "type": "object"
+    },
+    "FamilyRules": {
+      "additionalProperties": false,
+      "properties": {
+        "age_profile": {
+          "$ref": "#/$defs/AgeProfile"
+        },
+        "ai_images": {
+          "default": true,
+          "title": "Ai Images",
+          "type": "boolean"
+        },
+        "cousin_name": {
+          "default": "your cousin",
+          "maxLength": 30,
+          "minLength": 1,
+          "title": "Cousin Name",
+          "type": "string"
+        },
+        "enforcement_buzzer": {
+          "title": "Enforcement Buzzer",
+          "type": "boolean"
+        },
+        "evidence_photos": {
+          "$ref": "#/$defs/EvidencePhotoRules",
+          "default": {
+            "off_task": false,
+            "posture": false
+          }
+        },
+        "report_persona": {
+          "$ref": "#/$defs/ReportPersona",
+          "default": "supportive"
+        },
+        "spot_checks": {
+          "$ref": "#/$defs/SpotChecks",
+          "default": "normal"
+        }
+      },
+      "required": [
+        "enforcement_buzzer",
+        "age_profile"
+      ],
+      "title": "FamilyRules",
+      "type": "object"
+    },
+    "PairingReport": {
+      "additionalProperties": false,
+      "properties": {
+        "code_hash": {
+          "title": "Code Hash",
+          "type": "string"
+        },
+        "expires_at": {
+          "format": "date-time",
+          "title": "Expires At",
+          "type": "string"
+        }
+      },
+      "required": [
+        "code_hash",
+        "expires_at"
+      ],
+      "title": "PairingReport",
+      "type": "object"
+    },
+    "ReportPersona": {
+      "enum": [
+        "supportive",
+        "asian_parent"
+      ],
+      "title": "ReportPersona",
+      "type": "string"
+    },
+    "ReportedEvidencePhotoRules": {
+      "properties": {
+        "off_task": {
+          "default": false,
+          "title": "Off Task",
+          "type": "boolean"
+        },
+        "posture": {
+          "default": false,
+          "title": "Posture",
+          "type": "boolean"
+        }
+      },
+      "title": "ReportedEvidencePhotoRules",
+      "type": "object"
+    },
+    "ReportedFamilyRules": {
+      "description": "``FamilyRules`` for the reported side: ignores rules a newer device adds.",
+      "properties": {
+        "age_profile": {
+          "$ref": "#/$defs/AgeProfile"
+        },
+        "ai_images": {
+          "default": true,
+          "title": "Ai Images",
+          "type": "boolean"
+        },
+        "cousin_name": {
+          "default": "your cousin",
+          "maxLength": 30,
+          "minLength": 1,
+          "title": "Cousin Name",
+          "type": "string"
+        },
+        "enforcement_buzzer": {
+          "title": "Enforcement Buzzer",
+          "type": "boolean"
+        },
+        "evidence_photos": {
+          "$ref": "#/$defs/ReportedEvidencePhotoRules",
+          "default": {
+            "off_task": false,
+            "posture": false
+          }
+        },
+        "report_persona": {
+          "$ref": "#/$defs/ReportPersona",
+          "default": "supportive"
+        },
+        "spot_checks": {
+          "$ref": "#/$defs/SpotChecks",
+          "default": "normal"
+        }
+      },
+      "required": [
+        "enforcement_buzzer",
+        "age_profile"
+      ],
+      "title": "ReportedFamilyRules",
+      "type": "object"
+    },
+    "ReportedPairing": {
+      "description": "``PairingReport`` for the reported side: ignores fields a newer device adds.",
+      "properties": {
+        "code_hash": {
+          "title": "Code Hash",
+          "type": "string"
+        },
+        "expires_at": {
+          "format": "date-time",
+          "title": "Expires At",
+          "type": "string"
+        }
+      },
+      "required": [
+        "code_hash",
+        "expires_at"
+      ],
+      "title": "ReportedPairing",
+      "type": "object"
+    },
+    "SpotChecks": {
+      "enum": [
+        "off",
+        "normal",
+        "frequent"
+      ],
+      "title": "SpotChecks",
+      "type": "string"
+    }
+  },
+  "properties": {
+    "comfort_proposal": {
+      "anyOf": [
+        {
+          "additionalProperties": true,
+          "type": "object"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Comfort Proposal"
+    },
+    "config_version": {
+      "minimum": 0,
+      "title": "Config Version",
+      "type": "integer"
+    },
+    "family": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ReportedFamilyRules"
+        },
+        {
+          "$ref": "#/$defs/FamilyRules"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Family"
+    },
+    "paired": {
+      "default": false,
+      "title": "Paired",
+      "type": "boolean"
+    },
+    "pairing": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ReportedPairing"
+        },
+        {
+          "$ref": "#/$defs/PairingReport"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Pairing"
+    },
+    "self_sharing": {
+      "additionalProperties": {
+        "type": "boolean"
+      },
+      "title": "Self Sharing",
+      "type": "object"
+    },
+    "sharing_paused": {
+      "default": false,
+      "title": "Sharing Paused",
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "config_version"
+  ],
+  "title": "SettingsReported",
+  "type": "object"
+}

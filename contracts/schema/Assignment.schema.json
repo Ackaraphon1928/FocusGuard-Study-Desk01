@@ -1,0 +1,170 @@
+{
+  "$defs": {
+    "AssignmentKind": {
+      "enum": [
+        "study_block",
+        "homework"
+      ],
+      "title": "AssignmentKind",
+      "type": "string"
+    },
+    "AssignmentState": {
+      "enum": [
+        "SCHEDULED",
+        "ACTIVE",
+        "PAUSED",
+        "HANDIN_PENDING",
+        "SUBMITTED",
+        "ACCEPTED",
+        "FINISHED",
+        "OVERDUE",
+        "CANCELLED"
+      ],
+      "title": "AssignmentState",
+      "type": "string"
+    },
+    "HandinMethod": {
+      "enum": [
+        "photo",
+        "file",
+        "mark_done"
+      ],
+      "title": "HandinMethod",
+      "type": "string"
+    },
+    "WorkType": {
+      "enum": [
+        "paper",
+        "screen",
+        "mixed"
+      ],
+      "title": "WorkType",
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "allow_late": {
+      "title": "Allow Late",
+      "type": "boolean"
+    },
+    "assignment_id": {
+      "title": "Assignment Id",
+      "type": "string"
+    },
+    "created_by": {
+      "title": "Created By",
+      "type": "string"
+    },
+    "due_by": {
+      "format": "date-time",
+      "title": "Due By",
+      "type": "string"
+    },
+    "expected_minutes": {
+      "maximum": 240,
+      "minimum": 5,
+      "title": "Expected Minutes",
+      "type": "integer"
+    },
+    "handin_default": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/HandinMethod"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "handin_methods": {
+      "items": {
+        "$ref": "#/$defs/HandinMethod"
+      },
+      "title": "Handin Methods",
+      "type": "array"
+    },
+    "household_id": {
+      "title": "Household Id",
+      "type": "string"
+    },
+    "kind": {
+      "$ref": "#/$defs/AssignmentKind"
+    },
+    "redo_count": {
+      "default": 0,
+      "minimum": 0,
+      "title": "Redo Count",
+      "type": "integer"
+    },
+    "repeat": {
+      "default": null,
+      "title": "Repeat",
+      "type": "null"
+    },
+    "seen_at": {
+      "anyOf": [
+        {
+          "format": "date-time",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Seen At"
+    },
+    "start_after": {
+      "format": "date-time",
+      "title": "Start After",
+      "type": "string"
+    },
+    "state": {
+      "$ref": "#/$defs/AssignmentState",
+      "default": "SCHEDULED"
+    },
+    "student_id": {
+      "title": "Student Id",
+      "type": "string"
+    },
+    "subject": {
+      "maxLength": 40,
+      "minLength": 1,
+      "title": "Subject",
+      "type": "string"
+    },
+    "thing_id": {
+      "title": "Thing Id",
+      "type": "string"
+    },
+    "title": {
+      "maxLength": 80,
+      "minLength": 1,
+      "title": "Title",
+      "type": "string"
+    },
+    "work_type": {
+      "$ref": "#/$defs/WorkType"
+    }
+  },
+  "required": [
+    "assignment_id",
+    "household_id",
+    "thing_id",
+    "student_id",
+    "created_by",
+    "kind",
+    "title",
+    "subject",
+    "work_type",
+    "start_after",
+    "due_by",
+    "expected_minutes",
+    "handin_methods",
+    "handin_default",
+    "allow_late"
+  ],
+  "title": "Assignment",
+  "type": "object"
+}

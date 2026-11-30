@@ -1,0 +1,90 @@
+{
+  "$defs": {
+    "AgeProfile": {
+      "enum": [
+        "elementary",
+        "lower_secondary",
+        "solo"
+      ],
+      "title": "AgeProfile",
+      "type": "string"
+    },
+    "EvidencePhotoRules": {
+      "additionalProperties": false,
+      "properties": {
+        "off_task": {
+          "default": false,
+          "title": "Off Task",
+          "type": "boolean"
+        },
+        "posture": {
+          "default": false,
+          "title": "Posture",
+          "type": "boolean"
+        }
+      },
+      "title": "EvidencePhotoRules",
+      "type": "object"
+    },
+    "ReportPersona": {
+      "enum": [
+        "supportive",
+        "asian_parent"
+      ],
+      "title": "ReportPersona",
+      "type": "string"
+    },
+    "SpotChecks": {
+      "enum": [
+        "off",
+        "normal",
+        "frequent"
+      ],
+      "title": "SpotChecks",
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "age_profile": {
+      "$ref": "#/$defs/AgeProfile"
+    },
+    "ai_images": {
+      "default": true,
+      "title": "Ai Images",
+      "type": "boolean"
+    },
+    "cousin_name": {
+      "default": "your cousin",
+      "maxLength": 30,
+      "minLength": 1,
+      "title": "Cousin Name",
+      "type": "string"
+    },
+    "enforcement_buzzer": {
+      "title": "Enforcement Buzzer",
+      "type": "boolean"
+    },
+    "evidence_photos": {
+      "$ref": "#/$defs/EvidencePhotoRules",
+      "default": {
+        "off_task": false,
+        "posture": false
+      }
+    },
+    "report_persona": {
+      "$ref": "#/$defs/ReportPersona",
+      "default": "supportive"
+    },
+    "spot_checks": {
+      "$ref": "#/$defs/SpotChecks",
+      "default": "normal"
+    }
+  },
+  "required": [
+    "enforcement_buzzer",
+    "age_profile"
+  ],
+  "title": "FamilyRules",
+  "type": "object"
+}

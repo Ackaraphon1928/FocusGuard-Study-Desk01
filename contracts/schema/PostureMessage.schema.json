@@ -1,0 +1,124 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "assignment_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Assignment Id"
+    },
+    "attempt": {
+      "anyOf": [
+        {
+          "minimum": 1,
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Attempt"
+    },
+    "clock_synced": {
+      "title": "Clock Synced",
+      "type": "boolean"
+    },
+    "confidence": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Confidence"
+    },
+    "event_id": {
+      "title": "Event Id",
+      "type": "string"
+    },
+    "fps": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Fps"
+    },
+    "label": {
+      "enum": [
+        "GOOD",
+        "SLOUCH",
+        "LEAN_FORWARD",
+        "LEAN_LEFT_RIGHT",
+        "NO_PERSON",
+        "UNKNOWN"
+      ],
+      "title": "Label",
+      "type": "string"
+    },
+    "model": {
+      "title": "Model",
+      "type": "string"
+    },
+    "schema_version": {
+      "const": 1,
+      "default": 1,
+      "title": "Schema Version",
+      "type": "integer"
+    },
+    "source": {
+      "enum": [
+        "hardware",
+        "simulator"
+      ],
+      "title": "Source",
+      "type": "string"
+    },
+    "thing_id": {
+      "title": "Thing Id",
+      "type": "string"
+    },
+    "tracker_state": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Tracker State"
+    },
+    "ts": {
+      "format": "date-time",
+      "title": "Ts",
+      "type": "string"
+    }
+  },
+  "required": [
+    "event_id",
+    "thing_id",
+    "ts",
+    "source",
+    "clock_synced",
+    "label",
+    "confidence",
+    "model",
+    "tracker_state",
+    "fps"
+  ],
+  "title": "PostureMessage",
+  "type": "object"
+}

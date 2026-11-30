@@ -1,0 +1,110 @@
+{
+  "$defs": {
+    "Completion": {
+      "enum": [
+        "EMPTY",
+        "PARTIAL",
+        "MOSTLY",
+        "COMPLETE",
+        "UNCLEAR",
+        "SELF_REPORTED"
+      ],
+      "title": "Completion",
+      "type": "string"
+    },
+    "HandinMethod": {
+      "enum": [
+        "photo",
+        "file",
+        "mark_done"
+      ],
+      "title": "HandinMethod",
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "completion": {
+      "$ref": "#/$defs/Completion"
+    },
+    "confidence": {
+      "anyOf": [
+        {
+          "maximum": 1,
+          "minimum": 0,
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Confidence"
+    },
+    "evidence": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Evidence"
+    },
+    "handin_id": {
+      "title": "Handin Id",
+      "type": "string"
+    },
+    "late": {
+      "title": "Late",
+      "type": "boolean"
+    },
+    "matches_subject": {
+      "anyOf": [
+        {
+          "enum": [
+            "YES",
+            "NO",
+            "UNCLEAR"
+          ],
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Matches Subject"
+    },
+    "material": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Material"
+    },
+    "method": {
+      "$ref": "#/$defs/HandinMethod"
+    },
+    "reuse_suspected": {
+      "title": "Reuse Suspected",
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "handin_id",
+    "method",
+    "matches_subject",
+    "material",
+    "completion",
+    "confidence",
+    "evidence",
+    "reuse_suspected",
+    "late"
+  ],
+  "title": "HandinVerdict",
+  "type": "object"
+}

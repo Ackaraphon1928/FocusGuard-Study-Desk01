@@ -1,0 +1,30 @@
+{
+  "desired": {
+    "config_version": 6,
+    "family": {
+      "enforcement_buzzer": true,
+      "spot_checks": "frequent",
+      "ai_images": true,
+      "evidence_photos": { "off_task": true, "posture": false },
+      "age_profile": "lower_secondary",
+      "report_persona": "asian_parent",
+      "cousin_name": "Cousin Bank"
+    },
+    "comfort_proposal": { "request_id": "r-06", "break_interval_minutes": 45 }
+  },
+  "reported": {
+    "config_version": 6,
+    "family": {
+      "enforcement_buzzer": true,
+      "spot_checks": "frequent",
+      "ai_images": true,
+      "evidence_photos": { "off_task": true, "posture": false },
+      "age_profile": "lower_secondary",
+      "report_persona": "asian_parent",
+      "cousin_name": "Cousin Bank"
+    },
+    "comfort_proposal": { "request_id": "r-06", "status": "DECLINED" },
+    "self_sharing": { "environment": false, "posture": false, "session_reports": true },
+    "sharing_paused": false
+  }
+}
