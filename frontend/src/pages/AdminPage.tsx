@@ -192,8 +192,9 @@ export function AdminPage() {
   const { hash } = useLocation();
 
   const checkingAccess = pairing.isLoading && !pairing.disabled && pairing.data === undefined;
+  const accessError = pairing.isError && !pairing.disabled && pairing.data === undefined;
   const requiresPin = pairing.data?.pin_set === true && !adminUnlocked;
-  const controlsVisible = !checkingAccess && !requiresPin;
+  const controlsVisible = !checkingAccess && !accessError && !requiresPin;
   const loaded = Boolean(desk.data) && controlsVisible;
 
   // The Camera section is deep-linked as /settings/admin#camera from other screens.
@@ -209,6 +210,16 @@ export function AdminPage() {
     </div>
     {checkingAccess ? (
       <LoadingState message="Checking admin access…" />
+    ) : accessError ? (
+      <ErrorNotice
+        action={
+          <Button variant="secondary" className="min-h-11" onClick={() => { void pairing.refetch(); }}>
+            Retry
+          </Button>
+        }
+      >
+        Could not check admin access.
+      </ErrorNotice>
     ) : requiresPin ? (
       <AdminPinGate locked={assignments.locked} />
     ) : (

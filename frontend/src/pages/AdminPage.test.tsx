@@ -55,7 +55,7 @@ function makePairing(overrides: Partial<PairingView> = {}): PairingView {
 interface MountOptions {
   calibrate409?: boolean;
   route?: string;
-  pairing?: PairingView | 'disabled';
+  pairing?: PairingView | 'disabled' | 'error';
   assignments?: AssignmentView[];
   unlockResponse?: (body: Record<string, unknown>) => Response;
   withSetupRoute?: boolean;
@@ -76,6 +76,7 @@ function mountPage({
     if (path === '/api/state') return Response.json(state);
     if (path === '/api/pairing') {
       if (pairing === 'disabled') return Response.json({ detail: 'Not found' }, { status: 404 });
+      if (pairing === 'error') return Response.json({ detail: 'Server error' }, { status: 500 });
       return Response.json(pairing);
     }
     if (path === '/api/assignments') return Response.json(assignments);
@@ -381,6 +382,15 @@ describe('Admin PIN gate (C-12)', () => {
 
     expect(await screen.findByLabelText('Desk PIN')).toBeInTheDocument();
     expect(isAdminUnlocked()).toBe(false);
+  });
+
+  it('keeps admin controls hidden and shows a retry notice when /api/pairing errors', async () => {
+    mountPage({ pairing: 'error' });
+
+    expect(await screen.findByText('Could not check admin access.', {}, { timeout: 3000 })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument();
+    expect(screen.queryByRole('switch', { name: /Start a session/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { level: 2, name: 'Camera' })).not.toBeInTheDocument();
   });
 });
 

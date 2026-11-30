@@ -143,6 +143,9 @@ describe('Home', () => {
 
     renderWorkspace(<HomePage />);
     expect(await screen.findByText('Math worksheet 4.2')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1, name: 'Hi.' })).toBeInTheDocument();
+    expect(screen.queryByText(/This time is yours/)).not.toBeInTheDocument();
+    expect(screen.getByText('Nothing else is scheduled.')).toBeInTheDocument();
     expect(screen.getByText('Running')).toBeInTheDocument();
     expect(screen.getByText(/10:00 of 45:00/)).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Open assignment' })).toHaveAttribute('href', '/assignments/a-run');

@@ -14,6 +14,7 @@ export function HomePage() {
   const session = liveSession(state?.session);
   const line = breakLine(session);
   const activeAssignment = !assignments.disabled ? assignments.active : null;
+  const isLocked = !assignments.disabled && assignments.locked;
   const activeElapsed = activeAssignment
     ? (activeAssignment.current?.elapsed_seconds ?? (activeAssignment.ledger ? elapsedSecondsFromTotals(activeAssignment.ledger) : null))
     : null;
@@ -25,7 +26,7 @@ export function HomePage() {
   const showUpcoming = !assignments.disabled && assignments.upcoming.length > 0;
 
   return <div className="grid gap-8">
-    <h1 className="type-display-l">Hi. This time is yours.</h1>
+    <h1 className="type-display-l">{isLocked ? 'Hi.' : 'Hi. This time is yours.'}</h1>
     {activeAssignment && (
       <Card className="flex flex-wrap items-center justify-between gap-x-6 gap-y-4 p-5 sm:p-6">
         <div className="grid gap-1.5">
@@ -55,7 +56,9 @@ export function HomePage() {
         ? <div className="grid gap-3">
             {assignments.upcoming.map(item => <AssignmentCard key={item.assignment_id} assignment={item} />)}
           </div>
-        : <Card><EmptyState title="No assignments right now. This time is yours." description="Assignments appear here once your desk is paired with a guardian." /></Card>}
+        : isLocked
+          ? <Card><EmptyState title="Nothing else is scheduled." description="More assignments appear here when your guardian schedules them." /></Card>
+          : <Card><EmptyState title="No assignments right now. This time is yours." description="Assignments appear here once your desk is paired with a guardian." /></Card>}
     </section>
     <div className="flex flex-wrap gap-3">
       <Link to="/desk" className={buttonClasses({ variant: 'secondary' })}><Sofa aria-hidden />My desk</Link>

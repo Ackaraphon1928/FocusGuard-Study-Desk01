@@ -719,7 +719,7 @@ function FinishedAssignmentView({
   totals: LedgerTotals | null;
 }) {
   const elapsed = elapsedSecondsFromTotals(totals);
-  const elapsedMin = Math.round(elapsed / 60);
+  const elapsedMin = Math.floor(elapsed / 60);
   const finishedLine = elapsed < assignment.expected_minutes * 60
     ? `Finished early, ${elapsedMin} of ${assignment.expected_minutes} minutes`
     : `Finished, ${elapsedMin} of ${assignment.expected_minutes} minutes`;
