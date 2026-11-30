@@ -86,6 +86,12 @@ provides landmarks to the neural posture classifier, and YOLOX-Nano provides a
 local phone indicator. An existing POSTURE_MODEL=mediapipe setting selects the
 adapted model on upgrade. Calibrate upright again for the selected camera profile.
 
+A phone held in hand also feeds ParentSense activity checks, but only as a hint: after
+about 3 s of agreement it opens a cloud check, and only the cloud verdict reaches the
+ledger, an evidence photo or the buzzer. The thresholds are settings
+(`DESK_PHONE_*`, see `backend/API.md`) and their defaults are unmeasured; no false-positive
+rate exists yet. Without a cloud bridge the check ends as unverified.
+
 Pan tracking uses the selected subject's shoulder midpoint. Camera-relative
 height and zoom features are disabled with pan tracking. Classification and
 calibration pause during movement and settling.

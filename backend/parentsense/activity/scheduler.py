@@ -16,6 +16,7 @@ from parentsense_contracts.activity import CheckTrigger
 from parentsense_contracts.family import SPOT_CHECK_MEAN_SECONDS, FamilyRules, SpotChecks
 
 from .constants import (
+    LOCAL_HINT_COOLDOWN_SECONDS,
     T1_COOLDOWN_SECONDS,
     T1_LEAN_SECONDS,
     T5_MIN_INTERVAL_SECONDS,
@@ -58,6 +59,7 @@ class CheckScheduler:
         self._t6_at: datetime | None = None
         self._lean_since: datetime | None = None
         self._last_t1: datetime | None = None
+        self._last_hint: datetime | None = None
         self._last_student_t5: datetime | None = None
 
     # -- state ------------------------------------------------------------------------------
@@ -88,8 +90,14 @@ class CheckScheduler:
 
     # -- the tick ---------------------------------------------------------------------------
 
-    def tick(self, now: datetime, gate_open: bool, posture: str, assignment_active: bool) -> CheckRequest | None:
+    def tick(
+        self, now: datetime, gate_open: bool, posture: str, assignment_active: bool, phone_hint: bool = False,
+    ) -> CheckRequest | None:
         """Called once per second; returns the check to open now, if any.
+
+        ``phone_hint``: the local detector sees a phone in hand (spec v3 5.1: tier 1 decides *whether* to
+        look closer). It opens a check, labelled T1 because the contract has no trigger of its own, at
+        most once per ``LOCAL_HINT_COOLDOWN_SECONDS``. The hint is not a verdict: the cloud decides.
 
         ``gate_open`` is the caller's gate (present, tracker settled or tracking off); a check opens
         only in an ACTIVE assignment and only while the family rules allow desk images.
@@ -109,6 +117,12 @@ class CheckScheduler:
         if self._t6_at is not None and now >= self._t6_at:
             self._t6_at = None
             return self._open_request(CheckTrigger.T6, now)
+        if phone_hint and (
+            self._last_hint is None or now < self._last_hint
+            or (now - self._last_hint).total_seconds() >= LOCAL_HINT_COOLDOWN_SECONDS
+        ):
+            self._last_hint = now
+            return self._open_request(CheckTrigger.T1, now)
         if (
             self._lean_since is not None
             and (now - self._lean_since).total_seconds() >= T1_LEAN_SECONDS

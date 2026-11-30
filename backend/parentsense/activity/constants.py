@@ -8,6 +8,9 @@ T1_LEAN_SECONDS: Final = 8.0  # LEAN_FORWARD sustained before T1 opens
 T1_COOLDOWN_SECONDS: Final = 30.0
 T5_MIN_INTERVAL_SECONDS: Final = 60.0  # a student's "Check now"; a guardian's Peek has its own cap
 T6_DELAY_SECONDS: Final = (20.0, 30.0)  # confirmation after a first off-task verdict
+# A local phone-in-hand hint opens a cloud check at most this often. UNMEASURED: it bounds the
+# daily cloud budget (150 checks) while a student keeps a phone in hand; not tuned on any data.
+LOCAL_HINT_COOLDOWN_SECONDS: Final = 120.0
 
 # Verdicts
 VERDICT_FRESH: Final = timedelta(seconds=120)  # how long a verdict describes the desk
