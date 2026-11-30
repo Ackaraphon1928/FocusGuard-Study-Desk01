@@ -13,7 +13,7 @@ To claim an unassigned WP: assign yourself on its issue, push the empty branch `
 | 03 edge assignments | [#11](https://github.com/Ackaraphon1928/FocusGuard-Study-Desk01/issues/11) | `wp/03-edge-assignments` | Okumans (Claude) | Merged (#25) | 00 (01 for the client) | 2 |
 | 04 Console screens | [#12](https://github.com/Ackaraphon1928/FocusGuard-Study-Desk01/issues/12) | `wp/04-console-assignments` | Okumans (agy, Gemini 4 Neon XHigh) | In progress | 01, 03 Task 1 | 3 |
 | 05 Terraform | [#13](https://github.com/Ackaraphon1928/FocusGuard-Study-Desk01/issues/13) | `wp/05-cloud-infra` | — | Open (AWS account holder applies) | — | 1 |
-| 06 cloud API + ingest | [#14](https://github.com/Ackaraphon1928/FocusGuard-Study-Desk01/issues/14) | `wp/06-cloud-api-ingest` | — | Open | 00; 05 for deploy | 2 |
+| 06 cloud API + ingest | [#14](https://github.com/Ackaraphon1928/FocusGuard-Study-Desk01/issues/14) | `wp/06-cloud-api-ingest` | Okumans (Codex) | In progress (Task 7 needs AWS) | 00; 05 for deploy | 2 |
 | 07 edge↔cloud bridge | [#15](https://github.com/Ackaraphon1928/FocusGuard-Study-Desk01/issues/15) | `wp/07-edge-cloud-bridge` | Okumans (Codex) | In progress (Task 6 waits for 06 Task 1) | 00, 03, 06 Task 1 | 3 |
 | 08 Portal | [#16](https://github.com/Ackaraphon1928/FocusGuard-Study-Desk01/issues/16) | `wp/08-portal` | — | Open | 06 Task 1 | 3 |
 | 09 activity checks | [#17](https://github.com/Ackaraphon1928/FocusGuard-Study-Desk01/issues/17) | `wp/09-activity-cascade` | — | Open | 03, 07; 05 for deploy | 4 |
