@@ -1,140 +1,104 @@
-﻿import { type ReactNode } from 'react';
-import { ArrowRight, Camera, Check, LockKeyhole, SlidersHorizontal } from 'lucide-react';
+import { ChevronRight, Lock, ShieldCheck } from 'lucide-react';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { useForm, useWatch, type FieldErrors, type UseFormRegister } from 'react-hook-form';
-import { api } from '../lib/api';
-import { useDesk, useDeskMutation } from '../lib/queries';
-import type { DeskState, Settings } from '../lib/types';
-import { numericSettingFields, settingsSchema, type NumericSettingName, type SettingsForm } from '../lib/settings-schema';
-import { useToast } from '../lib/toast';
-import { Badge, Button, Card, ErrorNotice, LoadingState } from '../components/ui';
+import { useForm } from 'react-hook-form';
+import { Link } from 'react-router-dom';
+import { Card, EmptyState, LoadingState } from '../components/console';
+import { FormSection, NumberField, SaveBar, ToggleRow } from '../components/settings/fields';
+import { SegmentedControl } from '../components/settings/SegmentedControl';
+import { useSettingsSave } from '../components/settings/useSettingsSave';
+import { isDevBuild } from '../lib/env';
+import { useDesk } from '../lib/queries';
+import { comfortFieldNames, comfortSchema, type ComfortForm, type NumericSettingName } from '../lib/settings-schema';
+import { useTheme, type ThemePreference } from '../lib/theme';
+import type { Settings } from '../lib/types';
 
-const inputClassName = 'mt-2 block w-full rounded-xl border border-stone-200 bg-stone-50/60 px-3 py-2.5 text-sm text-stone-900 outline-none transition focus:border-emerald-600 focus:ring-2 focus:ring-emerald-100 disabled:cursor-not-allowed disabled:opacity-50';
-const weightFields = [
-  { name: 'noise', label: 'Noise', color: 'bg-teal-600' },
-  { name: 'temperature', label: 'Temperature', color: 'bg-amber-400' },
-  { name: 'humidity', label: 'Humidity', color: 'bg-sky-500' },
-  { name: 'posture', label: 'Posture', color: 'bg-emerald-600' },
-] as const;
+const themeOptions: ReadonlyArray<{ value: ThemePreference; label: string }> = [
+  { value: 'system', label: 'System' },
+  { value: 'light', label: 'Light' },
+  { value: 'dark', label: 'Dark' },
+];
 
-function NumericField({ name, register, errors }: {
-  name: NumericSettingName;
-  register: UseFormRegister<SettingsForm>;
-  errors: FieldErrors<SettingsForm>;
-}) {
-  const field = numericSettingFields[name];
-  const error = errors[name];
-  return (
-    <div>
-      <label htmlFor={name} className="text-sm font-medium text-stone-700">{field.label} <span className="font-normal text-stone-400">({field.unit})</span></label>
-      <input id={name} type="number" min={field.min} max={field.max} step={field.step} className={inputClassName}
-        aria-invalid={Boolean(error)} aria-describedby={error ? `${name}-error` : undefined}
-        {...register(name, { valueAsNumber: true })} />
-      {error && <p id={`${name}-error`} className="mt-1.5 text-xs text-red-700">{error.message}</p>}
-    </div>
-  );
+const sharing = [
+  { id: 'share-room', title: 'Room conditions', description: 'Room temperature and noise level.' },
+  { id: 'share-posture', title: 'Posture', description: 'Posture and chair readings.' },
+  { id: 'share-sessions', title: 'Session reports', description: 'A summary after each session.' },
+];
+
+function pickComfort(settings: Settings): ComfortForm {
+  return Object.fromEntries(comfortFieldNames.map(name => [name, settings[name]])) as ComfortForm;
 }
 
-function SettingToggle({ name, title, description, register }: {
-  name: 'auto_session' | 'adaptive_reminders' | 'buzzer_enabled' | 'cloud_ai_consent';
-  title: string;
-  description: string;
-  register: UseFormRegister<SettingsForm>;
-}) {
-  return (
-    <label htmlFor={name} className="flex cursor-pointer items-start justify-between gap-5 border-t border-stone-100 py-5 last:pb-0">
-      <span><span className="block text-sm font-semibold text-stone-800">{title}</span><span id={`${name}-description`} className="mt-1 block max-w-lg text-xs leading-relaxed text-stone-500">{description}</span></span>
-      <span className="relative mt-0.5 inline-flex shrink-0 items-center">
-        <input id={name} type="checkbox" className="peer sr-only" aria-describedby={`${name}-description`} {...register(name)} />
-        <span className="h-6 w-11 rounded-full bg-stone-200 transition peer-checked:bg-emerald-700 peer-focus-visible:ring-2 peer-focus-visible:ring-emerald-500 peer-focus-visible:ring-offset-2" />
-        <span className="pointer-events-none absolute left-1 size-4 rounded-full bg-white shadow-sm transition-transform peer-checked:translate-x-5" />
-      </span>
-    </label>
-  );
-}
+function ComfortSettings({ settings }: { settings: Settings }) {
+  const { register, handleSubmit, reset, formState: { errors, isDirty } } = useForm<ComfortForm>({ resolver: zodResolver(comfortSchema), mode: 'onBlur', defaultValues: pickComfort(settings) });
+  const { save, saving } = useSettingsSave();
+  const submit = handleSubmit(async values => {
+    const saved = await save(values, settings);
+    if (saved) reset(pickComfort(saved));
+  });
+  const field = (name: NumericSettingName & keyof ComfortForm) => <NumberField key={name} name={name} registration={register(name, { valueAsNumber: true })} error={errors[name]?.message} />;
 
-function SettingsSection({ title, description, children }: { title: string; description: string; children: ReactNode }) {
-  return <Card className="p-5 sm:p-6"><h2 className="text-lg font-semibold tracking-tight text-stone-900">{title}</h2><p className="mb-6 mt-2 text-sm leading-relaxed text-stone-500">{description}</p>{children}</Card>;
-}
-
-function PreferencesForm({ state }: { state: DeskState }) {
-  const { notify } = useToast();
-  const { register, handleSubmit, reset, control, formState: { errors, isDirty } } = useForm<SettingsForm>({ resolver: zodResolver(settingsSchema), mode: 'onBlur', defaultValues: state.settings });
-  const watchedWeights = useWatch({ control, name: 'weights' });
-  const save = useDeskMutation<SettingsForm, Settings>((values) => api<Settings>('/settings', { method: 'PATCH', body: JSON.stringify(values) }));
-
-  const weights = watchedWeights ?? state.settings.weights;
-  const weightTotal = Object.values(weights).reduce((sum, value) => sum + (Number.isFinite(value) ? value : 0), 0);
-  const submit = handleSubmit(async (values) => {
-    try {
-      const saved = await save.mutateAsync(values);
-      reset(saved);
-      notify('Preferences saved. Your desk is up to date.', 'success');
-    } catch (error) {
-      notify(error instanceof Error ? error.message : 'Could not save your preferences.', 'error');
-    }
-  }, () => notify('Check the highlighted settings before saving.', 'error'));
-  const fields = (names: NumericSettingName[]) => <div className="grid gap-5 sm:grid-cols-2">{names.map((name) => <NumericField key={name} name={name} register={register} errors={errors} />)}</div>;
-
-  return (
-    <form noValidate onSubmit={(event) => void submit(event)} className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-emerald-100 bg-emerald-50/60 px-5 py-4">
-        <div className="flex items-center gap-3"><SlidersHorizontal className="size-5 text-emerald-700" /><p className="text-sm text-emerald-900">Your rules, reminders, and privacy choices.</p></div>
-        <Badge tone={isDirty ? 'warning' : 'good'}>{isDirty ? 'Unsaved changes' : 'Preferences up to date'}</Badge>
-      </div>
-      <fieldset disabled={save.isPending} className="grid min-w-0 items-start gap-6 xl:grid-cols-[minmax(0,1.55fr)_minmax(300px,1fr)]">
-        <legend className="sr-only">Desk preferences</legend>
-        <div className="space-y-6">
-          <SettingsSection title="Your ergonomic boundaries" description="Starting points for your prototype. Calibrate for the person and camera position at your desk.">
-            {fields(['posture_warning_seconds', 'lean_warning_seconds', 'confidence_min', 'warning_cooldown_seconds'])}
-          </SettingsSection>
-          <SettingsSection title="Make time to step away" description="Reminders that fit your rhythm. A full movement break resets continuous sitting time.">
-            {fields(['break_interval_minutes', 'eye_break_interval_minutes', 'break_duration_seconds', 'occupancy_pause_seconds', 'occupancy_end_minutes', 'sensor_stale_seconds'])}
-            <div className="mt-6"><SettingToggle name="auto_session" title="Automatic session detection" description="Start and pause using Smart Chair occupancy, or a confident camera person when the chair is unavailable." register={register} /><SettingToggle name="adaptive_reminders" title="Adaptive reminders" description="Shorten the movement reminder interval by 20% while the condition score is below 60." register={register} /></div>
-          </SettingsSection>
-          <SettingsSection title="A comfortable environment" description="Noise rules use the Pi microphone level in dBFS: 0 is full scale and quieter rooms are more negative. The microphone is uncalibrated, so the threshold is provisional.">
-            {fields(['noise_warning_dbfs', 'quiet_dbfs', 'noise_warning_seconds', 'environment_warning_seconds', 'warm_warning_c'])}
-            <div className="mt-6"><SettingToggle name="buzzer_enabled" title="Gentle audible reminders" description="Allow short buzzer pulses, with a cooldown between warnings." register={register} /></div>
-          </SettingsSection>
-          <SettingsSection title="Study Condition Score weights" description="Adjust the influence of noise, temperature, humidity, and posture. Weights must add up to 1.">
-            <fieldset aria-describedby="weight-total weight-note">
-              <legend className="sr-only">Study Condition Score weights</legend>
-              <div className="grid gap-5 sm:grid-cols-2">
-                {weightFields.map(({ name, label, color }) => <div key={name}><label htmlFor={`weight-${name}`} className="flex items-center gap-2 text-sm font-medium text-stone-700"><span className={`size-2 rounded-full ${color}`} />{label} weight</label><input id={`weight-${name}`} type="number" min="0" max="1" step="0.01" className={inputClassName} aria-invalid={Boolean(errors.weights?.[name])} aria-describedby={errors.weights?.[name] ? `weight-${name}-error` : 'weight-total'} {...register(`weights.${name}`, { valueAsNumber: true })} />{errors.weights?.[name] && <p id={`weight-${name}-error`} className="mt-1.5 text-xs text-red-700">{errors.weights?.[name]?.message}</p>}</div>)}
-              </div>
-              <div className="mt-6 flex h-2.5 overflow-hidden rounded-full bg-stone-100" aria-hidden="true">{weightFields.map(({ name, color }) => <span key={name} className={color} style={{ flexGrow: Number.isFinite(weights[name]) ? Math.max(0, weights[name]) : 0 }} />)}</div>
-              <p id="weight-total" className={`mt-3 text-xs font-medium tabular-nums ${Math.abs(weightTotal - 1) <= 0.001 ? 'text-emerald-700' : 'text-amber-700'}`} aria-live="polite">Total weight: {weightTotal.toFixed(3)} / 1.000</p>
-              {errors.weights?.message && <p role="alert" className="mt-2 text-xs text-red-700">{errors.weights.message}</p>}
-              <p id="weight-note" className="mt-3 text-xs leading-relaxed text-stone-500">The score appears while the desk is occupied and at least half of the configured weight has fresh readings. Partial scores use only the available weights.</p>
-            </fieldset>
-          </SettingsSection>
+  return <form noValidate onSubmit={event => void submit(event)} className="space-y-6">
+    <fieldset disabled={saving} className="m-0 min-w-0 space-y-6 border-0 p-0">
+      <legend className="sr-only">Reminders and sound</legend>
+      <FormSection title="Reminders" description="When the desk speaks up. A longer delay means fewer reminders.">
+        <div className="grid gap-x-8 gap-y-6 sm:grid-cols-2">
+          {field('posture_warning_seconds')}
+          {field('lean_warning_seconds')}
+          {field('break_interval_minutes')}
+          {field('eye_break_interval_minutes')}
+          {field('break_duration_seconds')}
+          {field('warning_cooldown_seconds')}
+          {field('noise_warning_dbfs')}
+          {field('quiet_dbfs')}
+          {field('noise_warning_seconds')}
+          {field('warm_warning_c')}
+          {field('environment_warning_seconds')}
         </div>
-        <div className="space-y-6">
-          <SettingsSection title="Keep it close. Keep it private." description="Privacy is the default behavior of your desk.">
-            <div className="mb-5 flex items-center justify-center gap-3 rounded-xl bg-stone-50 p-4 text-xs text-stone-600"><Camera className="size-4 text-emerald-700" /><span>Local camera</span><ArrowRight className="size-4 text-stone-400" /><span>Pose metadata</span></div>
-            <div className="mb-5 flex items-start justify-between gap-3"><div><p className="text-sm font-semibold text-stone-800">Local camera processing</p><p className="mt-1 text-xs leading-relaxed text-stone-500">Python captures and processes frames on the backend PC or Raspberry Pi. Camera images reach the dashboard only when the local debug preview is enabled. No recording.</p></div><Badge tone="good">Local only</Badge></div>
-            <SettingToggle name="cloud_ai_consent" title="Optional AI session summaries" description="Allow aggregate session statistics to be sent to AWS Bedrock. Off by default. Requires server credentials." register={register} />
-            <p className="mt-5 text-xs leading-relaxed text-stone-400">Without cloud AI, your session statistics and local rule-based summaries remain available.</p>
-          </SettingsSection>
-          <SettingsSection title="Camera calibration" description="Sit upright at your usual distance with your head and shoulders visible. Hips are optional for the front PC webcam.">
-            <p className="mb-4 text-xs leading-relaxed text-stone-500">Open the Python camera lab, choose Front or Side and the backend camera index, then start and select Calibrate upright posture. Hold still until calibration completes. Front view supports an upper-body frame at a desk; a side view benefits from a visible shoulder and hip. The neutral baseline stays in Python memory.</p>
-            <a href="#/overview" className="mb-5 inline-flex text-xs font-semibold text-pine underline underline-offset-4">Open Python camera lab</a>
-            <p className="text-xs leading-relaxed text-stone-400">Recalibrate after changing camera position, view or your normal seating position. Front-view forward lean and slouch use relative size and head/shoulder geometry; they do not measure absolute depth or spine curvature.</p>
-          </SettingsSection>
-          <div className="flex items-start gap-3 px-2 py-1 text-xs leading-relaxed text-stone-500"><LockKeyhole className="mt-0.5 size-4 shrink-0 text-emerald-700" /><p>These settings are stored locally and applied by the same decision engine in both demo and hardware modes.</p></div>
+        <div className="mt-6 border-t border-line pt-3">
+          <ToggleRow id="adaptive_reminders" title="Adapt reminders to the room" description="Break reminders come 20% sooner while the study conditions score is below 60." registration={register('adaptive_reminders')} />
         </div>
-      </fieldset>
-      <ErrorNotice error={save.error} />
-      <div className="sticky bottom-4 z-10 flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-stone-200 bg-white/95 px-5 py-4 shadow-lg shadow-stone-900/5 backdrop-blur-sm">
-        <p className="text-sm text-stone-500">Small adjustments. A more comfortable workspace.</p>
-        <Button type="submit" disabled={save.isPending}><Check className="size-4" />{save.isPending ? 'Saving preferences…' : 'Save preferences'}</Button>
-      </div>
-    </form>
-  );
+      </FormSection>
+      <FormSection title="Sound">
+        <ToggleRow id="buzzer_enabled" title="Beep for reminders" description="Two short beeps with each reminder. The desk waits between reminders." registration={register('buzzer_enabled')} />
+      </FormSection>
+    </fieldset>
+    <SaveBar dirty={isDirty} saving={saving} />
+  </form>;
 }
 
 export function SettingsPage() {
   const desk = useDesk();
-  if (!desk.data) return desk.error ? <ErrorNotice error={desk.error} /> : <LoadingState message="Loading your desk preferences…" />;
-  return <PreferencesForm key={desk.data.mode} state={desk.data} />;
+  const theme = useTheme();
+  const settings = desk.data?.settings;
+
+  return <div className="space-y-6">
+    <h1 className="font-display text-3xl font-bold tracking-tight">Settings</h1>
+    {settings ? <ComfortSettings key={desk.data?.mode} settings={settings} /> : desk.isError ? <EmptyState title="Settings aren’t loading" description="The desk service can’t be reached. Your settings appear once it is." /> : <LoadingState message="Loading settings…" />}
+
+    <FormSection title="Theme" description="Applies at once on this screen and is remembered in this browser.">
+      <SegmentedControl label="Theme" value={theme.preference} options={themeOptions} onChange={theme.setPreference} />
+    </FormSection>
+
+    <FormSection title="Share during self time">
+      <div className="divide-y divide-line">
+        {sharing.map(item => <ToggleRow key={item.id} id={item.id} title={item.title} description={item.description} disabled checked={false} />)}
+      </div>
+      <p className="mt-3 flex items-center gap-2 text-sm text-muted-strong"><Lock aria-hidden className="size-4 shrink-0" />Available once your desk is paired with a guardian.</p>
+    </FormSection>
+
+    <FormSection title="Privacy on this desk">
+      <div className="max-w-prose space-y-3 text-sm leading-7">
+        <p className="flex items-start gap-3"><ShieldCheck aria-hidden className="mt-1 size-4 shrink-0 text-pine" /><span>Camera frames and audio stay on this desk. Nothing here records you.</span></p>
+        <p>Only derived values are stored: your posture label, a sound level number and the room readings.</p>
+        <p>Nothing is uploaded unless a guardian turns it on later.</p>
+      </div>
+    </FormSection>
+
+    <Card>
+      <Link to="/settings/admin" className="flex min-h-16 items-center justify-between gap-4 rounded-2xl p-5 text-ink no-underline hover:bg-sage-light sm:p-6">
+        <span><span className="block font-display text-xl font-bold tracking-tight">Admin</span><span className="mt-1 block text-sm text-muted-strong">{isDevBuild() ? 'Camera setup, sensor timing and developer tools.' : 'Camera setup and sensor timing.'}</span></span>
+        <ChevronRight aria-hidden className="size-5 shrink-0 text-muted-strong" />
+      </Link>
+    </Card>
+  </div>;
 }
