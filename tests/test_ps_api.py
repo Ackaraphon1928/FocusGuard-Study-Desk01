@@ -229,6 +229,78 @@ class WindowLock(ApiCase):
         self.assertEqual(self.client.patch("/api/settings", json={"confidence_min": 0.5}).status_code, 200)
 
 
+class FullObjectSettingsPatch(ApiCase):
+    """The Console PATCHes the whole Settings object: only values that really change count (spec §8.2)."""
+
+    def current(self) -> dict[str, Any]:
+        return self.client.get("/api/settings").json()
+
+    def violations(self) -> int:
+        ledger = self.ps.manager.ledger(READ)
+        assert ledger is not None
+        return ledger.lock_violations
+
+    def test_a_comfort_change_in_a_full_patch_passes_during_a_window(self) -> None:
+        self.start()
+        body = {**self.current(), "break_interval_minutes": 40.0}
+        saved = self.client.patch("/api/settings", json=body)
+        self.assertEqual(saved.status_code, 200)
+        self.assertEqual(saved.json()["break_interval_minutes"], 40.0)
+        self.assertEqual(self.current()["break_interval_minutes"], 40.0)
+        self.assertEqual(self.violations(), 0)
+
+    def test_a_real_engine_change_in_a_full_patch_is_locked_and_counted(self) -> None:
+        self.start()
+        before = self.current()
+        locked = self.client.patch("/api/settings", json={**before, "confidence_min": 0.5, "buzzer_enabled": False})
+        self.assertEqual((locked.status_code, locked.json()), (423, {"detail": "Locked during an assignment"}))
+        self.assertEqual(self.violations(), 1)
+        self.assertEqual(self.current(), before)
+
+    def test_a_nested_engine_change_is_locked(self) -> None:
+        self.start()
+        weights = {"noise": 0.4, "temperature": 0.2, "humidity": 0.1, "posture": 0.3}
+        locked = self.client.patch("/api/settings", json={**self.current(), "weights": weights})
+        self.assertEqual(locked.status_code, 423)
+        self.assertEqual(self.violations(), 1)
+
+    def test_a_full_patch_outside_a_window_needs_the_pin_only_for_real_engine_changes(self) -> None:
+        self.assertEqual(self.client.post("/api/admin/pin", json={"pin": "123456"}).status_code, 204)
+        body = {**self.current(), "warm_warning_c": 28.0}
+        self.assertEqual(self.client.patch("/api/settings", json=body).status_code, 200)
+        denied = self.client.patch("/api/settings", json={**body, "confidence_min": 0.5})
+        self.assertEqual(denied.status_code, 401)
+        self.assertEqual(self.current()["confidence_min"], 0.6)
+        self.assertEqual(self.client.post("/api/admin/unlock", json={"pin": "123456"}).status_code, 200)
+        self.assertEqual(self.client.patch("/api/settings", json={**body, "confidence_min": 0.5}).status_code, 200)
+
+    def test_an_equal_value_of_another_numeric_type_is_not_a_change(self) -> None:
+        self.client.post("/api/admin/pin", json={"pin": "123456"})
+        current = self.current()
+        self.assertEqual(current["occupancy_end_minutes"], 15.0)
+        body = {**current, "occupancy_end_minutes": 15, "weights": {**current["weights"], "noise": 0.3}}
+        self.assertEqual(self.client.patch("/api/settings", json={**body, "buzzer_enabled": False}).status_code, 200)
+        self.start()
+        again = {**body, "buzzer_enabled": True}
+        self.assertEqual(self.client.patch("/api/settings", json=again).status_code, 200)
+        self.assertEqual(self.violations(), 0)
+
+    def test_an_invalid_engine_value_in_a_window_is_still_locked(self) -> None:
+        self.start()
+        for body in ({"confidence_min": 99}, {"confidence_min": "high"}, {"no_such_setting": 1}):
+            with self.subTest(body=body):
+                self.assertEqual(self.client.patch("/api/settings", json={**self.current(), **body}).status_code, 423)
+        self.assertEqual(self.violations(), 3)
+
+    def test_an_invalid_value_outside_a_window_fails_as_before(self) -> None:
+        invalid = self.client.patch("/api/settings", json={"confidence_min": 99})
+        self.assertEqual(invalid.status_code, 422)
+        self.assertEqual(self.client.patch("/api/settings", json={"no_such_setting": 1}).status_code, 422)
+        self.client.post("/api/admin/pin", json={"pin": "123456"})
+        self.assertEqual(self.client.patch("/api/settings", json={"confidence_min": 99}).status_code, 401)
+        self.assertEqual(self.client.patch("/api/settings", json={"break_interval_minutes": 9999}).status_code, 422)
+
+
 class Pin(ApiCase):
     def test_pin_flow(self) -> None:
         self.assertFalse(self.client.get("/api/pairing").json()["pin_set"])
