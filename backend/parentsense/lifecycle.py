@@ -43,6 +43,7 @@ __all__ = [
 _log = logging.getLogger(__name__)
 _S = AssignmentState
 _RUNNING: Final = frozenset({_S.ACTIVE, _S.PAUSED})
+_LOCKING: Final = _RUNNING | {_S.HANDIN_PENDING}  # the window lock holds until the hand-in resolves
 _CLOSING: Final = frozenset({_S.FINISHED, _S.OVERDUE, _S.SUBMITTED, _S.CANCELLED})  # may carry a WindowSummary
 CHECKPOINT_EVERY_S: Final = 10  # ledger seconds between checkpoints
 
@@ -91,6 +92,14 @@ class AssignmentManager:
         for a in self._store.all():
             if a.state in _RUNNING:
                 return a
+        return None
+
+    def locking(self) -> Assignment | None:
+        """The assignment that locks the desk's settings: ACTIVE, PAUSED or HANDIN_PENDING."""
+        with self._lock:
+            for a in self._store.all():
+                if a.state in _LOCKING:
+                    return a
         return None
 
     def clock_unsynced(self, assignment_id: str) -> bool:
