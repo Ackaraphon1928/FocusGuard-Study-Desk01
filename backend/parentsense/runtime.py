@@ -22,7 +22,7 @@ from typing import TYPE_CHECKING, Final, cast
 
 from fastapi import APIRouter
 from parentsense_contracts.assignment import Assignment, AssignmentKind, AssignmentState
-from parentsense_contracts.family import FamilyRules
+from parentsense_contracts.family import EvidencePhotoRules, FamilyRules
 from parentsense_contracts.ledger import LedgerCategory, LedgerTotals
 from parentsense_contracts.mqtt import Source, device_topic
 
@@ -32,7 +32,6 @@ from ..events import EventType
 from ..models import RuntimeState
 from ..storage import Store
 from .activity.enforcement import EnforcementPolicy
-from .activity.router import ActivityRouter
 from .activity.scheduler import CheckScheduler
 from .activity.service import ActivityService
 from .activity.wiring import vision_client_from_env
@@ -41,6 +40,8 @@ from .clock import ClockStatus
 from .cloud.publishers import PublishContext
 from .cloud.runtime import CloudRuntime
 from .cloud.sharing import SharingFilter
+from .evidence.capture import EvidenceCapture
+from .evidence.observer import EvidenceActivityRouter, EvidenceObserver
 from .family import FamilyRulesStore
 from .handin.manager import HandinManager
 from .handin.sync import HandinSync, upload_client_from_env
@@ -144,12 +145,24 @@ class ParentSenseRuntime:
         )
         if self.cloud is not None:
             self.cloud.bridge.subscribe(device_topic(thing_id, "handin/result"), self.handin_sync.accept_wire)
+        self.evidence = EvidenceCapture(
+            rules_at_start=self._evidence_rules, frames=self._evidence_frame, queue=queue,
+            capturing=self.handin.capturing,
+        )
+        self._evidence_observer = EvidenceObserver(
+            self.evidence, self._manager, self._store, rules=self._evidence_rules, desk=self._desk,
+            capturing=self.handin.capturing, hardware=lambda: self._engine.mode == "hardware",
+        )
+        self._manager.on_transition(self._evidence_observer.on_transition)
+        self._engine.add_sink(self._evidence_observer)
         # Activity checks work without the cloud bridge: tier 3 is then unavailable (spec 5.6).
         scheduler = CheckScheduler(rules=self._family.get, rng=rng or random.Random())
         self.activity = ActivityService(
-            scheduler=scheduler, vision=vision, desk=self._desk, manager=self._manager, rules=self._family.get,
+            scheduler=scheduler, vision=vision, desk=self._evidence_observer.check_frame,
+            manager=self._manager, rules=self._family.get,
             now=self.now,
-            router=ActivityRouter(
+            router=EvidenceActivityRouter(
+                self._evidence_observer,
                 engine=engine, manager=self._manager, scheduler=scheduler, enforcement=EnforcementPolicy(
                     rules=self._family.get, active=self._assignment_active, emit=self._enforcement_alert,
                 ),
@@ -157,6 +170,14 @@ class ParentSenseRuntime:
                 context=self._publish_context,
             ),
         )
+
+    def _evidence_rules(self) -> EvidencePhotoRules:
+        family = self._family.get()
+        return family.evidence_photos if family is not None else EvidencePhotoRules()
+
+    def _evidence_frame(self) -> BGRImage | None:
+        desk = self._desk()
+        return desk.image if desk is not None else None
 
     def _assignment_active(self) -> bool:
         running = self._manager.active()
@@ -194,6 +215,7 @@ class ParentSenseRuntime:
         return build_router()
 
     def start_cloud(self) -> None:
+        self._evidence_observer.start()
         if self.cloud is not None:
             self.handin_sync.start(self.now)
             self.cloud.start()
@@ -208,6 +230,7 @@ class ParentSenseRuntime:
         self._closed = True
         self.handin.close()
         self.activity.close()
+        self._evidence_observer.close()
         if self.cloud is not None:
             self.cloud.close()
         self.handin_sync.close()
@@ -240,6 +263,7 @@ class ParentSenseRuntime:
             _log.warning("wall clock jumped by %d s; feeding one second", gap)
             seconds = [wall]
         state = self._state()
+        self._evidence_observer.on_posture(state["sensors"]["posture"])
         inp = self._ledger_input(state)
         for second in seconds:
             at = datetime.fromtimestamp(second, UTC)

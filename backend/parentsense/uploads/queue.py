@@ -16,14 +16,19 @@ import httpx
 from pydantic import AwareDatetime, BaseModel, Field, ValidationError
 
 from parentsense_contracts.assignment import HandinMethod
+from parentsense_contracts.evidence import EvidencePhoto
 from parentsense_contracts.handin import HandinVerdict
 
 from ..cloud.device_client import AuthenticatedClient
-from ..cloud.device_client.api.default import create_handin, submit_handin
+from ..cloud.device_client.api.default import create_evidence, create_handin, dispute_evidence, submit_handin
 from ..cloud.device_client.errors import UnexpectedStatus
 from ..cloud.device_client.models import (
     CreateHandinRequest,
     CreateHandinResponse,
+    CreateEvidenceRequest,
+    CreateEvidenceResponse,
+    DisputeEvidenceRequest,
+    EvidenceKind as CloudEvidenceKind,
     HandinFile,
     HandinMethod as CloudHandinMethod,
     SubmitHandinResponse,
@@ -33,6 +38,8 @@ from ..views import HandinView
 _log = logging.getLogger(__name__)
 _REF = re.compile(r"[A-Za-z0-9_-]{1,128}")
 _ERROR = "Couldn't upload. Retrying."
+_EVIDENCE_PREFIX = "ev-"
+_UPLOAD_ERRORS = (httpx.HTTPError, httpx.InvalidURL, OSError, UnexpectedStatus, ValueError, KeyError)
 
 
 class UploadItem(BaseModel):
@@ -58,6 +65,26 @@ class UploadItem(BaseModel):
     def status(self, status: Literal["queued", "uploading", "checking", "failed", "done"]) -> UploadItem:
         view = self.view.model_copy(update={"status": status, "error": _ERROR if status == "failed" else None})
         return self.model_copy(update={"view": view})
+
+
+class EvidenceUpload(BaseModel):
+    kind: Literal["evidence"] = "evidence"
+    photo: EvidencePhoto
+    size: int = Field(gt=0, le=524_288)
+    episode: str | None = None
+    uploaded: bool = False
+    rejected: bool = False
+    sent_note: str | None = None
+    tries: int = 0
+    next_try: AwareDatetime | None = None
+
+    @property
+    def ref(self) -> str:
+        return self.photo.evidence_id
+
+    @property
+    def dispute_pending(self) -> bool:
+        return self.photo.disputed and self.photo.dispute_note != self.sent_note
 
 
 def _write_private(path: Path, data: bytes) -> None:
@@ -96,13 +123,15 @@ class UploadQueue:
     def put(self, item: UploadItem, pages: tuple[bytes, ...]) -> None:
         if item.sizes != tuple(map(len, pages)):
             raise ValueError("Upload metadata does not match the pages")
+        self._put_directory(item, tuple((item.page_name(index), data) for index, data in enumerate(pages)))
+
+    def _put_directory(self, item: UploadItem | EvidenceUpload, files: tuple[tuple[str, bytes], ...]) -> None:
         with self._lock, TemporaryDirectory(dir=self.root, prefix=".stage-") as stage:
-            target = self._path(item.ref)
             staging = Path(stage)
-            for index, page in enumerate(pages):
-                _write_private(staging / item.page_name(index), page)
+            for name, data in files:
+                _write_private(staging / name, data)
             _write_private(staging / "item.json", item.model_dump_json().encode())
-            staging.rename(target)
+            staging.rename(self._path(item.ref))
 
     def get(self, ref: str) -> UploadItem | None:
         with self._lock:
@@ -115,7 +144,7 @@ class UploadQueue:
         with self._lock:
             items: list[UploadItem] = []
             for path in sorted(self.root.iterdir()):
-                if path.is_dir() and _REF.fullmatch(path.name):
+                if path.is_dir() and _REF.fullmatch(path.name) and not path.name.startswith(_EVIDENCE_PREFIX):
                     try:
                         item = self.get(path.name)
                     except ValidationError:
@@ -156,13 +185,99 @@ class UploadQueue:
             for index in range(len(item.sizes)):
                 (self._path(item.ref) / item.page_name(index)).unlink(missing_ok=True)
 
-    def _save(self, item: UploadItem) -> bool:
+    def _save(self, item: UploadItem | EvidenceUpload) -> bool:
         with self._lock:
             path = self._path(item.ref) / "item.json"
             if not path.is_file():
                 return False  # cancellation removed the journal while a request was in flight
             _write_private(path, item.model_dump_json().encode())
             return True
+
+    def put_evidence(self, item: EvidenceUpload, jpeg: bytes) -> None:
+        if len(jpeg) != item.size or not item.ref.startswith(_EVIDENCE_PREFIX):
+            raise ValueError("Invalid evidence upload")
+        self._put_directory(item, (("photo.jpg", jpeg),))
+
+    def get_evidence(self, ref: str) -> EvidenceUpload | None:
+        if not _REF.fullmatch(ref) or not ref.startswith(_EVIDENCE_PREFIX):
+            return None
+        with self._lock:
+            try:
+                return EvidenceUpload.model_validate_json((self._path(ref) / "item.json").read_bytes())
+            except FileNotFoundError:
+                return None
+
+    def evidence_items(self) -> list[EvidenceUpload]:
+        with self._lock:
+            evidence: list[EvidenceUpload] = []
+            for path in sorted(self.root.glob(f"{_EVIDENCE_PREFIX}*")):
+                try:
+                    item = self.get_evidence(path.name)
+                except ValidationError:
+                    _log.warning("Unreadable evidence journal for %s", path.name)
+                    continue
+                if item is not None and item.ref == path.name:
+                    if item.uploaded or item.rejected:
+                        (path / "photo.jpg").unlink(missing_ok=True)
+                    evidence.append(item)
+            return evidence
+
+    def evidence_jpeg(self, ref: str) -> bytes:
+        with self._lock:
+            return (self._path(ref) / "photo.jpg").read_bytes()
+
+    def update_evidence(self, ref: str, **changes: object) -> EvidenceUpload | None:
+        with self._lock:
+            item = self.get_evidence(ref)
+            if item is None or item.rejected:
+                return None
+            updated = item.model_copy(update=changes)
+            self._save(updated)
+            if updated.uploaded or updated.rejected:
+                (self._path(ref) / "photo.jpg").unlink(missing_ok=True)
+            return updated
+
+    def _put_jpeg(self, put_url: str, data: bytes, size: int, max_bytes: int) -> None:
+        url = httpx.URL(put_url)
+        if url.scheme != "https" or not url.host:
+            raise ValueError("An HTTPS upload URL is required")
+        if len(data) != size or size > max_bytes:
+            raise ValueError("The upload did not allow this JPEG")
+        self._s3.put(url, content=data, headers={
+            "Content-Type": "image/jpeg", "Content-Length": str(size),
+        }).raise_for_status()
+
+    def _send_dispute(self, item: EvidenceUpload, client: AuthenticatedClient) -> None:
+        note = item.photo.dispute_note
+        if item.dispute_pending and note is not None:
+            response = dispute_evidence.sync_detailed(
+                self._thing_id, item.ref, client=client, body=DisputeEvidenceRequest(note=note),
+            )
+            if response.status_code != 204:
+                raise ValueError("The cloud did not accept the dispute")
+            self.update_evidence(item.ref, sent_note=note)
+
+    def _send_evidence(self, item: EvidenceUpload, client: AuthenticatedClient) -> None:
+        if item.uploaded:
+            self._send_dispute(item, client)
+            return
+        photo = item.photo
+        response = create_evidence.sync_detailed(self._thing_id, client=client, body=CreateEvidenceRequest(
+            evidence_id=item.ref, assignment_id=photo.assignment_id, kind=CloudEvidenceKind(photo.kind.value),
+            label=photo.label, at=photo.at, bytes_=item.size,
+        ))
+        if response.status_code == 403:
+            self.update_evidence(item.ref, rejected=True)
+            return
+        upload = response.parsed
+        if not isinstance(upload, CreateEvidenceResponse):
+            raise ValueError("The cloud did not register the evidence photo")
+        latest = self.get_evidence(item.ref)
+        if latest is not None:
+            self._send_dispute(latest, client)
+            data = self.evidence_jpeg(latest.ref)
+            self._put_jpeg(upload.put_url, data, latest.size, upload.max_bytes)
+            self.update_evidence(latest.ref, uploaded=True, tries=0, next_try=None)
 
     def _presign(self, item: UploadItem, client: AuthenticatedClient) -> CreateHandinResponse:
         response = create_handin.sync(self._thing_id, client=client, body=CreateHandinRequest(
@@ -193,18 +308,10 @@ class UploadQueue:
                 name = item.page_name(index)
                 upload = urls.get(name)
                 size = item.sizes[index]
-                if upload is None or size > upload.max_bytes:
+                if upload is None:
                     raise ValueError("The presigned upload did not allow this page")
-                url = httpx.URL(upload.put_url)
-                if url.scheme != "https" or not url.host:
-                    raise ValueError("An HTTPS upload URL is required")
                 path = self._path(item.ref) / name
-                data = path.read_bytes()
-                if len(data) != size:
-                    raise ValueError("Queued page length changed")
-                self._s3.put(url, content=data, headers={
-                    "Content-Type": "image/jpeg", "Content-Length": str(size),
-                }).raise_for_status()
+                self._put_jpeg(upload.put_url, path.read_bytes(), size, upload.max_bytes)
                 item = item.model_copy(update={"sent": index + 1})
                 if not self._save(item):
                     return False
@@ -235,7 +342,7 @@ class UploadQueue:
                 continue
             try:
                 completed += int(self._send(item, self._client, now))
-            except (httpx.HTTPError, httpx.InvalidURL, OSError, UnexpectedStatus, ValueError, KeyError) as exc:
+            except _UPLOAD_ERRORS as exc:
                 with self._lock:
                     current = self.get(item.ref)
                     if current is None:
@@ -246,6 +353,20 @@ class UploadQueue:
                         "tries": tries, "next_try": now + timedelta(seconds=min(2 ** min(tries, 9), 300)),
                     }))
                 _log.info("Upload %s will retry (%s)", item.ref, type(exc).__name__)
+        for evidence in self.evidence_items():
+            if evidence.rejected or (evidence.uploaded and not evidence.dispute_pending):
+                continue
+            if evidence.next_try is not None and evidence.next_try > now:
+                continue
+            try:
+                self._send_evidence(evidence, self._client)
+                completed += 1
+            except _UPLOAD_ERRORS as exc:
+                tries = evidence.tries + 1
+                self.update_evidence(
+                    evidence.ref, tries=tries, next_try=now + timedelta(seconds=min(2 ** min(tries, 9), 300)),
+                )
+                _log.info("Evidence %s will retry (%s)", evidence.ref, type(exc).__name__)
         return completed
 
     def close(self) -> None:

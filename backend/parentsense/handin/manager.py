@@ -193,6 +193,9 @@ class HandinManager:
             self._capturing = None
             self._release()
 
+    def capturing(self) -> bool:
+        return self._capturing is not None
+
     def cancel(self, assignment_id: str, now: datetime) -> None:
         with self._lock:
             self._sync.cancel(assignment_id, now)

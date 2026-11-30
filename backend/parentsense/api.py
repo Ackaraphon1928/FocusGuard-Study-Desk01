@@ -21,6 +21,7 @@ from parentsense_contracts.assignment import Assignment
 from ..models import Settings
 from .activity.scheduler import CheckBusy, CheckRateLimited, ChecksOff
 from .activity.service import CheckNotAllowed
+from .evidence.capture import EvidenceGone, EvidenceNotFound
 from .handin.capture import CaptureUnavailable
 from .handin.manager import HandinNotFound, MethodUnavailable
 from .handin.page import PageRejected
@@ -93,6 +94,10 @@ def _http_errors() -> Generator[None]:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
     except HandinNotFound as exc:
         raise HTTPException(status_code=404, detail="Unknown hand-in or page") from exc
+    except EvidenceNotFound as exc:
+        raise HTTPException(status_code=404, detail="Unknown evidence photo") from exc
+    except EvidenceGone as exc:
+        raise HTTPException(status_code=410, detail="The photo is no longer on this desk") from exc
     except (MethodUnavailable, PageRejected) as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     except CaptureUnavailable as exc:
@@ -284,8 +289,9 @@ def build_router() -> APIRouter:
             return _required(request).handin.get(handin_id)
 
     @router.get("/api/evidence", response_model=list[EvidenceView], operation_id="listEvidence")
-    async def list_evidence() -> list[EvidenceView]:
-        raise HTTPException(status_code=501)
+    def list_evidence(request: Request) -> list[EvidenceView]:
+        runtime = _required(request)
+        return runtime.evidence.list(runtime.manager.active() or runtime.manager.locking())
 
     @router.get(
         "/api/evidence/{evidence_id}/image",
@@ -293,12 +299,17 @@ def build_router() -> APIRouter:
         responses={**_JPEG_RESPONSE, 410: {"model": ErrorDetail, "description": "Photo has been uploaded"}},
         operation_id="getEvidenceImage",
     )
-    async def get_evidence_image(evidence_id: str) -> Response:
-        raise HTTPException(status_code=501)
+    def get_evidence_image(evidence_id: str, request: Request) -> Response:
+        _console_image(request)
+        with _http_errors():
+            return _jpeg(_required(request).evidence.image(evidence_id))
 
     @router.post("/api/evidence/{evidence_id}/dispute", status_code=204, response_class=Response, operation_id="disputeEvidence")
-    async def dispute_evidence(evidence_id: str, body: DisputeEvidenceRequest) -> Response:
-        raise HTTPException(status_code=501)
+    def dispute_evidence(evidence_id: str, body: DisputeEvidenceRequest, request: Request) -> Response:
+        runtime = _required(request)
+        with _http_errors():
+            runtime.evidence.dispute(evidence_id, body.note, runtime.now())
+        return Response(status_code=204)
 
     @router.post("/api/admin/pin", status_code=204, response_class=Response, operation_id="setPin")
     async def set_pin(body: PinRequest, request: Request):
