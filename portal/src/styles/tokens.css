@@ -1,0 +1,168 @@
+/*
+ * ParentSense design tokens for the Guardian Portal.
+ * Copied from frontend/src/index.css (the Student Console), which was ported from the design
+ * system's tokens.css. The Portal keeps its own copy and never imports across apps.
+ *
+ * `data-theme` on <html> is the resolved theme, "light" or "dark" (src/lib/theme.ts). Before it is
+ * set, the prefers-color-scheme block applies the same dark values, so there is no flash.
+ * Components never use raw colours: they use the utilities from `@theme inline` below.
+ */
+
+/* Light values (the default). */
+:root,
+[data-theme="light"] {
+  color-scheme: light;
+  --canvas: #f6f7f3;
+  --surface: #ffffff;
+  --ink: #293c31;
+  --muted: #7b8878;
+  --muted-strong: #5d6a5a;
+  --line: #e5eade;
+  --pine: #245e46;
+  --pine-dark: #194b3b;
+  --on-pine: #ffffff;
+  --sage: #91a978;
+  --sage-light: #eef3e8;
+  --lime: #c7e1a4;
+  --on-lime: #194b3b;
+  --warning-bg: oklch(98.7% 0.022 95.277);
+  --warning-line: oklch(92.4% 0.12 95.746);
+  --warning-ink: oklch(55.5% 0.163 48.998);
+  --warning-ink-strong: oklch(47.3% 0.137 46.201);
+  --danger-bg: oklch(96.9% 0.015 12.422);
+  --danger-bg-hover: oklch(94.1% 0.03 12.58);
+  --danger-line: oklch(89.2% 0.058 10.001);
+  --danger-ink: oklch(51.4% 0.222 16.935);
+  --neutral-bg: oklch(97% 0.001 106.424);
+  --neutral-ink: oklch(55.3% 0.013 58.071);
+  --ledger-task: #2f7a57;
+  --ledger-screen: #3f6cc0;
+  --ledger-off: #c2543a;
+  --ledger-break: #c99a2e;
+  --ledger-unverified: #828c7e;
+  --ledger-paused: #6f669a;
+  --ledger-offline: #4c5552;
+  --info-ink: #2f6690;
+  --info-bg: #e9f1f8;
+}
+
+/* Dark values, explicit choice. */
+[data-theme="dark"] {
+  color-scheme: dark;
+  --canvas: #111915;
+  --surface: #18221d;
+  --ink: #e2eadf;
+  --muted: #93a190;
+  --muted-strong: #b0bcad;
+  --line: #2a372f;
+  --pine: #84c9a1;
+  --pine-dark: #a3dbb9;
+  --on-pine: #0f2219;
+  --sage: #7f9868;
+  --sage-light: #1f3128;
+  --lime: #a9cf7f;
+  --on-lime: #17290f;
+  --warning-bg: #2e2612;
+  --warning-line: #5c4a1c;
+  --warning-ink: #f0c36a;
+  --warning-ink-strong: #f5d48c;
+  --danger-bg: #331a1d;
+  --danger-bg-hover: #40222a;
+  --danger-line: #5e2b31;
+  --danger-ink: #f3a0a8;
+  --neutral-bg: #232b27;
+  --neutral-ink: #a3aaa5;
+  --ledger-task: #5fb487;
+  --ledger-screen: #7b9cf0;
+  --ledger-off: #e07b5f;
+  --ledger-break: #e0b851;
+  --ledger-unverified: #7d887a;
+  --ledger-paused: #a59ad0;
+  --ledger-offline: #8a9590;
+  --info-ink: #8cc0e8;
+  --info-bg: #172633;
+}
+
+/* Dark values when nothing has set data-theme yet: follow the OS. Keep in sync with the block above. */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) {
+    color-scheme: dark;
+    --canvas: #111915;
+    --surface: #18221d;
+    --ink: #e2eadf;
+    --muted: #93a190;
+    --muted-strong: #b0bcad;
+    --line: #2a372f;
+    --pine: #84c9a1;
+    --pine-dark: #a3dbb9;
+    --on-pine: #0f2219;
+    --sage: #7f9868;
+    --sage-light: #1f3128;
+    --lime: #a9cf7f;
+    --on-lime: #17290f;
+    --warning-bg: #2e2612;
+    --warning-line: #5c4a1c;
+    --warning-ink: #f0c36a;
+    --warning-ink-strong: #f5d48c;
+    --danger-bg: #331a1d;
+    --danger-bg-hover: #40222a;
+    --danger-line: #5e2b31;
+    --danger-ink: #f3a0a8;
+    --neutral-bg: #232b27;
+    --neutral-ink: #a3aaa5;
+    --ledger-task: #5fb487;
+    --ledger-screen: #7b9cf0;
+    --ledger-off: #e07b5f;
+    --ledger-break: #e0b851;
+    --ledger-unverified: #7d887a;
+    --ledger-paused: #a59ad0;
+    --ledger-offline: #8a9590;
+    --info-ink: #8cc0e8;
+    --info-bg: #172633;
+  }
+}
+
+/* Tailwind utilities: colours point at the custom properties above, so they follow the theme. */
+@theme inline {
+  --color-canvas: var(--canvas);
+  --color-surface: var(--surface);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-muted-strong: var(--muted-strong);
+  --color-line: var(--line);
+  --color-pine: var(--pine);
+  --color-pine-dark: var(--pine-dark);
+  --color-on-pine: var(--on-pine);
+  --color-sage: var(--sage);
+  --color-sage-light: var(--sage-light);
+  --color-lime: var(--lime);
+  --color-on-lime: var(--on-lime);
+  --color-warning-bg: var(--warning-bg);
+  --color-warning-line: var(--warning-line);
+  --color-warning-ink: var(--warning-ink);
+  --color-warning-ink-strong: var(--warning-ink-strong);
+  --color-danger-bg: var(--danger-bg);
+  --color-danger-bg-hover: var(--danger-bg-hover);
+  --color-danger-line: var(--danger-line);
+  --color-danger-ink: var(--danger-ink);
+  --color-neutral-bg: var(--neutral-bg);
+  --color-neutral-ink: var(--neutral-ink);
+  --color-info-bg: var(--info-bg);
+  --color-info-ink: var(--info-ink);
+  --color-ledger-task: var(--ledger-task);
+  --color-ledger-screen: var(--ledger-screen);
+  --color-ledger-off: var(--ledger-off);
+  --color-ledger-break: var(--ledger-break);
+  --color-ledger-unverified: var(--ledger-unverified);
+  --color-ledger-paused: var(--ledger-paused);
+  --color-ledger-offline: var(--ledger-offline);
+}
+
+@theme {
+  --font-sans: Inter, "IBM Plex Sans Thai", ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-display: "Bricolage Grotesque", "IBM Plex Sans Thai", Inter, system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  /* Only dialogs and the toast float; everything else is set apart by a border. */
+  --shadow-dialog: 0 25px 50px -12px rgb(0 0 0 / 0.25);
+}
+

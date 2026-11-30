@@ -54,3 +54,19 @@ jobs:
       - run: npm --prefix frontend test
       - run: npm --prefix frontend run check:api
       - run: npm --prefix frontend run build
+
+  portal:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24.15.0'
+          cache: npm
+          cache-dependency-path: portal/package-lock.json
+      - run: npm --prefix portal ci
+      - run: npm --prefix portal run typecheck
+      - run: npm --prefix portal run lint
+      - run: npm --prefix portal test
+      - run: npm --prefix portal run check:api
+      - run: npm --prefix portal run build
