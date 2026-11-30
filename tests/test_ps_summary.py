@@ -117,10 +117,10 @@ class ConditionsFromStore(unittest.TestCase):
         self.assertEqual(got.temperature_c_avg, 22.5)
 
     def test_a_gap_longer_than_the_cap_does_not_extend_the_reading(self) -> None:
-        self.sample(0, temperature_c=20.0)  # counts for 5 s, not the 60 s until the next sample
-        self.sample(60, temperature_c=30.0)  # and for 5 s of the 60 s until the window end
-        got = self.provider(T0, T0 + timedelta(seconds=120))
-        self.assertEqual(got.temperature_c_avg, 25.0)
+        self.sample(0, temperature_c=20.0)  # counts for 5 s, not the 100 s until the next sample
+        self.sample(100, temperature_c=30.0)  # and for 5 s of the 10 s until the window end
+        got = self.provider(T0, T0 + timedelta(seconds=110))
+        self.assertEqual(got.temperature_c_avg, 25.0)  # uncapped it would be about 20.9
 
     def test_hitting_the_read_limit_logs_a_warning(self) -> None:
         for s in range(3):

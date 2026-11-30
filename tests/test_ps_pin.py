@@ -61,6 +61,8 @@ class Setting(PinCase):
             self.assertIsInstance(record[field], str)
             self.assertNotEqual(record[field], PIN)
         self.assertEqual(len(bytes.fromhex(record["salt"])), 16)
+        self.assertEqual(len(bytes.fromhex(record["hash"])), record["dklen"])
+        self.assertNotEqual(record["hash"], PIN.encode().hex())
 
     def test_scrypt_params_are_stored_with_the_hash(self) -> None:
         self.pins.set_pin(PIN)
