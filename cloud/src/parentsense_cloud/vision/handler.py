@@ -25,6 +25,7 @@ from parentsense_cloud.vision.bedrock import Answer, bedrock_runtime, classify
 from parentsense_cloud.vision.budget import daily_budget, reserve
 
 logger = logging.getLogger(__name__)
+logger.setLevel(logging.INFO)  # Lambda leaves the root logger at WARNING, which would drop the metadata line
 MAX_JPEG_BYTES = 1_000_000  # a desk crop is about 40 KB; refuse anything near Bedrock's own limit
 
 

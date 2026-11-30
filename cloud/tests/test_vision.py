@@ -243,6 +243,26 @@ class VisionTests(CloudTestCase):
         self.assertIn("c-901", text)  # the metadata line is there
         self.assertIn("latency_ms", text)
 
+    def test_the_metadata_line_is_emitted_when_lambda_leaves_the_root_logger_at_warning(self):
+        import logging
+
+        root = logging.getLogger()
+        records: list[logging.LogRecord] = []
+
+        class Collect(logging.Handler):
+            def emit(self, record: logging.LogRecord) -> None:
+                records.append(record)
+
+        handler_ = Collect()
+        previous = root.level
+        root.setLevel(logging.WARNING)  # the Python Lambda runtime's default
+        root.addHandler(handler_)
+        self.addCleanup(root.removeHandler, handler_)
+        self.addCleanup(root.setLevel, previous)
+        self.answer()
+        self.post()
+        self.assertTrue(any("vision-check" in r.getMessage() and "latency_ms" in r.getMessage() for r in records))
+
     def test_nothing_is_stored_but_the_budget_counters(self):
         self.answer()
         before = set(self.row())
