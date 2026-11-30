@@ -16,6 +16,7 @@ from ..lifecycle import AssignmentConflict, AssignmentManager, AssignmentNotFoun
 from ..views import HandinView
 from .capture import CaptureUnavailable, preview_region
 from .page import PageCrop, PageRejected, find_page, has_face, page_jpeg
+from .sync import HandinSync
 
 
 class MethodUnavailable(ValueError):
@@ -29,9 +30,8 @@ class HandinNotFound(LookupError):
 @dataclass
 class _Handin:
     view: HandinView
+    attempt: int
     pages: list[bytes] = field(default_factory=list[bytes], repr=False)
-    note: str | None = None
-    link: str | None = None
 
 
 class HandinManager:
@@ -39,6 +39,7 @@ class HandinManager:
         self,
         assignments: AssignmentManager,
         *,
+        sync: HandinSync,
         hold_pan: Callable[[], None],
         release: Callable[[], None],
         page_detector: Callable[[BGRImage], PageCrop | None] = find_page,
@@ -46,6 +47,7 @@ class HandinManager:
         codec: CropCodec | None = None,
     ) -> None:
         self._assignments = assignments
+        self._sync = sync
         self._hold_pan = hold_pan
         self._release = release
         self._page_detector = page_detector
@@ -88,7 +90,7 @@ class HandinManager:
                 handin_id=uuid4().hex, assignment_id=assignment_id, method=method,
                 pages=0, status="capturing", error=None, verdict=None,
             )
-            self._handins[view.handin_id] = _Handin(view)
+            self._handins[view.handin_id] = _Handin(view, assignment.attempt)
             if photo:
                 self._capturing = view.handin_id
             return view
@@ -98,7 +100,9 @@ class HandinManager:
         if handin.view.status != "capturing":
             raise AssignmentConflict("This hand-in is already submitted for upload")
         if not any(
-            a.assignment_id == handin.view.assignment_id and a.state is AssignmentState.HANDIN_PENDING
+            a.assignment_id == handin.view.assignment_id
+            and a.attempt == handin.attempt
+            and a.state is AssignmentState.HANDIN_PENDING
             for a in self._assignments.list()
         ):
             raise AssignmentConflict("This assignment isn't waiting for a hand-in")
@@ -106,7 +110,13 @@ class HandinManager:
 
     def get(self, handin_id: str) -> HandinView:
         with self._lock:
-            return self._get(handin_id).view
+            draft = self._handins.get(handin_id)
+            if draft is not None:
+                return draft.view
+            view = self._sync.get(handin_id)
+            if view is None:
+                raise HandinNotFound(handin_id)
+            return view
 
     def _get(self, handin_id: str) -> _Handin:
         try:
@@ -162,14 +172,21 @@ class HandinManager:
 
     def submit(self, handin_id: str, note: str | None, link: str | None, now: datetime) -> HandinView:
         with self._lock:
+            if handin_id not in self._handins:
+                existing = self.get(handin_id)
+                if existing.status == "failed":
+                    retry = self._sync.retry(handin_id)
+                    if retry is not None:
+                        return retry
+                raise AssignmentConflict("This hand-in is already submitted for upload")
             handin = self._draft(handin_id)
             if handin.view.method is HandinMethod.photo and not handin.pages:
                 raise AssignmentConflict("Take at least one photo")
-            handin.note = note
-            handin.link = link
-            handin.view = handin.view.model_copy(update={"status": "queued"})
+            queued = handin.view.model_copy(update={"status": "queued"})
+            self._sync.submit(queued, handin.attempt, tuple(handin.pages), note, link)
+            del self._handins[handin_id]
             self._release_capture(handin_id)
-            return handin.view
+            return queued
 
     def _release_capture(self, handin_id: str) -> None:
         if handin_id == self._capturing:
@@ -178,7 +195,7 @@ class HandinManager:
 
     def cancel(self, assignment_id: str, now: datetime) -> None:
         with self._lock:
-            self._assignments.cancel_handin(assignment_id, now)
+            self._sync.cancel(assignment_id, now)
             for handin_id, handin in tuple(self._handins.items()):
                 if handin.view.assignment_id == assignment_id:
                     del self._handins[handin_id]

@@ -1,11 +1,15 @@
 from datetime import timedelta
+from pathlib import Path
+from tempfile import TemporaryDirectory
 
 import numpy as np
 
 from backend.parentsense.handin.capture import CaptureUnavailable
 from backend.parentsense.handin.manager import HandinManager, MethodUnavailable
 from backend.parentsense.handin.page import PageCrop, PageRejected
+from backend.parentsense.handin.sync import HandinSync
 from backend.parentsense.lifecycle import AssignmentConflict
+from backend.parentsense.uploads.queue import UploadQueue
 from parentsense_contracts.assignment import HandinMethod
 from tests.test_ps_crop import PillowCodec
 from tests.test_ps_ledger import make_input
@@ -19,8 +23,13 @@ class HandinTests(LifecycleCase):
         self.frame = np.full((2100, 1000, 3), 255, np.uint8)
         self.has_face = False
         self.page: PageCrop | None = PageCrop(self.frame, ((0, 0), (999, 0), (999, 2099), (0, 2099)))
+        tmp = TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        sync = HandinSync(self.manager, UploadQueue(Path(tmp.name) / "queue", None, ""), "")
+        self.addCleanup(sync.close)
         self.handin = HandinManager(
             self.manager,
+            sync=sync,
             hold_pan=self.hold_pan,
             release=self.release,
             page_detector=lambda _: self.page,

@@ -17,13 +17,14 @@ from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from hashlib import sha256
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from typing import TYPE_CHECKING, Final, cast
 
 from fastapi import APIRouter
 from parentsense_contracts.assignment import Assignment, AssignmentKind, AssignmentState
 from parentsense_contracts.family import FamilyRules
 from parentsense_contracts.ledger import LedgerCategory, LedgerTotals
-from parentsense_contracts.mqtt import Source
+from parentsense_contracts.mqtt import Source, device_topic
 
 from ..config import parentsense_cloud_config, parentsense_fixture
 from ..engine import FocusGuardEngine
@@ -42,6 +43,7 @@ from .cloud.runtime import CloudRuntime
 from .cloud.sharing import SharingFilter
 from .family import FamilyRulesStore
 from .handin.manager import HandinManager
+from .handin.sync import HandinSync, upload_client_from_env
 from .inputs import LedgerInput, camera_dark, ledger_input_from_state
 from .ledger import EvidenceLedger
 from .lifecycle import AssignmentManager, AssignmentNotFound
@@ -49,6 +51,7 @@ from .lock import WindowLock
 from .pin import AdminSessions, PinStore
 from .store import AssignmentStore, bangkok_today, load_fixture
 from .summary import conditions_from_store
+from .uploads.queue import UploadQueue
 from .views import AssignmentView, CheckStatus, GuardianView, LedgerView, LiveStatus, PairingView
 
 if TYPE_CHECKING:
@@ -96,9 +99,6 @@ class ParentSenseRuntime:
         self._family = FamilyRulesStore(self._store)
         self._pairing: tuple[str, datetime] | None = None
         self._manager = AssignmentManager(self._store, clock, conditions=conditions_from_store(store))
-        self.handin = HandinManager(
-            self._manager, hold_pan=hold_pan or (lambda: None), release=release_pan or (lambda: None),
-        )
         self.handin_frame: Callable[[], BGRImage | None] = handin_frame or (lambda: None)
         self._lock = WindowLock(self._manager)
         self._pins = PinStore(self._store)
@@ -118,17 +118,32 @@ class ParentSenseRuntime:
             _log.info("loaded %d new demo assignments from %s", loaded, fixture)
         self.cloud: CloudRuntime | None = None
         vision = None
+        upload_client = None
+        thing_id = ""
         try:
             cloud_config = parentsense_cloud_config()
         except ValueError as exc:
             _log.warning("ParentSense cloud bridge disabled: %s", exc)
         else:
             if cloud_config is not None:
+                thing_id = cloud_config.thing_id
                 self.cloud = CloudRuntime(
                     cloud_config, Path(db_path), self._manager, self._family,
                     now=self.now, source=self._source, dev=dev,
                 )
                 vision = vision_client_from_env(cloud_config, self.now)
+                upload_client = upload_client_from_env(cloud_config, self.now)
+        self._temporary_queue = TemporaryDirectory() if str(db_path) == ":memory:" else None
+        data_dir = Path(self._temporary_queue.name) if self._temporary_queue else Path(db_path).parent
+        queue = UploadQueue(data_dir / "parentsense" / "queue", upload_client, thing_id)
+        self.handin_sync = HandinSync(self._manager, queue, thing_id)
+        self.handin_sync.recover(self.now())
+        self.handin = HandinManager(
+            self._manager, sync=self.handin_sync,
+            hold_pan=hold_pan or (lambda: None), release=release_pan or (lambda: None),
+        )
+        if self.cloud is not None:
+            self.cloud.bridge.subscribe(device_topic(thing_id, "handin/result"), self.handin_sync.accept_wire)
         # Activity checks work without the cloud bridge: tier 3 is then unavailable (spec 5.6).
         scheduler = CheckScheduler(rules=self._family.get, rng=rng or random.Random())
         self.activity = ActivityService(
@@ -180,6 +195,7 @@ class ParentSenseRuntime:
 
     def start_cloud(self) -> None:
         if self.cloud is not None:
+            self.handin_sync.start(self.now)
             self.cloud.start()
 
     def _source(self) -> Source:
@@ -194,6 +210,9 @@ class ParentSenseRuntime:
         self.activity.close()
         if self.cloud is not None:
             self.cloud.close()
+        self.handin_sync.close()
+        if self._temporary_queue is not None:
+            self._temporary_queue.cleanup()
         try:
             self._manager.checkpoint_running(self.now())
         except Exception:
