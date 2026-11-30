@@ -6,9 +6,25 @@ from collections.abc import Sequence
 from typing import cast
 
 from backend.models import JsonObject
+from .contract import PosturePrediction
 
 TORSO = (11, 12, 23, 24)
 NOSE = 0
+
+
+def prediction_center_x(prediction: PosturePrediction) -> float | None:
+    """Return the normalized subject center supplied by any posture model."""
+    if not prediction.person_detected:
+        return None
+    if prediction.person_box is not None:
+        return (prediction.person_box[0] + prediction.person_box[2]) / 2
+    if prediction.keypoints is None:
+        return None
+    left = prediction.keypoints.get("left_shoulder")
+    right = prediction.keypoints.get("right_shoulder")
+    if left is None or right is None:
+        return None
+    return (left[0] + right[0]) / 2
 
 
 def _number(value: object) -> float:

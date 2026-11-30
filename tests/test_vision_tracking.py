@@ -15,6 +15,7 @@ from backend.vision import service
 from backend.vision.pan_subject import tracking_error
 from backend.vision.service import LocalVisionService
 from backend.vision.tracker import PanTracker, TrackerOutput
+from backend.vision.contract import PosturePrediction
 
 
 def eventually(predicate, timeout=3):
@@ -200,6 +201,89 @@ class VisionTrackingTests(unittest.TestCase):
                 vision.stop()
                 self.assertEqual(servo.method_calls[0][0], expected[0])
                 self.assertEqual(servo.method_calls[0].args, expected[1:])
+
+    def test_model_without_geometry_runs_with_tracking_disabled(self):
+        class WholeFrameModel:
+            name = "whole-frame"
+            capabilities = frozenset()
+
+            def __init__(self):
+                self.closed = False
+
+            def predict(self, frame):
+                return PosturePrediction("GOOD", .9, True, 1, None, None, False, self.name)
+
+            def close(self):
+                self.closed = True
+
+        model = WholeFrameModel()
+        servo, tracker = LoggingServo(), StubTracker(TrackerOutput("CENTERED", "none"))
+        vision = LocalVisionService(self.metadata.append, camera_factory=Mock(return_value=Source()),
+                                    model_factory=lambda name, view, delegate: model,
+                                    tracker=tracker, servo=servo)
+        self.addCleanup(vision.close)
+        with self.assertLogs("focusguard.vision", level="INFO") as logs:
+            vision.start()
+            eventually(lambda: vision.snapshot()["frames"] >= 2)
+            self.assertIsNone(vision.snapshot()["trackerState"])
+            vision.stop()
+        self.assertTrue(any("pan tracking off" in line and "whole-frame" in line for line in logs.output))
+        self.assertEqual(tracker.errors, [])
+        self.assertEqual(servo.calls, [])
+        self.assertTrue(model.closed)
+
+    def test_whole_frame_model_is_recreated_when_view_changes(self):
+        class WholeFrameModel:
+            name = "whole-frame"
+            capabilities = frozenset()
+
+            def __init__(self, view):
+                self.view = view
+                self.closed = False
+
+            def predict(self, frame):
+                return PosturePrediction("GOOD", .9, True, 1, None, None, False, self.name)
+
+            def close(self):
+                self.closed = True
+
+        instances = []
+        def factory(name, view, delegate):
+            model = WholeFrameModel(view)
+            instances.append(model)
+            return model
+
+        vision = LocalVisionService(self.metadata.append, camera_factory=Mock(return_value=Source()), model_factory=factory)
+        self.addCleanup(vision.close)
+        vision.start()
+        eventually(lambda: vision.snapshot()["frames"] >= 2)
+        vision.set_view("side")
+        eventually(lambda: len(instances) == 2)
+        self.assertTrue(instances[0].closed)
+        self.assertEqual(instances[1].view, "side")
+        eventually(lambda: vision.snapshot()["observation"] is not None)
+        self.assertEqual(vision.snapshot()["status"], "running")
+
+    def test_presence_uses_model_presence_while_camera_moves(self):
+        class PresenceModel:
+            name = "presence-model"
+            capabilities = frozenset({"person_box"})
+
+            def predict(self, frame):
+                # Some models report presence without estimating a person count.
+                return PosturePrediction("GOOD", .9, True, 0, (.2, .2, .7, .8), None, False, self.name)
+
+            def close(self):
+                pass
+
+        tracker = StubTracker(TrackerOutput("SETTLING", "none", camera_moving=True))
+        vision = LocalVisionService(self.metadata.append, camera_factory=Mock(return_value=Source()),
+                                    model_factory=lambda name, view, delegate: PresenceModel(), tracker=tracker)
+        self.addCleanup(vision.close)
+        vision.start()
+        eventually(lambda: len(self.native()) >= 1)
+        self.assertTrue(self.native()[0]["person_detected"])
+        self.assertEqual(self.native()[0]["posture"], "UNKNOWN")
 
     def test_laptop_profile_never_gates_posture(self):
         vision, _ = self.make(Source(lux=None))

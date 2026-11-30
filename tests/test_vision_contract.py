@@ -5,6 +5,7 @@ import unittest
 from types import SimpleNamespace
 
 from backend.vision.contract import PosturePrediction, validate_prediction
+from backend.vision.pan_subject import prediction_center_x
 
 
 class PredictionContractTests(unittest.TestCase):
@@ -55,3 +56,18 @@ class PredictionContractTests(unittest.TestCase):
             validate_prediction(self.prediction(calibrating=True), self.model())
         prediction = self.prediction(calibrating=True)
         self.assertIs(validate_prediction(prediction, self.model("calibration")), prediction)
+
+    def test_tracking_uses_box_before_shoulders(self):
+        prediction = self.prediction(person_box=(0.2, 0.0, 0.6, 1.0),
+                                     keypoints={"left_shoulder": (0.7, 0.4), "right_shoulder": (0.9, 0.4)})
+        self.assertAlmostEqual(prediction_center_x(prediction), 0.4)
+
+    def test_tracking_uses_both_shoulders_when_no_box_is_available(self):
+        prediction = self.prediction(keypoints={"left_shoulder": (0.3, 0.4), "right_shoulder": (0.5, 0.4)})
+        self.assertAlmostEqual(prediction_center_x(prediction), 0.4)
+        self.assertIsNone(prediction_center_x(self.prediction(keypoints={"left_shoulder": (0.3, 0.4)})))
+        self.assertIsNone(prediction_center_x(self.prediction()))
+
+    def test_tracking_never_follows_geometry_without_person_presence(self):
+        prediction = self.prediction(person_detected=False, person_count=0, person_box=(0.2, 0.0, 0.6, 1.0))
+        self.assertIsNone(prediction_center_x(prediction))

@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from collections import deque
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Mapping
 from copy import deepcopy
 from datetime import datetime, timezone
 import importlib
@@ -19,17 +19,20 @@ import numpy as np
 from numpy.typing import NDArray
 
 from .._narrow import json_object
-from ..config import configured_path
+from ..config import configured_path, posture_model_name
 from ..models import JsonObject
 from ..hardware.camera.opencv import OpenCVCameraSource
 from ..hardware.camera.picamera import PiCameraSource
 from ..hardware.factory import camera_settings
 from ..hardware.interfaces import FrameSource, PanServo
 from .model import ensure_model
+from .contract import CalibratablePostureModel, Capability, PostureModel, PosturePrediction, validate_prediction
+from .mediapipe_model import FrameCancelled, MediaPipePostureModel, MediaPipeInference as _MediaPipeInference
+from .models_registry import build_posture_model
 from .calibration import load_calibration, save_calibration
-from .pan_subject import choose_subject, subject_center_x, tracking_error
+from .pan_subject import prediction_center_x, tracking_error
 from .posture import PostureClassifier
-from .records import CalibrationExport, CalibrationStatus, ClassifierLike, Landmarks as PoseLandmarkList, PostureResult
+from .records import CalibrationExport, CalibrationStatus, ClassifierLike, PostureResult
 from .subject import subject_ambiguous
 from .browser_frames import decode_jpeg, validate_jpeg
 from .tracker import PanTracker, TrackerOutput
@@ -58,6 +61,7 @@ class PoseInference(Protocol):
 
 CameraFactory: TypeAlias = Callable[[int, str], FrameSource]
 InferenceFactory: TypeAlias = Callable[[Path, str], PoseInference]
+ModelFactory: TypeAlias = Callable[[str, str, str], PostureModel]
 
 
 def _valid_camera_index(value: object) -> bool:
@@ -123,52 +127,6 @@ def _camera_factory(index: int, profile: str) -> FrameSource:
         raise
 
 
-class _Point(Protocol):
-    x: float
-    y: float
-    z: float
-    visibility: float | None
-    presence: float | None
-
-
-class _LandmarkerResult(Protocol):
-    pose_landmarks: Sequence[Sequence[_Point]]
-    pose_world_landmarks: Sequence[Sequence[_Point]]
-
-
-class _Landmarker(Protocol):
-    def detect_for_video(self, image: object, timestamp_ms: int) -> _LandmarkerResult: ...
-
-    def close(self) -> None: ...
-
-
-class _MediaPipeInference:
-    def __init__(self, model_path: Path, delegate: str):
-        # mediapipe ships no type information; import_module keeps its attributes Any.
-        self.mp = importlib.import_module("mediapipe")
-        python = importlib.import_module("mediapipe.tasks.python")
-        vision = importlib.import_module("mediapipe.tasks.python.vision")
-        self.delegate = delegate
-        options = vision.PoseLandmarkerOptions(
-            base_options=python.BaseOptions(model_asset_path=str(model_path),
-                                            delegate=getattr(python.BaseOptions.Delegate, delegate)),
-            running_mode=vision.RunningMode.VIDEO, num_poses=2,
-            min_pose_detection_confidence=.5, min_pose_presence_confidence=.5,
-            min_tracking_confidence=.5, output_segmentation_masks=False)
-        self.landmarker = cast(_Landmarker, vision.PoseLandmarker.create_from_options(options))
-
-    def detect(self, rgb: RGBFrame, timestamp_ms: int) -> PoseLandmarks:
-        image = self.mp.Image(image_format=self.mp.ImageFormat.SRGB, data=rgb)
-        pose = self.landmarker.detect_for_video(image, timestamp_ms)
-        def points(poses: Sequence[Sequence[_Point]]) -> Landmarks:
-            return [[{name: float(getattr(point, name)) for name in ("x", "y", "z", "visibility", "presence")
-                      if getattr(point, name, None) is not None} for point in person] for person in poses]
-        return {"landmarks": points(pose.pose_landmarks), "worldLandmarks": points(pose.pose_world_landmarks)}
-
-    def close(self) -> None:
-        self.landmarker.close()
-
-
 def _bgr_to_rgb(frame: NDArray[np.uint8]) -> RGBFrame:
     return np.ascontiguousarray(frame[..., ::-1])
 
@@ -195,11 +153,21 @@ def _render_preview(rgb: RGBFrame, landmarks: Landmarks, posture: str, fps: floa
     return cast(bytes, jpeg.tobytes())
 
 
-def _moving_result(calibration: CalibrationStatus, people: int) -> PostureResult:
+def _moving_result(calibration: CalibrationStatus, people: int, *, person_detected: bool | None = None) -> PostureResult:
     """Posture is unknown while the camera moves; the calibration progress is kept."""
-    return {"posture": "UNKNOWN", "candidate": "UNKNOWN", "personDetected": people > 0, "confidence": 0,
+    return {"posture": "UNKNOWN", "candidate": "UNKNOWN", "personDetected": people > 0 if person_detected is None else person_detected, "confidence": 0,
             "geometry": None, "calibration": calibration, "reason": "camera_moving",
             "subject": {"index": None, "ambiguous": False, "detected": people, "reason": "camera_moving"}}
+
+
+def _model_result(prediction: PosturePrediction, progress: CalibrationStatus) -> PostureResult:
+    """Represent a model's contract result in the existing local UI format."""
+    ambiguous = prediction.person_count > 1
+    return {"posture": prediction.label, "candidate": prediction.label,
+            "personDetected": prediction.person_detected, "confidence": prediction.confidence,
+            "geometry": None, "calibration": progress, "reason": "multiple_people" if ambiguous else "model_prediction",
+            "subject": {"index": None, "ambiguous": ambiguous, "detected": prediction.person_count,
+                        "reason": "multiple_people" if ambiguous else "model_prediction"}}
 
 
 def _apply_servo(servo: PanServo | None, output: TrackerOutput) -> None:
@@ -224,11 +192,14 @@ class LocalVisionService:
     """
     def __init__(self, on_metadata: Callable[[JsonObject], None], on_unavailable: Callable[[], None] | None = None,
                  *, camera_factory: CameraFactory | None = None, inference_factory: InferenceFactory | None = None,
-                 profile: str = "laptop", tracker: PanTracker | None = None, servo: PanServo | None = None):
+                 profile: str = "laptop", tracker: PanTracker | None = None, servo: PanServo | None = None,
+                 model_factory: ModelFactory | None = None):
         self._on_metadata = on_metadata
         self._on_unavailable = on_unavailable
         self._camera_factory: CameraFactory = camera_factory or _camera_factory
         self._inference_factory: InferenceFactory = inference_factory or _MediaPipeInference
+        self._model_factory = model_factory
+        self._capabilities: frozenset[Capability] | None = None
         self._profile = profile
         self._tracker = tracker
         self._servo = servo
@@ -327,6 +298,7 @@ class LocalVisionService:
             self._stop = Event()
             self._commands = SimpleQueue[tuple[str, str | None]]()
             self._generation = 0
+            self._capabilities = None
             self._session_identity += 1
             self._jpeg = None
             self._calibration = deepcopy(calibration)
@@ -366,6 +338,8 @@ class LocalVisionService:
         with self._lock:
             if self._state["status"] != "running":
                 raise RuntimeError("Start the camera before calibration.")
+            if self._capabilities is not None and "calibration" not in self._capabilities:
+                raise RuntimeError("The selected posture model does not support calibration.")
             self._commands.put(("calibrate", None))
             self._generation += 1
             self._calibration = None
@@ -489,49 +463,67 @@ class LocalVisionService:
              calibration: JsonObject | None = None, restore_persisted: bool = True) -> None:
         camera: FrameSource | None = None
         inference: PoseInference | None = None
+        posture_model: PostureModel | None = None
         failed = False
         # Only the native path tracks; browser frames never move the camera.
         tracker = self._tracker if input_mode == "python_backend" else None
         servo = self._servo if tracker is not None else None
         try:
-            model = ensure_model()
-            if self._stop.is_set():
-                return
             # CPU is explicit/default. Native GPU availability depends on the
             # installed Tasks build and graphics driver, including on Pi 5.
             delegate = "CPU" if requested_delegate == "cpu" else "GPU"
             fallback_reason = ""
-            try:
-                inference = self._inference_factory(model, delegate)
-            except Exception as error:
-                if delegate != "GPU":
-                    raise
-                fallback_reason = f"GPU initialization unavailable ({type(error).__name__}: {error}); using CPU."
-                logger.warning("%s", fallback_reason)
-                delegate = "CPU"
-                inference = self._inference_factory(model, delegate)
+            name = posture_model_name()
+            classifier: ClassifierLike | None = None
+            if self._model_factory is not None:
+                posture_model = self._model_factory(name, view, delegate)
+            elif name != "mediapipe":
+                posture_model = build_posture_model(name, view=view, delegate=delegate)
+            else:
+                model_path = ensure_model()
+                if self._stop.is_set():
+                    return
+                try:
+                    inference = self._inference_factory(model_path, delegate)
+                except Exception as error:
+                    if delegate != "GPU":
+                        raise
+                    fallback_reason = f"GPU initialization unavailable ({type(error).__name__}: {error}); using CPU."
+                    logger.warning("%s", fallback_reason)
+                    delegate = "CPU"
+                    inference = self._inference_factory(model_path, delegate)
+                classifier = _new_classifier(view)
+                posture_model = build_posture_model(name, view=view, delegate=delegate,
+                                                    inference=inference, classifier=classifier)
+            with self._lock:
+                self._capabilities = posture_model.capabilities
+            if tracker is not None and not ({"person_box", "keypoints"} & posture_model.capabilities):
+                logger.info("pan tracking off: posture model %s has no person_box or keypoints", posture_model.name)
+                tracker = None
+                servo = None
             if self._stop.is_set():
                 return
             if input_mode == "python_backend":
                 camera = self._camera_factory(index, self._profile)
             if self._stop.is_set():
                 return
-            classifier = _new_classifier(view)
             calibration_file = configured_path("CALIBRATION_FILE") if input_mode == "python_backend" else None
             previous_calibration_status = "needed"
-            if calibration is not None:
+            if classifier is not None and calibration is not None:
                 classifier.load_calibration(calibration)
                 previous_calibration_status = "ready"
-            elif calibration_file and restore_persisted:
+            elif classifier is not None and calibration_file and restore_persisted:
                 try:
                     load_calibration(classifier, calibration_file)
                     previous_calibration_status = "ready"
                     logger.info("Calibration restored view=%s path=%s; keep the camera/person setup unchanged", view, calibration_file)
                 except (OSError, ValueError, TypeError, KeyError) as error:
                     logger.warning("Calibration not restored view=%s path=%s detail=%s; explicit upright calibration is required", view, calibration_file, error)
-            if previous_calibration_status == "ready":
+            if classifier is not None and previous_calibration_status == "ready":
                 with self._lock:
                     self._calibration = classifier.export_calibration()
+            if isinstance(posture_model, MediaPipePostureModel) and previous_calibration_status == "ready" and self._calibration is not None:
+                posture_model.load_calibration(cast(JsonObject, self._calibration))
             times: deque[float] = deque(maxlen=60)
             timestamp = -1
             last_publish = last_log = 0.0
@@ -539,7 +531,8 @@ class LocalVisionService:
             misses = 0
             last_output = TrackerOutput("IDLE", "none")
             last_calibration: CalibrationStatus | None = None  # progress to keep reporting while the camera moves
-            calibration_message = ("Saved upright calibration restored for this view." if previous_calibration_status == "ready"
+            calibration_message = ("This posture model does not provide calibration." if "calibration" not in posture_model.capabilities
+                                   else "Saved upright calibration restored for this view." if previous_calibration_status == "ready"
                                    else "Calibrate while sitting upright.")
             self._update(status="running", delegate=delegate,
                          message=" ".join(filter(None, (fallback_reason, f"Local Python camera processing on {delegate}.", calibration_message))))
@@ -557,11 +550,38 @@ class LocalVisionService:
                     generation = self._generation
                 for command, value in commands:
                     if command == "calibrate":
-                        classifier.start_calibration()
+                        if "calibration" in posture_model.capabilities:
+                            cast(CalibratablePostureModel, posture_model).start_calibration()
                         previous_calibration_status = "collecting"
                         logger.info("Calibration requested view=%s", self.snapshot()["view"])
                     elif command == "view" and value is not None:
-                        classifier.set_view(value)
+                        change_view = getattr(posture_model, "set_view", None)
+                        if callable(change_view):
+                            change_view(value)
+                        else:
+                            # The core contract has no view-control method. Rebuild
+                            # such models with the selected view on their owner thread.
+                            replacement = (self._model_factory(name, value, delegate) if self._model_factory is not None
+                                           else build_posture_model(name, view=value, delegate=delegate))
+                            try:
+                                if tracker is not None:
+                                    if servo is not None:
+                                        servo.release()
+                                    tracker.reset()
+                                posture_model.close()
+                            except Exception:
+                                replacement.close()
+                                raise
+                            posture_model = replacement
+                            with self._lock:
+                                self._capabilities = posture_model.capabilities
+                            has_geometry = bool({"person_box", "keypoints"} & posture_model.capabilities)
+                            tracker = self._tracker if input_mode == "python_backend" and has_geometry else None
+                            servo = self._servo if tracker is not None else None
+                            if self._tracker is not None and input_mode == "python_backend" and not has_geometry:
+                                logger.info("pan tracking off: posture model %s has no person_box or keypoints", posture_model.name)
+                            last_output = TrackerOutput("IDLE", "none")
+                            self._update(trackerState=None, cameraMoving=False)
                         previous_calibration_status = "needed"
                         logger.info("Camera view changed view=%s; calibration reset", value)
                     last_calibration = None
@@ -599,9 +619,30 @@ class LocalVisionService:
                 if self._stop.is_set():
                     break
                 timestamp = max(timestamp + 1, int(captured * 1000))
+                already_moving = tracker is not None and (
+                    last_output.camera_moving or (servo is not None and servo.busy_until > captured))
+
+                def accept_frame() -> bool:
+                    with self._lock:
+                        return not self._stop.is_set() and generation == self._generation
+
+                if isinstance(posture_model, MediaPipePostureModel):
+                    posture_model.set_frame_context(timestamp_ms=timestamp, camera_moving=already_moving,
+                                                    accept_frame=accept_frame)
                 started = time.perf_counter()
-                pose = inference.detect(rgb, timestamp)
-                elapsed = (time.perf_counter() - started) * 1000
+                try:
+                    # The MediaPipe adapter converts back to RGB; pass it a view
+                    # so the two channel reversals do not copy every camera frame.
+                    bgr = rgb[..., ::-1]
+                    if not isinstance(posture_model, MediaPipePostureModel):
+                        bgr = np.ascontiguousarray(bgr)
+                    prediction = validate_prediction(posture_model.predict(bgr), posture_model)
+                except FrameCancelled:
+                    if sequence is not None:
+                        self._complete_browser_frame(sequence)
+                    continue
+                elapsed = (posture_model.last_inference_ms if isinstance(posture_model, MediaPipePostureModel)
+                           else (time.perf_counter() - started) * 1000)
                 if self._stop.is_set():
                     break
                 # A calibration/view command may arrive during native inference.
@@ -611,32 +652,28 @@ class LocalVisionService:
                         if sequence is not None:
                             self._complete_browser_frame(sequence)
                         continue
-                landmarks = pose["landmarks"]
+                landmarks = posture_model.landmarks if isinstance(posture_model, MediaPipePostureModel) else []
                 height, width = rgb.shape[:2]
-                already_moving = tracker is not None and (
-                    last_output.camera_moving or (servo is not None and servo.busy_until > captured))
-                if already_moving:
-                    result = _moving_result(last_calibration or {"status": previous_calibration_status, "frames": 0, "required": 0},
-                                            len(landmarks))
+                if isinstance(posture_model, MediaPipePostureModel):
+                    result = posture_model.last_result
                 else:
-                    # MediaPipe points are float dicts with a subset of the Landmark keys;
-                    # the classifier validates every field before it reads one.
-                    result = classifier.update({"landmarks": cast(list[PoseLandmarkList], landmarks),
-                                                "worldLandmarks": cast(list[PoseLandmarkList], pose.get("worldLandmarks", [])),
-                                                "timestampMs": timestamp, "width": width, "height": height})
-                    # Adapters may omit calibration progress; a missing, empty or non-dict one reads as None.
+                    model_progress: CalibrationStatus = (cast(CalibratablePostureModel, posture_model).calibration_status()
+                        if "calibration" in posture_model.capabilities
+                        else {"status": "ready", "frames": 0, "required": 0})
+                    result = (_moving_result(model_progress, prediction.person_count, person_detected=prediction.person_detected)
+                              if already_moving else _model_result(prediction, model_progress))
+                if result is None:
+                    raise RuntimeError("The posture model did not produce a result.")
+                if not already_moving:
                     last_calibration = deepcopy(result["calibration"]) if _section(result, "calibration") else None
                 extras: JsonObject | None = None
                 if tracker is not None:
-                    subject = None if already_moving else _section(result, "subject").get("index")
-                    if not isinstance(subject, int) or not 0 <= subject < len(landmarks):
-                        subject = choose_subject(landmarks)
-                    error_x = tracking_error(subject_center_x(landmarks[subject])) if subject is not None else None
+                    error_x = tracking_error(prediction_center_x(prediction))
                     last_output = tracker.update(error_x, captured)
                     _apply_servo(servo, last_output)
                     if last_output.camera_moving and not already_moving:
                         result = _moving_result(last_calibration or {"status": previous_calibration_status, "frames": 0, "required": 0},
-                                                len(landmarks))
+                                                prediction.person_count, person_detected=prediction.person_detected)
                     moving = already_moving or last_output.camera_moving
                     extras = {"lux_estimate": None if moving or lux is None else _bounded(lux, 100000),
                               "camera_moving": moving, "tracker_state": last_output.state}
@@ -647,7 +684,7 @@ class LocalVisionService:
                 while len(times) > 1 and captured - times[0] > 3:
                     times.popleft()
                 fps = (len(times) - 1) / (times[-1] - times[0]) if len(times) > 1 and times[-1] > times[0] else 0.0
-                observation: JsonObject = {"type": "result", "result": result, "landmarks": [], "people": len(landmarks),
+                observation: JsonObject = {"type": "result", "result": result, "landmarks": [], "people": prediction.person_count,
                                        "fps": round(fps, 2), "inferenceMs": round(elapsed, 2), "width": width, "height": height}
                 with self._lock:
                     if self._stop.is_set():
@@ -660,7 +697,7 @@ class LocalVisionService:
                     self._state.update(observation=observation, fps=observation["fps"], inferenceMs=observation["inferenceMs"],
                                        frames=(frames if isinstance(frames, int) else 0) + 1, updatedAt=datetime.now(timezone.utc).isoformat())
                     preview = self._preview
-                    if result["calibration"]["status"] == "ready" and hasattr(classifier, "export_calibration"):
+                    if classifier is not None and result["calibration"]["status"] == "ready" and hasattr(classifier, "export_calibration"):
                         self._calibration = classifier.export_calibration()
                 if preview:
                     selected = _section(result, "subject").get("index")
@@ -675,7 +712,7 @@ class LocalVisionService:
                             self._on_metadata(observation_metadata(observation, extras))
                             last_publish = captured
                 progress = _section(result, "calibration")
-                if calibration_file and progress["status"] == "ready" and previous_calibration_status != "ready":
+                if classifier is not None and calibration_file and progress["status"] == "ready" and previous_calibration_status != "ready":
                     try:
                         save_calibration(classifier, calibration_file)
                         logger.info("Calibration saved view=%s path=%s; numeric neutral geometry only", self.snapshot()["view"], calibration_file)
@@ -716,7 +753,12 @@ class LocalVisionService:
                     camera.close()
                 except Exception:
                     logger.exception("Could not release local vision resource")
-            if inference is not None:
+            if posture_model is not None:
+                try:
+                    posture_model.close()
+                except Exception:
+                    logger.exception("Could not release local vision resource")
+            elif inference is not None:
                 try:
                     inference.close()
                 except Exception:
