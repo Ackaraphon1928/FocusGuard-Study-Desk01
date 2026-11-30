@@ -175,7 +175,7 @@ class UploadTests(LifecycleCase):
     def test_worker_sleeps_until_something_is_due(self) -> None:
         runs: list[int] = []
         real = self.queue.run_once
-        self.queue.run_once = lambda now: (runs.append(1), real(now))[1]  # type: ignore[method-assign]
+        self.queue.run_once = lambda *args: (runs.append(1), real(*args))[1]  # type: ignore[method-assign]
         self.sync.start(lambda: T0)
         self.addCleanup(self.sync.close)
         time.sleep(1.5)
@@ -202,8 +202,10 @@ class UploadTests(LifecycleCase):
         self.submit()
         self.queue.run_once(T0)
         self.sync.on_result(self.result(), T0)
-        self.queue.run_once(T0 + timedelta(hours=23))
+        self.queue.run_once(T0 + timedelta(hours=23), set())
         self.assertIsNotNone(self.sync.get("local-id"))
-        self.queue.run_once(T0 + timedelta(hours=25))
+        self.queue.run_once(T0 + timedelta(hours=25), {"a1"})  # the assignment is still live
+        self.assertIsNotNone(self.sync.get("local-id"))
+        self.queue.run_once(T0 + timedelta(hours=25), set())
         self.assertIsNone(self.sync.get("local-id"))
         self.assertEqual([path for path in self.root.iterdir() if path.is_dir()], [])

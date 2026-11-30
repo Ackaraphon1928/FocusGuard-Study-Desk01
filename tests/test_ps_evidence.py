@@ -217,9 +217,9 @@ class EvidenceTests(TestCase):
         waiting = self.episode(T0 + timedelta(minutes=12))
         self.forbidden = None
         self.not_ready = True  # never reaches the cloud, so it stays
-        self.queue.run_once(T0 + timedelta(hours=23))
+        self.queue.run_once(T0 + timedelta(hours=23), set())
         self.assertEqual(len(self.queue.evidence_items()), 3)
-        self.queue.run_once(T0 + timedelta(hours=25))
+        self.queue.run_once(T0 + timedelta(hours=25), set())  # the assignment is no longer live
         self.assertEqual([row.ref for row in self.queue.evidence_items()], [waiting.evidence_id])
         self.assertIsNone(self.queue.get_evidence(uploaded.evidence_id))
         self.assertIsNone(self.queue.get_evidence(rejected.evidence_id))
@@ -229,5 +229,30 @@ class EvidenceTests(TestCase):
         self.queue.run_once(T0 + timedelta(seconds=8))
         self.evidence.dispute(photo.evidence_id, "A calculator", T0 + timedelta(hours=26))
         self.dispute_statuses = [503]
-        self.queue.run_once(T0 + timedelta(hours=26))
+        self.queue.run_once(T0 + timedelta(hours=26), set())
         self.assertIsNotNone(self.queue.get_evidence(photo.evidence_id))  # a pending dispute is never pruned
+
+    def test_a_long_assignment_keeps_its_cap_and_its_photos(self):
+        for index in range(20):
+            self.assertIsNotNone(self.episode(T0 + timedelta(minutes=6 * index)))
+        self.queue.run_once(T0 + timedelta(hours=2), {"a1"})
+        self.assertTrue(all(row.uploaded for row in self.queue.evidence_items()))
+        day3 = T0 + timedelta(days=3)
+        self.queue.run_once(day3, {"a1"})  # still live: nothing is pruned, however old
+        self.assertEqual(len(self.queue.evidence_items()), 20)
+        self.assertEqual(len(self.evidence.list(self.active)), 20)
+        self.assertIsNone(self.episode(day3))  # the 21st is still refused
+        self.queue.run_once(day3, set())  # the assignment ended and a day has passed
+        self.assertEqual(self.queue.evidence_items(), [])
+
+    def test_nothing_is_pruned_when_the_live_assignments_are_unknown(self):
+        self.episode()
+        self.queue.run_once(T0 + timedelta(seconds=8))
+        self.queue.run_once(T0 + timedelta(days=3))
+        self.assertEqual(len(self.queue.evidence_items()), 1)
+
+    def test_unsent_photos_are_never_pruned(self):
+        photo = self.episode()
+        self.not_ready = True
+        self.queue.run_once(T0 + timedelta(days=3), set())
+        self.assertIsNotNone(self.queue.get_evidence(photo.evidence_id))

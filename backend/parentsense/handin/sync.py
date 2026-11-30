@@ -23,6 +23,7 @@ from ..uploads.queue import UploadItem, UploadQueue
 from ..views import HandinView
 
 _log = logging.getLogger(__name__)
+_OVER = frozenset({AssignmentState.FINISHED, AssignmentState.OVERDUE, AssignmentState.CANCELLED, AssignmentState.ACCEPTED})
 _REGION = re.compile(r"\.execute-api\.([a-z0-9-]+)\.amazonaws\.com")
 
 
@@ -58,6 +59,10 @@ class HandinSync:
             and a.state is AssignmentState.HANDIN_PENDING
             for a in self._assignments.list()
         )
+
+    def _live(self) -> frozenset[str]:
+        """Assignments whose journals must stay: any that is not finished, overdue, cancelled or accepted."""
+        return frozenset(a.assignment_id for a in self._assignments.list() if a.state not in _OVER)
 
     def recover(self, now: datetime) -> None:
         for item in self.queue.items():
@@ -142,7 +147,7 @@ class HandinSync:
         while not self._stop.is_set():
             delay = 1.0
             try:
-                self.queue.run_once(now())
+                self.queue.run_once(now(), self._live())
                 while not self._results.empty():
                     try:
                         result = HandinResultMessage.model_validate_json(self._results.get_nowait())

@@ -7,6 +7,7 @@ import logging
 import os
 import re
 import shutil
+from collections.abc import Collection
 from datetime import datetime, timedelta
 from pathlib import Path
 from tempfile import TemporaryDirectory, mkstemp
@@ -391,14 +392,23 @@ class UploadQueue:
         finished = item.status("checking").model_copy(update={"next_try": now + timedelta(seconds=60)})
         return self._save(finished) and not checking
 
-    def prune(self, now: datetime, hand_ins: list[UploadItem], evidence: list[EvidenceUpload]) -> None:
-        """Delete finished journals once they are a day old, so the directory stays small."""
+    def prune(
+        self, now: datetime, hand_ins: list[UploadItem], evidence: list[EvidenceUpload], live: Collection[str],
+    ) -> None:
+        """Delete finished journals a day old whose assignment is over, so the directory stays small.
+
+        A live assignment keeps every journal: the 20-photo cap and the student's dispute list are
+        counted from them, and an assignment may run for days.
+        """
         for item in hand_ins:
-            if item.view.status == "done" and item.done_at is not None and now - item.done_at > _KEEP_FINISHED:
+            if (
+                item.view.status == "done" and item.done_at is not None and now - item.done_at > _KEEP_FINISHED
+                and item.view.assignment_id not in live
+            ):
                 self.discard(item.ref)
         for photo in evidence:
             since = photo.queued_at or photo.photo.at
-            if photo.finished and now - since > _KEEP_FINISHED:
+            if photo.finished and now - since > _KEEP_FINISHED and photo.photo.assignment_id not in live:
                 self.discard(photo.ref)
 
     def next_due(self, now: datetime) -> float:
@@ -413,12 +423,14 @@ class UploadQueue:
             due = min(due, 0.0 if next_try is None else (next_try - now).total_seconds())
         return max(_MIN_WAIT, due)
 
-    def run_once(self, now: datetime) -> int:
+    def run_once(self, now: datetime, live: Collection[str] | None = None) -> int:
+        """Send what is due. `live` holds the ids of assignments that are not over; without it nothing is pruned."""
         if self._client is None:
             return 0
         hand_ins = self.items()
         evidence_items = self.evidence_items()
-        self.prune(now, hand_ins, evidence_items)
+        if live is not None:
+            self.prune(now, hand_ins, evidence_items, live)
         completed = 0
         for item in hand_ins:
             if item.view.status not in {"queued", "uploading", "failed", "checking"}:
