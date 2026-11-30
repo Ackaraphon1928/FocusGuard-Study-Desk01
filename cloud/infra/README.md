@@ -183,6 +183,52 @@ curl -fsS -H "Authorization: Bearer $GUARDIAN_ID_TOKEN" "$PORTAL_API/v1/devices/
 
 Check that `last_seen` matches the published UTC timestamp and `online` is true. The health check writes to DynamoDB and can run with InfluxDB stopped. Run `unset ID_TOKEN GUARDIAN_ID_TOKEN` after checking.
 
+### Deploy the Portal
+
+The Guardian Portal (`portal/`) is a static app. Build it with the Terraform outputs as `VITE_*` values, copy it to the Portal S3 bucket, then invalidate CloudFront. Do this after WP05 is applied and the Portal API (WP06) is deployed, and after `TF_VAR_portal_origin` was applied once so the API allows the Portal's origin (see "Deploy WP06 to the existing dev stack").
+
+The build bakes in three public settings. They are not secrets, but keep them out of git: `portal/.env.example` holds placeholders only, and `.env*` files are ignored.
+
+| Build variable | Terraform output |
+|---|---|
+| `VITE_PORTAL_API_URL` | `portal_api_url` |
+| `VITE_COGNITO_USER_POOL_ID` | `cognito_user_pool_id` |
+| `VITE_COGNITO_CLIENT_ID` | `cognito_client_id` |
+
+Terraform has no output for the Portal bucket or the CloudFront distribution. The bucket is `ps-<stage>-portal-<account_id>` (`portal_hosting.tf`), and the distribution is the one whose domain is the host of `portal_url`.
+
+From the already initialized `cloud/infra/` directory, with the same AWS profile and region as the other steps:
+
+```bash
+export AWS_PROFILE=parentsense AWS_REGION=ap-southeast-1 AWS_DEFAULT_REGION=ap-southeast-1
+aws sts get-caller-identity   # confirm the account before uploading anything
+STAGE=dev
+ROOT=$(git rev-parse --show-toplevel)
+
+# 1. Build with the stack's outputs
+export VITE_PORTAL_API_URL=$(terraform output -raw portal_api_url)
+export VITE_COGNITO_USER_POOL_ID=$(terraform output -raw cognito_user_pool_id)
+export VITE_COGNITO_CLIENT_ID=$(terraform output -raw cognito_client_id)
+npm --prefix "$ROOT/portal" ci
+npm --prefix "$ROOT/portal" run build
+
+# 2. Upload (this removes files the new build no longer has)
+ACCOUNT_ID=$(aws sts get-caller-identity --query Account --output text)
+PORTAL_BUCKET="ps-${STAGE}-portal-${ACCOUNT_ID}"
+aws s3 sync "$ROOT/portal/dist" "s3://${PORTAL_BUCKET}" --delete
+
+# 3. Invalidate CloudFront so the new index.html is served
+PORTAL_HOST=$(terraform output -raw portal_url | sed 's#^https://##')
+DIST_ID=$(aws cloudfront list-distributions \
+  --query "DistributionList.Items[?DomainName=='${PORTAL_HOST}'].Id | [0]" --output text)
+aws cloudfront create-invalidation --distribution-id "$DIST_ID" --paths '/*'
+unset VITE_PORTAL_API_URL VITE_COGNITO_USER_POOL_ID VITE_COGNITO_CLIENT_ID
+```
+
+CloudFront answers unknown paths with `index.html` (403 and 404 are mapped to it), so deep links such as `/assignments/<id>/live` work after a reload.
+
+Check the deploy by opening `terraform output -raw portal_url`, creating an account (Cognito emails a confirmation code), and setting up a household. The milestone M2 run is a human step that needs the Pi from WP07: pair the desk, create an assignment in the Portal, see it on the Console, start it, watch it live in the Portal, finish it and open the report. Write down what happened.
+
 ## 4. Stopping and starting the InfluxDB EC2 instance (save credits)
 
 Between development sessions or demos, stop the InfluxDB instance (its Elastic IP keeps the URL stable when you start it again):
