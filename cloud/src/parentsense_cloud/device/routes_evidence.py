@@ -15,6 +15,8 @@ from parentsense_cloud.handin.storage import MEDIA_URL_SECONDS, media
 from parentsense_contracts.evidence import EvidencePhoto
 
 MAX_BYTES = 524_288
+# The only 403 that makes the desk discard a photo: the guardian turned this kind off.
+VETO = "This kind of evidence photo is off"
 _REF = re.compile(r"ev-[0-9a-f]{32}--([1-9][0-9]{0,7})--([A-Za-z0-9_-]{1,90})")
 
 
@@ -37,11 +39,11 @@ def evidence_key(household: str, photo: EvidencePhoto) -> str:
 def create_evidence(thing: str, body: CreateEvidenceRequest) -> CreateEvidenceResponse:
     tables = get_tables()
     device = tables.devices.get(thing)
-    if (
-        device is None or device.household_id is None or device.pairing_pending or device.family is None
-        or not getattr(device.family.evidence_photos, body.kind.value)
-    ):
-        raise HTTPException(403, "This kind of evidence photo is off")
+    if device is None or device.household_id is None or device.pairing_pending or device.family is None:
+        # Not a veto: the desk keeps the photo and asks again once pairing and the rules have reached us.
+        raise HTTPException(409, "This desk is not ready for evidence photos yet")
+    if not getattr(device.family.evidence_photos, body.kind.value):
+        raise HTTPException(403, VETO)
     assignment = tables.assignments.get(thing, body.assignment_id)
     assignment_id, attempt = evidence_ref(body.evidence_id)
     if (

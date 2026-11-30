@@ -45,8 +45,24 @@ class EvidenceTests(CloudTestCase):
         self.tables.devices.put(self.device.model_copy(update={"family": family}), self.thing)
 
     def test_kind_off_returns_403(self):
-        self.assertEqual(self.create().status_code, 403)
+        response = self.create()
+        self.assertEqual((response.status_code, response.json()["detail"]), (403, "This kind of evidence photo is off"))
         self.assertEqual(self.tables.evidence.query("a1"), [])
+
+    def test_a_desk_that_is_not_ready_gets_a_retryable_409_not_a_veto(self):
+        for update in ({"family": None}, {"pairing_pending": True}):
+            with self.subTest(update):
+                self.tables.devices.put(self.device.model_copy(update=update), self.thing)
+                response = self.create()
+                self.assertEqual(response.status_code, 409)
+                self.assertNotEqual(response.json()["detail"], "This kind of evidence photo is off")
+                self.assertEqual(self.tables.evidence.query("a1"), [])
+
+    def test_registering_twice_is_idempotent(self):
+        self.enable_posture()
+        first, second = self.create(), self.create()
+        self.assertEqual((first.status_code, second.status_code), (200, 200))
+        self.assertEqual(len(self.tables.evidence.query("a1")), 1)
 
     def test_list_returns_scoped_urls_and_dispute_before_put(self):
         self.enable_posture()
