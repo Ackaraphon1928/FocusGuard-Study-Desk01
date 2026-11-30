@@ -5,6 +5,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from pathlib import Path
+import importlib
 import platform
 import numpy as np
 
@@ -30,7 +31,7 @@ def _default_ort_threads() -> int:
 
 
 def _make_ort_session(onnx_path: str | Path, num_threads: int | None = None):
-    import onnxruntime as ort
+    ort = importlib.import_module("onnxruntime")
     so = ort.SessionOptions()
     so.intra_op_num_threads = num_threads if num_threads is not None else _default_ort_threads()
     so.inter_op_num_threads = 1

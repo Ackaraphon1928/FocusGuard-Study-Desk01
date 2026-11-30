@@ -5,10 +5,10 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass
+import importlib
 from pathlib import Path
 import time
 
-import cv2
 import numpy as np
 
 POSTURE_CLASSES = ("GOOD", "SLOUCH", "LEAN_FORWARD", "LEAN_LEFT_RIGHT")
@@ -20,6 +20,8 @@ from .desk_geometry import (
     mediapipe33_to_omni15,
 )
 from .desk_onnx import OmniGeoLifterONNX, OmniPrediction, _make_ort_session
+
+cv2 = importlib.import_module("cv2")
 
 PHONE_THRESHOLD = 0.09
 ADAPTER_MODEL = "desk_posture_adapter.npz"
@@ -36,9 +38,9 @@ class DeskPose:
 
 class DeskLandmarker:
     def __init__(self, task: Path, video: bool = False) -> None:
-        import mediapipe as mp
-        from mediapipe.tasks import python
-        from mediapipe.tasks.python import vision
+        mp = importlib.import_module("mediapipe")
+        python = importlib.import_module("mediapipe.tasks.python")
+        vision = importlib.import_module("mediapipe.tasks.python.vision")
 
         self._mp = mp
         self._vision = vision
