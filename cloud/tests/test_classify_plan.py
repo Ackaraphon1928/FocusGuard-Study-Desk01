@@ -230,7 +230,6 @@ class ClassifyTest(unittest.TestCase):
             "action_invocations": [{"address": "action.aws_lambda_invoke.x"}],
             "deferred_changes": [{"reason": "x"}],
             "complete": False,
-            "applyable": False,
             "something_new": {"a": 1},
             "other_new": True,
         }
@@ -241,6 +240,21 @@ class ClassifyTest(unittest.TestCase):
         # a plan with nothing to do is still none, but not when it carries a signal
         self.assertEqual(mod.classify({"format_version": "1.2", "deferred_changes": [1]}), "approve")
         self.assertEqual(mod.classify({"format_version": "1.2", "action_invocations": [1]}), "approve")
+
+    def test_applyable_false_with_changes_is_approve(self):
+        good = plan(lam(BASE, with_(source_code_hash="new")))
+        p = {**good, "applyable": False}
+        self.assertEqual(mod.classify(p), "approve")
+        self.assertEqual(mod.changes(p), mod.changes(good))
+
+    def test_empty_plan_not_applyable_is_none(self):
+        p = {
+            **plan(rc("aws_s3_bucket.a", "aws_s3_bucket", ["no-op"], {}, {})),
+            "applyable": False,
+            "complete": True,
+        }
+        self.assertEqual(mod.classify(p), "none")
+        self.assertEqual(mod.classify({"format_version": "1.2", "applyable": False}), "none")
 
     def test_known_or_empty_top_level_keys_stay_auto(self):
         good = plan(lam(BASE, with_(source_code_hash="new")))

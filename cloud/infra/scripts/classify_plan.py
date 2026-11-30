@@ -125,7 +125,9 @@ def _item(raw: object) -> _Item:
 
 def _unsupported(root: dict[str, Any]) -> bool:
     """True when the plan has signals that resource_changes alone doesn't cover."""
-    if root.get("complete") is False or root.get("applyable") is False:
+    # `applyable: false` is not checked here: Terraform sets it on a plan with no
+    # changes. classify() refuses it only when there is something to apply.
+    if root.get("complete") is False:
         return True
     return any(
         value and (key in EMPTY_PLAN_KEYS or key not in KNOWN_PLAN_KEYS)
@@ -266,6 +268,8 @@ def classify(plan: object) -> Verdict:
     pending = [i for i in items if not i.is_noop]
     if not pending:
         return "none"
+    if _as_dict(plan) is not None and cast(dict[str, Any], plan).get("applyable") is False:
+        return "approve"
     for item in pending:
         if not item.valid or item.markers or item.actions != ("update",):
             return "approve"
