@@ -1,5 +1,5 @@
 import type {
-  AssignmentListItem, DeviceStatus, Household, Me, SettingsView, Student,
+  AssignmentListItem, DeviceStatus, Household, Me, Report, SettingsView, Student, TimelineItem, WindowSummary,
 } from '../client';
 
 export const HOUSEHOLD: Household = {
@@ -37,3 +37,29 @@ export function assignment(overrides: Partial<AssignmentListItem> = {}): Assignm
 }
 
 export const STUDENTS = [STUDENT];
+
+
+export function windowSummary(overrides: Partial<WindowSummary> = {}): WindowSummary {
+  return {
+    assignment_id: 'a1', attempt: 1, started_at: '2026-12-01T10:32:00Z', ended_at: '2026-12-01T11:24:00Z', end_state: 'SUBMITTED',
+    totals: {
+      seconds: { on_task: 2040, screen: 180, off_task: 240, break: 360, unverified: 300, paused: 0, offline: 0 },
+      unverified_by_reason: { no_check: 180, camera_moving: 120 },
+    },
+    phone_parked_seconds: 2460, handin_id: 'h-1', clock_unsynced: false, lock_violations: 0,
+    conditions: { temperature_c_avg: 29.6, humidity_percent_avg: null, noise_dbfs_avg: -36, posture_good_ratio: 0.61, motion_episodes: null, posture_warnings: 2 },
+    ...overrides,
+  };
+}
+
+export function timelineItem(overrides: Partial<TimelineItem> = {}): TimelineItem {
+  return { ts: '2026-12-01T11:14:00Z', kind: 'verdict', text: 'Phone in use, checked on desk', ...overrides };
+}
+
+export function report(overrides: Partial<Report> = {}): Report {
+  return {
+    assignment: assignment({ state: 'SUBMITTED' }), windows: [windowSummary()],
+    timeline: [timelineItem()], handin: null, narrative: null, evidence: [],
+    ...overrides,
+  };
+}
