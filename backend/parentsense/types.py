@@ -39,6 +39,8 @@ class LedgerSnapshot:
     # (first, last) second intervals, and the gap limit.
     closing_intervals: tuple[tuple[datetime, datetime], ...] = ()
     bracket_max_gap_s: float = 120.0
+    # The newest second the ledger knows about; ``None`` in checkpoints that predate it.
+    horizon: datetime | None = None
 
 
 def snapshot_to_json(s: LedgerSnapshot) -> str:
@@ -54,6 +56,7 @@ def snapshot_to_json(s: LedgerSnapshot) -> str:
         "unconsumed_violations": [at.isoformat() for at in s.unconsumed_violations],
         "closing_intervals": [[a.isoformat(), b.isoformat()] for a, b in s.closing_intervals],
         "bracket_max_gap_s": s.bracket_max_gap_s,
+        "horizon": None if s.horizon is None else s.horizon.isoformat(),
     })
 
 
@@ -82,4 +85,5 @@ def snapshot_from_json(text: str) -> LedgerSnapshot:
         ),
         closing_intervals=_closing_intervals(raw),
         bracket_max_gap_s=cast(float, raw.get("bracket_max_gap_s", 120.0)),
+        horizon=None if raw.get("horizon") is None else datetime.fromisoformat(cast(str, raw["horizon"])),
     )

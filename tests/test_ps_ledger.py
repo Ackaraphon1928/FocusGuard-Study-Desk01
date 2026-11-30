@@ -325,6 +325,7 @@ class CaptureOrder(unittest.TestCase):
 
     def test_closing_intervals_merge_and_stay_disjoint(self) -> None:
         ledger = fresh()
+        ledger.record_verdict(verdict(ActivityLabel.WRITING, 0))  # an open span keeps every interval
         for second in (10, 12, 11, 30, 5):
             ledger.add_second(at(second), make_input(on_break=True), ACTIVE)
         ledger.add_offline(at(13), 4)  # 13..16 touches 12 and leaves 30 alone
@@ -337,6 +338,7 @@ class CaptureOrder(unittest.TestCase):
         old = json.loads(snapshot_to_json(ledger.snapshot()))
         del old["closing_intervals"]
         old["closing_seconds"] = [at(s).isoformat() for s in (1, 2, 3, 9)]
+        old["pending"] = {"since": at(0).isoformat(), "label": ActivityLabel.WRITING.value}
         restored = EvidenceLedger.restore(snapshot_from_json(json.dumps(old)))
         self.assertEqual(restored.snapshot().closing_intervals, ((at(1), at(3)), (at(9), at(9))))
 
@@ -365,8 +367,44 @@ class CaptureOrder(unittest.TestCase):
         snap = ledger.snapshot()
         self.assertEqual(snap.closing_intervals, ((at(5), at(5)),))
         self.assertEqual(snap.unconsumed_violations, (at(30), at(31)))
+        self.assertEqual(snap.horizon, at(5))
         self.assertEqual(snapshot_from_json(snapshot_to_json(snap)), snap)
+        self.assertEqual(snapshot_from_json(snapshot_to_json(snap)).unconsumed_violations, (at(30), at(31)))
         self.assertEqual(snap.bracket_max_gap_s, 45.5)
+
+    def test_the_horizon_is_stored_not_rebuilt_from_the_runs(self) -> None:
+        ledger = fresh()
+        feed(ledger, 0, 5)
+        ledger.add_offline(at(5), 10)
+        snap = snapshot_from_json(snapshot_to_json(ledger.snapshot()))
+        self.assertEqual(snap.horizon, at(14))
+        self.assertEqual(EvidenceLedger.restore(snap).horizon, at(14))
+        old = json.loads(snapshot_to_json(ledger.snapshot()))
+        del old["horizon"]  # checkpoints made before it existed
+        legacy = snapshot_from_json(json.dumps(old))
+        self.assertIsNone(legacy.horizon)
+        self.assertEqual(EvidenceLedger.restore(legacy).horizon, at(14))  # rebuilt from the runs
+        self.assertIsNone(fresh().horizon)
+
+    def test_with_no_span_open_only_the_newest_closing_interval_is_kept(self) -> None:
+        ledger = fresh()
+        for i in range(7200):  # 2 h of a flickering person: a closing second every other second
+            ledger.add_second(at(i), make_input(posture="NO_PERSON" if i % 2 else "GOOD"), ACTIVE)
+        snap = ledger.snapshot()
+        self.assertEqual(snap.closing_intervals, ((at(7199), at(7199)),))
+        self.assertLess(len(snapshot_to_json(snap)), 2048)
+
+    def test_trimming_the_closing_intervals_does_not_change_bracketing(self) -> None:
+        for trimmed in (False, True):
+            ledger = fresh()
+            if not trimmed:
+                ledger.record_verdict(verdict(ActivityLabel.WRITING, 0))  # an open span keeps them all
+            for i in range(30):
+                ledger.add_second(at(i), make_input(posture="NO_PERSON" if i % 3 == 0 else "GOOD"), ACTIVE)
+            ledger.record_verdict(verdict(ActivityLabel.WRITING, 5))  # a close (6) lies after it
+            self.assertEqual(ledger.snapshot().pending, None)  # so no span opens, trimmed or not
+            ledger.record_verdict(verdict(ActivityLabel.WRITING, 40))  # beyond every close: opens
+            self.assertIsNotNone(ledger.snapshot().pending)
 
 
 class LockViolations(unittest.TestCase):

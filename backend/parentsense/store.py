@@ -12,7 +12,7 @@ import json
 import sqlite3
 import threading
 from collections.abc import Callable
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import cast
 
@@ -91,6 +91,17 @@ class AssignmentStore:
                 (a.assignment_id, a.model_dump_json(), a.state.value, _utc_text(self._now())),
             )
 
+    def insert_if_absent(self, a: Assignment) -> bool:
+        """Insert ``a`` only when its id is not stored yet; True when it was inserted. A stored
+        row (its state, redo count, seen time, times) is never touched."""
+        with self._lock, self._connection:
+            cursor = self._connection.execute(
+                "INSERT INTO ps_assignments(id, body, state, updated_at) VALUES(?,?,?,?) "
+                "ON CONFLICT(id) DO NOTHING",
+                (a.assignment_id, a.model_dump_json(), a.state.value, _utc_text(self._now())),
+            )
+        return cursor.rowcount == 1
+
     def get(self, assignment_id: str) -> Assignment | None:
         with self._lock:
             row = self._connection.execute(
@@ -107,14 +118,28 @@ class AssignmentStore:
     # -- transitions ------------------------------------------------------------------------
 
     def record_transition(self, t: Transition) -> None:
-        at = _utc_text(t.at)
-        summary = None if t.summary is None else t.summary.model_dump_json()
+        with self._lock, self._connection:
+            self._insert_transition(t)
+
+    def save_with_transition(self, a: Assignment, t: Transition) -> None:
+        """``save`` and ``record_transition`` in one transaction: both land or neither does."""
+        at = _utc_text(t.at)  # reject a naive time before anything is written
         with self._lock, self._connection:
             self._connection.execute(
-                "INSERT INTO ps_transitions(assignment_id, attempt, from_state, to_state, at, "
-                "reason, summary) VALUES(?,?,?,?,?,?,?)",
-                (t.assignment_id, t.attempt, t.from_state.value, t.to_state.value, at, t.reason, summary),
+                "INSERT INTO ps_assignments(id, body, state, updated_at) VALUES(?,?,?,?) "
+                "ON CONFLICT(id) DO UPDATE SET body=excluded.body, state=excluded.state, "
+                "updated_at=excluded.updated_at",
+                (a.assignment_id, a.model_dump_json(), a.state.value, _utc_text(self._now())),
             )
+            self._insert_transition(t, at)
+
+    def _insert_transition(self, t: Transition, at: str | None = None) -> None:
+        summary = None if t.summary is None else t.summary.model_dump_json()
+        self._connection.execute(
+            "INSERT INTO ps_transitions(assignment_id, attempt, from_state, to_state, at, "
+            "reason, summary) VALUES(?,?,?,?,?,?,?)",
+            (t.assignment_id, t.attempt, t.from_state.value, t.to_state.value, at or _utc_text(t.at), t.reason, summary),
+        )
 
     def transitions(self, assignment_id: str) -> list[Transition]:
         with self._lock:
@@ -177,11 +202,20 @@ class AssignmentStore:
             )
 
 
-def load_fixture(store: AssignmentStore, path: Path) -> int:
-    """Load a demo fixture: a JSON list of assignment objects. Returns the count stored.
+BANGKOK = timezone(timedelta(hours=7), "Asia/Bangkok")  # the household default; a fixed offset, no tz database
+
+
+def bangkok_today(now: datetime) -> date:
+    return now.astimezone(BANGKOK).date()
+
+
+def load_fixture(store: AssignmentStore, path: Path, *, today: date | None = None) -> int:
+    """Load a demo fixture: a JSON list of assignment objects. Returns how many were inserted.
 
     Every item is validated before any is stored; an invalid file raises ``ValueError`` naming
-    the first bad item (``invalid assignment at item <index>: ...``).
+    the first bad item (``invalid assignment at item <index>: ...``). Only items whose id is not
+    stored yet are inserted, so reloading never resets a demo item's progress. With ``today`` each
+    item's times move by whole days so that its ``start_after`` falls on that Bangkok date.
     """
     try:
         raw = cast(object, json.loads(Path(path).read_text(encoding="utf-8")))
@@ -196,6 +230,12 @@ def load_fixture(store: AssignmentStore, path: Path) -> int:
             parsed.append(Assignment.model_validate(item, strict=False))
         except ValueError as exc:  # pydantic.ValidationError is a ValueError
             raise ValueError(f"invalid assignment at item {index}: {exc}") from exc
+    inserted = 0
     for assignment in parsed:
-        store.upsert(assignment)
-    return len(parsed)
+        if today is not None:
+            shift = timedelta(days=(today - bangkok_today(assignment.start_after)).days)
+            assignment = assignment.model_copy(
+                update={"start_after": assignment.start_after + shift, "due_by": assignment.due_by + shift}
+            )
+        inserted += store.insert_if_absent(assignment)
+    return inserted

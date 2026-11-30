@@ -1,8 +1,9 @@
 import json
 import tempfile
 import unittest
-from datetime import UTC, datetime, timedelta, timezone
+from datetime import UTC, date, datetime, timedelta, timezone
 from pathlib import Path
+from unittest import mock
 
 from backend.parentsense.store import AssignmentStore, load_fixture
 from backend.parentsense.types import (
@@ -185,6 +186,27 @@ class Transitions(StoreCase):
             self.store.record_transition(naive)
 
 
+class Atomic(StoreCase):
+    def test_save_with_transition_writes_both(self) -> None:
+        active = make_assignment().model_copy(update={"state": AssignmentState.ACTIVE})
+        t = Transition("a1", 1, AssignmentState.SCHEDULED, AssignmentState.ACTIVE, T0, "start")
+        self.store.save_with_transition(active, t)
+        self.assertEqual(self.store.get("a1"), active)
+        self.assertEqual(self.store.transitions("a1"), [t])
+
+    def test_a_failing_transition_rolls_the_assignment_back(self) -> None:
+        original = make_assignment()
+        self.store.save(original)
+        summary = mock.Mock()
+        summary.model_dump_json.side_effect = RuntimeError("boom")  # fails after the assignment write
+        t = Transition("a1", 1, AssignmentState.SCHEDULED, AssignmentState.ACTIVE, T0, "start", summary)
+        moved = original.model_copy(update={"state": AssignmentState.ACTIVE})
+        with self.assertRaises(RuntimeError):
+            self.store.save_with_transition(moved, t)
+        self.assertEqual(self.store.get("a1"), original)
+        self.assertEqual(self.store.transitions("a1"), [])
+
+
 class Ledger(StoreCase):
     def test_snapshot_round_trip(self) -> None:
         run = LedgerRun(
@@ -244,9 +266,38 @@ class Fixture(StoreCase):
         self.assertEqual([m.value for m in items[1].handin_methods], ["photo", "mark_done"])
 
     def test_loading_twice_is_idempotent(self) -> None:
-        load_fixture(self.store, FIXTURE)
-        load_fixture(self.store, FIXTURE)
+        self.assertEqual(load_fixture(self.store, FIXTURE), 2)
+        self.assertEqual(load_fixture(self.store, FIXTURE), 0)
         self.assertEqual(len(self.store.all()), 2)
+
+    def test_reloading_keeps_stored_progress(self) -> None:
+        load_fixture(self.store, FIXTURE)
+        seen = T0 + timedelta(minutes=5)
+        progressed = (self.store.get("a-demo-read") or make_assignment()).model_copy(
+            update={"state": AssignmentState.FINISHED, "redo_count": 2, "seen_at": seen}
+        )
+        self.store.save(progressed)
+        load_fixture(self.store, FIXTURE)
+        load_fixture(self.store, FIXTURE, today=date(2027, 1, 20))
+        self.assertEqual(self.store.get("a-demo-read"), progressed)
+
+    def test_today_moves_each_item_by_whole_days(self) -> None:
+        self.assertEqual(load_fixture(self.store, FIXTURE, today=date(2027, 1, 20)), 2)
+        read, math = self.store.all()
+        self.assertEqual(read.start_after, datetime(2027, 1, 20, 16, 0, tzinfo=ICT))
+        self.assertEqual(read.due_by, datetime(2027, 1, 20, 17, 0, tzinfo=ICT))
+        self.assertEqual(math.start_after, datetime(2027, 1, 20, 17, 30, tzinfo=ICT))
+        self.assertEqual(math.due_by, datetime(2027, 1, 20, 19, 30, tzinfo=ICT))
+
+    def test_today_can_move_an_item_back(self) -> None:
+        load_fixture(self.store, FIXTURE, today=date(2026, 11, 3))
+        self.assertEqual(self.store.all()[0].start_after, datetime(2026, 11, 3, 16, 0, tzinfo=ICT))
+
+    def test_insert_if_absent(self) -> None:
+        a = make_assignment()
+        self.assertTrue(self.store.insert_if_absent(a))
+        self.assertFalse(self.store.insert_if_absent(a.model_copy(update={"title": "changed"})))
+        self.assertEqual(self.store.get("a1"), a)
 
     def _write(self, payload: object) -> Path:
         tmp = tempfile.TemporaryDirectory()

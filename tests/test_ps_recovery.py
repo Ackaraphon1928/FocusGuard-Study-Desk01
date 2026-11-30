@@ -240,6 +240,46 @@ class Recovery(RecoveryCase):
         assert ledger is not None
         self.assertEqual(ledger.started_at, now)
 
+    def test_a_clock_behind_the_checkpoint_adds_no_offline_run_and_flags_the_attempt(self) -> None:
+        self.add(make())
+        self.manager.start("a1", T0)
+        self.tick_seconds(self.manager, 1, 25)  # the checkpoint is at t+20
+        fresh = self.restart()
+        with self.assertLogs("backend.parentsense.lifecycle", "WARNING"):
+            fresh.recover(T0 - timedelta(hours=1))
+        ledger = fresh.ledger("a1")
+        assert ledger is not None
+        self.assertEqual(ledger.totals().seconds[C.offline], 0)
+        self.assertIs(fresh.clock_unsynced("a1"), True)
+        self.assertEqual(fresh.horizon(), T0 + timedelta(seconds=20))
+        loaded = self.store.load_ledger("a1", 1)
+        assert loaded is not None
+        self.assertEqual(loaded[1], T0 + timedelta(seconds=20))  # not moved back: no double counting later
+        self.assertTrue(loaded[0].clock_unsynced)
+        later = self.restart()
+        later.recover(T0 + timedelta(seconds=120))  # the clock is right again
+        self.assertEqual(self.seconds(later, C.offline), 100)
+
+    def test_the_horizon_is_the_newest_running_ledger_second(self) -> None:
+        self.add(make())
+        self.assertIsNone(self.manager.horizon())
+        self.manager.start("a1", T0)
+        self.assertIsNone(self.manager.horizon())  # nothing fed yet
+        self.tick_seconds(self.manager, 1, 5)
+        self.assertEqual(self.manager.horizon(), T0 + timedelta(seconds=5))
+        self.manager.finish("a1", T0 + timedelta(seconds=6))
+        self.assertIsNone(self.manager.horizon())
+
+    def test_checkpoint_running_writes_the_running_ledgers_only(self) -> None:
+        self.add(make("a"), make("b"))
+        self.manager.start("a", T0)
+        self.tick_seconds(self.manager, 1, 4)  # below the 10 s checkpoint
+        self.manager.checkpoint_running(T0 + timedelta(seconds=5))
+        loaded = self.store.load_ledger("a", 1)
+        assert loaded is not None
+        self.assertEqual((loaded[1], sum(r.seconds for r in loaded[0].runs)), (T0 + timedelta(seconds=5), 4))
+        self.assertIsNone(self.store.load_ledger("b", 1))
+
     def test_nothing_running_recovers_nothing(self) -> None:
         self.add(make())
         fresh = self.restart()

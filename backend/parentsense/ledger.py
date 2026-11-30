@@ -137,6 +137,11 @@ class EvidenceLedger:
         return _C.unverified, _R.no_check
 
     @property
+    def horizon(self) -> datetime | None:
+        """The newest second the ledger knows about (a fed second or the end of an offline gap)."""
+        return None if self._horizon is None else _moment(self._horizon)
+
+    @property
     def lock_violations(self) -> int:
         return self._violation_count
 
@@ -167,6 +172,8 @@ class EvidenceLedger:
         self._span = None if dead else _Span(t, v.label)
         if self._span is not None:
             del self._closes[: bisect_left(self._closes, t, key=_last)]
+        else:
+            self._trim_closes()
 
     def add_offline(self, start: datetime, seconds: int) -> None:
         """Record ``seconds`` of downtime starting at ``start`` (a restart gap)."""
@@ -220,18 +227,21 @@ class EvidenceLedger:
             unconsumed_violations=tuple(_moment(v) for v in self._violations),
             closing_intervals=tuple((_moment(a), _moment(b)) for a, b in self._closes),
             bracket_max_gap_s=self._gap,
+            horizon=self.horizon,
         )
 
     @classmethod
     def restore(cls, s: LedgerSnapshot) -> EvidenceLedger:
         ledger = cls(s.assignment_id, s.attempt, s.started_at, bracket_max_gap_s=s.bracket_max_gap_s)
         ledger._runs = [_Run(r.category, r.reason, _sec(r.start), r.seconds) for r in s.runs]
-        ledger._horizon = max((r.end - 1 for r in ledger._runs), default=None)
-        for first, last in s.closing_intervals:
-            ledger._mark_close(_sec(first), _sec(last))
-        if s.pending is not None:
+        # Checkpoints made before the horizon was stored fall back to the end of the last run.
+        known = [_sec(s.horizon)] if s.horizon is not None else []
+        ledger._horizon = max([r.end - 1 for r in ledger._runs] + known, default=None)
+        if s.pending is not None:  # first: with no span open only the newest interval is kept
             since = datetime.fromisoformat(str(s.pending["since"]))
             ledger._span = _Span(_sec(since), ActivityLabel(str(s.pending["label"])))
+        for first, last in s.closing_intervals:
+            ledger._mark_close(_sec(first), _sec(last))
         ledger._violations = [_sec(v) for v in s.unconsumed_violations]
         ledger._violation_count = s.lock_violations
         ledger.clock_unsynced = s.clock_unsynced
@@ -249,6 +259,13 @@ class EvidenceLedger:
             first, last = min(first, self._closes[j][0]), max(last, self._closes[j][1])
             j += 1
         self._closes[i:j] = [(first, last)]
+        if self._span is None:
+            self._trim_closes()
+
+    def _trim_closes(self) -> None:
+        """With no span open only the newest interval can matter: ``record_verdict`` asks whether a
+        closing second lies in ``[t, horizon]``, which depends on the largest end alone."""
+        del self._closes[:-1]
 
     def _closed_in(self, lo: int, hi: int) -> bool:
         """Is there a closing second in ``[lo, hi)``?"""

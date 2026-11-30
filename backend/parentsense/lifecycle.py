@@ -173,6 +173,7 @@ class AssignmentManager:
                 if a.state not in _RUNNING or a.assignment_id in self._ledgers:
                     continue
                 loaded = self._store.load_ledger(a.assignment_id, a.attempt)
+                checkpoint_time = now
                 if loaded is None:
                     self._ledgers[a.assignment_id] = EvidenceLedger(
                         a.assignment_id, a.attempt, self._attempt_started_at(a) or now
@@ -180,12 +181,42 @@ class AssignmentManager:
                 else:
                     snapshot, checkpoint_at = loaded
                     ledger = EvidenceLedger.restore(snapshot)
-                    ledger.add_offline(checkpoint_at, int((now - checkpoint_at).total_seconds()))
+                    if now < checkpoint_at:
+                        # The clock is behind the checkpoint: ledger time must not run backwards,
+                        # so no offline run is added and the attempt is flagged.
+                        _log.warning(
+                            "clock is %s behind the checkpoint of %s; adding no offline run",
+                            checkpoint_at - now, a.assignment_id,
+                        )
+                        self._unsynced.add(a.assignment_id)
+                        checkpoint_time = checkpoint_at  # a later restart must not count these seconds as downtime
+                    else:
+                        ledger.add_offline(checkpoint_at, int((now - checkpoint_at).total_seconds()))
                     self._ledgers[a.assignment_id] = ledger
                     if snapshot.clock_unsynced:
                         self._unsynced.add(a.assignment_id)
-                self._checkpoint(a.assignment_id, now)
+                self._checkpoint(a.assignment_id, checkpoint_time)
             return []
+
+    def horizon(self) -> datetime | None:
+        """The newest ledger second among the running attempts' ledgers (none: no ledger yet)."""
+        with self._lock:
+            known = [
+                h
+                for a in self._store.all()
+                if a.state in _RUNNING and (ledger := self._ledgers.get(a.assignment_id)) is not None
+                and (h := ledger.horizon) is not None
+            ]
+            return max(known, default=None)
+
+    def checkpoint_running(self, now: datetime) -> None:
+        """Write a checkpoint for every running attempt (a clean shutdown loses no seconds)."""
+        with self._lock:
+            for a in self._store.all():
+                ledger = self._ledgers.get(a.assignment_id)
+                if a.state in _RUNNING and ledger is not None:
+                    # Never behind what the ledger holds, even if the clock stepped back meanwhile.
+                    self._checkpoint(a.assignment_id, max(now, ledger.horizon or now))
 
     # -- student actions --------------------------------------------------------------------
 
@@ -310,7 +341,7 @@ class AssignmentManager:
             out: TransitionList = []
             if synced:
                 self._enforce_due_by(now, out)
-                if self._auto_start and inp.present and self.active() is None:
+                if self._auto_start and inp.present and self.locking() is None:
                     due = [
                         a
                         for a in self._store.all()
@@ -373,8 +404,7 @@ class AssignmentManager:
             raise AssignmentConflict(f"cannot go from {a.state} to {to}")
         new = a.model_copy(update={**(update or {}), "state": to})
         t = Transition(a.assignment_id, new.attempt, a.state, to, now, reason, self._close_summary(a, to, now))
-        self._store.save(new)
-        self._store.record_transition(t)
+        self._store.save_with_transition(new, t)
         # Settle the per-attempt flag before listeners run: a REDO ends the attempt (flag
         # dropped), a start sets it from the clock; listeners then read the new attempt's value.
         if to is _S.SCHEDULED:
