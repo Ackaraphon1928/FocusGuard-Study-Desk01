@@ -41,6 +41,7 @@ export const poseDescriptions: Record<Posture, string> = {
   SLOUCH: 'Slouch / หลังค่อม ก้มศีรษะ หรือเอนพิง',
   LEAN_FORWARD: 'Forward lean / โน้มตัวไปข้างหน้า',
   LEAN_LEFT_RIGHT: 'Side lean / เอียงซ้ายหรือขวา',
+  PHONE: 'Phone visible / พบโทรศัพท์',
   NO_PERSON: 'No person / ไม่พบคน',
   UNKNOWN: 'Uncertain / ยังประเมินไม่ได้',
 };
@@ -61,6 +62,10 @@ export function trackingHint(reason: string): string {
     tracking_2d: 'Tracking image-plane posture. Forward depth is unavailable in this frame.',
     tracking_upper_body: 'Tracking head and shoulders; hips are optional. Forward lean and slouch use changes from your calibrated upper-body baseline.',
     tracking_head_bow: 'Pronounced head bow detected against your upright calibration. Shoulders are unavailable; this head-only path can report SLOUCH only. Bring your shoulders back into view for other posture labels.',
+    tracking_phone: 'A phone and a person are visible.',
+    tracking_torso: 'Tracking the visible torso against your upright calibration.',
+    torso_calibration_needed: 'Sit upright with your shoulders and chest visible, then calibrate for this camera angle.',
+    torso_unreliable: 'The visible torso is uncertain. Check that your shoulders and chest are clearly lit and in frame.',
     tracking: 'Tracking live pose. Sustained posture changes feed your desk reminders.',
   };
   return hints[reason] ?? 'Keep your head and shoulders visible in even lighting, and calibrate while sitting upright.';

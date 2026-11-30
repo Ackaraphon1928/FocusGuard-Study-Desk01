@@ -6,7 +6,7 @@ const occupancyLabels: Record<OccupancyTrack, string> = { occupied: 'Occupied (1
 const cameraLabels: Record<PostureTrack, string> = { ...postureNames, gap: 'No telemetry' };
 const gapPattern = 'repeating-linear-gradient(135deg, #f3f4ef 0, #f3f4ef 4px, #e6e9df 4px, #e6e9df 7px)';
 const occupancyColors: Record<OccupancyTrack, string> = { occupied: '#527852', empty: '#b9c7ab', unknown: '#dcd8cf', gap: gapPattern };
-const cameraColors: Record<PostureTrack, string> = { GOOD: '#527852', SLOUCH: '#ce9f56', LEAN_FORWARD: '#bd795f', LEAN_LEFT_RIGHT: '#9484a4', NO_PERSON: '#b9c7ab', UNKNOWN: '#dcd8cf', gap: gapPattern };
+const cameraColors: Record<PostureTrack, string> = { GOOD: '#527852', SLOUCH: '#ce9f56', LEAN_FORWARD: '#bd795f', LEAN_LEFT_RIGHT: '#9484a4', PHONE: '#577b94', NO_PERSON: '#b9c7ab', UNKNOWN: '#dcd8cf', gap: gapPattern };
 
 function Track<T extends string>({ heading, label, series, colors, labels }: {
   heading: string;

@@ -29,3 +29,4 @@ frontend/public/vision/
 *.tsbuildinfo
 coverage/
 IMG_dataset/
+IMG_dataset_constraint_version/

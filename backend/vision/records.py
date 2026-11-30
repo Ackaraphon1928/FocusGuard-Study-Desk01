@@ -1,7 +1,7 @@
 """Record types shared by the posture classifier modules and the vision service."""
 from __future__ import annotations
 
-from typing import Protocol, Required, TypeAlias, TypedDict, TypeGuard
+from typing import Literal, Protocol, Required, TypeAlias, TypedDict, TypeGuard
 
 from ..models import JsonObject
 
@@ -108,6 +108,26 @@ class HeadOnlyGeometry(TypedDict):
     confidence: float
 
 
+class TorsoOnlyGeometry(TypedDict):
+    """Visible torso evidence when the front camera cannot see the head."""
+
+    trackingMode: Literal["torso_only"]
+    torso: TorsoSignals
+    headHeightRatio: None
+    headOffsetRatio: None
+    torsoAngleDeg: None
+    shoulderAngleDeg: None
+    forwardRatio: None
+    neckForwardRatio: None
+    forwardSource: Literal["unavailable"]
+    confidence: float
+
+
+class TorsoBaseline(TypedDict):
+    trackingMode: Literal["torso_only"]
+    torso: TorsoSignals
+
+
 class PoseGeometry(TypedDict):
     """``extract_pose_geometry`` output: geometry, or None with the reason."""
 
@@ -137,7 +157,7 @@ class CalibrationExport(TypedDict):
     schema: str
     view: str
     observations: int
-    baseline: Baseline
+    baseline: Baseline | TorsoBaseline
 
 
 class CalibrationStatus(TypedDict):
@@ -156,6 +176,8 @@ class PoseFrame(TypedDict, total=False):
     timestampMs: Required[float]
     width: Required[float]
     height: Required[float]
+    torso: TorsoSignals | None
+    phoneConfidence: float | None
 
 
 class PostureResult(TypedDict):
@@ -165,7 +187,7 @@ class PostureResult(TypedDict):
     candidate: str
     personDetected: bool
     confidence: float
-    geometry: Geometry | HeadOnlyGeometry | None
+    geometry: Geometry | HeadOnlyGeometry | TorsoOnlyGeometry | None
     calibration: CalibrationStatus
     reason: str
     subject: Subject
@@ -188,3 +210,17 @@ class ClassifierLike(Protocol):
     def export_calibration(self) -> CalibrationExport: ...
 
     def load_calibration(self, payload: JsonObject) -> None: ...
+
+
+class TorsoSignals(TypedDict):
+    """Image-relative measurements from a visible garment and nearby skin or hair."""
+
+    centerX: float
+    span: float
+    area: float
+    skinX: float | None
+    skinLevel: float | None
+    skinArea: float
+    hairArea: float
+    personSpan: float | None
+    confidence: float

@@ -29,6 +29,7 @@ export function DevicesPage() {
   const lux = sensors.lux_estimate;
   const trackingEnabled = state.hardware.tracking.enabled;
   const trackerState = state.vision_runtime?.trackerState ?? null;
+  const visionConfidenceLabel = sensors.posture === 'PHONE' ? 'phone detection confidence' : 'vision confidence';
   // Why the chair link is down (hardware mode only): the adapter status plus its error and configuration hint.
   const chair = mode === 'hardware' ? state.chair : undefined;
   const chairLines: [string, string][] = [];
@@ -43,7 +44,7 @@ export function DevicesPage() {
     { id: 'chair', title: 'Smart Chair', subtitle: 'ESP32-C3 · seat contact + MPU6050 · via chair_mqtt', Icon: Radio, topic: 'chair_mqtt · ChairClient', transport: 'chair_mqtt library', primary: occupancyReading === 'Unknown' ? 'Unavailable' : occupancyReading, secondary: rotation == null ? 'Chair movement unavailable' : `Chair rotation ${formatNumber(rotation, 1)} °/s`, extra: chairLines },
     { id: 'dht11', title: 'Pi DHT11', subtitle: 'Raspberry Pi · temperature + humidity', Icon: Thermometer, transport: 'Raspberry Pi · local', primary: sensors.temperature_c == null && sensors.humidity_percent == null ? 'Unavailable' : [sensors.temperature_c == null ? 'Temperature unavailable' : `${formatNumber(sensors.temperature_c, 1)} °C`, sensors.humidity_percent == null ? 'Humidity unavailable' : `${formatNumber(sensors.humidity_percent)}% RH`].join(' · '), secondary: 'Temperature and humidity' },
     { id: 'microphone', title: 'Pi I2S microphone', subtitle: 'Raspberry Pi · level only, no recording', Icon: Mic, transport: 'Raspberry Pi · local', primary: sensors.noise_dbfs == null ? 'Unavailable' : `${formatNumber(sensors.noise_dbfs, 1)} dBFS`, secondary: sensors.noise_dbfs == null ? 'Sound level unavailable' : 'Uncalibrated level, not dB SPL' },
-    { id: 'vision', title: 'Local vision', subtitle: pcCamera ? 'PC webcam · Python + MediaPipe' : state.hardware.profile === 'pi' ? 'Camera · Picamera2 + MediaPipe' : 'Camera · OpenCV + MediaPipe', Icon: Camera, transport: 'Local Python pipeline', primary: postureLabel(sensors.posture), secondary: `${formatNumber(sensors.confidence == null ? null : sensors.confidence * 100)}% landmark confidence · ${formatNumber(sensors.fps, 1)} FPS`, extra: [['Light', lux == null ? 'Light estimate unavailable' : `Light (estimate) ${formatNumber(lux, 0)} lux`], ['Tracking', trackerLine]] },
+    { id: 'vision', title: 'Local vision', subtitle: pcCamera ? 'PC webcam · Python + MediaPipe' : state.hardware.profile === 'pi' ? 'Camera · Picamera2 + MediaPipe' : 'Camera · OpenCV + MediaPipe', Icon: Camera, transport: 'Local Python pipeline', primary: postureLabel(sensors.posture), secondary: `${formatNumber(sensors.confidence == null ? null : sensors.confidence * 100)}% ${visionConfidenceLabel} · ${formatNumber(sensors.fps, 1)} FPS`, extra: [['Light', lux == null ? 'Light estimate unavailable' : `Light (estimate) ${formatNumber(lux, 0)} lux`], ['Tracking', trackerLine]] },
   ];
   const parts = [
     { id: 'servo', title: 'Pan servo', subtitle: 'Raspberry Pi · camera pan', Icon: Move },

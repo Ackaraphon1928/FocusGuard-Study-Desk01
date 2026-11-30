@@ -11,6 +11,18 @@ MediaPipe Tasks source:
 https://github.com/google-ai-edge/mediapipe
 
 The model is prepared explicitly with python -m backend.vision.model --download.
+
+The optional torso evidence uses Google's unmodified SelfieMulticlass model:
+https://developers.google.com/edge/mediapipe/solutions/vision/image_segmenter#multi-class_selfie_segmentation_model
+SHA256: c6748b1253a99067ef71f7e26ca71096cd449baefa8f101900ea23016507e0e0
+Prepare it explicitly with python -m backend.vision.torso --download.
+
+The optional local cell-phone detector uses the unmodified EfficientDet-Lite2
+int8 model, distributed under Apache License 2.0:
+https://huggingface.co/litert-community/MediaPipe-ObjectDetector-EfficientDet-Lite2
+SHA256: b3f50554cb0ea559e90328845f7d9ba4d13c8bff372914d24e06bc8bb72fa896
+Prepare it explicitly with python -m backend.vision.phone --download.
+
 Images are processed on the camera device. Optional preview is transient and
 enabled explicitly; it is not a recording or cloud inference service.
 The geometric posture rules are FocusGuard prototype heuristics and do not

@@ -1,4 +1,4 @@
-import { Camera, Check, Info, ShieldCheck } from 'lucide-react';
+import { Camera, Check, Info, ShieldCheck, Smartphone } from 'lucide-react';
 import { formatNumber } from '../lib/format';
 import { postureNames, visionSourceNames } from '../lib/studyConditions';
 import type { DeskState } from '../lib/types';
@@ -7,8 +7,9 @@ import { Badge, Card } from './ui';
 export function DeskIllustration({ state }: {state: DeskState}) {
   const { sensors } = state;
   const valid = sensors.posture !== 'UNKNOWN' && sensors.posture !== 'NO_PERSON';
+  const phone = sensors.posture === 'PHONE';
   const transform = sensors.posture === 'SLOUCH' ? 'translate(9 9) rotate(7 125 100)' : sensors.posture === 'LEAN_FORWARD' ? 'translate(15 3) rotate(13 125 100)' : sensors.posture === 'LEAN_LEFT_RIGHT' ? 'translate(-10 0) rotate(-12 125 100)' : '';
-  const PoseIcon = valid ? Check : Info;
+  const PoseIcon = phone ? Smartphone : valid ? Check : Info;
   return <Card className="flex min-w-0 flex-col p-5 sm:p-6">
     <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="flex items-center gap-2 text-sm font-semibold"><Camera className="size-4 text-pine" aria-hidden="true" />Camera posture</h3><Badge tone="muted">{visionSourceNames[state.vision_source]}</Badge></div>
     <div className="flex min-h-36 flex-1 flex-wrap items-center gap-x-3 py-2">
@@ -21,7 +22,7 @@ export function DeskIllustration({ state }: {state: DeskState}) {
         <path d="M191 97v10m-8 1h17" stroke="#a0b18c" strokeWidth="2" /><path d="m158 113 29-4 13 4-29 5-13-5Z" fill="#f5f6ee" stroke="#a8b79c" />
         <path d="m226 110-3-24 14-15-12-14M217 72l19-5 6 8-22 5-3-8Z" stroke="#95a67e" />
         <path d="M91 124v31m30-22v24M81 160h48" stroke="#b2bfa0" strokeWidth="3" /><path d="M81 116q19-9 47 2l-3 13q-28-7-43-3Z" fill="#f5f6ee" stroke="#a8b79c" />
-        {valid && <>
+        {valid && !phone && <>
           <g transform={transform} stroke={sensors.posture === 'GOOD' ? '#6f8e62' : '#a28243'} strokeWidth="3" strokeLinecap="round"><circle cx="121" cy="55" r="12" fill="#c5d8ad" strokeWidth="1.2" /><path d="m120 69-5 24 8 19m-6-39 22 17 16 3m-36-13-21 12 1 20" /><circle cx="118" cy="76" r="3" fill="#c5d8ad" strokeWidth="1.2" /><circle cx="137" cy="89" r="3" fill="#c5d8ad" strokeWidth="1.2" /></g>
           <g stroke="#6f8e62" strokeWidth="3" strokeLinecap="round"><path d="m121 110 12 17 12 23m-25-34-16 17-2 24" /><circle cx="132" cy="128" r="3" fill="#c5d8ad" strokeWidth="1.2" /><circle cx="104" cy="133" r="3" fill="#c5d8ad" strokeWidth="1.2" /></g>
         </>}

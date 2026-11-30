@@ -4,6 +4,32 @@ The production PC backend and Raspberry Pi gateway share `backend/vision/posture
 
 The supplied **filename is the ground-truth label**. Some screenshots still display an old `GOOD` overlay even though their filename is `SLOUCH`; that previous application prediction is part of the source pixels, not an annotation to trust. Original images are not cropped, repainted or otherwise changed to make the tests pass.
 
+## Low-camera posture samples
+
+`IMG_dataset_constraint_version/` contains 16 labeled posture images and five phone images in `PHONE/`. The posture images retain the bottom portion of the same-named original screenshots, so they share the [personal reference manifest](fixtures/pc-dataset-edges.references.json). The cropped GOOD reference can show only the chin, neck and torso. This set measures behavior when the upper part of the frame is lost. It provides 16 related tuning cases.
+
+Install the local torso and phone models as described in [the camera guide](../docs/PC_CAMERA.md). Run the same inference and temporal classifier as the camera worker:
+
+```sh
+uv run --project backend --locked --extra vision python -m evaluation.probe_pc_pipeline --dataset IMG_dataset_constraint_version --scene --include-phone --neutral-frames 32 --target-frames 12 --interval-ms 125 --output evaluation/results/pc-dataset/constraint-scene-browser-final.report.json
+```
+
+The command checks the final settled label after 32 upright reference frames and 12 target frames, at synthetic 125 ms intervals. Phone examples run without posture calibration. Omit `--include-phone` to score the 16 posture images alone. Add `--raw` and set `--output evaluation/results/pc-dataset/constraint-scene-raw-final.report.json` to repeat with native pixels. Both optional scene models report as loaded in the JSON provenance.
+
+Both CPU runs matched all 21 labels. Every posture reference completed calibration on frame 30. None of the 16 non-phone images produced a PHONE output on any target frame. [Browser JPEG report](results/pc-dataset/constraint-scene-browser-final.report.json) · [Native pixel report](results/pc-dataset/constraint-scene-raw-final.report.json)
+
+| Label | Browser JPEG approximation | Native pixels |
+|---|---:|---:|
+| GOOD | 4/4 | 4/4 |
+| SLOUCH | 8/8 | 8/8 |
+| LEAN_FORWARD | 2/2 | 2/2 |
+| LEAN_LEFT_RIGHT | 2/2 | 2/2 |
+| PHONE | 5/5 | 5/5 |
+
+These results measure agreement on the supplied tuning stills. Live camera behavior and Raspberry Pi throughput remain unmeasured.
+
+The head-dependent baseline matched 0 of 16 cases using both the browser JPEG approximation and native pixels with 75 reference and 45 target frames. No calibration completed during the reference stage. In the browser JPEG probe it reported `NO_PERSON` for 12 targets, `UNKNOWN` for three, and `GOOD` for one slouch after starting calibration on the target.
+
 ## Recorded results on 28 October 2026
 
 | Input evidence | Before the edge-case changes | Current classifier |

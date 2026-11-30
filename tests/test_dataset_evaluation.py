@@ -60,7 +60,8 @@ class DatasetEvaluationTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             (root / "other").mkdir()
-            for filename in ("GOOD.png", "SLOUCH1.jpg", "other/GOOD2.png", "other/SLOUCH2.jpeg"):
+            (root / "PHONE").mkdir()
+            for filename in ("GOOD.png", "SLOUCH1.jpg", "other/GOOD2.png", "other/SLOUCH2.jpeg", "PHONE/phone1.jpg"):
                 (root / filename).touch()
             self.assertEqual([path.name for path in dataset_images(root)], ["GOOD.png", "SLOUCH1.jpg"])
             images = dataset_images(root, True)

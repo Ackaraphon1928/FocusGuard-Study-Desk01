@@ -12,7 +12,8 @@ JsonObject = dict[str, object]
 # A validated sensor or diagnostic value.
 Scalar = float | bool | str | None
 
-PostureLabel = Literal["GOOD", "SLOUCH", "LEAN_FORWARD", "LEAN_LEFT_RIGHT", "NO_PERSON", "UNKNOWN"]
+PostureLabel = Literal["GOOD", "SLOUCH", "LEAN_FORWARD", "LEAN_LEFT_RIGHT", "PHONE", "NO_PERSON", "UNKNOWN"]
+MIN_PHONE_SCORE = 0.45
 TrackerState = Literal["IDLE", "TRACKING", "SETTLING", "CENTERED", "LOST"]
 VisionSource = Literal["simulated", "pc_camera", "hardware_camera"]
 VisionInput = Literal["python_backend", "pc_camera"]

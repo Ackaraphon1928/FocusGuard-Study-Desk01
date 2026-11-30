@@ -15,13 +15,20 @@ uv run --locked --extra vision python -m backend.vision.model --download
 uv run --locked --extra vision uvicorn backend.main:app --host 127.0.0.1 --port 8000
 ```
 
+For a low front camera that frequently crops out the head, run these model setup commands on the backend machine before starting the camera. They also enable the `PHONE` label when a phone is visible alongside a detected person.
+
+```sh
+uv run --locked --extra vision python -m backend.vision.torso --download
+uv run --locked --extra vision python -m backend.vision.phone --download
+```
+
 uv installs the vision extra in `backend/.venv`. From another directory, add `--project /path/to/focusguard/backend` after `uv run`. The explicit model command needs network access when there is no verified local copy. The camera opens when requested in the dashboard or configured for hardware autostart.
 
 ## Start and calibrate
 
 1. Open <http://127.0.0.1:8000/#/overview> and find **Python camera · pose lab**. Choose the **Backend camera index**, normally Camera 0, and **Front** or **Side**. Close other applications that hold that camera. The camera must be attached to the backend PC or Pi.
 2. Click **Start backend camera**. Python opens the device and loads MediaPipe. No browser camera permission is needed. The panel reports the actual CPU/GPU delegate, FPS and inference time received from Python.
-3. In Front view, frame one person with the **head and both shoulders visible**. Hips may stay behind the desk. A Side view benefits from a visible shoulder and hip. Keep the camera fixed with even lighting.
+3. In Front view, frame one person with both shoulders and the upper torso visible. Include the head when framing permits. If the camera crops the head, install the low-camera models and calibrate from that same framing. A Side view benefits from a visible shoulder and hip. Keep the camera fixed with even lighting.
 4. Sit upright at your usual desk distance, look ahead and click **Calibrate upright posture**. Hold still until **Calibrated** appears. Python requires at least 30 reliable frames over an observation interval; short tracking interruptions need not discard all progress. Recalibrate after changing the view, camera position or normal seating position.
 5. Try sustained lateral tilt, moving your upper body forward, lowering your head and reclining. **Python tracking diagnostics** shows the candidate, reason code, upper/full-body tracking, processed frame count and reliability. The backend terminal provides the same state transitions and performance details.
 6. Optionally enable **Enable local debug preview** to see an MJPEG image with a skeleton drawn by Python. The preview is **off by default**. Without it, the dashboard receives labels and derived diagnostics without camera images or body landmark arrays. Mirror preview changes display orientation only.
@@ -63,12 +70,15 @@ With background people, Python selects a desk subject only when its reliable hea
 
 For a pronounced head bow with unusable shoulders, a separate **Head only** fallback can report SLOUCH after personal calibration. It requires all seven nose/ear/eye/mouth points in frame with visibility and presence at least 0.75, plausible face shape, modest roll change and corroborating increases in nose/ear, eye/ear and mouth pitch. Measurements are projected relative to the ear line to remove in-plane roll. Normal body geometry takes precedence; the fallback never reports GOOD or LEAN_FORWARD or estimates a hidden torso. Its reason is `tracking_head_bow`, confidence is face reliability, and body/shoulder measurements are null. Uncertain face points, no face baseline, or ordinary upright/forward facial evidence remain UNKNOWN. This identifies a strongly bowed-head component rather than proving spinal curvature; faces alone cannot distinguish every possible forward posture.
 
+**Torso only** can calibrate from a visible torso in Front view when the head is cropped. It compares the visible silhouette and any visible head fragments with your upright reference. It uses the optional object model's apparent person width to corroborate a forward lean. Its reason is `tracking_torso` and unavailable joint measurements are null. Use the same framing, seat position, and clothing as your calibration.
+
 | Label | Meaning |
 |---|---|
 | `GOOD` | Reliable geometry remains near the calibrated upright baseline. |
 | `SLOUCH` | Relative head/neck collapse or whole upper-body lowering/reclining, including an upright-looking face. |
 | `LEAN_FORWARD` | Relative approach/torso evidence, or corroborating large world neck change with raised shoulders at another apparent size. |
 | `LEAN_LEFT_RIGHT` | Lateral head/shoulder or torso tilt; left and right are grouped. |
+| `PHONE` | A visible phone and a detected person persist together. This label is available before posture calibration and is excluded from the posture score. |
 | `NO_PERSON` | No person detected in a frame; distinct from unavailable camera input. |
 | `UNKNOWN` | Calibration incomplete, insufficient body/head-bow evidence, ambiguous competing people, or unusable geometry. Cropped hips alone do not block Front upper-body tracking. |
 

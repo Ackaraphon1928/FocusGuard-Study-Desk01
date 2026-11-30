@@ -14,6 +14,7 @@ backend/vision/models
 evaluation/results
 .tools
 IMG_dataset
+IMG_dataset_constraint_version
 **/node_modules
 frontend/dist
 frontend/public/vision

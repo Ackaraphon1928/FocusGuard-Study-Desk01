@@ -1,11 +1,14 @@
 ﻿/** Display types for the Python posture pipeline. No inference or classification runs here. */
+import type { Posture } from '../types';
+
 export type CameraView = 'front' | 'side';
-export type PostureLabel = 'GOOD' | 'SLOUCH' | 'LEAN_FORWARD' | 'LEAN_LEFT_RIGHT' | 'NO_PERSON' | 'UNKNOWN';
+export type PostureLabel = Posture;
 
 export interface PoseGeometry {
-  trackingMode?: 'full_body' | 'upper_body' | 'head_only';
+  trackingMode?: 'full_body' | 'upper_body' | 'head_only' | 'torso_only';
   upperBody?: UpperBodyGeometry;
   headBow?: HeadBowGeometry;
+  torso?: TorsoGeometry;
   headHeightRatio: number | null;
   headOffsetRatio: number | null;
   torsoAngleDeg: number | null;
@@ -16,6 +19,19 @@ export interface PoseGeometry {
   neckForwardRatio: number | null;
   confidence: number;
   forwardSource: 'world' | 'image-plane' | 'unavailable';
+}
+
+/** Visible torso measurements relative to the camera frame. */
+export interface TorsoGeometry {
+  centerX: number;
+  span: number;
+  area: number;
+  skinX: number | null;
+  skinLevel: number | null;
+  skinArea: number;
+  hairArea: number;
+  personSpan: number | null;
+  confidence: number;
 }
 
 /** Reliable facial evidence for a pronounced calibrated bow; no inferred torso. */

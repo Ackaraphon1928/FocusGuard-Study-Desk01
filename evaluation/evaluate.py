@@ -32,7 +32,7 @@ def summary(values: list[float]) -> dict | None:
 
 
 def evaluate(rows: list[dict]) -> dict:
-    allowed_labels = {"GOOD", "SLOUCH", "LEAN_FORWARD", "LEAN_LEFT_RIGHT", "NO_PERSON", "UNKNOWN"}
+    allowed_labels = {"GOOD", "SLOUCH", "LEAN_FORWARD", "LEAN_LEFT_RIGHT", "PHONE", "NO_PERSON", "UNKNOWN"}
     pairs = []
     latencies = []
     inference_times = []

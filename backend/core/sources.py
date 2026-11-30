@@ -22,6 +22,7 @@ from .._narrow import json_object
 from ..models import (
     CHAIR_MOVEMENT_SOURCE,
     GYRO_AXES,
+    MIN_PHONE_SCORE,
     SOURCES,
     VISION_SOURCE,
     PostureLabel,
@@ -32,10 +33,9 @@ from ..models import (
     describe,
     iso,
 )
-from ..study_score import POSTURE_POINTS
 
 GYRO_FIELDS = frozenset(GYRO_AXES)
-POSTURE_LABELS: tuple[PostureLabel, ...] = ("GOOD", "SLOUCH", "LEAN_FORWARD", "LEAN_LEFT_RIGHT", "NO_PERSON", "UNKNOWN")
+POSTURE_LABELS: tuple[PostureLabel, ...] = ("GOOD", "SLOUCH", "LEAN_FORWARD", "LEAN_LEFT_RIGHT", "PHONE", "NO_PERSON", "UNKNOWN")
 LATENCY_WINDOW = 1000
 
 
@@ -230,9 +230,10 @@ class SourceRegistry:
             sensors["lux_estimate"] = None
         elif sensors["posture"] != "UNKNOWN":
             no_person = sensors["posture"] == "NO_PERSON" and sensors["person_detected"] is False
-            reliable_pose = (sensors["posture"] in POSTURE_POINTS and sensors["person_detected"] is True
-                             and (sensors["confidence"] or 0) >= settings.confidence_min)
-            if not (no_person or reliable_pose):
+            minimum = MIN_PHONE_SCORE if sensors["posture"] == "PHONE" else settings.confidence_min
+            reliable_observation = (sensors["posture"] != "NO_PERSON" and sensors["person_detected"] is True
+                                    and (sensors["confidence"] or 0) >= minimum)
+            if not (no_person or reliable_observation):
                 sensors["posture"] = "UNKNOWN"
         vision = self.vision()
         diagnostics = vision.diagnostics if vision else {}

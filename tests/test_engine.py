@@ -87,6 +87,17 @@ class EngineTests(unittest.TestCase):
         self.assertNotIn("distance_cm", self.engine.sensors)
         self.assertNotIn("DISTANCE_WARNING", [rule["id"] for rule in self.engine.state(self.now)["rules"]])
 
+    def test_camera_phone_label_is_available_without_posture_scoring_or_warnings(self):
+        state = self.observe(4, posture="PHONE", confidence=.45)
+        self.assertEqual(state["sensors"]["posture"], "PHONE")
+        self.assertEqual(state["occupancy"], "USER_PRESENT")
+        self.assertIsNone(state["score"]["components"]["posture"])
+        self.assertEqual(state["score"]["coverage_percent"], 65.0)
+        self.assertEqual(self.engine.session["observed_posture_seconds"], 0)
+        self.assertEqual(self.events("POSTURE_WARNING"), [])
+        state = self.observe(posture="PHONE", confidence=.2)
+        self.assertEqual(state["sensors"]["posture"], "UNKNOWN")
+
     def test_noise_requires_sustained_level_and_does_not_record_audio(self):
         self.observe(3, noise_dbfs=-15)
         self.assertEqual(self.events("NOISE_WARNING"), [])

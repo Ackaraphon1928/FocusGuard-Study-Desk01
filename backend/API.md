@@ -139,6 +139,8 @@ that baseline. Confidence measures landmark reliability, not benchmark accuracy.
 
 Front upper-body geometry optionally adds `headLevelRatio`, `shoulderLevelRatio`, `neckDepthRatio`, `neckHeightRatio3d`, `neckInclinationDeg` and `neckDepthSource:world|normalized|null`. The camera-relative levels and shoulder-relative Z/Y neck geometry are compared against the same personal reference; they are not camera-distance measurements. Previously saved v1 calibrations still load but need fresh upright calibration to populate these fields. `result.subject` contains `{index,ambiguous,detected,reason}`; `observation.people` remains the raw detection count. Clear foreground selection can coexist with small/cropped background detections. Similar-size or large unreliable competing bodies remain ambiguous, and `ambiguous_people` reflects that selection uncertainty instead of simply the raw count. No coordinates are included in this selection diagnostic. See [camera logic and limits](../docs/PC_CAMERA.md).
 
+The optional low-camera front path uses `trackingMode:torso_only` and reason `tracking_torso` after upright calibration. `geometry.torso` holds derived silhouette measurements. Head height, head offset, and body angle fields are null. A segmented torso can support `personDetected` even when `observation.people` is zero.
+
 ### Browser PC-camera input and restoration
 
 When body geometry is unusable, a calibrated pronounced head bow can report SLOUCH with `trackingMode:head_only` and reason `tracking_head_bow`. `geometry.headBow` contains derived ear-line-relative face ratios and reliability, never coordinates. Body fields `headHeightRatio,headOffsetRatio,torsoAngleDeg,shoulderAngleDeg` are null. This path requires seven high-confidence face points and corroborating personal pitch changes. Its public output is SLOUCH or UNKNOWN, including while settling; a previous GOOD/forward label is not presented as head-only evidence. A saved baseline without `headBow` needs recalibration before this fallback is available.
@@ -172,6 +174,9 @@ selected, scenario inputs are limited to `normal`, `noisy`, `hot`, `movement`, a
 Stopped/expired input yields `UNKNOWN` and null engine FPS. Explicit available
 `NO_PERSON` remains distinct from unavailability. `sensor_stale_seconds` controls
 engine freshness (default 15 seconds).
+The camera can report `PHONE` when a phone and a person are visible across frames. These observations carry
+presence and detection confidence. The posture score and posture warning rules
+use the four body posture labels.
 
 Pose metadata reaches the engine only from the Python vision service;
 no HTTP route or MQTT topic accepts external sensor or pose metadata. `POST /api/telemetry` no longer exists.
@@ -316,6 +321,7 @@ bounded warning buzzer. These are configurable engineering rules, not universal 
 | CAMERA_WIDTH / CAMERA_HEIGHT | `640` / `480` capture request; actual dimensions depend on the driver |
 | VISION_DELEGATE | `cpu` default; `gpu` or `auto` attempts GPU with logged CPU fallback |
 | POSE_MODEL | Optional local model path; checked against the pinned SHA256 |
+| TORSO_MODEL / PHONE_MODEL | Optional local paths for the low-camera segmentation and object models. By default the camera checks `backend/vision/models/`. See the [model preparation commands](../docs/PC_CAMERA.md#install-and-start-on-the-pc) |
 | FOCUSGUARD_LOG_LEVEL | `INFO`; `DEBUG` adds derived geometry; also accepts WARNING, ERROR, CRITICAL |
 | MQTT_ENABLED | `false`; true enables the outbound event bridge |
 | MQTT_HOST / MQTT_PORT | `127.0.0.1` / `1883` |

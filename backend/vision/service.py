@@ -29,7 +29,8 @@ from .model import ensure_model
 from .calibration import load_calibration, save_calibration
 from .pan_subject import choose_subject, subject_center_x, tracking_error
 from .posture import PostureClassifier
-from .records import CalibrationExport, CalibrationStatus, ClassifierLike, Landmarks as PoseLandmarkList, PostureResult
+from .records import CalibrationExport, CalibrationStatus, ClassifierLike, Landmarks as PoseLandmarkList, PoseFrame, PostureResult
+from .scene import SceneInference
 from .subject import subject_ambiguous
 from .browser_frames import decode_jpeg, validate_jpeg
 from .tracker import PanTracker, TrackerOutput
@@ -96,7 +97,7 @@ def observation_metadata(observation: JsonObject, extras: JsonObject | None = No
     result = _section(observation, "result")
     people = observation.get("people")
     ambiguous = bool(subject_ambiguous(result, people if isinstance(people, int) else 0))
-    reliable = (_section(result, "calibration").get("status") == "ready" and not ambiguous
+    reliable = ((_section(result, "calibration").get("status") == "ready" or result["posture"] == "PHONE") and not ambiguous
                 and result["posture"] not in ("UNKNOWN", "NO_PERSON"))
     return {"person_detected": bool(result["personDetected"]), "posture": result["posture"],
             "confidence": _bounded(result["confidence"], 1) if reliable else 0.0,
@@ -489,6 +490,7 @@ class LocalVisionService:
              calibration: JsonObject | None = None, restore_persisted: bool = True) -> None:
         camera: FrameSource | None = None
         inference: PoseInference | None = None
+        scene: SceneInference | None = None
         failed = False
         # Only the native path tracks; browser frames never move the camera.
         tracker = self._tracker if input_mode == "python_backend" else None
@@ -517,6 +519,8 @@ class LocalVisionService:
             if self._stop.is_set():
                 return
             classifier = _new_classifier(view)
+            if isinstance(inference, _MediaPipeInference):
+                scene = SceneInference()
             calibration_file = configured_path("CALIBRATION_FILE") if input_mode == "python_backend" else None
             previous_calibration_status = "needed"
             if calibration is not None:
@@ -556,6 +560,8 @@ class LocalVisionService:
                             break
                     generation = self._generation
                 for command, value in commands:
+                    if scene is not None:
+                        scene.reset()
                     if command == "calibrate":
                         classifier.start_calibration()
                         previous_calibration_status = "collecting"
@@ -595,7 +601,7 @@ class LocalVisionService:
                             )
                         continue
                     misses = 0
-                    rgb, captured, lux = frame.image, frame.captured_at, frame.lux_estimate
+                    rgb, captured, lux = cast(RGBFrame, frame.image), frame.captured_at, frame.lux_estimate
                 if self._stop.is_set():
                     break
                 timestamp = max(timestamp + 1, int(captured * 1000))
@@ -616,14 +622,20 @@ class LocalVisionService:
                 already_moving = tracker is not None and (
                     last_output.camera_moving or (servo is not None and servo.busy_until > captured))
                 if already_moving:
+                    if scene is not None:
+                        scene.reset()
                     result = _moving_result(last_calibration or {"status": previous_calibration_status, "frames": 0, "required": 0},
                                             len(landmarks))
                 else:
                     # MediaPipe points are float dicts with a subset of the Landmark keys;
                     # the classifier validates every field before it reads one.
-                    result = classifier.update({"landmarks": cast(list[PoseLandmarkList], landmarks),
-                                                "worldLandmarks": cast(list[PoseLandmarkList], pose.get("worldLandmarks", [])),
-                                                "timestampMs": timestamp, "width": width, "height": height})
+                    pose_frame: PoseFrame = {"landmarks": cast(list[PoseLandmarkList], landmarks),
+                                             "worldLandmarks": cast(list[PoseLandmarkList], pose.get("worldLandmarks", [])),
+                                             "timestampMs": timestamp, "width": width, "height": height}
+                    if scene is not None and isinstance(classifier, PostureClassifier):
+                        scene.detect(pose_frame, rgb, classifier)
+                    elapsed = (time.perf_counter() - started) * 1000
+                    result = classifier.update(pose_frame)
                     # Adapters may omit calibration progress; a missing, empty or non-dict one reads as None.
                     last_calibration = deepcopy(result["calibration"]) if _section(result, "calibration") else None
                 extras: JsonObject | None = None
@@ -721,6 +733,11 @@ class LocalVisionService:
                     inference.close()
                 except Exception:
                     logger.exception("Could not release local vision resource")
+            if scene is not None:
+                try:
+                    scene.close()
+                except Exception:
+                    logger.exception("Could not release local scene inference")
             with self._lock:
                 self._jpeg = None
                 self._browser_pending = None

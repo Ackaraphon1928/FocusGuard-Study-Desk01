@@ -52,7 +52,7 @@ def evaluate(dataset):
                      "pass": result["posture"] == image["label"], "reason": result["reason"], "confidence": result["confidence"],
                      "tracking_mode": geometry["trackingMode"] if geometry else None,
                      "upper_body": geometry.get("upperBody") if geometry else None})
-    labels = ("GOOD", "SLOUCH", "LEAN_FORWARD", "LEAN_LEFT_RIGHT", "NO_PERSON", "UNKNOWN")
+    labels = ("GOOD", "SLOUCH", "LEAN_FORWARD", "LEAN_LEFT_RIGHT", "PHONE", "NO_PERSON", "UNKNOWN")
     return {
         "kind": "user_provided_tuning_regression_not_independent_accuracy",
         "classifier": "backend.vision.posture.PostureClassifier",

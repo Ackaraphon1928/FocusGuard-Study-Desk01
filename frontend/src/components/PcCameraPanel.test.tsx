@@ -189,6 +189,32 @@ describe('Python camera controls and monitoring', () => {
     expect(await screen.findByText(/this head-only path can report SLOUCH only/)).toBeInTheDocument();
   });
 
+  it('shows torso reliability while the camera crops out the head', async () => {
+    const observed = observation();
+    observed.result = { ...observed.result, reason: 'tracking_torso',
+      geometry: { trackingMode: 'torso_only', headHeightRatio: null, headOffsetRatio: null,
+        torsoAngleDeg: null, shoulderAngleDeg: null, forwardRatio: null, neckForwardRatio: null,
+        forwardSource: 'unavailable', confidence: .91 } };
+    currentSnapshot = { ...currentSnapshot, status: 'running', delegate: 'CPU', observation: observed };
+    renderWorkspace(<Harness />);
+    expect(await screen.findByLabelText('Python tracking diagnostics')).toHaveTextContent('Torso only');
+    expect(screen.getByText('Torso tracking reliability')).toBeInTheDocument();
+    expect(screen.getByText('91%')).toBeInTheDocument();
+    expect(screen.getByText('Unavailable')).toBeInTheDocument();
+  });
+
+  it('shows phone detection while posture calibration is still needed', async () => {
+    const observed = observation();
+    observed.result = { ...observed.result, reason: 'tracking_phone', posture: 'PHONE', candidate: 'PHONE',
+      geometry: null, confidence: .48, calibration: { ...observed.result.calibration, status: 'needed' } };
+    currentSnapshot = { ...currentSnapshot, status: 'running', delegate: 'CPU', observation: observed };
+    renderWorkspace(<Harness />);
+    expect(await screen.findByLabelText('Python tracking diagnostics')).toHaveTextContent('Phone visible');
+    expect(screen.getByText('Phone detection confidence')).toBeInTheDocument();
+    expect(screen.getByText('48%')).toBeInTheDocument();
+    expect(screen.getByText('Not calibrated')).toBeInTheDocument();
+  });
+
   it('sends calibration and view controls to Python rather than applying local posture logic', async () => {
     renderWorkspace(<Harness />);
     await startRunning();

@@ -1,5 +1,5 @@
 {
-  "note": "Personal calibration pairing follows the supplied screenshots. edge case GOOD1/SLOUCH1 and GOOD2/SLOUCH2 show different people at different distances; cross-person baseline replay is not a distance benchmark.",
+  "note": "IMG_dataset and IMG_dataset_constraint_version share the same personal calibration pairings. In edge case, GOOD1/SLOUCH1 and GOOD2/SLOUCH2 show different people at different distances.",
   "references": {
     "GOOD.png": "GOOD.png",
     "LEAN_FORWARD.png": "GOOD.png",

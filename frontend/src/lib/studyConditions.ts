@@ -41,6 +41,7 @@ export const postureNames: Record<Posture, string> = {
   SLOUCH: 'Slouch',
   LEAN_FORWARD: 'Forward lean',
   LEAN_LEFT_RIGHT: 'Side lean',
+  PHONE: 'Phone visible',
   NO_PERSON: 'No person in frame',
   UNKNOWN: 'Unknown pose',
 };

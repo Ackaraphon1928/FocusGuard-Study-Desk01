@@ -39,7 +39,7 @@ function summarize(points: HistoryPoint[]) {
       }
     }
     const pose = recordedPosture(point);
-    if (pose === 'UNKNOWN' || pose === 'NO_PERSON') continue;
+    if (pose === 'UNKNOWN' || pose === 'NO_PERSON' || pose === 'PHONE') continue;
     classified++;
     if (pose === 'GOOD') upright++;
   }

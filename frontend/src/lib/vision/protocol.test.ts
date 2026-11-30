@@ -7,9 +7,10 @@ describe('Python vision presentation', () => {
     expect(JSON.stringify(initialVisionSnapshot)).not.toMatch(/landmarks|data:image|frame:/);
   });
 
-  it('describes all six backend posture labels for the user', () => {
-    expect(Object.keys(poseDescriptions).sort()).toEqual(['GOOD', 'LEAN_FORWARD', 'LEAN_LEFT_RIGHT', 'NO_PERSON', 'SLOUCH', 'UNKNOWN']);
+  it('describes all backend camera labels for the user', () => {
+    expect(Object.keys(poseDescriptions).sort()).toEqual(['GOOD', 'LEAN_FORWARD', 'LEAN_LEFT_RIGHT', 'NO_PERSON', 'PHONE', 'SLOUCH', 'UNKNOWN']);
     expect(poseDescriptions.GOOD).toContain('นั่งตรง');
+    expect(poseDescriptions.PHONE).toContain('พบโทรศัพท์');
     expect(poseDescriptions.UNKNOWN).toContain('ยังประเมินไม่ได้');
   });
 

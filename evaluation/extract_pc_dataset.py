@@ -49,10 +49,16 @@ def point_json(point) -> dict:
 
 
 def dataset_images(dataset: Path, recursive: bool = False) -> list[Path]:
-    """Find labeled images deterministically without merging camera setups."""
+    """Find labeled posture images while keeping separate camera setups."""
     paths = dataset.rglob("*") if recursive else dataset.iterdir()
-    images = sorted((path for path in paths if path.is_file() and path.suffix.lower() in {".png", ".jpg", ".jpeg"}),
-                    key=lambda path: path.relative_to(dataset).as_posix())
+    images = []
+    for path in paths:
+        relative = path.relative_to(dataset)
+        if len(relative.parts) > 1 and relative.parts[0].upper() == "PHONE":
+            continue
+        if path.is_file() and path.suffix.lower() in {".png", ".jpg", ".jpeg"}:
+            images.append(path)
+    images.sort(key=lambda path: path.relative_to(dataset).as_posix())
     if not images:
         raise ValueError(f"No labeled images found in {dataset}")
     for path in images:
@@ -153,7 +159,8 @@ def main() -> None:
     parser.add_argument("--dataset", type=Path, default=root / "IMG_dataset")
     parser.add_argument("--model", type=Path, help="Verified local model; defaults to backend/Pi model resolution.")
     parser.add_argument("--output", type=Path, default=root / "evaluation/fixtures/pc-dataset.landmarks.json")
-    parser.add_argument("--recursive", action="store_true", help="Keep each nested image folder as an independent calibration group.")
+    parser.add_argument("--recursive", action="store_true",
+                        help="Keep each nested posture folder as its own calibration group. Skip the top-level PHONE folder.")
     parser.add_argument("--references", type=Path, help="JSON manifest mapping relative image filenames to personal GOOD references.")
     parser.add_argument("--browser-jpeg", action="store_true", help="Approximate PC browser input: fit to 640x480 and JPEG quality 70, entirely in memory.")
     parser.add_argument("--confidence", type=float, default=0.5, help="Detection, presence and tracking threshold; default matches the Python camera service.")

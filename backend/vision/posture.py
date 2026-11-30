@@ -12,11 +12,13 @@ from statistics import median
 from typing import Literal, TypeGuard, TypedDict, cast
 
 from .._narrow import json_object
-from ..models import JsonObject
+from ..models import MIN_PHONE_SCORE, JsonObject
 from .records import (Baseline, CalibrationExport, Geometry, HeadOnlyGeometry, Landmark, Landmarks,
-                      PoseFrame, PoseGeometry, PostureResult, Subject, UpperBody, UpperDepth)
+                      PoseFrame, PoseGeometry, PostureResult, Subject, TorsoBaseline, TorsoOnlyGeometry,
+                      TorsoSignals, UpperBody, UpperDepth)
 from .subject import select_subject
 from .head_bow import extract_head_bow, pronounced_head_bow, validate_head_bow
+from .torso_posture import classify_torso, stable_torso, torso_reference, validate_torso
 
 # Landmark x/y/z only (classifier records need no exemption): they are indexed
 # after _in_frame, _world_point or _upper_depth's z check proved them finite, or
@@ -506,7 +508,9 @@ class PostureClassifier:
     def reset(self) -> None:
         self.calibration_status = "needed"
         self.samples: list[Geometry] = []
+        self.torso_samples: list[TorsoSignals] = []
         self.baseline: Baseline | None = None
+        self.torso_baseline: TorsoSignals | None = None
         self.calibration_started_at: float | None = None
         self.last_timestamp: float | None = None
         self.last_reliable_at: float | None = None
@@ -527,10 +531,14 @@ class PostureClassifier:
 
     def export_calibration(self) -> CalibrationExport:
         """Return only numeric neutral geometry, never images or landmarks."""
-        if self.calibration_status != "ready" or self.baseline is None:
+        baseline: Baseline | TorsoBaseline | None = self.baseline
+        if self.torso_baseline is not None:
+            baseline = {"trackingMode": "torso_only", "torso": self.torso_baseline}
+        if self.calibration_status != "ready" or baseline is None:
             raise ValueError("Calibration is not ready")
         return {"schema": "focusguard.pose-calibration.v1", "view": self.view,
-                "observations": max(self.required_frames, len(self.samples)), "baseline": deepcopy(self.baseline)}
+                "observations": max(self.required_frames, len(self.samples), len(self.torso_samples)),
+                "baseline": deepcopy(baseline)}
 
     def load_calibration(self, raw: object) -> None:
         """Restore a validated baseline for an unchanged camera/person setup.
@@ -543,6 +551,14 @@ class PostureClassifier:
         if payload is None or payload.get("schema") != "focusguard.pose-calibration.v1" or payload.get("view") != self.view:
             raise ValueError("Calibration schema/view mismatch; recalibrate upright")
         baseline = json_object(payload.get("baseline"))
+        if baseline is not None and baseline.get("trackingMode") == "torso_only":
+            if self.view != "front":
+                raise ValueError("Torso calibration requires a front view")
+            torso = validate_torso(baseline.get("torso"))
+            self.reset()
+            self.torso_baseline = torso
+            self.calibration_status = "ready"
+            return
         numeric = _finite_fields(baseline, ("headHeightRatio", "headOffsetRatio", "torsoAngleDeg", "shoulderAngleDeg", "confidence"))
         if baseline is None or numeric is None:
             raise ValueError("Calibration has missing or nonfinite geometry")
@@ -613,21 +629,24 @@ class PostureClassifier:
         self.baseline = clean
         self.calibration_status = "ready"
 
-    def _result(self, candidate: str, frame: PoseFrame, geometry: Geometry | HeadOnlyGeometry | None, reason: str) -> PostureResult:
+    def _result(self, candidate: str, frame: PoseFrame, geometry: Geometry | HeadOnlyGeometry | TorsoOnlyGeometry | None,
+                reason: str, *, phone_confidence: float | None = None) -> PostureResult:
         if candidate == "UNKNOWN" and reason not in ("cropped_pose", "unreliable_landmarks", "invalid_geometry"):
             self.temporal.reset()
         posture = self.temporal.update(candidate, frame["timestampMs"])
         head_pending = geometry is not None and geometry.get("trackingMode") == "head_only" and posture != "SLOUCH"
-        if head_pending:
-            # A retained body label must not masquerade as a face-only GOOD or
-            # forward observation while the pronounced bow is still settling.
+        phone_pending = (candidate == "PHONE") != (posture == "PHONE")
+        if head_pending or phone_pending:
+            # Keep retained labels from crossing into evidence for a different mode.
             posture = "UNKNOWN"
         return {
             "posture": posture, "candidate": candidate,
-            "personDetected": len(frame["landmarks"]) > 0,
-            "confidence": 0 if candidate in ("UNKNOWN", "NO_PERSON") or head_pending else geometry["confidence"] if geometry else 0,
+            "personDetected": bool(frame["landmarks"]) or frame.get("torso") is not None,
+            "confidence": (0 if candidate in ("UNKNOWN", "NO_PERSON") or head_pending or phone_pending
+                           else phone_confidence if phone_confidence is not None else geometry["confidence"] if geometry else 0),
             "geometry": geometry,
-            "calibration": {"status": self.calibration_status, "frames": len(self.samples), "required": self.required_frames},
+            "calibration": {"status": self.calibration_status, "frames": max(len(self.samples), len(self.torso_samples)),
+                            "required": self.required_frames},
             "reason": reason,
             "subject": deepcopy(self.subject),
         }
@@ -635,8 +654,54 @@ class PostureClassifier:
     def _clear_collection(self) -> None:
         if self.calibration_status == "collecting":
             self.samples = []
+            self.torso_samples = []
             self.calibration_started_at = self.last_reliable_at = None
             self.collection_interrupted = False
+
+    def torso_anchor(self) -> float | None:
+        if self.torso_baseline is not None:
+            return self.torso_baseline["centerX"]
+        return self.torso_samples[-1]["centerX"] if self.torso_samples else None
+
+    def wants_torso(self, frame: PoseFrame) -> bool:
+        if self.view != "front":
+            return False
+        width, height = frame["width"], frame["height"]
+        if self.torso_anchor() is not None or width >= 2.25 * height:
+            return True
+        if self.samples or self.baseline is not None:
+            return False
+        subject = select_subject(frame["landmarks"], width, height)
+        index = subject["index"]
+        return index is None or _upper_geometry(frame["landmarks"][index], width, height) is None
+
+    def _update_torso(self, frame: PoseFrame, torso: TorsoSignals) -> PostureResult:
+        timestamp = frame["timestampMs"]
+        shape: TorsoOnlyGeometry = {"trackingMode": "torso_only", "torso": torso,
+                                   "headHeightRatio": None, "headOffsetRatio": None, "torsoAngleDeg": None,
+                                   "shoulderAngleDeg": None, "forwardRatio": None, "neckForwardRatio": None,
+                                   "forwardSource": "unavailable", "confidence": torso["confidence"]}
+        if self.calibration_status == "needed":
+            return self._result("UNKNOWN", frame, shape, "torso_calibration_needed")
+        if self.calibration_status == "collecting":
+            unstable = bool(self.torso_samples and not stable_torso(torso, torso_reference(self.torso_samples)))
+            if (unstable or self.samples or (self.collection_interrupted and self.last_reliable_at is not None
+                                             and timestamp - self.last_reliable_at > CALIBRATION_GRACE_MS)):
+                self._clear_collection()
+            if self.calibration_started_at is None:
+                self.calibration_started_at = timestamp
+            self.collection_interrupted = False
+            self.last_reliable_at = timestamp
+            self.torso_samples.append(torso)
+            if len(self.torso_samples) >= self.required_frames and timestamp - self.calibration_started_at >= MIN_CALIBRATION_MS:
+                self.torso_baseline = torso_reference(self.torso_samples)
+                self.calibration_status = "ready"
+            reason = "calibration_unstable" if unstable else "calibration_complete" if self.torso_baseline else "calibrating"
+            return self._result("UNKNOWN", frame, shape, reason)
+        if self.torso_baseline is None:
+            return self._result("UNKNOWN", frame, shape, "torso_calibration_needed")
+        candidate = classify_torso(torso, self.torso_baseline)
+        return self._result(candidate, frame, shape, "tracking_torso" if candidate != "UNKNOWN" else "torso_unreliable")
 
     def update(self, frame: PoseFrame) -> PostureResult:
         timestamp = frame["timestampMs"]
@@ -648,7 +713,19 @@ class PostureClassifier:
         self.last_timestamp = timestamp
         if gap:
             self._clear_collection()
+        torso = frame.get("torso")
+        if torso is not None and not frame["landmarks"]:
+            self.subject = {"index": None, "ambiguous": False, "detected": 1, "reason": "visible_torso"}
+        phone = frame.get("phoneConfidence")
+        if (_finite(phone) and MIN_PHONE_SCORE <= phone <= 1 and not self.subject["ambiguous"]
+                and (frame["landmarks"] or torso is not None)):
+            self._clear_collection()
+            return self._result("PHONE", frame, None, "tracking_phone", phone_confidence=phone)
+        if self.view == "front" and torso is not None and not self.subject["ambiguous"] and self.baseline is None:
+            return self._update_torso(frame, torso)
         if not frame["landmarks"]:
+            if self.view == "front" and torso is not None:
+                return self._update_torso(frame, torso)
             self.collection_interrupted = True
             if self.last_reliable_at is None or timestamp - self.last_reliable_at > CALIBRATION_GRACE_MS:
                 self._clear_collection()
@@ -656,6 +733,8 @@ class PostureClassifier:
         if self.subject["ambiguous"] or self.subject["index"] is None:
             self._clear_collection()
             return self._result("UNKNOWN", frame, None, "multiple_people")
+        if self.torso_baseline is not None:
+            return self._result("UNKNOWN", frame, None, "torso_unreliable")
         worlds = frame.get("worldLandmarks") or []
         index = self.subject["index"]
         extracted = extract_pose_geometry(frame["landmarks"][index], frame["width"], frame["height"], self.view,
@@ -675,6 +754,8 @@ class PostureClassifier:
                                      "forwardRatio": None, "neckForwardRatio": None,
                                      "forwardSource": "unavailable", "confidence": head_bow["confidence"]}
                     return self._result("SLOUCH", frame, head_geometry, "tracking_head_bow")
+            if self.view == "front" and torso is not None:
+                return self._update_torso(frame, torso)
             self.collection_interrupted = True
             if self.last_reliable_at is None or timestamp - self.last_reliable_at > CALIBRATION_GRACE_MS:
                 self._clear_collection()
@@ -682,7 +763,8 @@ class PostureClassifier:
         if self.calibration_status == "needed":
             return self._result("UNKNOWN", frame, geometry, "calibration_needed")
         if self.calibration_status == "collecting":
-            if self.collection_interrupted and self.last_reliable_at is not None and timestamp - self.last_reliable_at > CALIBRATION_GRACE_MS:
+            if (self.torso_samples or (self.collection_interrupted and self.last_reliable_at is not None
+                                      and timestamp - self.last_reliable_at > CALIBRATION_GRACE_MS)):
                 self._clear_collection()
             self.collection_interrupted = False
             unstable = bool(self.samples and not _stable_against(geometry, _baseline_from(self.samples)))

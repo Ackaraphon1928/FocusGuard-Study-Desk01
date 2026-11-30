@@ -35,7 +35,7 @@ export function humanize(value: string | null | undefined): string {
 }
 
 export function postureLabel(posture: Posture | undefined): string {
-  return ({ GOOD: 'Upright', SLOUCH: 'Slouching', LEAN_FORWARD: 'Leaning in', LEAN_LEFT_RIGHT: 'Side lean', NO_PERSON: 'Away', UNKNOWN: 'Unavailable' } as const)[posture ?? 'UNKNOWN'];
+  return ({ GOOD: 'Upright', SLOUCH: 'Slouching', LEAN_FORWARD: 'Leaning in', LEAN_LEFT_RIGHT: 'Side lean', PHONE: 'Phone visible', NO_PERSON: 'Away', UNKNOWN: 'Unavailable' } as const)[posture ?? 'UNKNOWN'];
 }
 
 export function errorMessage(error: unknown): string {
