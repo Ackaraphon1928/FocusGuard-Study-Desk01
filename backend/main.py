@@ -489,7 +489,7 @@ def create_app(db_path: str | Path | None = None, mode: str | None = None, backg
 
     @application.patch("/api/settings", response_model=Settings, responses=SETTINGS_RESPONSES)
     async def patch_settings(request: Request, changes: dict[str, object]):
-        guard_settings(request, changes)
+        guard_settings(request, changes, runtime().engine.settings)
         return runtime().engine.patch_settings(changes, time.time()).model_dump()
 
     @application.post("/api/control", response_model=EngineState | SessionEndedResponse)

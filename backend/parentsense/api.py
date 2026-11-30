@@ -8,15 +8,17 @@ window-lock checks for the engine's own routes and do nothing while ParentSense 
 from __future__ import annotations
 
 import logging
-from collections.abc import Awaitable, Callable, Generator
+from collections.abc import Awaitable, Callable, Generator, Mapping
 from contextlib import contextmanager
 from datetime import datetime
 from typing import TYPE_CHECKING, Any, Final, cast
 
 from fastapi import APIRouter, HTTPException, Request, Response
+from pydantic import ValidationError
 
 from parentsense_contracts.assignment import Assignment
 
+from ..models import Settings
 from .lifecycle import AssignmentConflict, AssignmentManager, AssignmentNotFound
 from .lock import COMFORT_FIELDS, Locked
 from .pin import ADMIN_COOKIE, ADMIN_SESSION_TTL, TooManyTries
@@ -97,15 +99,38 @@ def lock_guard(route: str) -> Callable[[Request], Awaitable[None]]:
     return guard
 
 
-def guard_settings(request: Request, changes: dict[str, object]) -> None:
-    """``PATCH /api/settings``: 423 for engine keys in a window, 401 without an admin session once a PIN is set."""
+def engine_changes(current: Settings, changes: Mapping[str, object]) -> dict[str, object]:
+    """The keys of a settings patch that are locked: engine settings whose value really changes.
+
+    The Console PATCHes the whole Settings object, so a key being present says nothing. Each value is
+    validated like ``FocusGuardEngine.patch_settings`` does (``15`` and ``15.0`` are equal), and an
+    unknown key or an invalid value counts as a change, so the lock and the PIN still refuse it
+    before the engine reports the validation error.
+    """
+    base = current.model_dump()
+    locked: dict[str, object] = {}
+    for key, value in changes.items():
+        if key in COMFORT_FIELDS:
+            continue
+        try:
+            changed = getattr(Settings.model_validate({**base, key: value}), key) != getattr(current, key)
+        except (AttributeError, ValidationError):
+            changed = True
+        if changed:
+            locked[key] = value
+    return locked
+
+
+def guard_settings(request: Request, changes: dict[str, object], current: Settings) -> None:
+    """``PATCH /api/settings``: 423 for changed engine keys in a window, 401 without an admin session once a PIN is set."""
     runtime = _runtime(request)
     if runtime is None:
         return
     now = runtime.now()
+    locked = engine_changes(current, changes)
     with _http_errors():
-        runtime.lock.check_settings_patch(changes, now)
-    if COMFORT_FIELDS.issuperset(changes) or not runtime.pins.is_set():
+        runtime.lock.check_settings_patch(locked, now)
+    if not locked or not runtime.pins.is_set():
         return
     if not runtime.sessions.valid(request.cookies.get(ADMIN_COOKIE), now):
         raise HTTPException(status_code=401, detail="Unlock the Console with the PIN first")
