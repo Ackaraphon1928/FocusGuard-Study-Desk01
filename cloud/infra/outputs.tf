@@ -12,3 +12,13 @@ output "iot_role_alias" {
   description = "AWS IoT role alias name for the device HTTPS API."
   value       = aws_iot_role_alias.device.alias
 }
+
+output "table_names" {
+  description = "Map from logical ParentSense table name to DynamoDB table name."
+  value       = { for k, t in aws_dynamodb_table.tables : k => t.name }
+}
+
+output "media_bucket" {
+  description = "Private S3 bucket name for hand-in and opt-in evidence photos."
+  value       = aws_s3_bucket.media.bucket
+}
