@@ -28,7 +28,8 @@ from .sinks import BuzzerSink, MqttEventSink
 from .storage import Store
 from .logging_config import configure_logging
 from .parentsense.api import (
-    LOCKED_RESPONSE, SETTINGS_RESPONSES, build_router as build_parentsense_router, guard_settings, lock_guard,
+    LOCKED_RESPONSE, SETTINGS_RESPONSES, build_router as build_parentsense_router, check_lock, guard_settings,
+    lock_guard, refuse_if_locked,
 )
 from .parentsense.clock import clock_from_env
 from .parentsense.runtime import ParentSenseRuntime
@@ -128,6 +129,7 @@ class Runtime:
         self.parentsense = ParentSenseRuntime(
             db_path=db_path, engine=self.engine, store=self.store, clock=clock_from_env(),
             dev=parentsense_dev(), state=self.state, switch_mode=self.switch_mode,
+            preview_off=self.disable_preview,
         ) if parentsense else None
 
     def _record_sample(self, point: SamplePoint) -> None:
@@ -234,6 +236,11 @@ class Runtime:
             "hardware": self.hardware.snapshot(),
             "vision_runtime": vision_runtime,
         }
+
+    async def disable_preview(self) -> None:
+        """Turn the optional camera preview off (a ParentSense window never shows it)."""
+        async with self.vision_controls:
+            self.vision.set_preview(False)
 
     async def switch_mode(self, mode: str) -> EngineState:
         """The one mode-switch path: ``/api/mode`` and a ParentSense assignment start both use it."""
@@ -378,7 +385,7 @@ def create_app(db_path: str | Path | None = None, mode: str | None = None, backg
             await owner.process_events()
             return result
 
-    @application.post("/api/vision/start", response_model=VisionSnapshot)
+    @application.post("/api/vision/start", response_model=VisionSnapshot, dependencies=[Depends(lock_guard("POST /api/vision/start"))], responses=LOCKED_RESPONSE)
     async def vision_start(data: VisionStartRequest):
         async with runtime().vision_controls:
             try:
@@ -388,7 +395,7 @@ def create_app(db_path: str | Path | None = None, mode: str | None = None, backg
             await runtime().process_events()
             return runtime().vision_input.snapshot()
 
-    @application.post("/api/vision/stop", response_model=VisionSnapshot)
+    @application.post("/api/vision/stop", response_model=VisionSnapshot, dependencies=[Depends(lock_guard("POST /api/vision/stop"))], responses=LOCKED_RESPONSE)
     async def vision_stop(data: EmptyRequest = EmptyRequest()):
         async with runtime().vision_controls:
             await runtime().vision_input.cancel()
@@ -396,7 +403,7 @@ def create_app(db_path: str | Path | None = None, mode: str | None = None, backg
             await runtime().process_events()
             return runtime().vision_input.snapshot()
 
-    @application.post("/api/vision/calibrate", response_model=VisionSnapshot)
+    @application.post("/api/vision/calibrate", response_model=VisionSnapshot, dependencies=[Depends(lock_guard("POST /api/vision/calibrate"))], responses=LOCKED_RESPONSE)
     async def vision_calibrate(data: EmptyRequest = EmptyRequest()):
         async with runtime().vision_controls:
             try:
@@ -405,14 +412,16 @@ def create_app(db_path: str | Path | None = None, mode: str | None = None, backg
             except RuntimeError as exc:
                 raise HTTPException(409, str(exc))
 
-    @application.post("/api/vision/view", response_model=VisionSnapshot)
+    @application.post("/api/vision/view", response_model=VisionSnapshot, dependencies=[Depends(lock_guard("POST /api/vision/view"))], responses=LOCKED_RESPONSE)
     async def vision_view(data: VisionViewRequest):
         async with runtime().vision_controls:
             runtime().vision.set_view(data.view)
             return runtime().vision_input.snapshot()
 
-    @application.post("/api/vision/preview", response_model=VisionSnapshot, dependencies=[Depends(lock_guard("POST /api/vision/preview"))], responses=LOCKED_RESPONSE)
-    async def vision_preview(data: VisionPreviewRequest):
+    @application.post("/api/vision/preview", response_model=VisionSnapshot, responses=LOCKED_RESPONSE)
+    async def vision_preview(data: VisionPreviewRequest, request: Request):
+        if data.enabled:  # turning the preview off is cleanup, never a violation
+            check_lock(request, "POST /api/vision/preview")
         async with runtime().vision_controls:
             runtime().vision.set_preview(data.enabled)
             return runtime().vision_input.snapshot()
@@ -422,6 +431,7 @@ def create_app(db_path: str | Path | None = None, mode: str | None = None, backg
         origin = request.headers.get("origin")
         if request.headers.get("sec-fetch-site") == "cross-site" or (origin and origin.rstrip("/") != str(request.base_url).rstrip("/")):
             raise HTTPException(403, "Camera preview is restricted to this dashboard origin")
+        refuse_if_locked(request)  # no preview in a window; a leftover tab is not a violation
         if not runtime().vision.snapshot()["previewEnabled"]:
             raise HTTPException(409, "Enable the optional local camera preview first")
 
@@ -502,8 +512,10 @@ def create_app(db_path: str | Path | None = None, mode: str | None = None, backg
             await runtime().process_events()
             return result
 
-    @application.post("/api/mode", response_model=EngineState, dependencies=[Depends(lock_guard("POST /api/mode"))], responses=LOCKED_RESPONSE)
-    async def mode_change(data: ModeRequest):
+    @application.post("/api/mode", response_model=EngineState, responses=LOCKED_RESPONSE)
+    async def mode_change(data: ModeRequest, request: Request):
+        if data.mode != runtime().engine.mode:  # asking for the mode already in use changes nothing
+            check_lock(request, "POST /api/mode")
         return await runtime().switch_mode(data.mode)
 
     @application.post("/api/sessions/{session_id}/summary", response_model=SummaryResponse)

@@ -3167,6 +3167,10 @@ export type VisionCalibrateErrors = {
      * Validation Error
      */
     422: HttpValidationError;
+    /**
+     * Locked while an assignment is running
+     */
+    423: ErrorDetail;
 };
 
 export type VisionCalibrateError = VisionCalibrateErrors[keyof VisionCalibrateErrors];
@@ -3250,6 +3254,10 @@ export type VisionStartErrors = {
      * Validation Error
      */
     422: HttpValidationError;
+    /**
+     * Locked while an assignment is running
+     */
+    423: ErrorDetail;
 };
 
 export type VisionStartError = VisionStartErrors[keyof VisionStartErrors];
@@ -3291,6 +3299,10 @@ export type VisionStopErrors = {
      * Validation Error
      */
     422: HttpValidationError;
+    /**
+     * Locked while an assignment is running
+     */
+    423: ErrorDetail;
 };
 
 export type VisionStopError = VisionStopErrors[keyof VisionStopErrors];
@@ -3316,6 +3328,10 @@ export type VisionViewErrors = {
      * Validation Error
      */
     422: HttpValidationError;
+    /**
+     * Locked while an assignment is running
+     */
+    423: ErrorDetail;
 };
 
 export type VisionViewError = VisionViewErrors[keyof VisionViewErrors];

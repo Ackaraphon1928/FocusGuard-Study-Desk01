@@ -2,8 +2,10 @@
 
 import logging
 import os
+import sqlite3
 import tempfile
 import unittest
+from contextlib import closing
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -160,6 +162,68 @@ class WindowLock(ApiCase):
         self.assertEqual(self.client.post("/api/mode", json={"mode": "demo"}).status_code, 423)  # a real one still counts
         self.assertEqual(ledger.lock_violations, 1)
 
+    def violations(self) -> int:
+        ledger = self.ps.manager.ledger(READ)
+        assert ledger is not None
+        return ledger.lock_violations
+
+    def test_the_vision_controls_are_locked_and_counted(self) -> None:
+        self.start()
+        for path, body in (("/api/vision/start", {}), ("/api/vision/stop", {}), ("/api/vision/calibrate", {}),
+                           ("/api/vision/view", {"view": "front"})):
+            before = self.violations()
+            with patch.object(self.runtime, "start_vision") as start_vision, patch.object(self.runtime, "stop_vision") as stop_vision:
+                response = self.client.post(path, json=body)
+            self.assertEqual((response.status_code, response.json()), (423, {"detail": "Locked during an assignment"}), path)
+            self.assertEqual(self.violations(), before + 1, path)
+            start_vision.assert_not_called()
+            stop_vision.assert_not_called()
+
+    def test_the_vision_controls_work_outside_a_window(self) -> None:
+        snapshot = self.runtime.vision_input.snapshot()
+        with patch.object(self.runtime, "start_vision", return_value=snapshot):
+            self.assertEqual(self.client.post("/api/vision/start", json={}).status_code, 200)
+        self.assertEqual(self.client.post("/api/vision/stop", json={}).status_code, 200)
+        self.assertEqual(self.client.post("/api/vision/view", json={"view": "front"}).status_code, 200)
+        self.assertNotEqual(self.client.post("/api/vision/calibrate", json={}).status_code, 423)
+
+    def test_turning_the_preview_off_is_never_a_violation(self) -> None:
+        self.client.post("/api/vision/preview", json={"enabled": True})
+        self.start()
+        self.assertEqual(self.runtime.vision.snapshot()["previewEnabled"], False)  # the start turned it off
+        off = self.client.post("/api/vision/preview", json={"enabled": False})
+        self.assertEqual((off.status_code, off.json()["previewEnabled"]), (200, False))
+        self.assertEqual(self.violations(), 0)
+        on = self.client.post("/api/vision/preview", json={"enabled": True})
+        self.assertEqual(on.status_code, 423)
+        self.assertEqual(self.violations(), 1)
+
+    def test_a_mode_request_for_the_mode_in_use_is_not_a_violation(self) -> None:
+        self.start()
+        same = self.client.post("/api/mode", json={"mode": self.runtime.engine.mode})
+        self.assertEqual(same.status_code, 200)
+        self.assertEqual(self.violations(), 0)
+        self.assertEqual(self.client.post("/api/mode", json={"mode": "demo"}).status_code, 423)
+        self.assertEqual(self.violations(), 1)
+
+    def test_the_preview_stream_is_refused_without_a_violation(self) -> None:
+        self.start()
+        stream = self.client.get("/api/vision/preview.mjpeg")
+        self.assertEqual((stream.status_code, stream.json()), (423, {"detail": "Locked during an assignment"}))
+        self.assertEqual(self.violations(), 0)
+
+    def test_the_preview_stream_still_needs_the_preview_outside_a_window(self) -> None:
+        self.assertEqual(self.client.get("/api/vision/preview.mjpeg").status_code, 409)
+
+    def test_a_pin_cannot_be_set_in_a_window(self) -> None:
+        self.start()
+        refused = self.client.post("/api/admin/pin", json={"pin": "123456"})
+        self.assertEqual((refused.status_code, refused.json()), (423, {"detail": "Locked during an assignment"}))
+        self.assertFalse(self.ps.pins.is_set())
+        self.assertEqual(self.violations(), 0)
+        self.client.post(f"/api/assignments/{READ}/finish")
+        self.assertEqual(self.client.post("/api/admin/pin", json={"pin": "123456"}).status_code, 204)
+
     def test_routes_open_outside_assignments(self) -> None:
         self.assertEqual(self.client.post("/api/demo", json={"scenario": "normal"}).status_code, 422)  # demo needs demo mode, not the lock
         self.assertEqual(self.client.patch("/api/settings", json={"confidence_min": 0.5}).status_code, 200)
@@ -185,11 +249,67 @@ class Pin(ApiCase):
         self.assertNotIn("secure", cookie.replace("samesite", ""))
         self.assertEqual(self.client.patch("/api/settings", json=patch_body).status_code, 200)
 
+    def test_unlock_without_a_pin_is_409_and_not_a_wrong_try(self) -> None:
+        for _ in range(8):
+            refused = self.client.post("/api/admin/unlock", json={"pin": "000000"})
+            self.assertEqual((refused.status_code, refused.json()), (409, {"detail": "No PIN set"}))
+        self.client.post("/api/admin/pin", json={"pin": "123456"})
+        self.assertEqual(self.client.post("/api/admin/unlock", json={"pin": "123456"}).status_code, 200)
+
+    def test_unlock_outcomes_are_logged_without_the_pin(self) -> None:
+        self.client.post("/api/admin/pin", json={"pin": "123456"})
+        with self.assertLogs("backend.parentsense.api", logging.INFO) as logs:
+            self.client.post("/api/admin/unlock", json={"pin": "654321"})
+            self.client.post("/api/admin/unlock", json={"pin": "123456"})
+        text = "\n".join(logs.output)
+        self.assertIn("wrong PIN", text)
+        self.assertIn("unlocked", text)
+        self.assertNotIn("123456", text)
+        self.assertNotIn("654321", text)
+
+    def test_lockout_is_logged(self) -> None:
+        self.client.post("/api/admin/pin", json={"pin": "123456"})
+        with self.assertLogs("backend.parentsense.api", logging.INFO) as logs:
+            for _ in range(5):
+                self.client.post("/api/admin/unlock", json={"pin": "000000"})
+        self.assertTrue(any("too many" in line for line in logs.output))
+
     def test_lockout_is_429(self) -> None:
         self.client.post("/api/admin/pin", json={"pin": "123456"})
         codes = [self.client.post("/api/admin/unlock", json={"pin": "000000"}).status_code for _ in range(5)]
         self.assertEqual(codes, [401, 401, 401, 401, 429])
         self.assertEqual(self.client.post("/api/admin/unlock", json={"pin": "123456"}).status_code, 429)
+
+
+class FileBacked(unittest.TestCase):
+    """Both stores open one SQLite file (the real deployment), not two in-memory databases."""
+
+    def test_start_tick_ledger_and_finish_share_one_database(self) -> None:
+        clock = [1_000.0]
+        with (
+            patch.dict(os.environ, {**ENV, "PARENTSENSE_ASSIGNMENTS_FIXTURE": str(FIXTURE)}),
+            patch("backend.main.time.time", side_effect=lambda: clock[0]),
+            tempfile.TemporaryDirectory() as frontend,
+            tempfile.TemporaryDirectory() as data,
+        ):
+            path = Path(data) / "focusguard.db"
+            app = create_app(db_path=path, mode="hardware", background=False, frontend_dir=frontend)
+            with TestClient(app) as client:
+                runtime = app.state.runtime
+                self.assertEqual(client.post(f"/api/assignments/{READ}/start").json()["state"], "ACTIVE")
+                for _ in range(12):
+                    clock[0] += 1
+                    client.portal.call(runtime.tick)
+                ledger = client.get(f"/api/assignments/{READ}/ledger").json()
+                self.assertEqual(sum(ledger["totals"]["seconds"].values()), 12)
+                self.assertEqual(client.post(f"/api/assignments/{READ}/finish").json()["state"], "FINISHED")
+            with closing(sqlite3.connect(path)) as db:  # the backend's own tables and ParentSense's, one file
+                tables = {name for (name,) in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+                states = dict(db.execute("SELECT id, state FROM ps_assignments").fetchall())
+                transitions = db.execute("SELECT to_state FROM ps_transitions WHERE assignment_id=? ORDER BY seq", (READ,)).fetchall()
+            self.assertLessEqual({"samples", "events", "ps_assignments", "ps_ledger"}, tables)
+            self.assertEqual(states[READ], "FINISHED")
+            self.assertEqual(transitions, [("ACTIVE",), ("FINISHED",)])
 
 
 class Disabled(unittest.TestCase):

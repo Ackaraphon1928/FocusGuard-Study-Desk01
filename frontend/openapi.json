@@ -5895,6 +5895,16 @@
               }
             },
             "description": "Validation Error"
+          },
+          "423": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "Locked while an assignment is running"
           }
         },
         "summary": "Vision Calibrate"
@@ -6029,6 +6039,16 @@
               }
             },
             "description": "Validation Error"
+          },
+          "423": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "Locked while an assignment is running"
           }
         },
         "summary": "Vision Start"
@@ -6085,6 +6105,16 @@
               }
             },
             "description": "Validation Error"
+          },
+          "423": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "Locked while an assignment is running"
           }
         },
         "summary": "Vision Stop"
@@ -6123,6 +6153,16 @@
               }
             },
             "description": "Validation Error"
+          },
+          "423": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "Locked while an assignment is running"
           }
         },
         "summary": "Vision View"

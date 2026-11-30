@@ -37,6 +37,8 @@ ERRORS = {"404", "409", "423", "429"}
 GUARDED = (
     ("post", "/api/mode"), ("post", "/api/vision/input"), ("post", "/api/vision/preview"),
     ("post", "/api/demo"), ("post", "/api/demo/vision-source"), ("patch", "/api/settings"),
+    ("post", "/api/vision/start"), ("post", "/api/vision/stop"), ("post", "/api/vision/calibrate"),
+    ("post", "/api/vision/view"),
 )
 
 

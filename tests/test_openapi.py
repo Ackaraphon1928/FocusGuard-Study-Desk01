@@ -61,18 +61,22 @@ def capture(*, chair=False):
 
 class OpenApiTests(unittest.TestCase):
     def test_every_json_route_declares_a_response(self):
-        app = create_app(db_path=":memory:", mode="demo", background=False)
-        for path, methods in app.openapi()["paths"].items():
-            if path == "/api/export":
-                continue
-            for method, operation in methods.items():
-                if method not in {"get", "post", "put", "patch", "delete"}:
+        for parentsense in (False, True):  # the exported document is the ParentSense-enabled one
+            app = create_app(db_path=":memory:", mode="demo", background=False, parentsense=parentsense)
+            for path, methods in app.openapi()["paths"].items():
+                if path == "/api/export":
                     continue
-                with self.subTest(method=method, path=path):
-                    responses = operation.get("responses", {})
-                    success = responses.get("200", responses.get("201", {}))
-                    schema = success.get("content", {}).get("application/json", {}).get("schema")
-                    self.assertTrue(schema, f"missing JSON schema for {method.upper()} {path}")
+                for method, operation in methods.items():
+                    if method not in {"get", "post", "put", "patch", "delete"}:
+                        continue
+                    with self.subTest(method=method, path=path, parentsense=parentsense):
+                        responses = operation.get("responses", {})
+                        if operation.get("operationId") == "setPin":
+                            self.assertIn("204", responses)  # the one route that answers with no body
+                            continue
+                        success = responses.get("200", responses.get("201", {}))
+                        schema = success.get("content", {}).get("application/json", {}).get("schema")
+                        self.assertTrue(schema, f"missing JSON schema for {method.upper()} {path}")
 
     def test_settings_response_lists_defaulted_fields_as_required(self):
         schema = create_app(db_path=":memory:", mode="demo", background=False).openapi()

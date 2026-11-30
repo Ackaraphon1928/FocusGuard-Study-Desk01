@@ -7,6 +7,7 @@ window-lock checks for the engine's own routes and do nothing while ParentSense 
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Awaitable, Callable, Generator
 from contextlib import contextmanager
 from datetime import datetime
@@ -27,6 +28,7 @@ from .views import (
 if TYPE_CHECKING:
     from .runtime import ParentSenseRuntime
 
+_log = logging.getLogger(__name__)
 LOCKED_DETAIL: Final = "Locked during an assignment"
 Change = Callable[[str, datetime], Assignment]  # a manager action: (assignment id, now) -> assignment
 
@@ -70,14 +72,27 @@ def _http_errors() -> Generator[None]:
         raise HTTPException(status_code=429, detail=str(exc)) from exc
 
 
+def check_lock(request: Request, route: str) -> None:
+    """423 (and a recorded violation) while a window is open; nothing while ParentSense is off.
+    For a route whose guard depends on its body; the rest use ``lock_guard``."""
+    runtime = _runtime(request)
+    if runtime is not None:
+        with _http_errors():
+            runtime.lock.check(route, runtime.now())
+
+
+def refuse_if_locked(request: Request) -> None:
+    """423 while a window is open, without a violation: for reads that cleanup must not punish."""
+    runtime = _runtime(request)
+    if runtime is not None and runtime.lock.locked():
+        raise HTTPException(status_code=423, detail=LOCKED_DETAIL)
+
+
 def lock_guard(route: str) -> Callable[[Request], Awaitable[None]]:
     """A dependency for an engine route: 423 (and a recorded violation) while a window is open."""
 
     async def guard(request: Request) -> None:
-        runtime = _runtime(request)
-        if runtime is not None:
-            with _http_errors():
-                runtime.lock.check(route, runtime.now())
+        check_lock(request, route)
 
     return guard
 
@@ -147,8 +162,11 @@ def build_router() -> APIRouter:
 
     @router.post("/api/admin/pin", status_code=204, response_class=Response, operation_id="setPin")
     async def set_pin(body: PinRequest, request: Request):
+        runtime = _required(request)
         with _http_errors():
-            _required(request).pins.set_pin(body.pin)
+            if runtime.lock.locked():  # the Console is not an admin surface in a window; no violation
+                raise Locked("POST /api/admin/pin")
+            runtime.pins.set_pin(body.pin)
         return Response(status_code=204)
 
     @router.post("/api/admin/unlock", response_model=AdminSession, responses=_UNAUTHORIZED, operation_id="adminUnlock")
@@ -158,8 +176,17 @@ def build_router() -> APIRouter:
         with _http_errors():
             if runtime.lock.locked():  # the lock holds even for the admin; a guardian's PIN is no violation
                 raise Locked("POST /api/admin/unlock")
-            if not runtime.pins.verify(body.pin, now):
+            if not runtime.pins.is_set():  # nothing to guess: not a wrong try, so not rate limited
+                raise HTTPException(status_code=409, detail="No PIN set")
+            try:
+                correct = runtime.pins.verify(body.pin, now)
+            except TooManyTries:
+                _log.info("admin unlock refused: too many wrong PINs")
+                raise
+            if not correct:
+                _log.info("admin unlock failed: wrong PIN")
                 raise HTTPException(status_code=401, detail="Wrong PIN")
+        _log.info("admin unlocked")
         token, expires = runtime.sessions.issue(now)
         response.set_cookie(
             ADMIN_COOKIE, token, max_age=int(ADMIN_SESSION_TTL.total_seconds()), path="/api",
