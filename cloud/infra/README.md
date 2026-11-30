@@ -85,10 +85,10 @@ terraform apply -var="alert_email=you@example.com" -var="portal_origin=${PORTAL_
 ```
 
 2. Check your email (`alert_email`) and confirm any AWS Budgets notification if prompted.
-3. Download the AWS IoT Root CA and copy each desk's certificate bundle onto the Pi (`/etc/parentsense/`):
+3. Write each desk's certificate bundle and download the AWS IoT Root CA. The private keys live only in Terraform state and the sensitive `desk_credentials` output; this script writes them to `out/<desk>/` with `0600` permissions and never prints them:
 
 ```sh
-curl -fsSL https://www.amazontrust.com/repository/AmazonRootCA1.pem -o out/desk001/AmazonRootCA1.pem
+scripts/write-desk-credentials.sh desk001
 # Then copy cloud/infra/out/desk001/{AmazonRootCA1.pem,certificate.pem.crt,private.pem.key} to /etc/parentsense/ on the Pi
 # and set AWS_REGION=ap-southeast-1 (plus the terraform outputs) in backend/.env.
 ```

@@ -57,3 +57,24 @@ output "portal_url" {
   description = "HTTPS CloudFront URL hosting the static Guardian Portal."
   value       = "https://${aws_cloudfront_distribution.portal.domain_name}"
 }
+
+output "portal_bucket" {
+  description = "Name of the private S3 bucket holding the static Guardian Portal."
+  value       = aws_s3_bucket.portal.bucket
+}
+
+output "portal_distribution_id" {
+  description = "ID of the CloudFront distribution serving the Guardian Portal."
+  value       = aws_cloudfront_distribution.portal.id
+}
+
+output "desk_credentials" {
+  description = "Per-desk IoT certificate and private key. Read with scripts/write-desk-credentials.sh."
+  sensitive   = true
+  value = {
+    for desk, cert in aws_iot_certificate.desk : desk => {
+      certificate_pem = cert.certificate_pem
+      private_key     = cert.private_key
+    }
+  }
+}
