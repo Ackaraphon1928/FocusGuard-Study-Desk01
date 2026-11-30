@@ -49,8 +49,11 @@ run "creates_seven_arm64_lambdas_apis_cognito_and_iot_rules" {
   }
 
   assert {
-    condition     = strcontains(aws_iot_topic_rule.ingest.sql, "FROM 'parentsense/v1/+/+'") && strcontains(aws_iot_topic_rule.ingest_cmd_ack.sql, "FROM 'parentsense/v1/+/cmd/ack'")
-    error_message = "Expected IoT ingest rules for parentsense/v1/+/+ and parentsense/v1/+/cmd/ack."
+    condition = (
+      strcontains(aws_iot_topic_rule.ingest.sql, "FROM 'parentsense/v1/+/+' WHERE topic(4) <> 'cmd'") &&
+      strcontains(aws_iot_topic_rule.ingest_cmd_ack.sql, "FROM 'parentsense/v1/+/cmd/ack'")
+    )
+    error_message = "Expected the general ingest rule to exclude cmd and a separate rule to handle cmd/ack."
   }
 
   assert {
