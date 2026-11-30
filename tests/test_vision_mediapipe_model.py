@@ -1,6 +1,7 @@
 """The model adapter preserves the existing classifier's results."""
 
 import json
+from copy import deepcopy
 from pathlib import Path
 import unittest
 from unittest.mock import patch
@@ -10,6 +11,7 @@ import numpy as np
 from backend.vision.mediapipe_model import MediaPipePostureModel
 from backend.vision.posture import PostureClassifier
 from backend.vision.models_registry import build_posture_model
+from backend.vision.pan_subject import prediction_center_x, subject_center_x
 
 
 class Inference:
@@ -60,6 +62,24 @@ class MediaPipeModelTests(unittest.TestCase):
         self.assertEqual((prediction.label, prediction.person_detected, prediction.person_count), ("NO_PERSON", False, 0))
         inference.poses = [self.good["landmarks"][0], self.good["landmarks"][0]]
         self.assertEqual(model.predict(frame).person_count, 2)
+        model.close()
+
+    def test_tracking_matches_legacy_torso_center_despite_arm_movement(self):
+        pose = deepcopy(self.good["landmarks"][0])
+        for index in (16, 18, 20, 22):
+            pose[index]["x"] = .95
+        model = MediaPipePostureModel(view="front", inference=Inference([pose]))
+        prediction = model.predict(np.zeros((480, 640, 3), dtype=np.uint8))
+        self.assertAlmostEqual(prediction_center_x(prediction), subject_center_x(pose))
+        model.close()
+
+    def test_tracking_falls_back_to_nose_without_torso(self):
+        pose = deepcopy(self.good["landmarks"][0])
+        for index in (11, 12, 23, 24):
+            pose[index]["visibility"] = 0
+        model = MediaPipePostureModel(view="front", inference=Inference([pose]))
+        prediction = model.predict(np.zeros((480, 640, 3), dtype=np.uint8))
+        self.assertAlmostEqual(prediction_center_x(prediction), subject_center_x(pose))
         model.close()
 
     def test_moving_camera_does_not_advance_classifier(self):

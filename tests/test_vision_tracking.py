@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 from pathlib import Path
+import json
+from tempfile import TemporaryDirectory
 from threading import Event
 import time
 import unittest
@@ -263,6 +265,142 @@ class VisionTrackingTests(unittest.TestCase):
         self.assertEqual(instances[1].view, "side")
         eventually(lambda: vision.snapshot()["observation"] is not None)
         self.assertEqual(vision.snapshot()["status"], "running")
+
+    def test_invalid_prediction_is_dropped_and_next_frame_is_processed(self):
+        class Model:
+            name = "fake"
+            capabilities = frozenset({"keypoints"})
+            def __init__(self):
+                self.calls = 0
+            def predict(self, frame):
+                self.calls += 1
+                point = 1 if self.calls == 1 else (np.float32(.5), np.float32(.5))
+                return PosturePrediction("GOOD", np.float32(.9), True, np.int64(1), None, {"nose": point}, False, self.name)
+            def close(self):
+                pass
+        model = Model()
+        vision = LocalVisionService(self.metadata.append, camera_factory=Mock(return_value=Source()), model_factory=lambda *args: model)
+        self.addCleanup(vision.close)
+        with self.assertLogs("focusguard.vision", level="WARNING"):
+            vision.start()
+            eventually(lambda: vision.snapshot()["frames"] >= 1)
+        self.assertGreaterEqual(model.calls, 2)
+        self.assertEqual(vision.snapshot()["status"], "running")
+        json.dumps(vision.snapshot())
+
+    def test_injected_model_restores_and_saves_calibration(self):
+        class Model:
+            name = "fake"
+            capabilities = frozenset({"calibration"})
+            def __init__(self):
+                self.payload = None
+                self.status = "needed"
+            def load_calibration(self, payload):
+                self.payload = payload
+                self.status = "ready"
+            def export_calibration(self):
+                return self.payload
+            def start_calibration(self):
+                self.payload = {"baseline": "new"}
+                self.status = "ready"
+            def calibration_status(self):
+                return {"status": self.status, "frames": 0, "required": 0}
+            def predict(self, frame):
+                return PosturePrediction("GOOD", .9, True, 1, None, None, False, self.name)
+            def close(self):
+                pass
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "calibration.json"
+            path.write_text('{"baseline": "old"}')
+            model = Model()
+            vision = LocalVisionService(self.metadata.append, camera_factory=Mock(return_value=Source()), model_factory=lambda *args: model)
+            self.addCleanup(vision.close)
+            with patch.dict("os.environ", {"CALIBRATION_FILE": str(path)}):
+                vision.start()
+                eventually(lambda: vision.snapshot()["frames"] >= 1)
+                self.assertEqual(model.payload, {"baseline": "old"})
+                self.assertEqual(vision.capture_state()["calibration"], model.payload)
+                vision.calibrate()
+                eventually(lambda: json.loads(path.read_text()) == {"baseline": "new"})
+                self.assertEqual(vision.capture_state()["calibration"], {"baseline": "new"})
+                vision.stop()
+                model.payload, model.status = None, "needed"
+                vision.start(calibration={"baseline": "handoff"}, restore_persisted=False)
+                eventually(lambda: vision.snapshot()["frames"] >= 1)
+                self.assertEqual(model.payload, {"baseline": "handoff"})
+                vision.stop()
+
+    def test_failed_view_rebuild_keeps_old_model_and_restores_view(self):
+        class Model:
+            name = "fake"
+            capabilities = frozenset()
+            def predict(self, frame):
+                return PosturePrediction("GOOD", .9, True, 1, None, None, False, self.name)
+            def close(self):
+                pass
+        model = Model()
+        def factory(name, view, delegate):
+            if view == "side":
+                raise ValueError("cannot build")
+            return model
+        vision = LocalVisionService(self.metadata.append, camera_factory=Mock(return_value=Source()), model_factory=factory)
+        self.addCleanup(vision.close)
+        vision.start()
+        eventually(lambda: vision.snapshot()["frames"] >= 1)
+        with self.assertLogs("focusguard.vision", level="ERROR"):
+            vision.set_view("side")
+            eventually(lambda: vision.snapshot()["view"] == "front")
+        self.assertEqual(vision.snapshot()["status"], "running")
+
+    def test_failed_old_close_does_not_close_replacement_or_retry_old(self):
+        class Model:
+            name = "fake"
+            capabilities = frozenset()
+            def __init__(self, fail):
+                self.fail, self.closes = fail, 0
+            def predict(self, frame):
+                return PosturePrediction("GOOD", .9, True, 1, None, None, False, self.name)
+            def close(self):
+                self.closes += 1
+                if self.fail:
+                    raise RuntimeError("close failed")
+        models = []
+        def factory(name, view, delegate):
+            model = Model(view == "front")
+            models.append(model)
+            return model
+        vision = LocalVisionService(self.metadata.append, camera_factory=Mock(return_value=Source()), model_factory=factory)
+        self.addCleanup(vision.close)
+        vision.start()
+        eventually(lambda: vision.snapshot()["frames"] >= 1)
+        with self.assertLogs("focusguard.vision", level="ERROR"):
+            vision.set_view("side")
+            eventually(lambda: models[0].closes == 1)
+        eventually(lambda: vision.snapshot()["observation"] is not None)
+        vision.stop()
+        self.assertEqual([model.closes for model in models], [1, 1])
+
+    def test_injected_model_gpu_failure_retries_on_cpu(self):
+        class Model:
+            name = "fake"
+            capabilities = frozenset()
+            def predict(self, frame):
+                return PosturePrediction("GOOD", .9, True, 1, None, None, False, self.name)
+            def close(self):
+                pass
+        delegates = []
+        def factory(name, view, delegate):
+            delegates.append(delegate)
+            if delegate == "GPU":
+                raise RuntimeError("no GPU")
+            return Model()
+        vision = LocalVisionService(self.metadata.append, camera_factory=Mock(return_value=Source()), model_factory=factory)
+        self.addCleanup(vision.close)
+        with patch.dict("os.environ", {"VISION_DELEGATE": "gpu"}), self.assertLogs("focusguard.vision", level="WARNING"):
+            vision.start()
+            eventually(lambda: vision.snapshot()["frames"] >= 1)
+        self.assertEqual(delegates, ["GPU", "CPU"])
+        self.assertEqual(vision.snapshot()["delegate"], "CPU")
 
     def test_presence_uses_model_presence_while_camera_moves(self):
         class PresenceModel:

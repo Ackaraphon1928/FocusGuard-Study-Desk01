@@ -14,7 +14,7 @@ from numpy.typing import NDArray
 
 from ..models import JsonObject, PostureLabel
 from .contract import BGRImage, Box, Capability, Point, PosturePrediction, validate_prediction
-from .pan_subject import choose_subject
+from .pan_subject import TORSO, choose_subject, subject_center
 from .posture import PostureClassifier
 from .records import CalibrationExport, CalibrationStatus, ClassifierLike, Landmarks, PostureResult
 
@@ -97,9 +97,15 @@ def _point(raw: dict[str, float]) -> Point | None:
 def _geometry(pose: list[dict[str, float]]) -> tuple[Box | None, dict[str, Point]]:
     points = [(index, point) for index, raw in enumerate(pose) if (point := _point(raw)) is not None]
     keypoints = {_KEYPOINTS[index]: point for index, point in points if index in _KEYPOINTS}
-    if not points:
+    # The legacy tracker averaged visible torso x coordinates (or the nose).
+    # Keep that exact center even when the torso box is asymmetric or degenerate.
+    center = subject_center(pose)
+    if center is not None:
+        keypoints["torso_center"] = center
+    torso = [point for index, point in points if index in TORSO]
+    if not torso:
         return None, keypoints
-    xs, ys = [point[0] for _, point in points], [point[1] for _, point in points]
+    xs, ys = [point[0] for point in torso], [point[1] for point in torso]
     box: Box = (min(xs), min(ys), max(xs), max(ys))
     return (box if box[0] < box[2] and box[1] < box[3] else None), keypoints
 

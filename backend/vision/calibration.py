@@ -4,12 +4,19 @@ from __future__ import annotations
 import json
 from pathlib import Path
 import tempfile
+from typing import Protocol
 
 from .._narrow import json_object
-from .records import ClassifierLike
+from ..models import JsonObject
+from .records import CalibrationExport
 
 
-def load_calibration(classifier: ClassifierLike, filename: str | Path) -> None:
+class CalibrationPersistence(Protocol):
+    def load_calibration(self, payload: JsonObject) -> None: ...
+    def export_calibration(self) -> CalibrationExport: ...
+
+
+def load_calibration(classifier: CalibrationPersistence, filename: str | Path) -> None:
     """The canonical classifier validates schema, selected view and numeric data."""
     decoded: object = json.loads(Path(filename).expanduser().read_text(encoding="utf-8"))
     payload = json_object(decoded)
@@ -19,7 +26,7 @@ def load_calibration(classifier: ClassifierLike, filename: str | Path) -> None:
     classifier.load_calibration(payload)
 
 
-def save_calibration(classifier: ClassifierLike, filename: str | Path) -> None:
+def save_calibration(classifier: CalibrationPersistence, filename: str | Path) -> None:
     """Replace a complete validated baseline atomically; never persist frames."""
     payload = classifier.export_calibration()
     encoded = json.dumps(payload, indent=2, allow_nan=False) + "\n"

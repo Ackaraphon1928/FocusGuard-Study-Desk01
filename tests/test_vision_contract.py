@@ -3,7 +3,11 @@
 import math
 import unittest
 from types import SimpleNamespace
+from unittest.mock import patch
 
+import numpy as np
+
+from backend.config import posture_model_name
 from backend.vision.contract import PosturePrediction, validate_prediction
 from backend.vision.pan_subject import prediction_center_x
 
@@ -21,6 +25,18 @@ class PredictionContractTests(unittest.TestCase):
     def test_accepts_minimum_prediction(self):
         prediction = self.prediction()
         self.assertIs(validate_prediction(prediction, self.model()), prediction)
+
+    def test_accepts_numpy_numeric_scalars_and_rejects_boolean_counts(self):
+        prediction = self.prediction(confidence=np.float32(.9), person_count=np.int64(1),
+                                     keypoints={"nose": (np.float32(.5), np.float32(.4))})
+        self.assertIs(validate_prediction(prediction, self.model("keypoints")), prediction)
+        with self.assertRaises(ValueError):
+            validate_prediction(self.prediction(person_count=True), self.model())
+
+    def test_empty_model_name_uses_default(self):
+        for value in ("", "   "):
+            with self.subTest(value=value), patch.dict("os.environ", {"POSTURE_MODEL": value}):
+                self.assertEqual(posture_model_name(), "mediapipe")
 
     def test_rejects_unknown_label(self):
         with self.assertRaises(ValueError):

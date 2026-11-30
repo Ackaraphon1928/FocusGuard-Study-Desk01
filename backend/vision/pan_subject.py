@@ -16,6 +16,8 @@ def prediction_center_x(prediction: PosturePrediction) -> float | None:
     """Return the normalized subject center supplied by any posture model."""
     if not prediction.person_detected:
         return None
+    if prediction.keypoints is not None and "torso_center" in prediction.keypoints:
+        return prediction.keypoints["torso_center"][0]
     if prediction.person_box is not None:
         return (prediction.person_box[0] + prediction.person_box[2]) / 2
     if prediction.keypoints is None:
@@ -54,13 +56,21 @@ def _visible_point(
     return x, y
 
 
+def subject_center(pose: Sequence[object], min_visibility: float = 0.5) -> tuple[float, float] | None:
+    points = [point for i in TORSO if (point := _visible_point(pose, i, min_visibility)) is not None]
+    if not points:
+        nose = _visible_point(pose, NOSE, min_visibility)
+        points = [nose] if nose is not None else []
+    if not points:
+        return None
+    x = sum(point[0] for point in points) / len(points)
+    y = sum(point[1] for point in points) / len(points)
+    return x, max(0.0, min(1.0, y))
+
+
 def subject_center_x(pose: Sequence[object], min_visibility: float = 0.5) -> float | None:
-    pts = [_visible_point(pose, i, min_visibility) for i in TORSO]
-    xs = [p[0] for p in pts if p is not None]
-    if xs:
-        return sum(xs) / len(xs)
-    nose = _visible_point(pose, NOSE, min_visibility)
-    return nose[0] if nose is not None else None
+    center = subject_center(pose, min_visibility)
+    return center[0] if center is not None else None
 
 
 def _area(pose: Sequence[object], min_visibility: float = 0.5) -> float | None:

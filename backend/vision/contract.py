@@ -2,6 +2,7 @@
 
 from dataclasses import dataclass
 import math
+from numbers import Integral, Real
 from typing import Literal, Mapping, Protocol, TypeAlias, get_args
 
 import numpy as np
@@ -41,14 +42,23 @@ class PostureModel(Protocol):
 
 
 class CalibratablePostureModel(PostureModel, Protocol):
-    """Optional interface for models advertising the calibration capability."""
+    """Optional calibration controls. Models may also implement load_calibration and
+    export_calibration to support private handoff and local persistence.
+    """
 
     def start_calibration(self) -> None: ...
     def calibration_status(self) -> CalibrationStatus: ...
 
 
 def _coordinate(value: object) -> bool:
-    return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value) and 0 <= value <= 1
+    if isinstance(value, bool) or not isinstance(value, Real):
+        return False
+    number = float(value)
+    return math.isfinite(number) and 0 <= number <= 1
+
+
+def _person_count(value: object) -> bool:
+    return not isinstance(value, bool) and isinstance(value, Integral) and int(value) >= 0
 
 
 def _name(value: object) -> bool:
@@ -61,7 +71,7 @@ def validate_prediction(prediction: PosturePrediction, model: PostureModel) -> P
         raise ValueError("unknown posture label")
     if not _coordinate(prediction.confidence):
         raise ValueError("confidence must be finite and between zero and one")
-    if type(prediction.person_detected) is not bool or type(prediction.person_count) is not int or prediction.person_count < 0:
+    if type(prediction.person_detected) is not bool or not _person_count(prediction.person_count):
         raise ValueError("invalid person detection or count")
     if type(prediction.calibrating) is not bool or not _name(prediction.model):
         raise ValueError("invalid calibration state or model name")
