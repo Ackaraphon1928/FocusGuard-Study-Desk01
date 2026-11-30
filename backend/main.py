@@ -287,7 +287,7 @@ def create_app(db_path: str | Path | None = None, mode: str | None = None, backg
             runtime.influx.stop()
             runtime.store.close()
 
-    application = FastAPI(title="FocusGuard", version="1.0.0", description="Local-first smart desk prototype. Engineering condition score; no mental-focus inference.", lifespan=lifespan)
+    application = FastAPI(title="FocusGuard", version="1.0.0", description="Local-first smart desk prototype. Engineering condition score; no mental-focus inference.", lifespan=lifespan, generate_unique_id_function=lambda route: route.name)
 
     @application.middleware("http")
     async def local_boundary(request: Request, call_next: Callable[[Request], Awaitable[Response]]) -> Response:
@@ -482,7 +482,7 @@ def create_app(db_path: str | Path | None = None, mode: str | None = None, backg
             raise HTTPException(404, "Session not found")
 
     @application.get("/api/metrics", response_model=ObservedMetrics)
-    @application.get("/api/evaluation", response_model=ObservedMetrics)
+    @application.get("/api/evaluation", response_model=ObservedMetrics, operation_id="evaluation")
     async def metrics():
         return runtime().engine.observed_metrics()
 

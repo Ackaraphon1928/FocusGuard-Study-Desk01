@@ -13,7 +13,9 @@
     "typecheck": "tsc -b",
     "lint": "eslint .",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "gen:api": "openapi-ts",
+    "check:api": "openapi-ts && git diff --exit-code -- src/client && test -z \"$(git ls-files --others --exclude-standard -- src/client)\""
   },
   "dependencies": {
     "@hookform/resolvers": "5.9.2",
@@ -29,6 +31,7 @@
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
+    "@hey-api/openapi-ts": "0.99.0",
     "@tailwindcss/vite": "4.3.3",
     "@testing-library/dom": "10.4.2",
     "@testing-library/jest-dom": "7.0.1",

@@ -2794,7 +2794,7 @@
   "paths": {
     "/api/control": {
       "post": {
-        "operationId": "control_api_control_post",
+        "operationId": "control",
         "requestBody": {
           "content": {
             "application/json": {
@@ -2818,7 +2818,7 @@
                       "$ref": "#/components/schemas/SessionEndedResponse"
                     }
                   ],
-                  "title": "Response Control Api Control Post"
+                  "title": "Response Control"
                 }
               }
             },
@@ -2840,7 +2840,7 @@
     },
     "/api/demo": {
       "post": {
-        "operationId": "demo_api_demo_post",
+        "operationId": "demo",
         "requestBody": {
           "content": {
             "application/json": {
@@ -2878,7 +2878,7 @@
     },
     "/api/demo/vision-source": {
       "post": {
-        "operationId": "vision_source_api_demo_vision_source_post",
+        "operationId": "vision_source",
         "requestBody": {
           "content": {
             "application/json": {
@@ -2916,7 +2916,7 @@
     },
     "/api/evaluation": {
       "get": {
-        "operationId": "metrics_api_evaluation_get",
+        "operationId": "evaluation",
         "responses": {
           "200": {
             "content": {
@@ -2934,7 +2934,7 @@
     },
     "/api/events": {
       "get": {
-        "operationId": "events_api_events_get",
+        "operationId": "events",
         "parameters": [
           {
             "in": "query",
@@ -2977,7 +2977,7 @@
                   "items": {
                     "$ref": "#/components/schemas/EventRecord"
                   },
-                  "title": "Response Events Api Events Get",
+                  "title": "Response Events",
                   "type": "array"
                 }
               }
@@ -3000,7 +3000,7 @@
     },
     "/api/export": {
       "get": {
-        "operationId": "export_api_export_get",
+        "operationId": "export",
         "parameters": [
           {
             "in": "query",
@@ -3075,7 +3075,7 @@
     },
     "/api/health": {
       "get": {
-        "operationId": "health_api_health_get",
+        "operationId": "health",
         "responses": {
           "200": {
             "content": {
@@ -3093,7 +3093,7 @@
     },
     "/api/history": {
       "get": {
-        "operationId": "history_api_history_get",
+        "operationId": "history",
         "parameters": [
           {
             "in": "query",
@@ -3148,7 +3148,7 @@
                   "items": {
                     "$ref": "#/components/schemas/SamplePoint"
                   },
-                  "title": "Response History Api History Get",
+                  "title": "Response History",
                   "type": "array"
                 }
               }
@@ -3171,7 +3171,7 @@
     },
     "/api/metrics": {
       "get": {
-        "operationId": "metrics_api_metrics_get",
+        "operationId": "metrics",
         "responses": {
           "200": {
             "content": {
@@ -3189,7 +3189,7 @@
     },
     "/api/mode": {
       "post": {
-        "operationId": "mode_change_api_mode_post",
+        "operationId": "mode_change",
         "requestBody": {
           "content": {
             "application/json": {
@@ -3227,7 +3227,7 @@
     },
     "/api/sessions": {
       "get": {
-        "operationId": "sessions_api_sessions_get",
+        "operationId": "sessions",
         "parameters": [
           {
             "in": "query",
@@ -3280,7 +3280,7 @@
                   "items": {
                     "$ref": "#/components/schemas/SessionRecord"
                   },
-                  "title": "Response Sessions Api Sessions Get",
+                  "title": "Response Sessions",
                   "type": "array"
                 }
               }
@@ -3303,7 +3303,7 @@
     },
     "/api/sessions/{session_id}": {
       "get": {
-        "operationId": "session_detail_api_sessions__session_id__get",
+        "operationId": "session_detail",
         "parameters": [
           {
             "in": "path",
@@ -3342,7 +3342,7 @@
     },
     "/api/sessions/{session_id}/summary": {
       "post": {
-        "operationId": "summary_api_sessions__session_id__summary_post",
+        "operationId": "summary",
         "parameters": [
           {
             "in": "path",
@@ -3381,7 +3381,7 @@
     },
     "/api/settings": {
       "get": {
-        "operationId": "settings_api_settings_get",
+        "operationId": "settings",
         "responses": {
           "200": {
             "content": {
@@ -3397,7 +3397,7 @@
         "summary": "Settings"
       },
       "patch": {
-        "operationId": "patch_settings_api_settings_patch",
+        "operationId": "patch_settings",
         "requestBody": {
           "content": {
             "application/json": {
@@ -3437,7 +3437,7 @@
     },
     "/api/state": {
       "get": {
-        "operationId": "state_api_state_get",
+        "operationId": "state",
         "responses": {
           "200": {
             "content": {
@@ -3455,7 +3455,7 @@
     },
     "/api/vision/calibrate": {
       "post": {
-        "operationId": "vision_calibrate_api_vision_calibrate_post",
+        "operationId": "vision_calibrate",
         "requestBody": {
           "content": {
             "application/json": {
@@ -3493,7 +3493,7 @@
     },
     "/api/vision/input": {
       "post": {
-        "operationId": "vision_input_api_vision_input_post",
+        "operationId": "vision_input",
         "requestBody": {
           "content": {
             "application/json": {
@@ -3531,7 +3531,7 @@
     },
     "/api/vision/preview": {
       "post": {
-        "operationId": "vision_preview_api_vision_preview_post",
+        "operationId": "vision_preview",
         "requestBody": {
           "content": {
             "application/json": {
@@ -3569,7 +3569,7 @@
     },
     "/api/vision/start": {
       "post": {
-        "operationId": "vision_start_api_vision_start_post",
+        "operationId": "vision_start",
         "requestBody": {
           "content": {
             "application/json": {
@@ -3607,7 +3607,7 @@
     },
     "/api/vision/status": {
       "get": {
-        "operationId": "vision_status_api_vision_status_get",
+        "operationId": "vision_status",
         "responses": {
           "200": {
             "content": {
@@ -3625,7 +3625,7 @@
     },
     "/api/vision/stop": {
       "post": {
-        "operationId": "vision_stop_api_vision_stop_post",
+        "operationId": "vision_stop",
         "requestBody": {
           "content": {
             "application/json": {
@@ -3663,7 +3663,7 @@
     },
     "/api/vision/view": {
       "post": {
-        "operationId": "vision_view_api_vision_view_post",
+        "operationId": "vision_view",
         "requestBody": {
           "content": {
             "application/json": {

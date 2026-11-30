@@ -1,4 +1,5 @@
 import type { DataMode } from './types';
+import { client } from '../client/client.gen';
 
 export class ApiError extends Error {
   readonly status: number;
@@ -8,6 +9,24 @@ export class ApiError extends Error {
     this.name = 'ApiError';
     this.status = status;
   }
+}
+
+let interceptorInstalled = false;
+
+/** Configure the generated client for this dashboard's origin and error format. */
+export function configureClient(): void {
+  client.setConfig({ baseUrl: window.location.origin, cache: 'no-store' });
+  if (interceptorInstalled) return;
+  client.interceptors.error.use((error, response) => {
+    if (!response) return error;
+    let message = `Request failed (${response.status})`;
+    if (error && typeof error === 'object' && 'detail' in error) {
+      const detail = error.detail;
+      message = typeof detail === 'string' ? detail : JSON.stringify(detail);
+    }
+    return new ApiError(message, response.status);
+  });
+  interceptorInstalled = true;
 }
 
 export async function api<T>(path: string, options: RequestInit = {}): Promise<T> {
