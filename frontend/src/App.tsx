@@ -6,6 +6,7 @@ import { Badge, Button, Card, ErrorNotice, LoadingState } from './components/con
 import { ReminderHost } from './components/ReminderHost';
 
 const HomePage = lazy(() => import('./pages/HomePage').then(module => ({ default: module.HomePage })));
+const AssignmentPage = lazy(() => import('./pages/AssignmentPage').then(module => ({ default: module.AssignmentPage })));
 const MyDeskPage = lazy(() => import('./pages/MyDeskPage').then(module => ({ default: module.MyDeskPage })));
 const HistoryPage = lazy(() => import('./pages/HistoryPage').then(module => ({ default: module.HistoryPage })));
 const SessionSummaryPage = lazy(() => import('./pages/SessionSummaryPage').then(module => ({ default: module.SessionSummaryPage })));
@@ -22,6 +23,7 @@ const navigation: Array<{ path: string; label: string; icon: LucideIcon }> = [
 ];
 
 function pageTitle(pathname: string): string {
+  if (pathname.startsWith('/assignments/')) return 'Assignment';
   if (pathname.startsWith('/history/')) return 'Session';
   if (pathname.startsWith('/settings/admin')) return 'Admin';
   return navigation.find(item => pathname === item.path || pathname.startsWith(`${item.path}/`))?.label ?? 'Home';
@@ -68,6 +70,7 @@ export function App() {
         <Suspense fallback={<LoadingState />}>
           <Routes>
             <Route path="/home" element={<HomePage />} />
+            <Route path="/assignments/:id" element={<AssignmentPage />} />
             <Route path="/desk" element={<MyDeskPage />} />
             <Route path="/history" element={<HistoryPage />} />
             <Route path="/history/:id" element={<SessionSummaryPage />} />
