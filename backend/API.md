@@ -453,6 +453,16 @@ wall clock, GPIO or network; the buzzer sink and hardware runtime sit outside it
 `create_app(db_path=":memory:", mode="hardware", background=False)` and FastAPI's
 TestClient; the runtime is at `app.state.runtime` after entering its lifespan.
 
+## ParentSense demo assignments
+
+`tests/fixtures/assignments_demo.json` is a JSON list of `Assignment` objects (the shared contract
+model) for the demo desk `desk001`; `backend.parentsense.store.load_fixture(store, path)` validates
+every item, then upserts them, and returns the count. An invalid item raises `ValueError` naming
+`item <index>`, and nothing is stored. The fixture uses fixed absolute times on 2026-12-01
+(`+07:00`): a 30-minute study block "Read chapter 3" (16:00-17:00) and the homework "Math worksheet
+4.2" (17:30-19:30, 45 minutes, hand-in by `photo` or `mark_done`). Re-loading is idempotent and
+keeps each stored lifecycle state.
+
 Official API references used for implementation:
 [FastAPI lifespan](https://fastapi.tiangolo.com/advanced/events/),
 [Eclipse Paho Python](https://eclipse.dev/paho/clients/python/docs/),
