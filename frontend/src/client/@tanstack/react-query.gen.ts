@@ -3,8 +3,8 @@
 import { type DefaultError, queryOptions, type UseMutationOptions } from '@tanstack/react-query';
 
 import { client } from '../client.gen';
-import { adminUnlock, checkNow, control, demo, evaluation, events, export_, finishAssignment, getCurrentCheck, getFamilyRules, getGuardianView, getLedger, getPairing, health, history_, listAssignments, markSeen, metrics, modeChange, type Options, patchSettings, pauseAssignment, resumeAssignment, sessionDetail, sessions, setPin, settings, startAssignment, state, summary, visionCalibrate, visionInput, visionPreview, visionSource, visionStart, visionStatus, visionStop, visionView } from '../sdk.gen';
-import type { AdminUnlockData, AdminUnlockError, AdminUnlockResponse, CheckNowData, CheckNowError, CheckNowResponse, ControlData, ControlError, ControlResponse, DemoData, DemoError, DemoResponse, EvaluationData, EvaluationResponse, EventsData, EventsError, EventsResponse, ExportData, ExportError, FinishAssignmentData, FinishAssignmentError, FinishAssignmentResponse, GetCurrentCheckData, GetCurrentCheckError, GetCurrentCheckResponse, GetFamilyRulesData, GetFamilyRulesError, GetFamilyRulesResponse, GetGuardianViewData, GetGuardianViewError, GetGuardianViewResponse, GetLedgerData, GetLedgerError, GetLedgerResponse, GetPairingData, GetPairingError, GetPairingResponse, HealthData, HealthResponse, HistoryData, HistoryError, HistoryResponse, ListAssignmentsData, ListAssignmentsError, ListAssignmentsResponse, MarkSeenData, MarkSeenError, MarkSeenResponse, MetricsData, MetricsResponse, ModeChangeData, ModeChangeError, ModeChangeResponse, PatchSettingsData, PatchSettingsError, PatchSettingsResponse, PauseAssignmentData, PauseAssignmentError, PauseAssignmentResponse, ResumeAssignmentData, ResumeAssignmentError, ResumeAssignmentResponse, SessionDetailData, SessionDetailError, SessionDetailResponse, SessionsData, SessionsError, SessionsResponse, SetPinData, SetPinError, SetPinResponse, SettingsData, SettingsResponse, StartAssignmentData, StartAssignmentError, StartAssignmentResponse, StateData, StateResponse, SummaryData, SummaryError, SummaryResponse2, VisionCalibrateData, VisionCalibrateError, VisionCalibrateResponse, VisionInputData, VisionInputError, VisionInputResponse, VisionPreviewData, VisionPreviewError, VisionPreviewResponse, VisionSourceData, VisionSourceError, VisionSourceResponse, VisionStartData, VisionStartError, VisionStartResponse, VisionStatusData, VisionStatusResponse, VisionStopData, VisionStopError, VisionStopResponse, VisionViewData, VisionViewError, VisionViewResponse } from '../types.gen';
+import { adminUnlock, beginHandin, cancelHandin, captureHandinPage, checkNow, control, deleteHandinPage, demo, disputeEvidence, evaluation, events, export_, finishAssignment, getCurrentCheck, getEvidenceImage, getFamilyRules, getGuardianView, getHandin, getHandinPage, getHandinPreview, getLedger, getPairing, health, history_, listAssignments, listEvidence, markSeen, metrics, modeChange, type Options, patchSettings, pauseAssignment, resumeAssignment, sessionDetail, sessions, setPin, settings, startAssignment, state, submitHandin, summary, visionCalibrate, visionInput, visionPreview, visionSource, visionStart, visionStatus, visionStop, visionView } from '../sdk.gen';
+import type { AdminUnlockData, AdminUnlockError, AdminUnlockResponse, BeginHandinData, BeginHandinError, BeginHandinResponse, CancelHandinData, CancelHandinError, CancelHandinResponse, CaptureHandinPageData, CaptureHandinPageError, CaptureHandinPageResponse, CheckNowData, CheckNowError, CheckNowResponse, ControlData, ControlError, ControlResponse, DeleteHandinPageData, DeleteHandinPageError, DeleteHandinPageResponse, DemoData, DemoError, DemoResponse, DisputeEvidenceData, DisputeEvidenceError, DisputeEvidenceResponse, EvaluationData, EvaluationResponse, EventsData, EventsError, EventsResponse, ExportData, ExportError, FinishAssignmentData, FinishAssignmentError, FinishAssignmentResponse, GetCurrentCheckData, GetCurrentCheckError, GetCurrentCheckResponse, GetEvidenceImageData, GetEvidenceImageError, GetEvidenceImageResponse, GetFamilyRulesData, GetFamilyRulesError, GetFamilyRulesResponse, GetGuardianViewData, GetGuardianViewError, GetGuardianViewResponse, GetHandinData, GetHandinError, GetHandinPageData, GetHandinPageError, GetHandinPageResponse, GetHandinPreviewData, GetHandinPreviewError, GetHandinPreviewResponse, GetHandinResponse, GetLedgerData, GetLedgerError, GetLedgerResponse, GetPairingData, GetPairingError, GetPairingResponse, HealthData, HealthResponse, HistoryData, HistoryError, HistoryResponse, ListAssignmentsData, ListAssignmentsError, ListAssignmentsResponse, ListEvidenceData, ListEvidenceError, ListEvidenceResponse, MarkSeenData, MarkSeenError, MarkSeenResponse, MetricsData, MetricsResponse, ModeChangeData, ModeChangeError, ModeChangeResponse, PatchSettingsData, PatchSettingsError, PatchSettingsResponse, PauseAssignmentData, PauseAssignmentError, PauseAssignmentResponse, ResumeAssignmentData, ResumeAssignmentError, ResumeAssignmentResponse, SessionDetailData, SessionDetailError, SessionDetailResponse, SessionsData, SessionsError, SessionsResponse, SetPinData, SetPinError, SetPinResponse, SettingsData, SettingsResponse, StartAssignmentData, StartAssignmentError, StartAssignmentResponse, StateData, StateResponse, SubmitHandinData, SubmitHandinError, SubmitHandinResponse, SummaryData, SummaryError, SummaryResponse2, VisionCalibrateData, VisionCalibrateError, VisionCalibrateResponse, VisionInputData, VisionInputError, VisionInputResponse, VisionPreviewData, VisionPreviewError, VisionPreviewResponse, VisionSourceData, VisionSourceError, VisionSourceResponse, VisionStartData, VisionStartError, VisionStartResponse, VisionStatusData, VisionStatusResponse, VisionStopData, VisionStopError, VisionStopResponse, VisionViewData, VisionViewError, VisionViewResponse } from '../types.gen';
 
 /**
  * Set Pin
@@ -98,6 +98,40 @@ export const finishAssignmentMutation = (options?: Partial<Options<FinishAssignm
     const mutationOptions: UseMutationOptions<FinishAssignmentResponse, FinishAssignmentError, Options<FinishAssignmentData>> = {
         mutationFn: async (fnOptions) => {
             const { data } = await finishAssignment({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+/**
+ * Cancel Handin
+ */
+export const cancelHandinMutation = (options?: Partial<Options<CancelHandinData>>): UseMutationOptions<CancelHandinResponse, CancelHandinError, Options<CancelHandinData>> => {
+    const mutationOptions: UseMutationOptions<CancelHandinResponse, CancelHandinError, Options<CancelHandinData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await cancelHandin({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+/**
+ * Begin Handin
+ */
+export const beginHandinMutation = (options?: Partial<Options<BeginHandinData>>): UseMutationOptions<BeginHandinResponse, BeginHandinError, Options<BeginHandinData>> => {
+    const mutationOptions: UseMutationOptions<BeginHandinResponse, BeginHandinError, Options<BeginHandinData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await beginHandin({
                 ...options,
                 ...fnOptions,
                 throwOnError: true
@@ -318,6 +352,59 @@ export const eventsOptions = (options?: Options<EventsData>) => queryOptions<Eve
     queryKey: eventsQueryKey(options)
 });
 
+export const listEvidenceQueryKey = (options?: Options<ListEvidenceData>) => createQueryKey('listEvidence', options);
+
+/**
+ * List Evidence
+ */
+export const listEvidenceOptions = (options?: Options<ListEvidenceData>) => queryOptions<ListEvidenceResponse, ListEvidenceError, ListEvidenceResponse, ReturnType<typeof listEvidenceQueryKey>>({
+    queryFn: async ({ queryKey, signal }) => {
+        const { data } = await listEvidence({
+            ...options,
+            ...queryKey[0],
+            signal,
+            throwOnError: true
+        });
+        return data;
+    },
+    queryKey: listEvidenceQueryKey(options)
+});
+
+/**
+ * Dispute Evidence
+ */
+export const disputeEvidenceMutation = (options?: Partial<Options<DisputeEvidenceData>>): UseMutationOptions<DisputeEvidenceResponse, DisputeEvidenceError, Options<DisputeEvidenceData>> => {
+    const mutationOptions: UseMutationOptions<DisputeEvidenceResponse, DisputeEvidenceError, Options<DisputeEvidenceData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await disputeEvidence({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+export const getEvidenceImageQueryKey = (options: Options<GetEvidenceImageData>) => createQueryKey('getEvidenceImage', options);
+
+/**
+ * Get Evidence Image
+ */
+export const getEvidenceImageOptions = (options: Options<GetEvidenceImageData>) => queryOptions<GetEvidenceImageResponse, GetEvidenceImageError, GetEvidenceImageResponse, ReturnType<typeof getEvidenceImageQueryKey>>({
+    queryFn: async ({ queryKey, signal }) => {
+        const { data } = await getEvidenceImage({
+            ...options,
+            ...queryKey[0],
+            signal,
+            throwOnError: true
+        });
+        return data;
+    },
+    queryKey: getEvidenceImageQueryKey(options)
+});
+
 export const exportQueryKey = (options?: Options<ExportData>) => createQueryKey('export', options);
 
 /**
@@ -371,6 +458,111 @@ export const getGuardianViewOptions = (options?: Options<GetGuardianViewData>) =
     },
     queryKey: getGuardianViewQueryKey(options)
 });
+
+export const getHandinPreviewQueryKey = (options?: Options<GetHandinPreviewData>) => createQueryKey('getHandinPreview', options);
+
+/**
+ * Get Handin Preview
+ */
+export const getHandinPreviewOptions = (options?: Options<GetHandinPreviewData>) => queryOptions<GetHandinPreviewResponse, GetHandinPreviewError, GetHandinPreviewResponse, ReturnType<typeof getHandinPreviewQueryKey>>({
+    queryFn: async ({ queryKey, signal }) => {
+        const { data } = await getHandinPreview({
+            ...options,
+            ...queryKey[0],
+            signal,
+            throwOnError: true
+        });
+        return data;
+    },
+    queryKey: getHandinPreviewQueryKey(options)
+});
+
+export const getHandinQueryKey = (options: Options<GetHandinData>) => createQueryKey('getHandin', options);
+
+/**
+ * Get Handin
+ */
+export const getHandinOptions = (options: Options<GetHandinData>) => queryOptions<GetHandinResponse, GetHandinError, GetHandinResponse, ReturnType<typeof getHandinQueryKey>>({
+    queryFn: async ({ queryKey, signal }) => {
+        const { data } = await getHandin({
+            ...options,
+            ...queryKey[0],
+            signal,
+            throwOnError: true
+        });
+        return data;
+    },
+    queryKey: getHandinQueryKey(options)
+});
+
+/**
+ * Capture Handin Page
+ */
+export const captureHandinPageMutation = (options?: Partial<Options<CaptureHandinPageData>>): UseMutationOptions<CaptureHandinPageResponse, CaptureHandinPageError, Options<CaptureHandinPageData>> => {
+    const mutationOptions: UseMutationOptions<CaptureHandinPageResponse, CaptureHandinPageError, Options<CaptureHandinPageData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await captureHandinPage({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+/**
+ * Delete Handin Page
+ */
+export const deleteHandinPageMutation = (options?: Partial<Options<DeleteHandinPageData>>): UseMutationOptions<DeleteHandinPageResponse, DeleteHandinPageError, Options<DeleteHandinPageData>> => {
+    const mutationOptions: UseMutationOptions<DeleteHandinPageResponse, DeleteHandinPageError, Options<DeleteHandinPageData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await deleteHandinPage({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+export const getHandinPageQueryKey = (options: Options<GetHandinPageData>) => createQueryKey('getHandinPage', options);
+
+/**
+ * Get Handin Page
+ */
+export const getHandinPageOptions = (options: Options<GetHandinPageData>) => queryOptions<GetHandinPageResponse, GetHandinPageError, GetHandinPageResponse, ReturnType<typeof getHandinPageQueryKey>>({
+    queryFn: async ({ queryKey, signal }) => {
+        const { data } = await getHandinPage({
+            ...options,
+            ...queryKey[0],
+            signal,
+            throwOnError: true
+        });
+        return data;
+    },
+    queryKey: getHandinPageQueryKey(options)
+});
+
+/**
+ * Submit Handin
+ */
+export const submitHandinMutation = (options?: Partial<Options<SubmitHandinData>>): UseMutationOptions<SubmitHandinResponse, SubmitHandinError, Options<SubmitHandinData>> => {
+    const mutationOptions: UseMutationOptions<SubmitHandinResponse, SubmitHandinError, Options<SubmitHandinData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await submitHandin({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
 
 export const healthQueryKey = (options?: Options<HealthData>) => createQueryKey('health', options);
 

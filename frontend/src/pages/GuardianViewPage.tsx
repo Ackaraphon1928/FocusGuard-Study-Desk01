@@ -2,9 +2,10 @@ import { Link } from 'react-router-dom';
 import { ArrowLeft, ShieldCheck, Unlock } from 'lucide-react';
 import type { AssignmentView, FamilyRules } from '../client';
 import { LedgerBar, LockBanner, StateChip } from '../components/assignments';
+import { EvidencePhotoList } from '../components/assignments/EvidenceNotice';
 import { Badge, buttonClasses, Card, EmptyState, ErrorNotice, LoadingState } from '../components/console';
 import { isLockingState } from '../lib/assignments';
-import { useFamilyRules, useGuardianView } from '../lib/queries';
+import { useEvidencePhotos, useFamilyRules, useGuardianView } from '../lib/queries';
 
 interface RuleItem {
   text: string;
@@ -158,18 +159,20 @@ function FamilyRulesCard({ rules, solo }: { rules: FamilyRules; solo: boolean })
   );
 }
 
-function EvidencePhotosCard({ rules }: { rules: FamilyRules }) {
+function EvidencePhotosCard({ rules, assignmentId }: { rules: FamilyRules; assignmentId: string | undefined }) {
   const evidenceOn = Boolean(rules.evidence_photos?.off_task || rules.evidence_photos?.posture);
+  const evidence = useEvidencePhotos(Boolean(assignmentId));
+  const photos = evidence.data?.filter(photo => photo.assignment_id === assignmentId) ?? [];
 
   return (
     <Card className="p-6">
       <section aria-labelledby="evidence-photos" className="grid gap-2">
         <h2 id="evidence-photos" className="text-base font-semibold">Evidence photos</h2>
-        <p className="m-0 text-sm leading-6 text-muted-strong">
+        {photos.length > 0 ? <EvidencePhotoList photos={photos} /> : <p className="m-0 text-sm leading-6 text-muted-strong">
           {evidenceOn
-            ? 'Photos saved during assignments will appear here once evidence capture is added. You will be able to review and dispute any photo.'
+            ? 'No photos have been saved for this assignment.'
             : 'Evidence photos are turned off. No photos are saved during assignments.'}
-        </p>
+        </p>}
       </section>
     </Card>
   );
@@ -260,7 +263,7 @@ export function GuardianViewPage() {
           {active && <CurrentAssignmentCard active={active} sharingPaused={sharingPaused} />}
           <SharedNowCard shares={shares} />
           <FamilyRulesCard rules={rules} solo={solo} />
-          <EvidencePhotosCard rules={rules} />
+          <EvidencePhotosCard rules={rules} assignmentId={active?.assignment_id} />
           <OutsideAssignmentsCard />
         </>
       )}

@@ -1,6 +1,6 @@
 ﻿# FocusGuard local API and decision rules
 
-The backend uses Python 3.11+ (Python 3.13 on the Pi), FastAPI, SQLite and Paho MQTT, with optional AWS Bedrock. It is type-checked with pyright in strict mode (`uv run --project backend --locked pyright -p backend` must report 0 errors). Start it from `backend/`:
+The backend uses Python 3.11+ (Python 3.13 on the Pi), FastAPI, SQLite and Paho MQTT, with optional Google Cloud Gemini. It is type-checked with pyright in strict mode (`uv run --project backend --locked pyright -p backend` must report 0 errors). Start it from `backend/`:
 
 ```sh
 uv run --locked uvicorn backend.main:app --host 127.0.0.1 --port 8000
@@ -44,7 +44,7 @@ a trusted LAN with an authenticated reverse proxy. Broker credentials stay serve
 | POST | `/api/vision/preview` | `{ "enabled": true }`; explicit opt-in for local debug images, default false |
 | GET | `/api/vision/preview.mjpeg` | Optional in-memory MJPEG stream; 409 while preview disabled; same-origin only |
 | POST | `/api/mode` | `{ "mode": "demo" \| "hardware" }`; ends current session and clears source readings |
-| POST | `/api/sessions/{id}/summary` | `{session_id,summary,summary_source,source,cloud_sent,aggregates,structured_summary,note}`; local fallback unless consent and Bedrock configured |
+| POST | `/api/sessions/{id}/summary` | `{session_id,summary,summary_source,source,cloud_sent,aggregates,structured_summary,note}`; local fallback unless the user consents and Gemini is configured |
 | GET | `/api/health` | Adapter health strings and pending Influx point count |
 | GET | `/api/metrics` | Actual observed FPS, accepted/rejected-reading counts, ingestion latency mean/p95 (only for sources that send an ISO timestamp; in-process sources send none, so it is null), warning counts; unknown posture accuracy remains null |
 | GET | `/api/evaluation` | Alias of `/api/metrics`; ground truth metrics come from evaluation tools |
@@ -351,7 +351,7 @@ bounded warning buzzer. These are configurable engineering rules, not universal 
 | INFLUX_URL | Empty disables adapter; local stack uses `http://localhost:8086` |
 | INFLUX_TOKEN | Server-side write token; required for adapter |
 | INFLUX_ORG / INFLUX_BUCKET | `focusguard` / `focusguard` |
-| BEDROCK_MODEL_ID | Empty disables cloud generation; exact model or inference profile accessible in your account |
+| GEMINI_SUMMARY_PROJECT | Google Cloud project ID for Gemini summaries. An empty value keeps summaries local. |
 | AWS_REGION | `us-east-1`; use model's enabled region |
 | AWS_PROFILE or standard AWS credential variables | Boto3 standard credential chain, server-side only |
 
@@ -426,10 +426,9 @@ the dashboard endpoint remains available to regenerate one explicitly.
 only**: session minutes, average score, good-posture percentage, slouch count,
 breaks, noisy minutes and average temperature.
 No user/session identifier, source samples, event timeline or media enters the
-Bedrock prompt. Bedrock uses the server-side Boto3 Converse API; timeout/error or
-missing configuration returns a labeled local summary while monitoring continues.
-AWS credentials and paid model access must be configured by the operator; the
-prototype does not invent an external AI response.
+Gemini prompt. The server calls Google Cloud's GenerateContent API using Application
+Default Credentials. A timeout, error, or missing configuration returns a labeled
+local summary while monitoring continues.
 
 `backend/uv.lock` stores the backend dependency resolution, including the optional vision extra. `uv sync --locked --no-dev` installs runtime dependencies. Use [the Raspberry Pi guide](../docs/HARDWARE.md) for the camera and GPIO environment. Terminal vision INFO logs show lifecycle, actual delegate, calibration, transitions and approximately two-second performance reports. DEBUG adds derived geometry without media.
 
@@ -516,4 +515,4 @@ Official API references used for implementation:
 [FastAPI lifespan](https://fastapi.tiangolo.com/advanced/events/),
 [Eclipse Paho Python](https://eclipse.dev/paho/clients/python/docs/),
 [InfluxDB v2 HTTP writes](https://docs.influxdata.com/influxdb/v2/write-data/developer-tools/api/),
-[AWS Boto3 Converse](https://docs.aws.amazon.com/boto3/latest/reference/services/bedrock-runtime/client/converse.html).
+[Gemini authentication](https://docs.cloud.google.com/gemini-enterprise-agent-platform/machine-learning/authentication).

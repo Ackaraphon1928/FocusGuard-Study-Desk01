@@ -1,7 +1,8 @@
 from fastapi import APIRouter
 
 from parentsense_cloud.common.auth import AssignmentAccess, Database
-from parentsense_cloud.portal.views import Report
+from parentsense_cloud.portal.routes_evidence import photos
+from parentsense_cloud.portal.views import Report, TimelineItem
 from parentsense_contracts.ledger import WindowSummary
 
 router = APIRouter()
@@ -11,7 +12,12 @@ router = APIRouter()
 def get_report(assignmentId: str, assignment: AssignmentAccess, tables: Database) -> Report:
     windows = sorted(tables.windows.query(assignmentId), key=lambda window: window.attempt)
     attempt = max(assignment.attempt, windows[-1].attempt) if windows else assignment.attempt
-    timeline = sorted(tables.timeline.query(f"{assignmentId}#{attempt}"), key=lambda event: event.ts)
+    evidence = photos(assignment, tables, attempt=attempt)
+    timeline = tables.timeline.query(f"{assignmentId}#{attempt}")
+    timeline.extend(TimelineItem(
+        ts=photo.at, kind="evidence", evidence_id=photo.evidence_id, text="Evidence photo saved",
+    ) for photo in evidence)
+    timeline.sort(key=lambda item: item.ts)
     handin_id = assignment.handin_id if assignment.attempt == attempt else None
     if handin_id is None and windows and windows[-1].attempt == attempt:
         handin_id = windows[-1].handin_id
@@ -25,5 +31,5 @@ def get_report(assignmentId: str, assignment: AssignmentAccess, tables: Database
         timeline=timeline,
         handin=handin.verdict if handin and handin.assignment_id == assignmentId else None,
         narrative=tables.reports.get(assignmentId, str(attempt)),
-        evidence=[],
+        evidence=evidence,
     )

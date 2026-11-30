@@ -53,11 +53,15 @@ class ActivityService:
         self, *, scheduler: CheckScheduler, router: ActivityRouter, vision: VisionClient | None,
         desk: Callable[[], DeskFrame | None], manager: AssignmentManager,
         rules: Callable[[], FamilyRules | None], now: Callable[[], datetime],
+        hint_desk: Callable[[], DeskFrame | None] | None = None,
     ) -> None:
+        """``desk`` is read by a check's worker (it may latch the frame for evidence); ``hint_desk`` is the
+        side-effect-free read the once-a-second tick uses to look for a phone hint (default: ``desk``)."""
         self._scheduler = scheduler
         self._router = router
         self._vision = vision
         self._desk = desk
+        self._hint_desk = hint_desk if hint_desk is not None else desk
         self._manager = manager
         self._rules = rules
         self._now = now
@@ -103,7 +107,7 @@ class ActivityService:
         """Whether the camera sees a phone in hand and the cloud could still be asked about it."""
         if self._budget_out == now.date():
             return False
-        desk = self._desk()
+        desk = self._hint_desk()
         return desk is not None and desk.phone_in_hand_agreement is not None
 
     def request_now(self, now: datetime, state: RuntimeState, *, cmd_id: str | None = None) -> CheckStatus:

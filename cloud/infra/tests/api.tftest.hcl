@@ -39,8 +39,18 @@ run "creates_seven_arm64_lambdas_apis_cognito_and_iot_rules" {
   }
 
   assert {
-    condition     = aws_apigatewayv2_route.portal_v1.authorization_type == "JWT" && aws_apigatewayv2_authorizer.portal_jwt.authorizer_type == "JWT"
-    error_message = "Expected Portal API route to use a Cognito JWT authorizer."
+    condition = alltrue([
+      for route in values(aws_apigatewayv2_route.portal_v1) : route.authorization_type == "JWT"
+    ]) && aws_apigatewayv2_authorizer.portal_jwt.authorizer_type == "JWT"
+    error_message = "Expected every Portal API route to use a Cognito JWT authorizer."
+  }
+
+  assert {
+    condition = (
+      sort([for route in values(aws_apigatewayv2_route.portal_v1) : route.route_key]) ==
+      sort(["DELETE /v1/{proxy+}", "GET /v1/{proxy+}", "PATCH /v1/{proxy+}", "POST /v1/{proxy+}"])
+    )
+    error_message = "Portal API routes must list methods explicitly: no ANY or OPTIONS route, so CORS preflights skip the JWT authorizer."
   }
 
   assert {

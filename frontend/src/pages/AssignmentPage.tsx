@@ -141,6 +141,13 @@ function BackToHomeLink() {
   );
 }
 
+function HandinLink({ assignmentId, secondary = false, className }: {
+  assignmentId: string; secondary?: boolean; className?: string;
+}) {
+  return <Link to={`/assignments/${assignmentId}/handin?new=1`}
+    className={buttonClasses({ variant: secondary ? 'secondary' : 'primary', touch: true, className })}>Hand in</Link>;
+}
+
 function FinishEarlyModal({
   open,
   elapsed,
@@ -302,10 +309,15 @@ function DetailActionBar({
     return (
       <Card className="flex flex-wrap items-center justify-between gap-4 p-5">
         <p className="m-0 text-sm text-muted-strong">{hint}</p>
-        <Button touch disabled={startPending} onClick={onStart}>
-          <Play aria-hidden />
-          Start
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          {assignment.kind === 'homework' && (assignment.redo_count ?? 0) > 0 &&
+            <Link to={`/assignments/${assignment.assignment_id}/handin`}
+              className={buttonClasses({ variant: 'secondary', touch: true })}>View last hand-in</Link>}
+          <Button touch disabled={startPending} onClick={onStart}>
+            <Play aria-hidden />
+            Start
+          </Button>
+        </div>
       </Card>
     );
   }
@@ -313,10 +325,8 @@ function DetailActionBar({
   if (state === 'OVERDUE' && assignment.allow_late && assignment.kind === 'homework') {
     return (
       <Card className="flex flex-wrap items-center justify-between gap-4 p-5">
-        <p className="m-0 text-sm text-muted-strong">Hand-in arrives in a later update</p>
-        <Button touch disabled>
-          Hand in
-        </Button>
+        <p className="m-0 text-sm text-muted-strong">You can hand in up to 24 hours after the due time.</p>
+        <HandinLink assignmentId={assignment.assignment_id} />
       </Card>
     );
   }
@@ -497,14 +507,9 @@ function RunningAssignmentView({
                 I’m done
               </Button>
             ) : (
-              <Button variant="primary" touch className="w-full" disabled>
-                Hand in
-              </Button>
+              <HandinLink assignmentId={assignment.assignment_id} className="w-full" />
             )}
           </div>
-          {assignment.kind === 'homework' && (
-            <p className="m-0 text-center text-xs text-muted-strong">Hand-in arrives in a later update</p>
-          )}
         </Card>
 
         {assignment.kind === 'study_block' && (
@@ -588,12 +593,7 @@ function RunningAssignmentView({
             Finish
           </Button>
         ) : (
-          <div className="flex flex-wrap items-center gap-3">
-            <span className="text-xs text-muted-strong">Hand-in arrives in a later update</span>
-            <Button variant="primary" touch disabled>
-              Hand in
-            </Button>
-          </div>
+          <HandinLink assignmentId={assignment.assignment_id} />
         )}
       </Card>
 
@@ -683,12 +683,7 @@ function PausedAssignmentView({
 
       <Card className="flex flex-wrap items-center justify-between gap-4 p-5">
         {assignment.kind === 'homework' ? (
-          <div className="flex flex-wrap items-center gap-3">
-            <Button variant="secondary" touch disabled>
-              Hand in
-            </Button>
-            <span className="text-xs text-muted-strong">Hand-in arrives in a later update</span>
-          </div>
+          <HandinLink assignmentId={assignment.assignment_id} secondary />
         ) : (
           <Button variant="secondary" touch disabled={finishPending} onClick={handleFinishClick}>
             Finish
@@ -774,7 +769,8 @@ function HandinPendingView({
           <p className="m-0 text-sm text-muted-strong">{formatSubtitle(assignment)}</p>
         </div>
         {totals && <LedgerBar totals={totals} size="lg" />}
-        <p className="m-0 text-sm text-muted-strong">Hand-in arrives in a later update</p>
+        <Link to={`/assignments/${assignment.assignment_id}/handin`}
+          className={buttonClasses({ touch: true })}>View hand-in</Link>
       </Card>
 
       <Card className="flex flex-wrap items-center justify-end gap-4 p-5">
@@ -812,6 +808,9 @@ function ClosedAssignmentView({
           <p className="m-0 text-sm text-muted-strong">{statusLine}</p>
         </div>
         {totals && <LedgerBar totals={totals} size="lg" />}
+        {state !== 'CANCELLED' && assignment.kind === 'homework' &&
+          <Link to={`/assignments/${assignment.assignment_id}/handin`}
+            className={buttonClasses({ variant: 'secondary', touch: true })}>View hand-in</Link>}
       </Card>
 
       {totals && <LedgerSummaryTable totals={totals} />}

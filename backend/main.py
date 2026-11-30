@@ -136,6 +136,8 @@ class Runtime:
             db_path=db_path, engine=self.engine, store=self.store, clock=clock_from_env(),
             dev=parentsense_dev(), state=self.state, switch_mode=self.switch_mode,
             preview_off=self.disable_preview, desk=self.vision.latest_desk,
+            hold_pan=self.vision.hold_pan, release_pan=self.vision.release_pan,
+            handin_frame=self.vision.held_pan_frame,
         ) if parentsense else None
 
     def _elementary_desk(self) -> bool:
@@ -204,7 +206,7 @@ class Runtime:
                 session_id = event.get("session_id")
                 session = self.store.get_session(session_id) if session_id else None
                 if session_id and session and not session.get("summary") and session_id not in self.summary_tasks:
-                    allow_cloud = bool(self.engine.settings.cloud_ai_consent and self.summary.model)
+                    allow_cloud = bool(self.engine.settings.cloud_ai_consent and self.summary.project)
                     task = asyncio.create_task(self._automatic_summary(session_id, allow_cloud))
                     self.summary_tasks[session_id] = task
                     task.add_done_callback(lambda finished, key=session_id: self.summary_tasks.pop(key, None))

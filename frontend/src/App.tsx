@@ -3,6 +3,7 @@ import { Link, NavLink, Navigate, Route, Routes, useLocation } from 'react-route
 import { Cpu, History, House, Settings, Sofa, type LucideIcon } from 'lucide-react';
 import { useAssignments, useDesk, usePairing } from './lib/queries';
 import { LockBanner } from './components/assignments';
+import { EvidenceNotice } from './components/assignments/EvidenceNotice';
 import { Badge, Button, Card, ErrorNotice, LoadingState } from './components/console';
 import { EnforcementAlert } from './components/EnforcementAlert';
 import { ReminderHost } from './components/ReminderHost';
@@ -10,6 +11,8 @@ import { ReminderHost } from './components/ReminderHost';
 const HomePage = lazy(() => import('./pages/HomePage').then(module => ({ default: module.HomePage })));
 const SetupPage = lazy(() => import('./pages/SetupPage').then(module => ({ default: module.SetupPage })));
 const AssignmentPage = lazy(() => import('./pages/AssignmentPage').then(module => ({ default: module.AssignmentPage })));
+const HandinPage = lazy(() => import('./pages/HandinPage').then(module => ({ default: module.HandinPage })));
+const HandinCapturePage = lazy(() => import('./pages/HandinCapturePage').then(module => ({ default: module.HandinCapturePage })));
 const GuardianViewPage = lazy(() => import('./pages/GuardianViewPage').then(module => ({ default: module.GuardianViewPage })));
 const MyDeskPage = lazy(() => import('./pages/MyDeskPage').then(module => ({ default: module.MyDeskPage })));
 const HistoryPage = lazy(() => import('./pages/HistoryPage').then(module => ({ default: module.HistoryPage })));
@@ -56,6 +59,7 @@ export function App() {
   const status = unreachable ? 'Reconnecting…' : state ? 'Desk online' : 'Connecting…';
   const shellLocking = assignments.locking
     && location.pathname !== `/assignments/${assignments.locking.assignment_id}`
+    && !location.pathname.startsWith(`/assignments/${assignments.locking.assignment_id}/handin`)
     && location.pathname !== '/guardian-view'
     ? assignments.locking
     : null;
@@ -107,6 +111,8 @@ export function App() {
               <Route path="/setup" element={<SetupPage />} />
               <Route path="/home" element={<HomePage />} />
               <Route path="/assignments/:id" element={<AssignmentPage />} />
+              <Route path="/assignments/:id/handin" element={<HandinPage />} />
+              <Route path="/assignments/:id/handin/capture" element={<HandinCapturePage />} />
               <Route path="/guardian-view" element={<GuardianViewPage />} />
               <Route path="/desk" element={<MyDeskPage />} />
               <Route path="/history" element={<HistoryPage />} />
@@ -126,5 +132,6 @@ export function App() {
     </main>
     <ReminderHost />
     <EnforcementAlert />
+    <EvidenceNotice enabled={assignments.active?.state === 'ACTIVE'} />
   </>;
 }

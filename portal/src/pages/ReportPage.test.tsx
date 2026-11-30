@@ -44,12 +44,12 @@ describe('ReportPage (P-08)', () => {
     expect(within(table).getByRole('row', { name: /Posture/ })).toHaveTextContent('No reading');
   });
 
-  it('shows the timeline and the placeholders for the hand-in and the narrative', async () => {
+  it('shows the timeline, hand-in empty state and narrative placeholder', async () => {
     mockApi(base(report({ timeline: [timelineItem(), timelineItem({ ts: '2026-12-01T11:09:00Z', text: 'Reading, cloud AI' })] })));
     renderReport();
     expect(await screen.findByText('Phone in use, checked on desk')).toBeInTheDocument();
     expect(screen.getByText('Reading, cloud AI')).toBeInTheDocument();
-    expect(screen.getByRole('region', { name: 'Hand-in' })).toHaveTextContent('Arrives in a later update');
+    expect(screen.getByRole('region', { name: 'Hand-in' })).toHaveTextContent('No hand-in was recorded.');
     expect(screen.getByRole('region', { name: 'Summary' })).toHaveTextContent('Arrives in a later update');
   });
 

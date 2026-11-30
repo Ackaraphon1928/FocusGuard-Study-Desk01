@@ -50,7 +50,7 @@ Use a continuous capture after warm-up at a documented resolution/model/delegate
 | Background person / two comparable people / required body points occluded | A clearly dominant desk subject may remain usable when competitors are much smaller. Comparable bodies or large unreliable in-frame competitors stay UNKNOWN/ambiguous. Cropped hips alone allow front upper-body tracking | Selected/ambiguous metadata plus observer log; do not infer identity or measured separation |
 | MQTT lost | Reconnect; events retained in SQLite are redelivered; sensors and buzzer are in-process and unaffected | Broker logs, recovered events |
 | Person moves around the desk | Pan servo follows and stops when centred; posture is `UNKNOWN` while the camera moves | Tracker state, `cameraMoving`, observer log |
-| Bedrock unavailable/consent off | Local summary; monitoring continues | Summary source/fallback note |
+| Gemini unavailable/consent off | Local summary; monitoring continues | Summary source/fallback note |
 | DHT11 or microphone unplugged | Reading unavailable (never 0); other inputs continue | `state.hardware.parts` status and error |
 
 For every trial record actual versus expected, delay, pass/fail and likely cause. Keep failure demonstrations in the report. A successful simulation validates rules and interfaces; actual sensor accuracy, FPS and physical behavior require the hardware trials.

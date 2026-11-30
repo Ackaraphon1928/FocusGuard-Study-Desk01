@@ -102,7 +102,7 @@ terraform output
 
 ### Deploy WP06 to the existing dev stack
 
-Terraform uses the same archive for all seven functions. WP06 implements Portal, Device, Ingest, and Pairing, and WP09 implements Vision (the real `parentsense_cloud.vision` handler is already in `lambda.zip`). Include only the existing Hand-in and Report stubs so those functions still have handlers; they are the only placeholders left.
+Terraform uses the same archive for all seven functions. The source archive includes the WP06 Portal, Device, Ingest, and Pairing handlers, the WP09 Vision handler, and the WP10 Hand-in handler. Include the existing Report stub so that function still has a handler.
 
 To build the archive again, run this from the repository root with WP05 and WP06 merged.
 
@@ -114,7 +114,7 @@ unzip -qn cloud/infra/placeholder.zip -d cloud/build/placeholder
 (
   cd cloud/build/placeholder &&
   zip -qr ../../infra/out/wp06-lambda.zip \
-    parentsense_cloud/handin parentsense_cloud/report
+    parentsense_cloud/report
 )
 unzip -tq cloud/infra/out/wp06-lambda.zip
 ```
@@ -132,6 +132,12 @@ terraform plan
 ```
 
 Expect in-place Lambda code updates and, if still pending, CORS updates for the CloudFront origin. Investigate unexpected changes, replacements, or deletes before applying. Run `terraform apply` in the same shell after reviewing the plan. Keep the deployment archive selected in future applies so the Lambda code stays deployed.
+
+### Configure Gemini for hand-ins and activity checks
+
+Use a Google Cloud project with the Vertex AI API enabled. Configure AWS Workload Identity Federation with a dedicated Google service account per checker. Restrict each provider to its Lambda execution role (`ps-<stage>-lambda-handin_check` or `ps-<stage>-lambda-vision_check`). Grant the Google identity access to invoke Gemini and generate its AWS credential configuration with `gcloud iam workload-identity-pools create-cred-config … --aws`. [Google Cloud federation guide](https://docs.cloud.google.com/iam/docs/workload-identity-federation-with-other-clouds)
+
+Set `handin_gemini` and `vision_gemini` in your deployment variables. Each contains the Google Cloud `project_id` and the generated JSON as the string `aws_credentials_config`. The existing dev hand-in var file still works. Add the activity configuration only after verifying that the Google Cloud project's processing locations and retention settings meet the desk-image privacy rules. Leave request and response logging disabled. Calls with missing Gemini configuration yield an unclear result.
 
 ### Verify the Portal API and health ingest
 

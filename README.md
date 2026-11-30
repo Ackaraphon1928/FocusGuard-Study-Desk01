@@ -131,7 +131,7 @@ The latest edge-case rules compare the head/shoulder level and reliable upper-bo
 | Smart Chair | [Smart Chair](https://github.com/Okumans/chair) v1.2, `chair-mqtt` release wheel: ESP32-C3 + ESP32-S3, ESP-NOW, Pi bridge, `chair_mqtt` library (MQTT 5) | Digital seat-contact occupancy and raw MPU6050 movement scaled to °/s and gravity-mitigated dynamic `g` (`accel_x/y/z`, `accel_dyn_g`) + motion episodes; consumed only through `ChairClient` (`backend/chair.py`) |
 | Pi hardware (in the backend) | Picamera2, MediaPipe Tasks, Blinka/adafruit_dht, sounddevice, gpiozero + lgpio | Local pose inference, DHT11 temperature/humidity, I2S microphone level (dBFS), buzzer, camera pan servo |
 | Time-series stack | InfluxDB v2 + provisioned Grafana dashboard | Local time-series storage and course-required historical monitoring |
-| Optional AI | AWS Bedrock Converse via boto3 | Aggregate-only session interpretation, with local fallback |
+| Optional AI | Google Cloud Gemini | Aggregate-only session interpretation, with local fallback |
 | Evaluation | Standard-library Python CLI + unittest | Classification metrics, FPS, latency analysis |
 
 Node.js provides the standard frontend development and build runtime. FastAPI keeps the rules, sensor integration, and hardware-facing API in Python alongside the Raspberry Pi code, and replaces the document's optional Node-RED layer. The dedicated React dashboard supplements Grafana. SQLite makes the standalone demo practical; the Docker stack enables InfluxDB and Grafana for the integrated IoT prototype. The production API exposes only `frontend/dist/`; a missing build returns setup instructions with HTTP 503. Docker builds the frontend in a Node stage and copies only compiled assets into the Python runtime image.
@@ -156,7 +156,7 @@ Switch **Devices & network → Data source → Real hardware**, or set `FOCUSGUA
 - Python processes camera frames and body landmarks locally. Dashboard status contains derived labels and diagnostics. The optional local MJPEG debug preview sends images while explicitly enabled. Camera recordings and landmark arrays stay out of SQLite, Influx, CSV and cloud summaries. The microphone is reduced to a numeric dBFS level on the Pi; audio is never recorded. See [PC_CAMERA.md](docs/PC_CAMERA.md) for model provenance and SDK privacy scope.
 - Low-confidence or stale vision is excluded from posture warnings. Independent environment sensors continue when the camera fails.
 - Rules use sustained conditions and cooldowns. No actuator depends on a cloud AI response.
-- Cloud AI is disabled by default. Configure `BEDROCK_MODEL_ID` and AWS credentials on the server, then enable consent in settings. Session summaries send an allowlisted aggregate object. Failed or unconfigured AI falls back to an explicitly labeled local summary.
+- Cloud AI is disabled by default. Configure `GEMINI_SUMMARY_PROJECT` and Google Cloud Application Default Credentials on the server, then enable consent in settings. Session summaries send an allowlisted aggregate object. Failed or unconfigured AI falls back to an explicitly labeled local summary.
 - The dashboard and API are intended for a trusted local network. Keep the default loopback binding or put authenticated access in front of a shared deployment. The MQTT authentication overlay is included.
 
 The Study Condition Score is a configurable engineering heuristic for observed desk conditions. Hardware noise is uncalibrated dBFS (relative to the microphone's full scale, not dB SPL), and hardware chair occupancy and movement need `CHAIR_ENABLED=true` with a running Smart Chair bridge. The light value is an estimate from the camera image, for display only. Camera placement and occlusion affect posture geometry. See [hardware setup](docs/HARDWARE.md).
@@ -187,7 +187,7 @@ The software demo and integrations are implemented. Physical sensor accuracy, Ra
 
 ```text
 frontend/           React / TypeScript / Tailwind dashboard, Node build, component tests
-backend/            API, shared Python vision, in-process Pi hardware, rules, journal, MQTT/Influx/Bedrock
+backend/            API, shared Python vision, in-process Pi hardware, rules, journal, MQTT/Influx/Gemini
 infrastructure/     Compose stack, credentials setup, MQTT, Grafana provisioning
 evaluation/         Metrics CLI, synthetic example, protocol
 tests/              Deterministic behavior and integration checks

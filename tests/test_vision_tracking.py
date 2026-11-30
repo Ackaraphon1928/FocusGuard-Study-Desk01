@@ -591,6 +591,40 @@ class AdaptedDeskTrackingTests(unittest.TestCase):
         engine.predict_pose.assert_not_called()
 
 class ModelCapabilityTrackingTests(unittest.TestCase):
+    def test_observer_path_honours_the_photo_hand_in_pan_hold(self):
+        from backend.vision.tracker import TrackerConfig
+
+        model = Mock(name="alternate", capabilities=frozenset({
+            "camera_configuration", "frame_observation", "motion_suspension", "keypoints",
+        }))
+        model.name = "alternate"
+        model.observe.return_value = PosturePrediction(
+            "UNKNOWN", 0.0, True, 1, None, {"torso_center": (.8, .6)}, False, model.name,
+        )
+        model.predict_still.return_value = PosturePrediction("GOOD", .9, True, 1, None, None, False, model.name)
+        tracker = StubTracker(TrackerOutput("TRACKING", "pulse", .08, .045, False))
+        tracker.config = TrackerConfig()
+        servo = Mock(busy_until=0.0)
+        vision = LocalVisionService(lambda _: None, camera_factory=lambda *_: Source(),
+                                    model_factory=lambda *_: model, tracker=tracker, servo=servo,
+                                    keep_desk=True)
+        self.addCleanup(vision.close)
+        with patch.dict("os.environ", {"VISION_DELEGATE": "cpu", "CALIBRATION_FILE": ""}):
+            vision.start()
+            eventually(lambda: len(tracker.errors) > 0)
+            vision.hold_pan()
+            servo.brake.assert_called()
+            updates, pulses = len(tracker.errors), servo.pulse.call_count
+            self.assertIsNone(vision.held_pan_frame())  # no settled frame captured after the hold yet
+            eventually(lambda: vision.held_pan_frame() is not None, timeout=5)  # a fresh frame, camera still
+            frames = model.observe.call_count
+            eventually(lambda: model.observe.call_count > frames + 3)
+            self.assertEqual(len(tracker.errors), updates)  # the tracker was never asked again
+            self.assertEqual(servo.pulse.call_count, pulses)  # and the servo never pulsed
+            vision.release_pan()
+            eventually(lambda: len(tracker.errors) > updates)  # tracking resumes after the release
+            vision.stop()
+
     def test_alternate_model_uses_configuration_observation_and_motion_hooks(self):
         from backend.vision.tracker import TrackerConfig
 

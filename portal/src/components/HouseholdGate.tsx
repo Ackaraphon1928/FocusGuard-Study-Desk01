@@ -11,7 +11,8 @@ export function HouseholdGate() {
   const students = useQuery({ ...listStudentsOptions({ path: { householdId: household?.household_id ?? '' } }), enabled: Boolean(household) });
 
   if (me.isError || students.isError) {
-    const retry = () => { void me.refetch(); void students.refetch(); };
+    // refetch() ignores `enabled`, so only retry students once there is a household to ask about.
+    const retry = () => { void me.refetch(); if (household) void students.refetch(); };
     return <main className="mx-auto max-w-md p-5"><ErrorNotice tone="danger" action={<Button variant="secondary" onClick={retry}>Try again</Button>}>
       We couldn’t load your household. Check your connection and try again.
     </ErrorNotice></main>;

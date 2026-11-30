@@ -17,7 +17,7 @@
 | **Guardian** | Guardian Portal (cloud React) on a phone or laptop | Yes: Cognito account |
 | **Student** | Student Console (Pi-served React, `http://<pi>.local:8000`) on a laptop, tablet or phone browser on the home Wi-Fi | No cloud login. One student per desk; the Console *is* the student's identity |
 | **Desk (edge)** | Pi backend: `AssignmentManager`, `EvidenceLedger`, `WindowLock`, activity cascade, buzzer | Per-device X.509 certificate |
-| **Cloud** | IoT Core + Shadows, Lambdas, DynamoDB, S3, Bedrock | — |
+| **Cloud** | IoT Core + Shadows, Lambdas, DynamoDB, S3, Gemini | — |
 
 ### Conventions
 
@@ -337,7 +337,7 @@ flowchart TD
   MD --> DONE["Published immediately · SELF_REPORTED"]
   UP --> NET{"Online?"}
   NET -->|no| QU["Queued on the desk · retries automatically"] -.-> UP
-  NET -->|yes| CK["Checking (hand-in Lambda + Bedrock)"]
+  NET -->|yes| CK["Checking (hand-in Lambda + Gemini)"]
   CK --> OK{"Result?"}
   OK -->|verdict| SUB["SUBMITTED · C-09 shows verdict"]
   OK -->|upload failed / model unavailable| ER["C-09 Error: Retry · Mark as done instead (if allowed)"]

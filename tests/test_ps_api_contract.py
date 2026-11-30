@@ -14,7 +14,7 @@ from backend.openapi import export
 
 ENV = {
     "HARDWARE_PROFILE": "none", "MQTT_ENABLED": "false", "INFLUX_URL": "",
-    "INFLUX_TOKEN": "", "BEDROCK_MODEL_ID": "", "CHAIR_ENABLED": "false",
+    "INFLUX_TOKEN": "", "GEMINI_SUMMARY_PROJECT": "", "CHAIR_ENABLED": "false",
     "VISION_AUTOSTART": "false",
 }
 
@@ -36,6 +36,19 @@ ROUTES = (
     ("post", "/api/admin/unlock", "adminUnlock", "200", "AdminSession"),
 )
 ERRORS = {"404", "409", "423", "429"}
+MEDIA_ROUTES = (
+    ("post", "/api/assignments/{assignment_id}/handin", "beginHandin", "200", "HandinView"),
+    ("delete", "/api/assignments/{assignment_id}/handin", "cancelHandin", "204", None),
+    ("post", "/api/handin/{handin_id}/capture", "captureHandinPage", "200", "HandinView"),
+    ("get", "/api/handin/{handin_id}/pages/{n}", "getHandinPage", "200", "image/jpeg"),
+    ("delete", "/api/handin/{handin_id}/pages/{n}", "deleteHandinPage", "204", None),
+    ("post", "/api/handin/{handin_id}/submit", "submitHandin", "200", "HandinView"),
+    ("get", "/api/handin/{handin_id}", "getHandin", "200", "HandinView"),
+    ("get", "/api/handin/preview", "getHandinPreview", "200", "image/jpeg"),
+    ("get", "/api/evidence", "listEvidence", "200", "EvidenceView"),
+    ("get", "/api/evidence/{evidence_id}/image", "getEvidenceImage", "200", "image/jpeg"),
+    ("post", "/api/evidence/{evidence_id}/dispute", "disputeEvidence", "204", None),
+)
 GUARDED = (
     ("post", "/api/mode"), ("post", "/api/vision/input"), ("post", "/api/vision/preview"),
     ("post", "/api/demo"), ("post", "/api/demo/vision-source"), ("patch", "/api/settings"),
@@ -75,13 +88,18 @@ class ApiContractTests(unittest.TestCase):
             cls.document = exported()
 
     def test_routes_in_openapi(self):
-        for method, path, operation_id, success, schema in ROUTES:
+        for method, path, operation_id, success, schema in ROUTES + MEDIA_ROUTES:
             with self.subTest(method=method, path=path):
                 operation = self.document["paths"][path][method]
                 self.assertEqual(operation["operationId"], operation_id)
                 self.assertIn(success, operation["responses"])
                 if schema is None:
                     self.assertNotIn("content", operation["responses"][success])
+                elif schema == "image/jpeg":
+                    self.assertEqual(
+                        operation["responses"][success]["content"][schema]["schema"],
+                        {"type": "string", "format": "binary"},
+                    )
                 else:
                     self.assertIn(schema, schema_names(operation["responses"][success]))
 
@@ -114,6 +132,11 @@ class ApiContractTests(unittest.TestCase):
                 "check_id", "state", "trigger", "opened_at", "by_guardian", "last", "ai_images", "budget_left_today",
             },
             "PinRequest": {"pin"},
+            "HandinView": {"handin_id", "assignment_id", "method", "pages", "status", "error", "verdict", "decision"},
+            "EvidenceView": {
+                "evidence_id", "assignment_id", "attempt", "kind", "label", "at",
+                "disputed", "dispute_note", "uploaded", "notice_seconds_left",
+            },
         }
         for name, fields in expected.items():
             with self.subTest(schema=name):
@@ -151,7 +174,7 @@ class ApiContractTests(unittest.TestCase):
     def test_disabled_app_has_no_parentsense_routes(self):
         with patch.dict(os.environ, {**ENV, "PARENTSENSE_ENABLED": "false"}):
             paths = create_app(db_path=":memory:", mode="demo", background=False).openapi()["paths"]
-        for _method, path, *_rest in ROUTES:
+        for _method, path, *_rest in ROUTES + MEDIA_ROUTES:
             self.assertNotIn(path, paths)
 
     def test_enabled_app_validates_request_bodies(self):

@@ -2,8 +2,8 @@
 
 Behind API Gateway IAM auth: the device role only allows ``execute-api:Invoke`` on its own
 ``/v1/devices/<ThingName>/*`` path, so a request for another ``thingId`` never reaches this code.
-The crop is decoded in memory, sent to Bedrock and dropped; nothing stores it. Request-body and
-model-invocation logging stay off, and the one log line carries only ids, the outcome and the latency.
+The crop is decoded in memory, sent to Gemini and dropped. Request-body logging stays off,
+and the metadata log line carries only ids, the outcome and the latency.
 """
 
 from __future__ import annotations
@@ -20,13 +20,15 @@ from pydantic import BaseModel, ValidationError
 
 from parentsense_cloud.common.config import load_config
 from parentsense_cloud.common.ddb import get_tables
+from parentsense_cloud.common.gemini import GeminiUnavailable, MODEL, generate
 from parentsense_cloud.device.views import VisionCheckRequest, VisionCheckResponse
-from parentsense_cloud.vision.bedrock import Answer, bedrock_runtime, classify
 from parentsense_cloud.vision.budget import daily_budget, reserve
+from parentsense_cloud.vision.prompt import Answer, SYSTEM_PROMPT, UNCLEAR, user_text
+from parentsense_contracts.activity import ActivityLabel
 
 logger = logging.getLogger(__name__)
 logger.setLevel(logging.INFO)  # Lambda leaves the root logger at WARNING, which would drop the metadata line
-MAX_JPEG_BYTES = 1_000_000  # a desk crop is about 40 KB; refuse anything near Bedrock's own limit
+MAX_JPEG_BYTES = 1_000_000
 
 
 def utc_today() -> date:
@@ -98,12 +100,21 @@ def handler(event: dict[str, Any], context: object) -> dict[str, Any]:
         _log(thing, request, started, "budget_exhausted")
         return _reply(429)
 
-    answer: Answer = classify(bedrock_runtime(config.bedrock_region), config.bedrock_vision_model_id, jpeg, request.context)
+    model = MODEL if config.gemini_project else ""
+    try:
+        answer = generate(
+            config, system_prompt=SYSTEM_PROMPT, context=user_text(request.context), images=[jpeg],
+            schema=Answer, timeout=12,
+        ) or UNCLEAR
+    except GeminiUnavailable:
+        answer = UNCLEAR
     del jpeg
     response = VisionCheckResponse(
-        activity=answer.activity, confidence=answer.confidence, material=answer.material,
-        evidence=answer.evidence, model=config.bedrock_vision_model_id,
+        activity=ActivityLabel(answer.activity), confidence=answer.confidence,
+        material=answer.material[:60] if answer.material is not None else None,
+        evidence=answer.evidence[:200] if answer.evidence is not None else None,
+        model=model,
         latency_ms=round((time.monotonic() - started) * 1000),
     )
-    _log(thing, request, started, response.activity.value, config.bedrock_vision_model_id)
+    _log(thing, request, started, response.activity.value, model)
     return _reply(200, response)

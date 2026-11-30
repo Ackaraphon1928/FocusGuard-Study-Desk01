@@ -167,7 +167,7 @@ describe('What my guardian sees (C-10)', () => {
     expect(within(evidenceRegion).getByRole('heading', { level: 2, name: 'Evidence photos' })).toBeInTheDocument();
     expect(
       within(evidenceRegion).getByText(
-        'Photos saved during assignments will appear here once evidence capture is added. You will be able to review and dispute any photo.',
+        'No photos have been saved for this assignment.',
       ),
     ).toBeInTheDocument();
 

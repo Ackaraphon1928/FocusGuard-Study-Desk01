@@ -7,7 +7,7 @@ The dashboard defaults to simulated readings. Camera capture, MediaPipe inferenc
 - **Smart Chair** (separate project, [github.com/Okumans/chair](https://github.com/Okumans/chair); the backend installs its v1.2 `chair-mqtt` wheel): ESP32-C3 SuperMini with a two-wire digital seat-occupancy contact and an MPU6050, encrypted ESP-NOW to an ESP32-S3 gateway, UART to a Pi bridge, MQTT 5. Its wiring, firmware, protocol and bridge deployment are documented in that repository, not here. FocusGuard consumes it only through the `chair_mqtt` library (`backend/chair.py`). The former Node A (FSR divider, VL53L0X ToF, optional MPU-6050 over Wi-Fi MQTT) has been removed.
 - **Raspberry Pi 4/5, 64-bit Raspberry Pi OS Trixie, system Python 3.13**, a Pi CSI camera (a USB camera works with `HARDWARE_PROFILE=laptop`), a **DHT11** temperature/humidity sensor and an **I2S MEMS microphone**. All desk sensing other than the chair is on the Pi; there are no separate ESP32 sensor nodes, no PIR, no pressure sensor and no light sensor.
 - Outputs: a passive **buzzer** (2500 Hz tone) with a transistor driver, and a continuous-rotation **pan servo** that turns the camera on hardware PWM. There is no lamp and no fan.
-- **Mosquitto 2, FastAPI, SQLite, InfluxDB 2.7 and Grafana 11** hosted locally. SQLite retains sessions/settings during time-series outages. AWS Bedrock is an optional summary provider after the dashboard's aggregate-sharing setting is enabled.
+- **Mosquitto 2, FastAPI, SQLite, InfluxDB 2.7 and Grafana 11** hosted locally. SQLite retains sessions/settings during time-series outages. Google Cloud Gemini is an optional summary provider after the dashboard's aggregate-sharing setting is enabled.
 
 This is a single-desk prototype. GPIO drivers are active-high. Software does not switch mains appliances. The buzzer and servo use their own suitably rated supply and driver; connect their grounds to the Pi's. Never power the servo directly from a GPIO pin.
 
@@ -200,7 +200,7 @@ Keep ports local for software-only use. If you're using the bundled Mosquitto se
 
 4. For the native uv deployment, use the same Compose command with `up -d mosquitto` to start just the broker. Set its `backend` account in `backend/.env`. Permit inbound TCP1883 from the intended LAN devices. For a broker outside a trusted local network, configure TLS on every client.
 
-AWS Bedrock is optional: set `BEDROCK_MODEL_ID`, `AWS_REGION` and an AWS credential chain with permission to invoke that model. Docker can receive temporary AWS environment credentials from your local environment; do not commit them. Enable aggregate sharing in the dashboard and request a session summary. A local summary remains available if credentials, model access or internet fail. Raw imagery/audio is not part of the summary request.
+Gemini summaries are optional. Set `GEMINI_SUMMARY_PROJECT` to a Google Cloud project with the Vertex AI API enabled and configure Application Default Credentials for the backend process. For a local shell, run `gcloud auth application-default login`. For Docker, mount the credential configuration read-only with a Compose override and set `GOOGLE_APPLICATION_CREDENTIALS` to its container path. Enable aggregate sharing in the dashboard to use cloud summaries. A local summary remains available when credentials, model access, or the network fail.
 
 ## Verification and known boundaries
 

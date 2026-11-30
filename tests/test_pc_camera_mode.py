@@ -82,7 +82,7 @@ class InputVision(FakeVision):
 class PcCameraModeTests(unittest.TestCase):
     def setUp(self):
         environment = patch.dict("os.environ", {"MQTT_ENABLED": "false", "INFLUX_URL": "", "INFLUX_TOKEN": "",
-                                                  "BEDROCK_MODEL_ID": "", "VISION_AUTOSTART": "false",
+                                                  "GEMINI_SUMMARY_PROJECT": "", "VISION_AUTOSTART": "false",
                                                   "FOCUSGUARD_LOG_LEVEL": "CRITICAL"})
         environment.start()
         self.addCleanup(environment.stop)

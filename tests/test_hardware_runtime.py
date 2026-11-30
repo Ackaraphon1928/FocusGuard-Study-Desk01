@@ -317,7 +317,7 @@ class HardwareRuntimeTests(unittest.TestCase):
 class HardwareApiTests(unittest.TestCase):
     def test_state_reports_hardware_and_demo_switch_turns_buzzer_off(self):
         runtime, hardware, *_ = make_runtime()
-        with patch.dict(os.environ, {"MQTT_ENABLED": "false", "INFLUX_URL": "", "INFLUX_TOKEN": "", "BEDROCK_MODEL_ID": ""}), \
+        with patch.dict(os.environ, {"MQTT_ENABLED": "false", "INFLUX_URL": "", "INFLUX_TOKEN": "", "GEMINI_SUMMARY_PROJECT": ""}), \
                 TemporaryDirectory() as frontend:
             (Path(frontend) / "index.html").write_text("<title>x</title>", encoding="utf-8")
             app = create_app(db_path=":memory:", mode="hardware", background=False, frontend_dir=frontend,

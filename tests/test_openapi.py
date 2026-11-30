@@ -25,7 +25,7 @@ PATHS = {
 }
 ENV = {
     "HARDWARE_PROFILE": "none", "MQTT_ENABLED": "false", "INFLUX_URL": "",
-    "INFLUX_TOKEN": "", "BEDROCK_MODEL_ID": "", "CHAIR_ENABLED": "false",
+    "INFLUX_TOKEN": "", "GEMINI_SUMMARY_PROJECT": "", "CHAIR_ENABLED": "false",
     "VISION_AUTOSTART": "false",
 }
 
@@ -71,10 +71,17 @@ class OpenApiTests(unittest.TestCase):
                         continue
                     with self.subTest(method=method, path=path, parentsense=parentsense):
                         responses = operation.get("responses", {})
-                        if operation.get("operationId") == "setPin":
-                            self.assertIn("204", responses)  # the one route that answers with no body
+                        operation_id = operation.get("operationId")
+                        if operation_id in {"setPin", "cancelHandin", "deleteHandinPage", "disputeEvidence"}:
+                            self.assertNotIn("content", responses["204"])
                             continue
                         success = responses.get("200", responses.get("201", responses.get("202", {})))
+                        if operation_id in {"getHandinPage", "getHandinPreview", "getEvidenceImage"}:
+                            self.assertEqual(
+                                success["content"]["image/jpeg"]["schema"],
+                                {"type": "string", "format": "binary"},
+                            )
+                            continue
                         schema = success.get("content", {}).get("application/json", {}).get("schema")
                         self.assertTrue(schema, f"missing JSON schema for {method.upper()} {path}")
 
