@@ -23,3 +23,4 @@ class Answer(BaseModel):
 
 
 UNCLEAR = Answer(matches_subject="UNCLEAR", material=None, completion="UNCLEAR", confidence=0, evidence=None)
+UNAVAILABLE = UNCLEAR.model_copy(update={"evidence": "The automatic check was unavailable. Review the photos."})

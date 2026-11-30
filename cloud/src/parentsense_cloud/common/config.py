@@ -30,6 +30,8 @@ class CloudConfig:
     bedrock_region: str
     bedrock_vision_model_id: str
     bedrock_text_model_id: str
+    handin_gemini_project: str
+    handin_gemini_credentials: str
 
 
 def load_config() -> CloudConfig:
@@ -44,4 +46,6 @@ def load_config() -> CloudConfig:
         bedrock_region=env.get("BEDROCK_REGION", env.get("AWS_REGION", "us-east-1")),
         bedrock_vision_model_id=env.get("BEDROCK_VISION_MODEL_ID", ""),
         bedrock_text_model_id=env.get("BEDROCK_TEXT_MODEL_ID", ""),
+        handin_gemini_project=env.get("HANDIN_GEMINI_PROJECT", ""),
+        handin_gemini_credentials=env.get("HANDIN_GEMINI_CREDENTIALS", ""),
     )

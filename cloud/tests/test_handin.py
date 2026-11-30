@@ -1,8 +1,11 @@
+import base64
+import json
 from datetime import UTC, datetime, timedelta
 from urllib.parse import parse_qs, unquote, urlsplit
 from unittest.mock import Mock, patch
 
 import boto3
+import requests
 from botocore.stub import ANY, Stubber
 from fastapi.testclient import TestClient
 
@@ -116,6 +119,46 @@ class HandinTests(CloudTestCase):
         handler(self.upload(self.create(), 0), None)
         verdict = self.result().verdict
         self.assertEqual((verdict.completion, verdict.confidence), ("UNCLEAR", 0))
+
+    def test_gemini_checks_all_pages_and_publishes_the_verdict(self):
+        job = self.create(2)
+        answer = {
+            "matches_subject": "YES", "completion": "PARTIAL", "confidence": 0.9,
+            "material": "worksheet", "evidence": "Three questions are blank.",
+        }
+        session = Mock()
+        session.request.return_value.json.return_value = {"candidates": [{
+            "finishReason": "STOP", "content": {"parts": [{"text": json.dumps(answer)}]},
+        }]}
+        with (
+            patch.dict("os.environ", {"HANDIN_GEMINI_PROJECT": "test-project"}),
+            patch("parentsense_cloud.handin.gemini._session", return_value=session),
+        ):
+            handler(self.upload(job, 0), None)
+            session.request.assert_not_called()
+            event = self.upload(job, 1)
+            handler(event, None)
+            handler(event, None)
+
+        self.runtime.assert_not_called()
+        session.request.assert_called_once()
+        parts = session.request.call_args.kwargs["json"]["contents"][0]["parts"]
+        self.assertEqual([base64.b64decode(part["inlineData"]["data"]) for part in parts[1:]], [JPEG, JPEG])
+        self.assertEqual(self.result().verdict.completion, "PARTIAL")
+
+    def test_gemini_outage_publishes_unclear_for_guardian_review(self):
+        session = Mock()
+        session.request.side_effect = requests.Timeout()
+        with (
+            patch.dict("os.environ", {"HANDIN_GEMINI_PROJECT": "test-project"}),
+            patch("parentsense_cloud.handin.gemini._session", return_value=session),
+        ):
+            handler(self.upload(self.create(), 0), None)
+
+        self.runtime.assert_not_called()
+        verdict = self.result().verdict
+        self.assertEqual(verdict.completion, "UNCLEAR")
+        self.assertEqual(verdict.evidence, "The automatic check was unavailable. Review the photos.")
 
     def test_late_flag(self):
         late = self.assignment.model_copy(update={"due_by": NOW - timedelta(hours=1)})

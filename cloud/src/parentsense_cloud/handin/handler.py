@@ -15,7 +15,7 @@ from pydantic import BaseModel, Field, ValidationError
 
 from parentsense_cloud.common.config import CloudConfig, load_config
 from parentsense_cloud.common.ddb import Tables, get_tables, model_item
-from parentsense_cloud.handin.bedrock import check
+from parentsense_cloud.handin import bedrock, gemini
 from parentsense_cloud.handin.prompt import UNCLEAR
 from parentsense_cloud.handin.storage import MAX_PHOTO_BYTES, Submission, media, publish, submissions
 from parentsense_cloud.vision.bedrock import bedrock_runtime
@@ -94,9 +94,14 @@ def _evaluate(tables: Tables, config: CloudConfig, job: Submission) -> None:
     began = time.monotonic()
     try:
         details = json.dumps({"title": job.title, "subject": job.subject, "work_type": job.work_type})
-        answer = check(
-            bedrock_runtime(config.bedrock_region), config.bedrock_vision_model_id, pages, details,
-        ) if pages and all(pages) else UNCLEAR
+        answer = UNCLEAR
+        if pages and all(pages):
+            if config.handin_gemini_project:
+                answer = gemini.check(config, pages, details)
+            else:
+                answer = bedrock.check(
+                    bedrock_runtime(config.bedrock_region), config.bedrock_vision_model_id, pages, details,
+                )
         verdict = HandinVerdict(
             handin_id=job.handin_id, method=HandinMethod.photo,
             matches_subject=answer.matches_subject, material=answer.material, completion=Completion(answer.completion),
