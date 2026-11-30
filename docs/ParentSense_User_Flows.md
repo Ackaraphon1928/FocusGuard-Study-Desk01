@@ -58,6 +58,10 @@ These fill gaps in the spec. Each is a proposal a builder can change without cha
 | D22 | Solo learner | Same Portal and Console. The account has no guardian: Family rules read **My rules**, Peek and Nudge are hidden, the window lock is **off** by default (a toggle in My rules), and "What my guardian sees" becomes **What's saved to my account** | §1 and §3.1 solo mode, with the fewest new screens |
 | D23 | Demo and simulator in the Console | Release builds have no demo mode, scenario lab, PC camera lab or data-source switch. Development builds keep them under a **Developer** entry in Admin (C-12) | Spec decision: demo stuff is development-only and removed before release |
 | D24 | History ranges | Console history (C-16) offers Last hour / Today / 7 days from `/api/history` and `/api/sessions`. Portal history (P-11) shows only assignment time plus the self-time scopes the student shares | Matches the sharing filter (§3.1, §9.1) |
+| D25 | Evidence photos | Guardian turns photos on per kind in P-03 (`off_task`, `posture`; all off by default). Full frame, assignments only, one per episode, ≤ 20 per assignment. The Console shows each photo for a few seconds with **That's not right**; disputes show in P-08. Changes apply from the next assignment, not mid-assignment | Spec §6.7; full frames keep the demo simple (spec §8.3 lists the hardening) |
+| D26 | Persona presets | Choosing **Asian Parent Mode** in P-03 flips a preset once: evidence photos on (both kinds), spot checks denser, buzzer on, Asian Parent nudge presets. Each rule stays editable; the persona chip reads **Custom** when one differs. Switching back to Supportive offers its preset the same way | Spec §7.3; one tap sets up the demo |
+| D27 | The fictional cousin | Asian Parent Mode adds one line to P-08 and P-09: "*Cousin Bank* did 4 h 15 min this week" = the student's figure × 1.10–1.35 (stable per week). Small print: "Cousin is fictional. Comparison for fun." Name set in P-03 (`cousin_name`). Never on the Console | Spec §7.3; the stereotype's signature move, with no real child compared |
+| D28 | Persona wording on the Console | The Student Console keeps the same calm wording in both personas. Only guardian-authored text (nudges, report narrative the student opens) carries the persona | The contrast is part of the joke and keeps the student UI usable |
 
 ### 0.2 Screen inventory
 
@@ -75,7 +79,7 @@ These fill gaps in the spec. Each is a proposal a builder can change without cha
 | C-07 | Hand-in: file upload | File picker (image, screenshot, PDF; ≤ 10 MB; first 5 pages checked) |
 | C-08 | Hand-in: mark as done | Optional note and link; "This shows as self-reported" |
 | C-09 | Hand-in status & result | Queued / uploading / checking / failed (Retry, Mark as done instead) / result + guardian decision |
-| C-10 | What my guardian sees | Exact guardian view (sharing filter), active family rules, lock status, check history |
+| C-10 | What my guardian sees | Exact guardian view (sharing filter), active family rules, lock status, check history, evidence photos of this assignment (D25) |
 | C-11 | Settings | Comfort settings, self sharing, guardian proposals inbox |
 | C-12 | Admin | PIN entry, unlock for maintenance, pairing code, engine/device settings |
 | C-13 | Study block finished | Summary (same rows as the guardian report), "finished early" when it applies |
@@ -85,7 +89,7 @@ These fill gaps in the spec. Each is a proposal a builder can change without cha
 | C-17 | Desk & sensors | Smart Chair (link, last seen, battery, movement), DHT11, microphone, camera + posture model (FPS, tracker), pan servo, buzzer, cloud link, outbox, clock |
 | C-18 | Camera setup | Home view, posture calibration, phone parking zone. Admin only; the preview stays on the Console |
 
-Overlays on any Console screen: **check indicator** (checking / sent to cloud AI / guardian Peek), **nudge message**, **reminder card** (D17), **recalibration request** (D21), **enforcement alert**, **error toast** (D15), **clock-not-synced banner**, **desk-restarted notice**.
+Overlays on any Console screen: **check indicator** (checking / sent to cloud AI / guardian Peek), **nudge message**, **reminder card** (D17), **recalibration request** (D21), **enforcement alert**, **error toast** (D15), **clock-not-synced banner**, **desk-restarted notice**, **evidence photo notice** (D25).
 
 **Guardian Portal (cloud)**
 
@@ -94,13 +98,13 @@ Overlays on any Console screen: **check indicator** (checking / sent to cloud AI
 | P-00 | Sign up / sign in | Cognito |
 | P-01 | Household setup | Create household (name, timezone), add student (name, grade → age profile) |
 | P-02 | Pair a desk | Instructions to open the Console, code entry, result |
-| P-03 | Family rules | `enforcement_buzzer`, `spot_checks`, `ai_images`, `age_profile`, `report_persona`; comfort proposal; sync status |
+| P-03 | Family rules | Persona picker (Supportive / **Asian Parent Mode**, applies a preset, D26), `enforcement_buzzer`, `spot_checks`, `ai_images`, `evidence_photos` (D25), `age_profile`, `cousin_name` (D27); comfort proposal; sync status |
 | P-04 | Home | Desk card (online, current assignment, state, live verdict text), today's assignments, needs-review list |
 | P-05 | New / edit assignment | Kind, title, subject, work type, window, expected minutes, hand-in methods + default, allow late, repeat |
 | P-06 | Assignments | List with state and sync status, filters, series for repeats |
 | P-07 | Live assignment | Timer, ledger so far, activity timeline (text), **Peek**, **Nudge**, paused/offline banners, Cancel |
-| P-08 | Assignment report | Ledger table, timeline, hand-in image + verdict + evidence strength, narrative, **Accept / Redo** |
-| P-09 | Weekly report | Trends for the student (no rankings) |
+| P-08 | Assignment report | Ledger table, timeline with evidence photos (D25) and disputes, hand-in image + verdict + evidence strength, narrative, **Accept / Redo** |
+| P-09 | Weekly report | Trends for the student; in Asian Parent Mode one fictional-cousin line (D27), never a real child |
 | P-10 | Household & desk settings | Members, desk info, delete household data |
 | P-11 | Desk conditions | Live room, posture and chair during an assignment; history charts for assignment time and shared self time; shared session reports; **Suggest a change** (comfort proposal) |
 | P-12 | Desk health | Online, last seen, Pi temperature, outbox, clock sync, lock status, chair link (D20), versions; **Ask to recalibrate posture** (D21) |
@@ -165,7 +169,9 @@ sequenceDiagram
 | `spot_checks` | "Random checks during assignments" | On |
 | `ai_images` | "Send a desk-area photo (below the shoulders, never stored) to cloud AI when the desk can't decide" | On; off means those checks become *unverified* |
 | `age_profile` | "Elementary / Lower secondary" | From grade |
-| `report_persona` | "Supportive / Asian Parent Mode" | Supportive |
+| `report_persona` | "Supportive / Asian Parent Mode", shown first, as two cards; choosing one applies its preset to the rules below (D26) | Supportive |
+| `evidence_photos` | "Photos of off-task moments" / "Photos of posture warnings" (D25) | Off / off (Asian Parent Mode: on / on) |
+| `cousin_name` | "Your child's cousin (fictional)", only in Asian Parent Mode | "your cousin" |
 
 **Branches and errors**
 
@@ -418,7 +424,7 @@ sequenceDiagram
 | 6 | Guardian | After close, opens the report: ledger rows with minutes and reasons, timeline, hand-in image/file with the verdict and its evidence strength, narrative in the chosen persona | `GET …/report`, `GET /v1/handins/{id}` | P-08 |
 | 7 | Guardian | **Accept**, or **Redo** with a new due time and an optional note (D10) | `POST /v1/handins/{id}/decision` | P-08 |
 | 8 | Portal | "Waiting for desk" until the edge reports `ACCEPTED` or `SCHEDULED` (`redo_count + 1`) | Shadow | P-08, P-06 |
-| 9 | Guardian | Weekly: trends per student (verified minutes, hand-ins on time, phone parked share). No rankings | `GET /v1/students/{id}/weekly` | P-09 |
+| 9 | Guardian | Weekly: trends per student (verified minutes, hand-ins on time, phone parked share). No rankings; Asian Parent Mode adds the fictional cousin line (D27) | `GET /v1/students/{id}/weekly` | P-09 |
 
 **Command replies (§7.4, D11)**
 
@@ -641,6 +647,77 @@ During an assignment, C-17 is read-only and C-18 is locked (§3.3). The preview 
 
 ---
 
+## Flow 11 — Evidence photos
+
+**Goal:** the guardian can see what an off-task or posture verdict was based on, and the student can point out a mistake.
+**Starts:** the guardian turns on a photo kind in Family rules (P-03).
+**Ends:** the photos appear in the report with any disputes.
+
+```mermaid
+sequenceDiagram
+  participant G as Guardian (Portal)
+  participant E as Edge (Pi)
+  participant S as Student (Console)
+  G->>E: evidence_photos.off_task = true (settings Shadow)
+  E->>S: "Photos of off-task moments start with your next assignment" (C-10)
+  S->>E: Start assignment
+  E->>E: PHONE_IN_USE episode confirmed → save frame
+  E->>S: Evidence notice (photo, "That's not right")
+  S-->>E: Dispute (optional)
+  E->>G: Upload via presigned S3 PUT; metadata + dispute
+  G->>G: Report P-08: timeline photo, dispute note
+```
+
+| # | Who | Sees / does | System | Screen |
+|---|---|---|---|---|
+| 1 | Guardian | In Family rules, turns on **Photos of off-task moments** and/or **Photos of posture warnings**. Help text: "A photo from the desk camera is saved when it happens. Ploy sees each photo." | `settings` Shadow `evidence_photos` | P-03 |
+| 2 | Student | Console shows "Your guardian turned on photos of off-task moments. They start with your next assignment." C-10 lists the active kinds | Applied at the next Start, not mid-assignment | C-01, C-10 |
+| 3 | Edge | During an `ACTIVE` assignment, an off-task episode (`PHONE_IN_USE`, `HEAD_DOWN`, `OTHER`) or a posture warning (`POSTURE_WARNING`, `LEAN_WARNING`) saves the confirming frame. One per episode; ≤ 1 per kind per 5 min; ≤ 20 per assignment | Never in self time, `PAUSED` or capture mode | — |
+| 4 | Student | An evidence notice shows the photo for a few seconds: "Photo saved for your guardian: phone in use" with **That's not right** (optional note) | `POST /api/evidence/{id}/dispute` | overlay on C-03 |
+| 5 | Edge | Uploads like a hand-in: disk queue while offline, presigned PUT, Pi copy deleted after upload | `POST /v1/devices/{thingId}/evidence` | — |
+| 6 | Guardian | In the report, episodes with a photo carry a camera icon; tapping opens the photo with its label, time and any dispute note. **Delete photo** removes it early | `GET /v1/assignments/{id}/evidence`, `DELETE /v1/evidence/{id}` | P-08 |
+
+| Case | What happens | Screen |
+|---|---|---|
+| Upload failed or desk offline | Photo waits in the queue; P-08 shows "1 photo still on the desk" until it arrives | P-08 |
+| Limit reached (20) | No more photos this assignment; the report says "Photo limit reached" | P-08 |
+| Photo kind turned off mid-assignment | Takes effect at the next assignment; photos already taken stay | C-10 |
+| Solo learner | Same rule in My rules; photos are only for the learner | P-13 |
+
+Full frames can show the student's face and room. That is accepted for the demo; spec §8.3 lists how a real deployment would narrow it.
+
+**Screens:** P-03, P-08, C-03 (evidence notice), C-10
+
+---
+
+## Flow 12 — Asian Parent Mode
+
+**Goal:** the guardian turns the desk into the full stereotype in one tap, and every guardian-facing text speaks in that voice, with real numbers.
+**Starts:** Family rules (P-03), or Flow 1 step 10.
+**Ends:** reports, nudges and the weekly report in Asian Parent Mode.
+
+| # | Who | Sees / does | System | Screen |
+|---|---|---|---|---|
+| 1 | Guardian | Picks the **Asian Parent Mode** card. A sheet lists what changes: "Photos of off-task moments and posture warnings · random checks twice as often · buzzer on · Asian Parent nudges · cousin comparison in reports". **Apply** / Cancel | Preset (D26) | P-03 |
+| 2 | Guardian | Optionally names the cousin ("Cousin Bank") | `cousin_name` | P-03 |
+| 3 | Student | Console: "Your guardian switched to Asian Parent Mode. Photos of off-task moments and posture warnings start with your next assignment." C-10 lists the rules | `settings` Shadow; Console wording stays calm (D28) | C-01, C-10 |
+| 4 | Guardian | During an assignment, **Nudge** shows the Asian Parent presets: "Your cousin is still studying.", "Phone. Now. In the parking spot.", "Sit up straight. Doctors don't slouch.", "Mom is watching. Lovingly." | `cmd` `nudge` | P-07 |
+| 5 | Student | Chirp + message from Mom in her words | — | C-03 |
+| 6 | Guardian | Report: real numbers, persona narrative ("34 minutes on task. Good. But 4 minutes on the phone? …"), evidence photos on the timeline, and the cousin line with its small-print footnote | `GET …/report` | P-08 |
+| 7 | Guardian | Weekly report: the student's trend, plus "Cousin Bank did 4 h 15 min this week" | `GET …/weekly` | P-09 |
+| 8 | Guardian | Changes one rule (e.g. turns posture photos off): the persona chip reads **Custom** | — | P-03 |
+
+| Case | What happens | Screen |
+|---|---|---|
+| Model unavailable | The template narrative in the same persona; numbers unchanged | P-08 |
+| Student improves | The cousin's figure rises with theirs (D27) | P-09 |
+| Switch back to Supportive | Offers the Supportive preset; the cousin and Asian Parent nudges disappear; photos already taken stay until their 30 days | P-03 |
+| Solo learner | Asian Parent Mode is available as "Strict coach"; the cousin still appears, for the learner themself | P-13 |
+
+**Screens:** P-03, P-07, P-08, P-09, C-01, C-03, C-10
+
+---
+
 ## 7. Checklist for the wireframes
 
 - Every screen in §0.2 appears at least once.
@@ -650,7 +727,9 @@ During an assignment, C-17 is read-only and C-18 is locked (§3.3). The preview 
 - P-07 shows the Peek result, a `rate_limited` nudge reply and the "Paused by the student" banner.
 - P-08 shows the full §6.5 report with an AI-checked photo and Accept / Redo.
 - Empty and error states from §9.6 and Flow 6 have a home on a screen.
-- No screen shows a camera feed to the guardian. The only live preview is C-06, local to the Console.
+- No screen shows a live camera feed to the guardian. Live previews (C-06, C-18) stay local to the Console. Evidence photos (D25) are stills, shown in P-08 and on the Console.
+- P-03 shows the evidence photo switches; P-08 shows a timeline photo with a dispute note; C-03 shows the evidence notice.
+- P-03 shows the persona cards and the Asian Parent preset sheet; P-07 shows the Asian Parent nudge presets; P-08 and P-09 show the persona narrative and the fictional-cousin line with its footnote.
 - Errors are toasts (D15); every board has a light and a dark theme.
 - C-14 shows every live value (posture, chair, temperature, humidity, noise, light estimate, score) and one with "No reading"; a reminder card (D17).
 - C-17 shows a healthy part, a chair that isn't reporting with its hint, and a low chair battery.

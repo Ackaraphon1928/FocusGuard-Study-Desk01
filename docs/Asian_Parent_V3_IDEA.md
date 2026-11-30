@@ -16,6 +16,8 @@ ParentSense is a study desk that answers a parent's question:
 
 It does this without a camera feed, and it stays useful to the student outside assigned time.
 
+**Framing.** ParentSense is a university IoT final project with a wink: a product for the stereotypical Asian parent who wants their child to succeed so badly that they want to control everything. **Asian Parent Mode** is the product's point and its demo; **Supportive** is the gentle alternative. The joke works because the data is real: every number in a report comes from the desk, and only the tone and the fictional cousin (§7.3) are exaggerated. The Student Console stays calm and kind in both modes.
+
 ### Users
 
 | Role | Who | Relationship to the device |
@@ -46,13 +48,13 @@ The device sees **behaviour at the desk and, for homework, the work handed in**.
 2. **Missing evidence is "unverified", never "studied".** Gaps count against verification, with a reason attached. This is the project rule "missing data is never treated as 0", applied to reports.
 3. **Monitoring runs only inside assignments.** Outside them, the desk belongs to the student.
 4. **Transparency, not a veto.** The student can pause sharing, but the guardian sees that it was paused. The student always sees what the guardian sees.
-5. **Evidence is text.** The guardian gets labelled, timestamped verdicts. The only image the guardian sees is the hand-in photo or file.
+5. **Evidence is mostly text.** The guardian gets labelled, timestamped verdicts. Images are the hand-in photo or file and, when the family turns them on, evidence photos (§6.7).
 6. **The desk can't be switched into a fake state during an assignment** (§3.3).
 7. **Useful to the student too.** Outside assignments: posture coach, break reminders, their own stats.
 
-### Personas (wording only)
+### Personas
 
-Reports and nudges come in two tones: **Supportive** (default) and **Asian Parent Mode** (playful, high expectations). The persona changes text only, never thresholds, data or permissions.
+Reports and nudges come in two tones: **Supportive** (default) and **Asian Parent Mode** (playful, very high expectations). The persona sets the tone of every guardian-facing text. Choosing a persona also **applies a preset** of family rules once, which the guardian can then change rule by rule (§7.3). It never changes what the desk measures, its thresholds, or what the student can see.
 
 ### Out of scope
 
@@ -539,6 +541,7 @@ Example report (illustrative, not measured):
 | Phone parked | 41 min |
 | Room | 29.6 °C avg, noise −36 dBFS avg (relative) |
 | Posture | 61 % `GOOD` of valid posture time |
+| Evidence photos | 3 (2 phone in use, 1 slouch) · 1 disputed by the student |
 
 A **study block** report has the same rows without the hand-in, plus "finished at 45 of 45 min" (or "finished early").
 
@@ -556,6 +559,26 @@ A **study block** report has the same rows without the hand-in, plus "finished a
 | Pauses sharing | Allowed; shown as paused time | By design |
 
 The headline quality metric is the **false-verified rate**: time the ledger calls "on task" while the student was off task (§11, E7).
+
+### 6.7 Evidence photos
+
+The guardian chooses, per kind of event, whether the desk keeps a photo of it. Photos make a verdict checkable by both sides: the guardian can see what happened, and the student can show a mistake. This is a deliberate simplification for the course demo: a photo is the **full camera frame**, not a crop (see §8.3 for the hardening a real deployment needs).
+
+**Family rule** `evidence_photos` (§8.2), one switch per kind, all off by default:
+
+| Kind | Taken when | Example |
+|---|---|---|
+| `off_task` | The ledger records an off-task episode: `PHONE_IN_USE`, `HEAD_DOWN` or `OTHER` (§6.3) | Phone in hand |
+| `posture` | A `POSTURE_WARNING` (slouch) or `LEAN_WARNING` fires | Slouching over the desk |
+
+Rules:
+
+- **Assignments only.** Never in self time, never while `PAUSED`, never in capture mode.
+- **One photo per episode**, taken at the frame that confirmed it; at most one per kind every 5 min and 20 per assignment (initial limits).
+- **The student always knows.** When a photo is taken, the Console shows it for a few seconds with "Photo saved for your guardian: phone in use" and a **"That's not right"** button. A dispute is stored with the photo and shown in the report. "What my guardian sees" lists the active photo kinds and every photo of the current assignment.
+- **Upload** reuses the hand-in path (§6.4): presigned S3 PUT, a disk queue while offline, the Pi copy deleted after upload, S3 30-day TTL. A metadata item in DynamoDB holds `evidence_id`, `assignment_id`, `kind`, `label`, `at`, `disputed`.
+- **Portal:** the report timeline marks episodes that have a photo; tapping opens it (presigned GET). The guardian can delete a photo early.
+- Turning a kind on or off applies from the next assignment, and the Console shows the change.
 
 ---
 
@@ -575,7 +598,36 @@ The headline quality metric is the **false-verified rate**: time the ledger call
 - **Input:** text only, never images. The window summary, the hand-in verdict, and activity aggregates with material tags.
 - **Numbers are computed deterministically.** The LLM writes the narrative and must reference fields by name. The portal renders numbers from data, not from the LLM's text, and falls back to a template when the model is unavailable.
 - **Personas:** Supportive (default) or Asian Parent Mode. Both connect environment, body, activity and output, e.g. "34 min on the worksheet, then the desk reached 31 °C and 3 phone pickups followed; questions 11–12 look unfinished".
-- Weekly reports show **trends** for that student, never rankings.
+- Weekly reports show **trends** for that student. Supportive shows no comparison with anyone. Asian Parent Mode adds the fictional cousin (below), never a real child.
+
+**Persona presets.** Picking a persona in Family rules (P-03) sets these rules once; each can be changed afterwards, and the Portal shows "Custom" when one differs from the preset:
+
+| Rule | Supportive | Asian Parent Mode |
+|---|---|---|
+| `spot_checks` | On (T4 mean ~90 s) | On, mean interval halved (initial: ~45 s) |
+| `enforcement_buzzer` | Off (elementary) / on (lower secondary) | On |
+| `ai_images` | On | On |
+| `evidence_photos.off_task` | Off | On |
+| `evidence_photos.posture` | Off | On |
+| Nudge presets | Encouraging | Asian Parent (below) |
+| Report narrative | Warm, specific | Disappointed but loving, specific |
+
+**Asian Parent Mode wording.** The LLM narrative and the template fallback follow these rules: the numbers are always the real ones; the tone is high expectations with care underneath; it never insults the child, their body or their intelligence. Examples (illustrative):
+
+- Report: "34 minutes on task. Good. But 4 minutes on the phone? The worksheet will not finish itself. Questions 11 and 12 are still empty."
+- Hand-in accepted: "Complete. This is what I expect every time."
+- Study block finished early: "Finished early, 22 of 30 minutes. Early is not finished."
+
+**The fictional cousin.** In Asian Parent Mode, the weekly report (P-09) and the assignment report (P-08) add one comparison line with a cousin who doesn't exist: "Your cousin did 4 h 15 min this week." The cousin's figure is the student's own figure × a factor between 1.10 and 1.35 (seeded by week, so it is stable on reload), rounded to 5 min; when the student improves, so does the cousin. The guardian can name the cousin (`cousin_name`, default "your cousin"). A footnote in small print says "Cousin is fictional. Comparison for fun." The cousin never appears on the Student Console.
+
+**Nudge presets** (the guardian can still type a custom message, ≤ 80 chars):
+
+| Supportive | Asian Parent Mode |
+|---|---|
+| "Keep going, 10 more minutes!" | "Your cousin is still studying." |
+| "Nice focus today." | "Phone. Now. In the parking spot." |
+| "Time for a short break?" | "Sit up straight. Doctors don't slouch." |
+| "Proud of you." | "Mom is watching. Lovingly." |
 
 ### 7.4 Guardian actions
 
@@ -609,13 +661,13 @@ This is a course project, so legal review is out of scope. A real deployment wou
 1. Monitoring runs only inside assignments.
 2. The student can pause; the guardian sees the pause.
 3. The Student Console always shows **"What my guardian sees"** (rendered by the same sharing filter the cloud bridge uses), the active family rules, and an indicator whenever a check runs ("sent to cloud AI" for tier 3). This applies to every age; only the wording differs.
-4. No camera feed: the guardian sees verdict text and hand-ins only.
+4. No live camera feed: the guardian sees verdict text, hand-ins, and evidence photos of the kinds the family turned on (§6.7). The student sees every photo when it is taken.
 
 ### 8.2 Settings
 
 | Group | Fields | Who changes it | During an assignment |
 |---|---|---|---|
-| **Family rules** (`settings` Shadow) | `enforcement_buzzer`, `spot_checks`, `ai_images`, `age_profile` (`elementary` \| `lower_secondary` \| `solo`), `report_persona` | Guardian | Read-only on the Pi |
+| **Family rules** (`settings` Shadow) | `enforcement_buzzer`, `spot_checks`, `ai_images`, `evidence_photos` (`off_task`, `posture`; §6.7), `age_profile` (`elementary` \| `lower_secondary` \| `solo`), `report_persona` (`supportive` \| `asian_parent`; applies a preset, §7.3), `cousin_name` | Guardian | Read-only on the Pi |
 | **Comfort** (existing `Settings`) | `posture_warning_seconds`, `lean_warning_seconds`, `noise_warning_seconds`, `environment_warning_seconds`, `warm_warning_c`, `warning_cooldown_seconds`, `break_interval_minutes`, `eye_break_interval_minutes`, `break_duration_seconds`, `noise_warning_dbfs`, `quiet_dbfs`, `adaptive_reminders`, `buzzer_enabled` | Student (the guardian may propose) | Editable |
 | **Engine / device** (existing `Settings`) | `occupancy_pause_seconds`, `occupancy_end_minutes`, `sensor_stale_seconds`, `confidence_min`, `auto_session`, `weights`, `cloud_ai_consent` (superseded by `ai_images`), plus mode and vision source | Admin (Console PIN) | Locked (§3.3) |
 | **Self sharing** | `self_sharing.environment`, `self_sharing.posture`, `self_sharing.session_reports` | Student | n/a |
@@ -637,9 +689,12 @@ This is a course project, so legal review is out of scope. A real deployment wou
 | Desk crop for tier 3 | Vision-check Lambda, in memory | Never stored; request-body and model-invocation logging off |
 | Hand-in capture preview | Pi → Student Console, local only | Not stored |
 | Hand-in photo or file | Pi disk queue until uploaded → S3 | Pi copy deleted after upload; S3 30-day TTL |
+| Evidence photo (§6.7), full frame | Pi disk queue until uploaded → S3; shown to the student on the Console and to the guardian in the Portal | Only for kinds the family turned on; Pi copy deleted after upload; S3 30-day TTL; the guardian can delete early |
 | Development data (`learning_mode`, debug buffer) | Development builds only | Never on household devices (build-time switch, not a runtime setting) |
 
 Keypoints, landmarks, embeddings and audio never leave the Pi. The workspace `CLAUDE.md` records this boundary.
+
+**Demo simplification and hardening path.** Evidence photos are full frames, so they can show the student's face, room and anyone passing by. That is accepted for the course demo. A real deployment would, in order: crop to the desk region (§5.4) for `off_task`; keep photos on the Pi (encrypted at rest) instead of S3, and let the Portal pull one on demand through IoT Core, encrypted end to end for the guardian's browser, with no IoT Rule on that topic; show the guardian a view log the student can see.
 
 ### 8.4 Student Console (Pi, local)
 
@@ -713,6 +768,15 @@ POST /v1/devices/{thingId}/handins
 
 POST /v1/devices/{thingId}/handins/{handin_id}/submit
   202:   { "status": "CHECKING" }   // result arrives on handin/result
+
+POST /v1/devices/{thingId}/evidence
+  body:  { "evidence_id": "ev-31", "assignment_id": "a-0142", "kind": "off_task" | "posture",
+           "label": "PHONE_IN_USE", "at": "...", "bytes": 64211 }
+  200:   { "put_url": "...", "max_bytes": 524288 }
+  403:   identity ≠ thingId, or that kind is off in evidence_photos
+
+POST /v1/devices/{thingId}/evidence/{evidence_id}/dispute
+  body:  { "note": "it's a calculator" }
 ```
 
 - The vision model runs with a strict JSON schema; output that doesn't match becomes `UNCLEAR`.
@@ -725,11 +789,15 @@ POST /v1/devices/{thingId}/handins/{handin_id}/submit
 // named shadow "settings"
 { "desired":  { "config_version": 6,
                 "family": { "enforcement_buzzer": true, "spot_checks": true, "ai_images": true,
-                            "age_profile": "lower_secondary", "report_persona": "asian_parent" },
+                            "evidence_photos": { "off_task": true, "posture": false },
+                            "age_profile": "lower_secondary", "report_persona": "asian_parent",
+                            "cousin_name": "Cousin Bank" },
                 "comfort_proposal": { "request_id": "r-06", "break_interval_minutes": 45 } },
   "reported": { "config_version": 6,
                 "family": { "enforcement_buzzer": true, "spot_checks": true, "ai_images": true,
-                            "age_profile": "lower_secondary", "report_persona": "asian_parent" },
+                            "evidence_photos": { "off_task": true, "posture": false },
+                            "age_profile": "lower_secondary", "report_persona": "asian_parent",
+                            "cousin_name": "Cousin Bank" },
                 "comfort_proposal": { "request_id": "r-06", "status": "DECLINED" },
                 "self_sharing": { "environment": false, "posture": false, "session_reports": true },
                 "sharing_paused": false } }
@@ -763,6 +831,7 @@ POST /v1/devices/{thingId}/handins/{handin_id}/submit
 | `GET /v1/assignments/{assignmentId}/report` | Window summary, timeline, hand-in, narrative |
 | `GET /v1/handins/{handinId}` | Verdict + presigned GET URLs for the files |
 | `POST /v1/handins/{handinId}/decision` | Accept / Redo (with `due_by`) |
+| `GET /v1/assignments/{assignmentId}/evidence`, `DELETE /v1/evidence/{evidenceId}` | Evidence photos (metadata + presigned GET URLs, dispute notes); delete one early |
 | `GET /v1/devices/{thingId}/history?metric=&from=&to=` | Time-series ranges |
 | `POST /v1/devices/{thingId}/cmd`, `GET /v1/cmd/{cmdId}` | Nudge / Peek and their result |
 | `GET /v1/devices/{thingId}/settings`, `PATCH /v1/devices/{thingId}/settings` | Family rules; comfort proposals |
@@ -788,6 +857,9 @@ New routes on the existing FastAPI backend, alongside today's `/api/...` routes 
 | `POST /api/assignments/{assignmentId}/handin/done` | `mark_done` with note/link | |
 | `GET /api/assignments/{assignmentId}/handin` | Upload/check status, verdict, guardian decision | |
 | `POST /api/assignments/{assignmentId}/handin/retry` | Retry a failed upload | |
+| `GET /api/assignments/{assignmentId}/evidence` | Photos of this assignment, with upload status and disputes | Shown in "What my guardian sees" |
+| `GET /api/evidence/{evidenceId}.jpg` | One photo, until it is uploaded | Local only |
+| `POST /api/evidence/{evidenceId}/dispute` | "That's not right", with an optional note | Forwarded to the cloud |
 | `GET /api/activity/current` | Current verdict, tier, check-in-progress, sent-to-cloud | Also pushed on `/api/live` |
 | `GET /api/guardian-view` | "What my guardian sees" | Rendered by the sharing filter |
 | `GET /api/family-rules` | Family rules and lock status | Read-only |
@@ -902,11 +974,12 @@ Can tier-3 verdicts train a small on-device desk-activity classifier, so that fe
 
 Decided:
 
-- [x] Product: **ParentSense**, parent-first; "Asian Parent Mode" is the playful persona.
+- [x] Product: **ParentSense**, parent-first; a playful take on the over-controlling Asian parent stereotype. "Asian Parent Mode" is the headline persona.
+- [x] Personas apply a preset of family rules once (§7.3); Asian Parent Mode turns on evidence photos and denser spot checks, uses its own nudge presets, and adds a fictional cousin comparison to guardian reports only.
 - [x] Target: elementary (P1–P6) and lower secondary (M1–M3).
 - [x] Assignment kinds: study block (no hand-in) and homework (hand-in).
 - [x] Hand-in methods: photo / file / mark as done, shown as evidence strength. Retention 30 days.
-- [x] No stored desk crops; privacy boundary recorded in `CLAUDE.md`.
+- [x] Desk crops for AI checks are never stored. Evidence photos (§6.7) are full frames, opt-in per kind by the guardian, assignments only, 30-day S3 TTL, shown to the student at capture with a dispute button. Full frames are a demo simplification; §8.3 lists the hardening path. Boundary recorded in `CLAUDE.md`.
 - [x] `SCREEN_WORK` shown separately, never counted as verified.
 - [x] Out of scope: identifying who sits, rewards, grading correctness. Notifications are an optional extra.
 - [x] Legal review out of scope for the course project.
