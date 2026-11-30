@@ -242,13 +242,9 @@ class AssignmentManager:
             raise AssignmentConflict("it is past due_by")
         if self._running_other_than(a.assignment_id):
             raise AssignmentConflict("another assignment is already running")
-        t = self._transition(a, _S.ACTIVE, now, reason)
-        # A new attempt begins: the flag restarts from this moment's clock state.
-        if self._clock.synced():
-            self._unsynced.discard(a.assignment_id)
-        else:
-            self._unsynced.add(a.assignment_id)
-        return t
+        # A new attempt begins: the flag restarts from this moment's clock state, and is set
+        # before listeners hear about the start.
+        return self._transition(a, _S.ACTIVE, now, reason, unsynced=not self._clock.synced())
 
     def _transition(
         self,
@@ -257,6 +253,7 @@ class AssignmentManager:
         now: datetime,
         reason: str,
         update: Mapping[str, object] | None = None,
+        unsynced: bool | None = None,
     ) -> Transition:
         if not can_transition(a.state, to):
             raise AssignmentConflict(f"cannot go from {a.state} to {to}")
@@ -264,6 +261,14 @@ class AssignmentManager:
         t = Transition(a.assignment_id, new.attempt, a.state, to, now, reason)
         self._store.save(new)
         self._store.record_transition(t)
+        # Settle the per-attempt flag before listeners run: a REDO ends the attempt (flag
+        # dropped), a start sets it from the clock; listeners then read the new attempt's value.
+        if to is _S.SCHEDULED:
+            self._unsynced.discard(a.assignment_id)
+        elif unsynced is True:
+            self._unsynced.add(a.assignment_id)
+        elif unsynced is False:
+            self._unsynced.discard(a.assignment_id)
         for listener in list(self._listeners):
             try:
                 listener(t)

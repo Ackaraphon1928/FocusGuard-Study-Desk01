@@ -256,6 +256,28 @@ class ClockArrival(LifecycleCase):
         with self.assertRaises(AssignmentNotFound):
             self.manager.clock_unsynced("nope")
 
+    def test_listener_sees_the_new_attempts_flag_at_start(self) -> None:
+        reads: list[tuple[str, bool]] = []
+
+        def peek(t: Transition) -> None:
+            reads.append((t.reason, self.manager.clock_unsynced(t.assignment_id)))
+
+        self.manager.on_transition(peek)
+        self.add(homework())
+        self.manager.start("a1", T0)  # unsynced manual start
+        self.clock.set(True)
+        self.manager.begin_handin("a1", T0 + timedelta(minutes=20))
+        self.manager.handin_recorded("a1", T0 + timedelta(minutes=21))
+        self.manager.apply_decision(
+            "a1", Decision(action="REDO", due_by=DUE + timedelta(hours=2)), T0 + timedelta(minutes=22)
+        )
+        # the REDO dropped the old attempt's flag before listeners ran, and it stays dropped
+        self.assertEqual(reads[-1], ("guardian_redo", False))
+        self.assertIs(self.manager.clock_unsynced("a1"), False)
+        self.manager.start("a1", T0 + timedelta(minutes=23))  # synced start after the REDO
+        self.assertEqual(reads[0], ("student_start", True))
+        self.assertEqual(reads[-1], ("student_start", False))
+
 
 class PauseAndFinish(LifecycleCase):
     def test_pause_and_resume(self) -> None:
