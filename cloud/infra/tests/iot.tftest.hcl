@@ -34,11 +34,16 @@ run "creates_things_certificates_policy_and_credentials_provider" {
   }
 
   assert {
+    condition     = length(aws_iot_policy.desk.policy) <= 2048
+    error_message = "IoT policy JSON must stay within AWS IoT Core's 2048-character limit."
+  }
+
+  assert {
     condition = anytrue([
       for s in jsondecode(aws_iot_policy.desk.policy).Statement :
       s.Effect == "Allow" &&
-      contains(tolist(try(s.Action, [s.Action])), "iot:Subscribe") &&
-      anytrue([for r in tolist(try(s.Resource, [s.Resource])) : endswith(r, ":topicfilter/parentsense/v1/$${iot:Connection.Thing.ThingName}/cmd")])
+      s.Action == "iot:Subscribe" &&
+      anytrue([for r in s.Resource : endswith(r, ":topicfilter/parentsense/v1/$${iot:Connection.Thing.ThingName}/cmd")])
     ])
     error_message = "Expected iot:Subscribe to allow parentsense/v1/$${iot:Connection.Thing.ThingName}/cmd."
   }
@@ -47,25 +52,21 @@ run "creates_things_certificates_policy_and_credentials_provider" {
     condition = anytrue([
       for s in jsondecode(aws_iot_policy.desk.policy).Statement :
       s.Effect == "Allow" &&
-      contains(tolist(try(s.Action, [s.Action])), "iot:Receive") &&
-      anytrue([for r in tolist(try(s.Resource, [s.Resource])) : endswith(r, ":topic/parentsense/v1/$${iot:Connection.Thing.ThingName}/cmd")])
+      s.Action == "iot:Receive" &&
+      anytrue([for r in s.Resource : endswith(r, ":topic/parentsense/v1/$${iot:Connection.Thing.ThingName}/cmd")])
     ])
     error_message = "Expected iot:Receive to allow parentsense/v1/$${iot:Connection.Thing.ThingName}/cmd."
   }
 
   assert {
-    condition = !anytrue([
+    condition = anytrue([
       for s in jsondecode(aws_iot_policy.desk.policy).Statement :
-      s.Effect == "Allow" &&
-      contains(tolist(try(s.Action, [s.Action])), "iot:Publish") &&
-      anytrue([
-        for r in tolist(try(s.Resource, [s.Resource])) :
-        endswith(r, ":topic/parentsense/v1/$${iot:Connection.Thing.ThingName}/cmd") ||
-        endswith(r, ":topic/parentsense/v1/$${iot:Connection.Thing.ThingName}/handin/result") ||
-        endswith(r, ":topic/parentsense/v1/$${iot:Connection.Thing.ThingName}/*")
-      ])
+      s.Effect == "Deny" &&
+      s.Action == "iot:Publish" &&
+      anytrue([for r in s.Resource : endswith(r, ":topic/parentsense/v1/$${iot:Connection.Thing.ThingName}/cmd")]) &&
+      anytrue([for r in s.Resource : endswith(r, ":topic/parentsense/v1/$${iot:Connection.Thing.ThingName}/handin/result")])
     ])
-    error_message = "iot:Publish must not allow cmd, handin/result, or a wildcard covering them."
+    error_message = "iot:Publish must explicitly deny cmd and handin/result."
   }
 
   assert {

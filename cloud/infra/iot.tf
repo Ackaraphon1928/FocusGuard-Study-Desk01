@@ -4,7 +4,6 @@ locals {
   iot_role_alias_name = "${local.name_prefix}-device-alias"
   iot_arn_prefix      = "arn:aws:iot:${data.aws_region.current.region}:${data.aws_caller_identity.current.account_id}"
   device_api_exec_id  = aws_apigatewayv2_api.device.id
-  desk_publish_topics = ["chair", "environment", "posture", "activity", "assignment", "session", "health", "cmd/ack"]
   desk_receive_topics = ["cmd", "handin/result"]
   desk_shadow_names   = ["settings", "assignments"]
 }
@@ -100,43 +99,43 @@ resource "aws_iot_policy" "desk" {
     Version = "2012-10-17"
     Statement = [
       {
-        Sid      = "ConnectAsThingName"
         Effect   = "Allow"
-        Action   = ["iot:Connect"]
-        Resource = ["${local.iot_arn_prefix}:client/${local.iot_thing_var}"]
+        Action   = "iot:Connect"
+        Resource = "${local.iot_arn_prefix}:client/${local.iot_thing_var}"
       },
       {
-        Sid    = "PublishOwnTelemetryAndShadows"
         Effect = "Allow"
-        Action = ["iot:Publish"]
+        Action = "iot:Publish"
         Resource = concat(
-          [for t in local.desk_publish_topics : "${local.iot_arn_prefix}:topic/parentsense/v1/${local.iot_thing_var}/${t}"],
+          ["${local.iot_arn_prefix}:topic/parentsense/v1/${local.iot_thing_var}/*"],
           [for s in local.desk_shadow_names : "${local.iot_arn_prefix}:topic/$aws/things/${local.iot_thing_var}/shadow/name/${s}/*"]
         )
       },
       {
-        Sid    = "SubscribeOwnCommandsAndShadows"
+        Effect   = "Deny"
+        Action   = "iot:Publish"
+        Resource = [for t in local.desk_receive_topics : "${local.iot_arn_prefix}:topic/parentsense/v1/${local.iot_thing_var}/${t}"]
+      },
+      {
         Effect = "Allow"
-        Action = ["iot:Subscribe"]
+        Action = "iot:Subscribe"
         Resource = concat(
           [for t in local.desk_receive_topics : "${local.iot_arn_prefix}:topicfilter/parentsense/v1/${local.iot_thing_var}/${t}"],
           [for s in local.desk_shadow_names : "${local.iot_arn_prefix}:topicfilter/$aws/things/${local.iot_thing_var}/shadow/name/${s}/*"]
         )
       },
       {
-        Sid    = "ReceiveOwnCommandsAndShadows"
         Effect = "Allow"
-        Action = ["iot:Receive"]
+        Action = "iot:Receive"
         Resource = concat(
           [for t in local.desk_receive_topics : "${local.iot_arn_prefix}:topic/parentsense/v1/${local.iot_thing_var}/${t}"],
           [for s in local.desk_shadow_names : "${local.iot_arn_prefix}:topic/$aws/things/${local.iot_thing_var}/shadow/name/${s}/*"]
         )
       },
       {
-        Sid      = "AssumeDeviceRoleAlias"
         Effect   = "Allow"
-        Action   = ["iot:AssumeRoleWithCertificate"]
-        Resource = ["${local.iot_arn_prefix}:rolealias/${local.iot_role_alias_name}"]
+        Action   = "iot:AssumeRoleWithCertificate"
+        Resource = "${local.iot_arn_prefix}:rolealias/${local.iot_role_alias_name}"
       }
     ]
   })
