@@ -1,0 +1,45 @@
+from fastapi import FastAPI, HTTPException, Response
+
+from parentsense_cloud.device.views import (
+    CreateEvidenceRequest,
+    CreateEvidenceResponse,
+    CreateHandinRequest,
+    CreateHandinResponse,
+    DisputeEvidenceRequest,
+    SubmitHandinResponse,
+    VisionCheckRequest,
+    VisionCheckResponse,
+)
+
+
+def create_device_app() -> FastAPI:
+    app = FastAPI(title="ParentSense Device API", version="1.0.0")
+    base = "/v1/devices/{thingId}"
+
+    @app.post(
+        f"{base}/vision-check", operation_id="visionCheck",
+        responses={403: {"description": "Forbidden"}, 429: {"description": "Daily budget exhausted"}},
+    )
+    def vision_check(thingId: str, body: VisionCheckRequest) -> VisionCheckResponse:
+        raise HTTPException(501)
+
+    @app.post(f"{base}/handins", operation_id="createHandin")
+    def create_handin(thingId: str, body: CreateHandinRequest) -> CreateHandinResponse:
+        raise HTTPException(501)
+
+    @app.post(f"{base}/handins/{{handin_id}}/submit", operation_id="submitHandin", status_code=202)
+    def submit_handin(thingId: str, handin_id: str) -> SubmitHandinResponse:
+        raise HTTPException(501)
+
+    @app.post(
+        f"{base}/evidence", operation_id="createEvidence",
+        responses={403: {"description": "Forbidden"}},
+    )
+    def create_evidence(thingId: str, body: CreateEvidenceRequest) -> CreateEvidenceResponse:
+        raise HTTPException(501)
+
+    @app.post(f"{base}/evidence/{{evidence_id}}/dispute", operation_id="disputeEvidence", status_code=204)
+    def dispute_evidence(thingId: str, evidence_id: str, body: DisputeEvidenceRequest) -> Response:
+        raise HTTPException(501)
+
+    return app

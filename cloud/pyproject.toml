@@ -1,0 +1,21 @@
+[project]
+name = "parentsense-cloud"
+version = "0.1.0"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "fastapi",
+    "mangum",
+    "boto3",
+    "httpx",
+    "parentsense-contracts",
+]
+
+[dependency-groups]
+dev = ["moto[dynamodb,s3,iot,iotdata]", "pyright==1.1.414"]
+
+[tool.uv.sources]
+parentsense-contracts = { path = "../contracts" }
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
