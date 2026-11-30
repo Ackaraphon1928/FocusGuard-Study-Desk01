@@ -1,0 +1,185 @@
+{
+  "$defs": {
+    "Completion": {
+      "enum": [
+        "EMPTY",
+        "PARTIAL",
+        "MOSTLY",
+        "COMPLETE",
+        "UNCLEAR",
+        "SELF_REPORTED"
+      ],
+      "title": "Completion",
+      "type": "string"
+    },
+    "HandinMethod": {
+      "enum": [
+        "photo",
+        "file",
+        "mark_done"
+      ],
+      "title": "HandinMethod",
+      "type": "string"
+    },
+    "HandinVerdict": {
+      "additionalProperties": false,
+      "properties": {
+        "completion": {
+          "$ref": "#/$defs/Completion"
+        },
+        "confidence": {
+          "anyOf": [
+            {
+              "maximum": 1,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Confidence"
+        },
+        "evidence": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Evidence"
+        },
+        "handin_id": {
+          "title": "Handin Id",
+          "type": "string"
+        },
+        "late": {
+          "title": "Late",
+          "type": "boolean"
+        },
+        "matches_subject": {
+          "anyOf": [
+            {
+              "enum": [
+                "YES",
+                "NO",
+                "UNCLEAR"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Matches Subject"
+        },
+        "material": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Material"
+        },
+        "method": {
+          "$ref": "#/$defs/HandinMethod"
+        },
+        "reuse_suspected": {
+          "title": "Reuse Suspected",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "handin_id",
+        "method",
+        "matches_subject",
+        "material",
+        "completion",
+        "confidence",
+        "evidence",
+        "reuse_suspected",
+        "late"
+      ],
+      "title": "HandinVerdict",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "Published by the cloud on ``handin/result``.",
+  "properties": {
+    "assignment_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Assignment Id"
+    },
+    "attempt": {
+      "anyOf": [
+        {
+          "minimum": 1,
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Attempt"
+    },
+    "clock_synced": {
+      "title": "Clock Synced",
+      "type": "boolean"
+    },
+    "event_id": {
+      "title": "Event Id",
+      "type": "string"
+    },
+    "schema_version": {
+      "const": 1,
+      "default": 1,
+      "title": "Schema Version",
+      "type": "integer"
+    },
+    "source": {
+      "enum": [
+        "hardware",
+        "simulator"
+      ],
+      "title": "Source",
+      "type": "string"
+    },
+    "thing_id": {
+      "title": "Thing Id",
+      "type": "string"
+    },
+    "ts": {
+      "format": "date-time",
+      "title": "Ts",
+      "type": "string"
+    },
+    "verdict": {
+      "$ref": "#/$defs/HandinVerdict"
+    }
+  },
+  "required": [
+    "event_id",
+    "thing_id",
+    "ts",
+    "source",
+    "clock_synced",
+    "verdict"
+  ],
+  "title": "HandinResultMessage",
+  "type": "object"
+}

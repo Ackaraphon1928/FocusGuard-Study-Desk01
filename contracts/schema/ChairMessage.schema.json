@@ -1,0 +1,134 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "accel_dyn_g": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Accel Dyn G"
+    },
+    "assignment_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Assignment Id"
+    },
+    "attempt": {
+      "anyOf": [
+        {
+          "minimum": 1,
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Attempt"
+    },
+    "clock_synced": {
+      "title": "Clock Synced",
+      "type": "boolean"
+    },
+    "episode_duration_ms": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Episode Duration Ms"
+    },
+    "event_id": {
+      "title": "Event Id",
+      "type": "string"
+    },
+    "gyro_rms_deg_s": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Gyro Rms Deg S"
+    },
+    "imu_ok": {
+      "anyOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Imu Ok"
+    },
+    "occupied": {
+      "anyOf": [
+        {
+          "enum": [
+            0,
+            1
+          ],
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Occupied"
+    },
+    "schema_version": {
+      "const": 1,
+      "default": 1,
+      "title": "Schema Version",
+      "type": "integer"
+    },
+    "source": {
+      "enum": [
+        "hardware",
+        "simulator"
+      ],
+      "title": "Source",
+      "type": "string"
+    },
+    "thing_id": {
+      "title": "Thing Id",
+      "type": "string"
+    },
+    "ts": {
+      "format": "date-time",
+      "title": "Ts",
+      "type": "string"
+    }
+  },
+  "required": [
+    "event_id",
+    "thing_id",
+    "ts",
+    "source",
+    "clock_synced",
+    "occupied",
+    "episode_duration_ms",
+    "gyro_rms_deg_s",
+    "accel_dyn_g",
+    "imu_ok"
+  ],
+  "title": "ChairMessage",
+  "type": "object"
+}

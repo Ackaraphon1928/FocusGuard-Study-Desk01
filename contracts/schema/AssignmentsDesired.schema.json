@@ -1,0 +1,190 @@
+{
+  "$defs": {
+    "AssignmentItem": {
+      "additionalProperties": false,
+      "description": "The compact item carried in the ``assignments`` Shadow.",
+      "properties": {
+        "allow_late": {
+          "title": "Allow Late",
+          "type": "boolean"
+        },
+        "due_by": {
+          "format": "date-time",
+          "title": "Due By",
+          "type": "string"
+        },
+        "expected_minutes": {
+          "maximum": 240,
+          "minimum": 5,
+          "title": "Expected Minutes",
+          "type": "integer"
+        },
+        "handin_default": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/HandinMethod"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "handin_methods": {
+          "items": {
+            "$ref": "#/$defs/HandinMethod"
+          },
+          "title": "Handin Methods",
+          "type": "array"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "kind": {
+          "$ref": "#/$defs/AssignmentKind"
+        },
+        "start_after": {
+          "format": "date-time",
+          "title": "Start After",
+          "type": "string"
+        },
+        "subject": {
+          "maxLength": 40,
+          "minLength": 1,
+          "title": "Subject",
+          "type": "string"
+        },
+        "title": {
+          "maxLength": 80,
+          "minLength": 1,
+          "title": "Title",
+          "type": "string"
+        },
+        "work_type": {
+          "$ref": "#/$defs/WorkType"
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "title",
+        "subject",
+        "work_type",
+        "start_after",
+        "due_by",
+        "expected_minutes",
+        "handin_methods",
+        "handin_default",
+        "allow_late"
+      ],
+      "title": "AssignmentItem",
+      "type": "object"
+    },
+    "AssignmentKind": {
+      "enum": [
+        "study_block",
+        "homework"
+      ],
+      "title": "AssignmentKind",
+      "type": "string"
+    },
+    "Decision": {
+      "additionalProperties": false,
+      "properties": {
+        "action": {
+          "enum": [
+            "ACCEPT",
+            "REDO"
+          ],
+          "title": "Action",
+          "type": "string"
+        },
+        "due_by": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Due By"
+        },
+        "note": {
+          "anyOf": [
+            {
+              "maxLength": 140,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Note"
+        }
+      },
+      "required": [
+        "action",
+        "due_by",
+        "note"
+      ],
+      "title": "Decision",
+      "type": "object"
+    },
+    "HandinMethod": {
+      "enum": [
+        "photo",
+        "file",
+        "mark_done"
+      ],
+      "title": "HandinMethod",
+      "type": "string"
+    },
+    "WorkType": {
+      "enum": [
+        "paper",
+        "screen",
+        "mixed"
+      ],
+      "title": "WorkType",
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "cancelled": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Cancelled",
+      "type": "array"
+    },
+    "decisions": {
+      "additionalProperties": {
+        "$ref": "#/$defs/Decision"
+      },
+      "title": "Decisions",
+      "type": "object"
+    },
+    "items": {
+      "items": {
+        "$ref": "#/$defs/AssignmentItem"
+      },
+      "title": "Items",
+      "type": "array"
+    },
+    "version": {
+      "title": "Version",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "version",
+    "items",
+    "decisions",
+    "cancelled"
+  ],
+  "title": "AssignmentsDesired",
+  "type": "object"
+}

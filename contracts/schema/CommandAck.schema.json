@@ -1,0 +1,49 @@
+{
+  "$defs": {
+    "AckStatus": {
+      "enum": [
+        "done",
+        "expired",
+        "not_in_assignment",
+        "rate_limited",
+        "rejected"
+      ],
+      "title": "AckStatus",
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "at": {
+      "format": "date-time",
+      "title": "At",
+      "type": "string"
+    },
+    "check_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Check Id"
+    },
+    "cmd_id": {
+      "title": "Cmd Id",
+      "type": "string"
+    },
+    "status": {
+      "$ref": "#/$defs/AckStatus"
+    }
+  },
+  "required": [
+    "cmd_id",
+    "status",
+    "at",
+    "check_id"
+  ],
+  "title": "CommandAck",
+  "type": "object"
+}

@@ -1,0 +1,47 @@
+{
+  "$defs": {
+    "AssignmentState": {
+      "enum": [
+        "SCHEDULED",
+        "ACTIVE",
+        "PAUSED",
+        "HANDIN_PENDING",
+        "SUBMITTED",
+        "ACCEPTED",
+        "FINISHED",
+        "OVERDUE",
+        "CANCELLED"
+      ],
+      "title": "AssignmentState",
+      "type": "string"
+    }
+  },
+  "properties": {
+    "seen": {
+      "additionalProperties": {
+        "format": "date-time",
+        "type": "string"
+      },
+      "title": "Seen",
+      "type": "object"
+    },
+    "states": {
+      "additionalProperties": {
+        "$ref": "#/$defs/AssignmentState"
+      },
+      "title": "States",
+      "type": "object"
+    },
+    "version": {
+      "title": "Version",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "version",
+    "states",
+    "seen"
+  ],
+  "title": "AssignmentsReported",
+  "type": "object"
+}
