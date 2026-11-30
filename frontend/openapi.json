@@ -1,6 +1,30 @@
 {
   "components": {
     "schemas": {
+      "AdminSession": {
+        "additionalProperties": false,
+        "properties": {
+          "expires_at": {
+            "format": "date-time",
+            "title": "Expires At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "expires_at"
+        ],
+        "title": "AdminSession",
+        "type": "object"
+      },
+      "AgeProfile": {
+        "enum": [
+          "elementary",
+          "lower_secondary",
+          "solo"
+        ],
+        "title": "AgeProfile",
+        "type": "string"
+      },
       "ApiCalibrationStatus": {
         "properties": {
           "frames": {
@@ -912,6 +936,176 @@
         "title": "ApiVisionSubject",
         "type": "object"
       },
+      "AssignmentKind": {
+        "enum": [
+          "study_block",
+          "homework"
+        ],
+        "title": "AssignmentKind",
+        "type": "string"
+      },
+      "AssignmentState": {
+        "enum": [
+          "SCHEDULED",
+          "ACTIVE",
+          "PAUSED",
+          "HANDIN_PENDING",
+          "SUBMITTED",
+          "ACCEPTED",
+          "FINISHED",
+          "OVERDUE",
+          "CANCELLED"
+        ],
+        "title": "AssignmentState",
+        "type": "string"
+      },
+      "AssignmentView": {
+        "additionalProperties": false,
+        "properties": {
+          "allow_late": {
+            "title": "Allow Late",
+            "type": "boolean"
+          },
+          "assignment_id": {
+            "title": "Assignment Id",
+            "type": "string"
+          },
+          "created_by": {
+            "title": "Created By",
+            "type": "string"
+          },
+          "current": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LiveStatus"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "due_by": {
+            "format": "date-time",
+            "title": "Due By",
+            "type": "string"
+          },
+          "expected_minutes": {
+            "maximum": 240.0,
+            "minimum": 5.0,
+            "title": "Expected Minutes",
+            "type": "integer"
+          },
+          "handin_default": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/HandinMethod"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "handin_methods": {
+            "items": {
+              "$ref": "#/components/schemas/HandinMethod"
+            },
+            "title": "Handin Methods",
+            "type": "array"
+          },
+          "household_id": {
+            "title": "Household Id",
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/AssignmentKind"
+          },
+          "ledger": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LedgerTotals"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "redo_count": {
+            "default": 0,
+            "minimum": 0.0,
+            "title": "Redo Count",
+            "type": "integer"
+          },
+          "repeat": {
+            "title": "Repeat",
+            "type": "null"
+          },
+          "seen_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seen At"
+          },
+          "start_after": {
+            "format": "date-time",
+            "title": "Start After",
+            "type": "string"
+          },
+          "state": {
+            "$ref": "#/components/schemas/AssignmentState",
+            "default": "SCHEDULED"
+          },
+          "student_id": {
+            "title": "Student Id",
+            "type": "string"
+          },
+          "subject": {
+            "maxLength": 40,
+            "minLength": 1,
+            "title": "Subject",
+            "type": "string"
+          },
+          "thing_id": {
+            "title": "Thing Id",
+            "type": "string"
+          },
+          "title": {
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Title",
+            "type": "string"
+          },
+          "work_type": {
+            "$ref": "#/components/schemas/WorkType"
+          }
+        },
+        "required": [
+          "assignment_id",
+          "household_id",
+          "thing_id",
+          "student_id",
+          "created_by",
+          "kind",
+          "title",
+          "subject",
+          "work_type",
+          "start_after",
+          "due_by",
+          "expected_minutes",
+          "handin_methods",
+          "handin_default",
+          "allow_late",
+          "ledger",
+          "current"
+        ],
+        "title": "AssignmentView",
+        "type": "object"
+      },
       "ControlRequest": {
         "additionalProperties": false,
         "properties": {
@@ -1256,6 +1450,20 @@
         "title": "EnvironmentSummary",
         "type": "object"
       },
+      "ErrorDetail": {
+        "description": "FastAPI's error body, declared so the generated client can type it.",
+        "properties": {
+          "detail": {
+            "title": "Detail",
+            "type": "string"
+          }
+        },
+        "required": [
+          "detail"
+        ],
+        "title": "ErrorDetail",
+        "type": "object"
+      },
       "EventRecord": {
         "additionalProperties": true,
         "properties": {
@@ -1359,6 +1567,142 @@
         "title": "EventRecord",
         "type": "object"
       },
+      "EvidencePhotoRules": {
+        "additionalProperties": false,
+        "properties": {
+          "off_task": {
+            "default": false,
+            "title": "Off Task",
+            "type": "boolean"
+          },
+          "posture": {
+            "default": false,
+            "title": "Posture",
+            "type": "boolean"
+          }
+        },
+        "title": "EvidencePhotoRules",
+        "type": "object"
+      },
+      "FamilyRules": {
+        "additionalProperties": false,
+        "properties": {
+          "age_profile": {
+            "$ref": "#/components/schemas/AgeProfile"
+          },
+          "ai_images": {
+            "default": true,
+            "title": "Ai Images",
+            "type": "boolean"
+          },
+          "cousin_name": {
+            "default": "your cousin",
+            "maxLength": 30,
+            "minLength": 1,
+            "title": "Cousin Name",
+            "type": "string"
+          },
+          "enforcement_buzzer": {
+            "title": "Enforcement Buzzer",
+            "type": "boolean"
+          },
+          "evidence_photos": {
+            "$ref": "#/components/schemas/EvidencePhotoRules",
+            "default": {
+              "off_task": false,
+              "posture": false
+            }
+          },
+          "report_persona": {
+            "$ref": "#/components/schemas/ReportPersona",
+            "default": "supportive"
+          },
+          "spot_checks": {
+            "$ref": "#/components/schemas/SpotChecks",
+            "default": "normal"
+          }
+        },
+        "required": [
+          "enforcement_buzzer",
+          "age_profile"
+        ],
+        "title": "FamilyRules",
+        "type": "object"
+      },
+      "FamilyRulesView": {
+        "additionalProperties": false,
+        "properties": {
+          "locked": {
+            "title": "Locked",
+            "type": "boolean"
+          },
+          "paired": {
+            "title": "Paired",
+            "type": "boolean"
+          },
+          "rules": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FamilyRules"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "rules",
+          "locked",
+          "paired"
+        ],
+        "title": "FamilyRulesView",
+        "type": "object"
+      },
+      "GuardianView": {
+        "additionalProperties": false,
+        "properties": {
+          "active": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AssignmentView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "rules": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FamilyRules"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "shares": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Shares",
+            "type": "array"
+          },
+          "sharing_paused": {
+            "title": "Sharing Paused",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "rules",
+          "active",
+          "sharing_paused",
+          "shares"
+        ],
+        "title": "GuardianView",
+        "type": "object"
+      },
       "HTTPValidationError": {
         "properties": {
           "detail": {
@@ -1371,6 +1715,15 @@
         },
         "title": "HTTPValidationError",
         "type": "object"
+      },
+      "HandinMethod": {
+        "enum": [
+          "photo",
+          "file",
+          "mark_done"
+        ],
+        "title": "HandinMethod",
+        "type": "string"
       },
       "HardwareSnapshot": {
         "properties": {
@@ -1470,6 +1823,169 @@
           "note"
         ],
         "title": "IngestionLatency",
+        "type": "object"
+      },
+      "LedgerCategory": {
+        "enum": [
+          "on_task",
+          "screen",
+          "off_task",
+          "break",
+          "unverified",
+          "paused",
+          "offline"
+        ],
+        "title": "LedgerCategory",
+        "type": "string"
+      },
+      "LedgerRun": {
+        "additionalProperties": false,
+        "properties": {
+          "category": {
+            "$ref": "#/components/schemas/LedgerCategory"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/UnverifiedReason"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "seconds": {
+            "minimum": 1.0,
+            "title": "Seconds",
+            "type": "integer"
+          },
+          "start": {
+            "format": "date-time",
+            "title": "Start",
+            "type": "string"
+          }
+        },
+        "required": [
+          "category",
+          "reason",
+          "start",
+          "seconds"
+        ],
+        "title": "LedgerRun",
+        "type": "object"
+      },
+      "LedgerTotals": {
+        "additionalProperties": false,
+        "properties": {
+          "seconds": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "propertyNames": {
+              "$ref": "#/components/schemas/LedgerCategory"
+            },
+            "title": "Seconds",
+            "type": "object"
+          },
+          "unverified_by_reason": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "propertyNames": {
+              "$ref": "#/components/schemas/UnverifiedReason"
+            },
+            "title": "Unverified By Reason",
+            "type": "object"
+          }
+        },
+        "required": [
+          "seconds",
+          "unverified_by_reason"
+        ],
+        "title": "LedgerTotals",
+        "type": "object"
+      },
+      "LedgerView": {
+        "additionalProperties": false,
+        "properties": {
+          "assignment_id": {
+            "title": "Assignment Id",
+            "type": "string"
+          },
+          "attempt": {
+            "title": "Attempt",
+            "type": "integer"
+          },
+          "provisional_seconds": {
+            "title": "Provisional Seconds",
+            "type": "integer"
+          },
+          "runs": {
+            "items": {
+              "$ref": "#/components/schemas/LedgerRun"
+            },
+            "title": "Runs",
+            "type": "array"
+          },
+          "totals": {
+            "$ref": "#/components/schemas/LedgerTotals"
+          }
+        },
+        "required": [
+          "assignment_id",
+          "attempt",
+          "totals",
+          "runs",
+          "provisional_seconds"
+        ],
+        "title": "LedgerView",
+        "type": "object"
+      },
+      "LiveStatus": {
+        "additionalProperties": false,
+        "properties": {
+          "category": {
+            "$ref": "#/components/schemas/LedgerCategory"
+          },
+          "elapsed_seconds": {
+            "title": "Elapsed Seconds",
+            "type": "integer"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/UnverifiedReason"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "remaining_seconds": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Remaining Seconds"
+          },
+          "since": {
+            "format": "date-time",
+            "title": "Since",
+            "type": "string"
+          }
+        },
+        "required": [
+          "category",
+          "reason",
+          "since",
+          "elapsed_seconds",
+          "remaining_seconds"
+        ],
+        "title": "LiveStatus",
         "type": "object"
       },
       "ModeRequest": {
@@ -1643,6 +2159,74 @@
         "title": "ObservedMetrics",
         "type": "object"
       },
+      "PairingView": {
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Code"
+          },
+          "expires_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expires At"
+          },
+          "household_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Household Name"
+          },
+          "paired": {
+            "title": "Paired",
+            "type": "boolean"
+          },
+          "pin_set": {
+            "title": "Pin Set",
+            "type": "boolean"
+          },
+          "student_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Student Name"
+          }
+        },
+        "required": [
+          "paired",
+          "pin_set",
+          "code",
+          "expires_at",
+          "household_name",
+          "student_name"
+        ],
+        "title": "PairingView",
+        "type": "object"
+      },
       "PartStatus": {
         "properties": {
           "error": {
@@ -1672,6 +2256,22 @@
           "error"
         ],
         "title": "PartStatus",
+        "type": "object"
+      },
+      "PinRequest": {
+        "additionalProperties": false,
+        "description": "A request body, so deliberately not strict: JSON carries no native 6-digit type.",
+        "properties": {
+          "pin": {
+            "pattern": "^\\d{6}$",
+            "title": "Pin",
+            "type": "string"
+          }
+        },
+        "required": [
+          "pin"
+        ],
+        "title": "PinRequest",
         "type": "object"
       },
       "PostureRatios": {
@@ -1833,6 +2433,14 @@
         ],
         "title": "QualitySummary",
         "type": "object"
+      },
+      "ReportPersona": {
+        "enum": [
+          "supportive",
+          "asian_parent"
+        ],
+        "title": "ReportPersona",
+        "type": "string"
       },
       "RuleStatus": {
         "properties": {
@@ -3213,6 +3821,15 @@
         "title": "Settings",
         "type": "object"
       },
+      "SpotChecks": {
+        "enum": [
+          "off",
+          "normal",
+          "frequent"
+        ],
+        "title": "SpotChecks",
+        "type": "string"
+      },
       "SummaryResponse": {
         "properties": {
           "aggregates": {
@@ -3285,6 +3902,23 @@
         ],
         "title": "TrackingStatus",
         "type": "object"
+      },
+      "UnverifiedReason": {
+        "enum": [
+          "no_check",
+          "unclear",
+          "budget_exhausted",
+          "ai_unavailable",
+          "camera_dark",
+          "no_person_seen",
+          "camera_moving",
+          "chair_unavailable",
+          "model_unknown",
+          "sensors_stale",
+          "lock_violation"
+        ],
+        "title": "UnverifiedReason",
+        "type": "string"
       },
       "ValidationError": {
         "properties": {
@@ -3592,6 +4226,15 @@
         ],
         "title": "VisionViewRequest",
         "type": "object"
+      },
+      "WorkType": {
+        "enum": [
+          "paper",
+          "screen",
+          "mixed"
+        ],
+        "title": "WorkType",
+        "type": "string"
       }
     }
   },
@@ -3602,6 +4245,701 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/api/admin/pin": {
+      "post": {
+        "operationId": "setPin",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PinRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "Unknown assignment"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "Not allowed in the assignment's current state"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "423": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "Locked while an assignment is running"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "Too many wrong PIN tries"
+          }
+        },
+        "summary": "Set Pin"
+      }
+    },
+    "/api/admin/unlock": {
+      "post": {
+        "operationId": "adminUnlock",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PinRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminSession"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "Wrong PIN"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "Unknown assignment"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "Not allowed in the assignment's current state"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "423": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "Locked while an assignment is running"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "Too many wrong PIN tries"
+          }
+        },
+        "summary": "Admin Unlock"
+      }
+    },
+    "/api/assignments": {
+      "get": {
+        "operationId": "listAssignments",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/AssignmentView"
+                  },
+                  "title": "Response Listassignments",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "Unknown assignment"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "Not allowed in the assignment's current state"
+          },
+          "423": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "Locked while an assignment is running"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "Too many wrong PIN tries"
+          }
+        },
+        "summary": "List Assignments"
+      }
+    },
+    "/api/assignments/{assignment_id}/finish": {
+      "post": {
+        "operationId": "finishAssignment",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "assignment_id",
+            "required": true,
+            "schema": {
+              "title": "Assignment Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssignmentView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "Unknown assignment"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "Not allowed in the assignment's current state"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "423": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "Locked while an assignment is running"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "Too many wrong PIN tries"
+          }
+        },
+        "summary": "Finish Assignment"
+      }
+    },
+    "/api/assignments/{assignment_id}/ledger": {
+      "get": {
+        "operationId": "getLedger",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "assignment_id",
+            "required": true,
+            "schema": {
+              "title": "Assignment Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LedgerView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "Unknown assignment"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "Not allowed in the assignment's current state"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "423": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "Locked while an assignment is running"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "Too many wrong PIN tries"
+          }
+        },
+        "summary": "Get Ledger"
+      }
+    },
+    "/api/assignments/{assignment_id}/pause": {
+      "post": {
+        "operationId": "pauseAssignment",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "assignment_id",
+            "required": true,
+            "schema": {
+              "title": "Assignment Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssignmentView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "Unknown assignment"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "Not allowed in the assignment's current state"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "423": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "Locked while an assignment is running"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "Too many wrong PIN tries"
+          }
+        },
+        "summary": "Pause Assignment"
+      }
+    },
+    "/api/assignments/{assignment_id}/resume": {
+      "post": {
+        "operationId": "resumeAssignment",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "assignment_id",
+            "required": true,
+            "schema": {
+              "title": "Assignment Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssignmentView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "Unknown assignment"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "Not allowed in the assignment's current state"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "423": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "Locked while an assignment is running"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "Too many wrong PIN tries"
+          }
+        },
+        "summary": "Resume Assignment"
+      }
+    },
+    "/api/assignments/{assignment_id}/seen": {
+      "post": {
+        "operationId": "markSeen",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "assignment_id",
+            "required": true,
+            "schema": {
+              "title": "Assignment Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssignmentView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "Unknown assignment"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "Not allowed in the assignment's current state"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "423": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "Locked while an assignment is running"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "Too many wrong PIN tries"
+          }
+        },
+        "summary": "Mark Seen"
+      }
+    },
+    "/api/assignments/{assignment_id}/start": {
+      "post": {
+        "operationId": "startAssignment",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "assignment_id",
+            "required": true,
+            "schema": {
+              "title": "Assignment Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssignmentView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "Unknown assignment"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "Not allowed in the assignment's current state"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "423": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "Locked while an assignment is running"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "Too many wrong PIN tries"
+          }
+        },
+        "summary": "Start Assignment"
+      }
+    },
     "/api/control": {
       "post": {
         "operationId": "control",
@@ -3892,6 +5230,122 @@
         "summary": "Export"
       }
     },
+    "/api/family-rules": {
+      "get": {
+        "operationId": "getFamilyRules",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FamilyRulesView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "Unknown assignment"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "Not allowed in the assignment's current state"
+          },
+          "423": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "Locked while an assignment is running"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "Too many wrong PIN tries"
+          }
+        },
+        "summary": "Get Family Rules"
+      }
+    },
+    "/api/guardian-view": {
+      "get": {
+        "operationId": "getGuardianView",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GuardianView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "Unknown assignment"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "Not allowed in the assignment's current state"
+          },
+          "423": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "Locked while an assignment is running"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "Too many wrong PIN tries"
+          }
+        },
+        "summary": "Get Guardian View"
+      }
+    },
     "/api/health": {
       "get": {
         "operationId": "health",
@@ -4051,6 +5505,64 @@
           }
         },
         "summary": "Mode Change"
+      }
+    },
+    "/api/pairing": {
+      "get": {
+        "operationId": "getPairing",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PairingView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "Unknown assignment"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "Not allowed in the assignment's current state"
+          },
+          "423": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "Locked while an assignment is running"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "Too many wrong PIN tries"
+          }
+        },
+        "summary": "Get Pairing"
       }
     },
     "/api/sessions": {

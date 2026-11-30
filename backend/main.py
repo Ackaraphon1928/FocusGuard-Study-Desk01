@@ -19,13 +19,14 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field
 
 from .chair import ChairAdapter
-from .config import BACKEND_DIR, configured_path, database_path, load_backend_env
+from .config import BACKEND_DIR, configured_path, database_path, load_backend_env, parentsense_enabled
 from .engine import VISION_SOURCE, FocusGuardEngine
 from .hardware_runtime import HardwareRuntime
 from .integrations import InfluxWriter, MqttBridge, SessionNotFound, SummaryService
 from .sinks import BuzzerSink, MqttEventSink
 from .storage import Store
 from .logging_config import configure_logging
+from .parentsense.api import build_router as build_parentsense_router
 from .models import (
     ApiRuntimeState, EngineState, EventRecord, JsonObject, ObservedMetrics, RuntimeHealthState,
     RuntimeState, SamplePoint, SessionEndedResponse, SessionRecord, Settings,
@@ -246,7 +247,9 @@ class Runtime:
 
 def create_app(db_path: str | Path | None = None, mode: str | None = None, background: bool = True,
                frontend_dir: str | Path | None = None, vision_factory: VisionFactory | None = None,
-               hardware_factory: Callable[[], HardwareRuntime] | None = None) -> FastAPI:
+               hardware_factory: Callable[[], HardwareRuntime] | None = None,
+               parentsense: bool | None = None) -> FastAPI:
+    """``parentsense`` mounts the ParentSense API; None follows PARENTSENSE_ENABLED."""
     load_backend_env()
 
     @asynccontextmanager
@@ -588,6 +591,9 @@ def create_app(db_path: str | Path | None = None, mode: str | None = None, backg
                         await owner.process_events()
                 with suppress(WebSocketDisconnect, RuntimeError, OSError):
                     await websocket.close(code=1000)
+
+    if parentsense_enabled() if parentsense is None else parentsense:
+        application.include_router(build_parentsense_router())
 
     frontend = Path(frontend_dir) if frontend_dir is not None else (
         configured_path("FOCUSGUARD_FRONTEND_DIST") or BACKEND_DIR.parent / "frontend" / "dist"

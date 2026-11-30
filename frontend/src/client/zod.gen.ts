@@ -3,6 +3,22 @@
 import * as z from 'zod';
 
 /**
+ * AdminSession
+ */
+export const zAdminSession = z.object({
+    expires_at: z.iso.datetime()
+});
+
+/**
+ * AgeProfile
+ */
+export const zAgeProfile = z.enum([
+    'elementary',
+    'lower_secondary',
+    'solo'
+]);
+
+/**
  * ApiCalibrationStatus
  */
 export const zApiCalibrationStatus = z.object({
@@ -171,6 +187,26 @@ export const zApiPoseObservation = z.object({
 });
 
 /**
+ * AssignmentKind
+ */
+export const zAssignmentKind = z.enum(['study_block', 'homework']);
+
+/**
+ * AssignmentState
+ */
+export const zAssignmentState = z.enum([
+    'SCHEDULED',
+    'ACTIVE',
+    'PAUSED',
+    'HANDIN_PENDING',
+    'SUBMITTED',
+    'ACCEPTED',
+    'FINISHED',
+    'OVERDUE',
+    'CANCELLED'
+]);
+
+/**
  * ControlRequest
  */
 export const zControlRequest = z.object({
@@ -241,6 +277,15 @@ export const zEnvironmentSummary = z.object({
 });
 
 /**
+ * ErrorDetail
+ *
+ * FastAPI's error body, declared so the generated client can type it.
+ */
+export const zErrorDetail = z.object({
+    detail: z.string()
+});
+
+/**
  * EventRecord
  */
 export const zEventRecord = z.object({
@@ -265,6 +310,23 @@ export const zEventRecord = z.object({
 });
 
 /**
+ * EvidencePhotoRules
+ */
+export const zEvidencePhotoRules = z.object({
+    off_task: z.boolean().optional().default(false),
+    posture: z.boolean().optional().default(false)
+});
+
+/**
+ * HandinMethod
+ */
+export const zHandinMethod = z.enum([
+    'photo',
+    'file',
+    'mark_done'
+]);
+
+/**
  * HealthState
  */
 export const zHealthState = z.object({
@@ -284,6 +346,19 @@ export const zIngestionLatency = z.object({
     p95: z.number().nullable(),
     samples: z.int()
 });
+
+/**
+ * LedgerCategory
+ */
+export const zLedgerCategory = z.enum([
+    'on_task',
+    'screen',
+    'off_task',
+    'break',
+    'unverified',
+    'paused',
+    'offline'
+]);
 
 /**
  * ModeRequest
@@ -325,6 +400,18 @@ export const zObservedMetrics = z.object({
 });
 
 /**
+ * PairingView
+ */
+export const zPairingView = z.object({
+    code: z.string().nullable(),
+    expires_at: z.iso.datetime().nullable(),
+    household_name: z.string().nullable(),
+    paired: z.boolean(),
+    pin_set: z.boolean(),
+    student_name: z.string().nullable()
+});
+
+/**
  * PartStatus
  */
 export const zPartStatus = z.object({
@@ -335,6 +422,15 @@ export const zPartStatus = z.object({
         'unavailable',
         'disabled'
     ])
+});
+
+/**
+ * PinRequest
+ *
+ * A request body, so deliberately not strict: JSON carries no native 6-digit type.
+ */
+export const zPinRequest = z.object({
+    pin: z.string().regex(/^\d{6}$/)
 });
 
 /**
@@ -376,6 +472,11 @@ export const zPrivacyState = z.object({
 export const zQualitySummary = z.object({
     sensor_disagreement_ratio: z.number().nullable()
 });
+
+/**
+ * ReportPersona
+ */
+export const zReportPersona = z.enum(['supportive', 'asian_parent']);
 
 /**
  * RuleStatus
@@ -671,6 +772,37 @@ export const zSettings = z.object({
 });
 
 /**
+ * SpotChecks
+ */
+export const zSpotChecks = z.enum([
+    'off',
+    'normal',
+    'frequent'
+]);
+
+/**
+ * FamilyRules
+ */
+export const zFamilyRules = z.object({
+    age_profile: zAgeProfile,
+    ai_images: z.boolean().optional().default(true),
+    cousin_name: z.string().min(1).max(30).optional().default('your cousin'),
+    enforcement_buzzer: z.boolean(),
+    evidence_photos: zEvidencePhotoRules.optional().default({ off_task: false, posture: false }),
+    report_persona: zReportPersona.optional().default('supportive'),
+    spot_checks: zSpotChecks.optional().default('normal')
+});
+
+/**
+ * FamilyRulesView
+ */
+export const zFamilyRulesView = z.object({
+    locked: z.boolean(),
+    paired: z.boolean(),
+    rules: zFamilyRules.nullable()
+});
+
+/**
  * SummaryResponse
  */
 export const zSummaryResponse = z.object({
@@ -734,6 +866,63 @@ export const zApiRuntimeState = z.object({
         'pc_camera',
         'hardware_camera'
     ])
+});
+
+/**
+ * UnverifiedReason
+ */
+export const zUnverifiedReason = z.enum([
+    'no_check',
+    'unclear',
+    'budget_exhausted',
+    'ai_unavailable',
+    'camera_dark',
+    'no_person_seen',
+    'camera_moving',
+    'chair_unavailable',
+    'model_unknown',
+    'sensors_stale',
+    'lock_violation'
+]);
+
+/**
+ * LedgerRun
+ */
+export const zLedgerRun = z.object({
+    category: zLedgerCategory,
+    reason: zUnverifiedReason.nullable(),
+    seconds: z.int().gte(1),
+    start: z.iso.datetime()
+});
+
+/**
+ * LedgerTotals
+ */
+export const zLedgerTotals = z.object({
+    seconds: z.record(z.string(), z.int()),
+    unverified_by_reason: z.record(z.string(), z.int())
+});
+
+/**
+ * LedgerView
+ */
+export const zLedgerView = z.object({
+    assignment_id: z.string(),
+    attempt: z.int(),
+    provisional_seconds: z.int(),
+    runs: z.array(zLedgerRun),
+    totals: zLedgerTotals
+});
+
+/**
+ * LiveStatus
+ */
+export const zLiveStatus = z.object({
+    category: zLedgerCategory,
+    elapsed_seconds: z.int(),
+    reason: zUnverifiedReason.nullable(),
+    remaining_seconds: z.int().nullable(),
+    since: z.iso.datetime()
 });
 
 /**
@@ -828,6 +1017,127 @@ export const zVisionViewRequest = z.object({
     view: z.enum(['front', 'side'])
 });
 
+/**
+ * WorkType
+ */
+export const zWorkType = z.enum([
+    'paper',
+    'screen',
+    'mixed'
+]);
+
+/**
+ * AssignmentView
+ */
+export const zAssignmentView = z.object({
+    allow_late: z.boolean(),
+    assignment_id: z.string(),
+    created_by: z.string(),
+    current: zLiveStatus.nullable(),
+    due_by: z.iso.datetime(),
+    expected_minutes: z.int().gte(5).lte(240),
+    handin_default: zHandinMethod.nullable(),
+    handin_methods: z.array(zHandinMethod),
+    household_id: z.string(),
+    kind: zAssignmentKind,
+    ledger: zLedgerTotals.nullable(),
+    redo_count: z.int().gte(0).optional().default(0),
+    repeat: z.null().optional(),
+    seen_at: z.iso.datetime().nullish(),
+    start_after: z.iso.datetime(),
+    state: zAssignmentState.optional().default('SCHEDULED'),
+    student_id: z.string(),
+    subject: z.string().min(1).max(40),
+    thing_id: z.string(),
+    title: z.string().min(1).max(80),
+    work_type: zWorkType
+});
+
+/**
+ * GuardianView
+ */
+export const zGuardianView = z.object({
+    active: zAssignmentView.nullable(),
+    rules: zFamilyRules.nullable(),
+    shares: z.array(z.string()),
+    sharing_paused: z.boolean()
+});
+
+export const zSetPinBody = zPinRequest;
+
+/**
+ * Successful Response
+ */
+export const zSetPinResponse = z.void();
+
+export const zAdminUnlockBody = zPinRequest;
+
+/**
+ * Successful Response
+ */
+export const zAdminUnlockResponse = zAdminSession;
+
+/**
+ * Response Listassignments
+ *
+ * Successful Response
+ */
+export const zListAssignmentsResponse = z.array(zAssignmentView);
+
+export const zFinishAssignmentPath = z.object({
+    assignment_id: z.string()
+});
+
+/**
+ * Successful Response
+ */
+export const zFinishAssignmentResponse = zAssignmentView;
+
+export const zGetLedgerPath = z.object({
+    assignment_id: z.string()
+});
+
+/**
+ * Successful Response
+ */
+export const zGetLedgerResponse = zLedgerView;
+
+export const zPauseAssignmentPath = z.object({
+    assignment_id: z.string()
+});
+
+/**
+ * Successful Response
+ */
+export const zPauseAssignmentResponse = zAssignmentView;
+
+export const zResumeAssignmentPath = z.object({
+    assignment_id: z.string()
+});
+
+/**
+ * Successful Response
+ */
+export const zResumeAssignmentResponse = zAssignmentView;
+
+export const zMarkSeenPath = z.object({
+    assignment_id: z.string()
+});
+
+/**
+ * Successful Response
+ */
+export const zMarkSeenResponse = zAssignmentView;
+
+export const zStartAssignmentPath = z.object({
+    assignment_id: z.string()
+});
+
+/**
+ * Successful Response
+ */
+export const zStartAssignmentResponse = zAssignmentView;
+
 export const zControlBody = zControlRequest;
 
 /**
@@ -884,6 +1194,16 @@ export const zExportQuery = z.object({
 /**
  * Successful Response
  */
+export const zGetFamilyRulesResponse = zFamilyRulesView;
+
+/**
+ * Successful Response
+ */
+export const zGetGuardianViewResponse = zGuardianView;
+
+/**
+ * Successful Response
+ */
 export const zHealthResponse = zRuntimeHealthState;
 
 export const zHistoryQuery = z.object({
@@ -910,6 +1230,11 @@ export const zModeChangeBody = zModeRequest;
  * Successful Response
  */
 export const zModeChangeResponse = zEngineState;
+
+/**
+ * Successful Response
+ */
+export const zGetPairingResponse = zPairingView;
 
 export const zSessionsQuery = z.object({
     limit: z.int().gte(1).lte(1000).optional().default(200),

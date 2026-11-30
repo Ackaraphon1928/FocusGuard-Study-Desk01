@@ -33,3 +33,8 @@ def database_path() -> str | Path:
     if value == ":memory:":
         return value
     return path_from_backend(value or "data/focusguard.sqlite3")
+
+
+def parentsense_enabled() -> bool:
+    """Whether the ParentSense assignment API is mounted (off by default)."""
+    return os.getenv("PARENTSENSE_ENABLED", "false").strip().lower() in {"1", "true", "yes", "on"}
