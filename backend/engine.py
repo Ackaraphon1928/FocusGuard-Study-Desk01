@@ -22,6 +22,7 @@ from .events import EventType
 from .models import (
     ACCEL_AXES as ACCEL_AXES,
     ACCEL_FIELDS as ACCEL_FIELDS,
+    ACTIVITY_SOURCE as ACTIVITY_SOURCE,
     AUDIO_SOURCE as AUDIO_SOURCE,
     CHAIR_MOVEMENT_SOURCE as CHAIR_MOVEMENT_SOURCE,
     CHAIR_SOURCE as CHAIR_SOURCE,
@@ -171,6 +172,8 @@ class FocusGuardEngine:
             "lux_estimate": None, "temperature_c": None, "humidity_percent": None, "noise_dbfs": None, "occupied": None,
             "gyro_x": None, "gyro_y": None, "gyro_z": None,
             "accel_x": None, "accel_y": None, "accel_z": None, "accel_dyn_g": None,
+            "activity": None, "activity_confidence": None, "activity_tier": None,
+            "activity_check_id": None, "phone_parked": None,
         }
 
     @property
@@ -609,6 +612,8 @@ class FocusGuardEngine:
             for source_id, spec in SOURCES.items():
                 if source_id == CHAIR_MOVEMENT_SOURCE:
                     continue  # Same physical chair; its status follows occupancy below.
+                if source_id == ACTIVITY_SOURCE:
+                    continue  # A ParentSense verdict, not a device.
                 observation = self.registry.observations.get(source_id)
                 is_vision = spec.device_id == "vision"
                 available = self.registry.fresh(observation, now) and (not is_vision or bool(self.sensors["vision_available"]))

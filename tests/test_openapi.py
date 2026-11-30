@@ -74,7 +74,7 @@ class OpenApiTests(unittest.TestCase):
                         if operation.get("operationId") == "setPin":
                             self.assertIn("204", responses)  # the one route that answers with no body
                             continue
-                        success = responses.get("200", responses.get("201", {}))
+                        success = responses.get("200", responses.get("201", responses.get("202", {})))
                         schema = success.get("content", {}).get("application/json", {}).get("schema")
                         self.assertTrue(schema, f"missing JSON schema for {method.upper()} {path}")
 

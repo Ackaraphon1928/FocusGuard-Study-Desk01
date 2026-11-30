@@ -1,6 +1,19 @@
 {
   "components": {
     "schemas": {
+      "ActivityLabel": {
+        "enum": [
+          "WRITING",
+          "READING",
+          "SCREEN_WORK",
+          "PHONE_IN_USE",
+          "HEAD_DOWN",
+          "OTHER",
+          "UNCLEAR"
+        ],
+        "title": "ActivityLabel",
+        "type": "string"
+      },
       "AdminSession": {
         "additionalProperties": false,
         "properties": {
@@ -1105,6 +1118,107 @@
         ],
         "title": "AssignmentView",
         "type": "object"
+      },
+      "CheckStatus": {
+        "additionalProperties": false,
+        "description": "The activity check in flight, and the last verdict (spec v3 section 5; Console D12-D14).",
+        "properties": {
+          "ai_images": {
+            "title": "Ai Images",
+            "type": "boolean"
+          },
+          "budget_left_today": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Budget Left Today"
+          },
+          "by_guardian": {
+            "title": "By Guardian",
+            "type": "boolean"
+          },
+          "check_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Check Id"
+          },
+          "last": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Verdict"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "opened_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Opened At"
+          },
+          "state": {
+            "enum": [
+              "idle",
+              "checking",
+              "sent_to_cloud"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "trigger": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CheckTrigger"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "check_id",
+          "state",
+          "trigger",
+          "opened_at",
+          "by_guardian",
+          "last",
+          "ai_images",
+          "budget_left_today"
+        ],
+        "title": "CheckStatus",
+        "type": "object"
+      },
+      "CheckTrigger": {
+        "enum": [
+          "T1",
+          "T2",
+          "T3",
+          "T4",
+          "T5",
+          "T6"
+        ],
+        "title": "CheckTrigger",
+        "type": "string"
       },
       "ControlRequest": {
         "additionalProperties": false,
@@ -3057,6 +3171,50 @@
             ],
             "title": "Accel Z"
           },
+          "activity": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Activity"
+          },
+          "activity_check_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Activity Check Id"
+          },
+          "activity_confidence": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Activity Confidence"
+          },
+          "activity_tier": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Activity Tier"
+          },
           "confidence": {
             "anyOf": [
               {
@@ -3171,6 +3329,17 @@
             ],
             "title": "Person Detected"
           },
+          "phone_parked": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Phone Parked"
+          },
           "posture": {
             "enum": [
               "GOOD",
@@ -3223,7 +3392,12 @@
           "accel_x",
           "accel_y",
           "accel_z",
-          "accel_dyn_g"
+          "accel_dyn_g",
+          "activity",
+          "activity_confidence",
+          "activity_tier",
+          "activity_check_id",
+          "phone_parked"
         ],
         "title": "SensorSnapshot",
         "type": "object"
@@ -3958,6 +4132,100 @@
           "type"
         ],
         "title": "ValidationError",
+        "type": "object"
+      },
+      "Verdict": {
+        "additionalProperties": false,
+        "properties": {
+          "captured_at": {
+            "format": "date-time",
+            "title": "Captured At",
+            "type": "string"
+          },
+          "check_id": {
+            "title": "Check Id",
+            "type": "string"
+          },
+          "cmd_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cmd Id"
+          },
+          "confidence": {
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Confidence",
+            "type": "number"
+          },
+          "evidence": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Evidence"
+          },
+          "label": {
+            "$ref": "#/components/schemas/ActivityLabel"
+          },
+          "material": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Material"
+          },
+          "phone_parked": {
+            "default": false,
+            "title": "Phone Parked",
+            "type": "boolean"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/UnverifiedReason"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "tier": {
+            "enum": [
+              1,
+              2,
+              3
+            ],
+            "title": "Tier",
+            "type": "integer"
+          },
+          "trigger": {
+            "$ref": "#/components/schemas/CheckTrigger"
+          }
+        },
+        "required": [
+          "check_id",
+          "label",
+          "confidence",
+          "tier",
+          "trigger",
+          "captured_at"
+        ],
+        "title": "Verdict",
         "type": "object"
       },
       "VisionInputRequest": {
@@ -4938,6 +5206,122 @@
           }
         },
         "summary": "Start Assignment"
+      }
+    },
+    "/api/checks/current": {
+      "get": {
+        "operationId": "getCurrentCheck",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CheckStatus"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "Unknown assignment"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "Not allowed in the assignment's current state"
+          },
+          "423": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "Locked while an assignment is running"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "Too many wrong PIN tries"
+          }
+        },
+        "summary": "Get Current Check"
+      }
+    },
+    "/api/checks/now": {
+      "post": {
+        "operationId": "checkNow",
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CheckStatus"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "Unknown assignment"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "Not allowed in the assignment's current state"
+          },
+          "423": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "Locked while an assignment is running"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "Too many wrong PIN tries"
+          }
+        },
+        "summary": "Check Now"
       }
     },
     "/api/control": {

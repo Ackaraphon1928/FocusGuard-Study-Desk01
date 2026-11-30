@@ -3,6 +3,19 @@
 import * as z from 'zod';
 
 /**
+ * ActivityLabel
+ */
+export const zActivityLabel = z.enum([
+    'WRITING',
+    'READING',
+    'SCREEN_WORK',
+    'PHONE_IN_USE',
+    'HEAD_DOWN',
+    'OTHER',
+    'UNCLEAR'
+]);
+
+/**
  * AdminSession
  */
 export const zAdminSession = z.object({
@@ -204,6 +217,18 @@ export const zAssignmentState = z.enum([
     'FINISHED',
     'OVERDUE',
     'CANCELLED'
+]);
+
+/**
+ * CheckTrigger
+ */
+export const zCheckTrigger = z.enum([
+    'T1',
+    'T2',
+    'T3',
+    'T4',
+    'T5',
+    'T6'
 ]);
 
 /**
@@ -594,6 +619,10 @@ export const zSensorSnapshot = z.object({
     accel_x: z.number().nullable(),
     accel_y: z.number().nullable(),
     accel_z: z.number().nullable(),
+    activity: z.string().nullable(),
+    activity_check_id: z.string().nullable(),
+    activity_confidence: z.number().nullable(),
+    activity_tier: z.int().nullable(),
     confidence: z.number().nullable(),
     fps: z.number().nullable(),
     gyro_x: z.number().nullable(),
@@ -604,6 +633,7 @@ export const zSensorSnapshot = z.object({
     noise_dbfs: z.number().nullable(),
     occupied: z.union([z.literal(0), z.literal(1)]).nullable(),
     person_detected: z.boolean().nullable(),
+    phone_parked: z.boolean().nullable(),
     posture: z.enum([
         'GOOD',
         'SLOUCH',
@@ -944,6 +974,47 @@ export const zHttpValidationError = z.object({
 });
 
 /**
+ * Verdict
+ */
+export const zVerdict = z.object({
+    captured_at: z.iso.datetime(),
+    check_id: z.string(),
+    cmd_id: z.string().nullish(),
+    confidence: z.number().gte(0).lte(1),
+    evidence: z.string().max(200).nullish(),
+    label: zActivityLabel,
+    material: z.string().nullish(),
+    phone_parked: z.boolean().optional().default(false),
+    reason: zUnverifiedReason.nullish(),
+    tier: z.union([
+        z.literal(1),
+        z.literal(2),
+        z.literal(3)
+    ]),
+    trigger: zCheckTrigger
+});
+
+/**
+ * CheckStatus
+ *
+ * The activity check in flight, and the last verdict (spec v3 section 5; Console D12-D14).
+ */
+export const zCheckStatus = z.object({
+    ai_images: z.boolean(),
+    budget_left_today: z.int().nullable(),
+    by_guardian: z.boolean(),
+    check_id: z.string().nullable(),
+    last: zVerdict.nullable(),
+    opened_at: z.iso.datetime().nullable(),
+    state: z.enum([
+        'idle',
+        'checking',
+        'sent_to_cloud'
+    ]),
+    trigger: zCheckTrigger.nullable()
+});
+
+/**
  * VisionInputRequest
  */
 export const zVisionInputRequest = z.object({
@@ -1137,6 +1208,16 @@ export const zStartAssignmentPath = z.object({
  * Successful Response
  */
 export const zStartAssignmentResponse = zAssignmentView;
+
+/**
+ * Successful Response
+ */
+export const zGetCurrentCheckResponse = zCheckStatus;
+
+/**
+ * Successful Response
+ */
+export const zCheckNowResponse = zCheckStatus;
 
 export const zControlBody = zControlRequest;
 

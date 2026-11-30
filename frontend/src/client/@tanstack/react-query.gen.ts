@@ -3,8 +3,8 @@
 import { type DefaultError, queryOptions, type UseMutationOptions } from '@tanstack/react-query';
 
 import { client } from '../client.gen';
-import { adminUnlock, control, demo, evaluation, events, export_, finishAssignment, getFamilyRules, getGuardianView, getLedger, getPairing, health, history_, listAssignments, markSeen, metrics, modeChange, type Options, patchSettings, pauseAssignment, resumeAssignment, sessionDetail, sessions, setPin, settings, startAssignment, state, summary, visionCalibrate, visionInput, visionPreview, visionSource, visionStart, visionStatus, visionStop, visionView } from '../sdk.gen';
-import type { AdminUnlockData, AdminUnlockError, AdminUnlockResponse, ControlData, ControlError, ControlResponse, DemoData, DemoError, DemoResponse, EvaluationData, EvaluationResponse, EventsData, EventsError, EventsResponse, ExportData, ExportError, FinishAssignmentData, FinishAssignmentError, FinishAssignmentResponse, GetFamilyRulesData, GetFamilyRulesError, GetFamilyRulesResponse, GetGuardianViewData, GetGuardianViewError, GetGuardianViewResponse, GetLedgerData, GetLedgerError, GetLedgerResponse, GetPairingData, GetPairingError, GetPairingResponse, HealthData, HealthResponse, HistoryData, HistoryError, HistoryResponse, ListAssignmentsData, ListAssignmentsError, ListAssignmentsResponse, MarkSeenData, MarkSeenError, MarkSeenResponse, MetricsData, MetricsResponse, ModeChangeData, ModeChangeError, ModeChangeResponse, PatchSettingsData, PatchSettingsError, PatchSettingsResponse, PauseAssignmentData, PauseAssignmentError, PauseAssignmentResponse, ResumeAssignmentData, ResumeAssignmentError, ResumeAssignmentResponse, SessionDetailData, SessionDetailError, SessionDetailResponse, SessionsData, SessionsError, SessionsResponse, SetPinData, SetPinError, SetPinResponse, SettingsData, SettingsResponse, StartAssignmentData, StartAssignmentError, StartAssignmentResponse, StateData, StateResponse, SummaryData, SummaryError, SummaryResponse2, VisionCalibrateData, VisionCalibrateError, VisionCalibrateResponse, VisionInputData, VisionInputError, VisionInputResponse, VisionPreviewData, VisionPreviewError, VisionPreviewResponse, VisionSourceData, VisionSourceError, VisionSourceResponse, VisionStartData, VisionStartError, VisionStartResponse, VisionStatusData, VisionStatusResponse, VisionStopData, VisionStopError, VisionStopResponse, VisionViewData, VisionViewError, VisionViewResponse } from '../types.gen';
+import { adminUnlock, checkNow, control, demo, evaluation, events, export_, finishAssignment, getCurrentCheck, getFamilyRules, getGuardianView, getLedger, getPairing, health, history_, listAssignments, markSeen, metrics, modeChange, type Options, patchSettings, pauseAssignment, resumeAssignment, sessionDetail, sessions, setPin, settings, startAssignment, state, summary, visionCalibrate, visionInput, visionPreview, visionSource, visionStart, visionStatus, visionStop, visionView } from '../sdk.gen';
+import type { AdminUnlockData, AdminUnlockError, AdminUnlockResponse, CheckNowData, CheckNowError, CheckNowResponse, ControlData, ControlError, ControlResponse, DemoData, DemoError, DemoResponse, EvaluationData, EvaluationResponse, EventsData, EventsError, EventsResponse, ExportData, ExportError, FinishAssignmentData, FinishAssignmentError, FinishAssignmentResponse, GetCurrentCheckData, GetCurrentCheckError, GetCurrentCheckResponse, GetFamilyRulesData, GetFamilyRulesError, GetFamilyRulesResponse, GetGuardianViewData, GetGuardianViewError, GetGuardianViewResponse, GetLedgerData, GetLedgerError, GetLedgerResponse, GetPairingData, GetPairingError, GetPairingResponse, HealthData, HealthResponse, HistoryData, HistoryError, HistoryResponse, ListAssignmentsData, ListAssignmentsError, ListAssignmentsResponse, MarkSeenData, MarkSeenError, MarkSeenResponse, MetricsData, MetricsResponse, ModeChangeData, ModeChangeError, ModeChangeResponse, PatchSettingsData, PatchSettingsError, PatchSettingsResponse, PauseAssignmentData, PauseAssignmentError, PauseAssignmentResponse, ResumeAssignmentData, ResumeAssignmentError, ResumeAssignmentResponse, SessionDetailData, SessionDetailError, SessionDetailResponse, SessionsData, SessionsError, SessionsResponse, SetPinData, SetPinError, SetPinResponse, SettingsData, SettingsResponse, StartAssignmentData, StartAssignmentError, StartAssignmentResponse, StateData, StateResponse, SummaryData, SummaryError, SummaryResponse2, VisionCalibrateData, VisionCalibrateError, VisionCalibrateResponse, VisionInputData, VisionInputError, VisionInputResponse, VisionPreviewData, VisionPreviewError, VisionPreviewResponse, VisionSourceData, VisionSourceError, VisionSourceResponse, VisionStartData, VisionStartError, VisionStartResponse, VisionStatusData, VisionStatusResponse, VisionStopData, VisionStopError, VisionStopResponse, VisionViewData, VisionViewError, VisionViewResponse } from '../types.gen';
 
 /**
  * Set Pin
@@ -184,6 +184,41 @@ export const startAssignmentMutation = (options?: Partial<Options<StartAssignmen
     const mutationOptions: UseMutationOptions<StartAssignmentResponse, StartAssignmentError, Options<StartAssignmentData>> = {
         mutationFn: async (fnOptions) => {
             const { data } = await startAssignment({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+export const getCurrentCheckQueryKey = (options?: Options<GetCurrentCheckData>) => createQueryKey('getCurrentCheck', options);
+
+/**
+ * Get Current Check
+ */
+export const getCurrentCheckOptions = (options?: Options<GetCurrentCheckData>) => queryOptions<GetCurrentCheckResponse, GetCurrentCheckError, GetCurrentCheckResponse, ReturnType<typeof getCurrentCheckQueryKey>>({
+    queryFn: async ({ queryKey, signal }) => {
+        const { data } = await getCurrentCheck({
+            ...options,
+            ...queryKey[0],
+            signal,
+            throwOnError: true
+        });
+        return data;
+    },
+    queryKey: getCurrentCheckQueryKey(options)
+});
+
+/**
+ * Check Now
+ */
+export const checkNowMutation = (options?: Partial<Options<CheckNowData>>): UseMutationOptions<CheckNowResponse, CheckNowError, Options<CheckNowData>> => {
+    const mutationOptions: UseMutationOptions<CheckNowResponse, CheckNowError, Options<CheckNowData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await checkNow({
                 ...options,
                 ...fnOptions,
                 throwOnError: true

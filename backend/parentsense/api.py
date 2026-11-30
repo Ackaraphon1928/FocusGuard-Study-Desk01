@@ -24,7 +24,7 @@ from .lock import COMFORT_FIELDS, Locked
 from .pin import ADMIN_COOKIE, ADMIN_SESSION_TTL, TooManyTries
 from .views import (
     AdminSession, AssignmentView, ErrorDetail, FamilyRulesView, GuardianView, LedgerView,
-    PairingView, PinRequest,
+    CheckStatus, PairingView, PinRequest,
 )
 
 if TYPE_CHECKING:
@@ -186,6 +186,16 @@ def build_router() -> APIRouter:
         response.headers["Cache-Control"] = "no-store"
         rotate = request.headers.get("X-ParentSense-New-Code") == "true"
         return _required(request).pairing_view(rotate=rotate)
+
+    @router.post("/api/checks/now", status_code=202, response_model=CheckStatus, operation_id="checkNow")
+    async def check_now(request: Request):
+        _required(request)
+        raise HTTPException(status_code=501, detail="Checks are not available yet")
+
+    @router.get("/api/checks/current", response_model=CheckStatus, operation_id="getCurrentCheck")
+    async def get_current_check(request: Request):
+        _required(request)
+        raise HTTPException(status_code=501, detail="Checks are not available yet")
 
     @router.post("/api/admin/pin", status_code=204, response_class=Response, operation_id="setPin")
     async def set_pin(body: PinRequest, request: Request):

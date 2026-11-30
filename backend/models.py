@@ -15,6 +15,8 @@ Scalar = float | bool | str | None
 
 PostureLabel = Literal["GOOD", "SLOUCH", "LEAN_FORWARD", "LEAN_LEFT_RIGHT", "NO_PERSON", "UNKNOWN"]
 TrackerState = Literal["IDLE", "TRACKING", "SETTLING", "CENTERED", "LOST"]
+# What the student is doing at the desk, as judged by a ParentSense check (contracts ActivityLabel).
+ActivityName = Literal["WRITING", "READING", "SCREEN_WORK", "PHONE_IN_USE", "HEAD_DOWN", "OTHER", "UNCLEAR"]
 VisionSource = Literal["simulated", "pc_camera", "hardware_camera"]
 VisionInput = Literal["python_backend", "pc_camera"]
 Mode = Literal["demo", "hardware"]
@@ -191,7 +193,18 @@ class ChairMovementPayload(SourcePayload):
     accel_dyn_g: float | None = Field(default=None, ge=0, le=16)
 
 
+class ActivityPayload(SourcePayload):
+    """A ParentSense activity verdict kept as one expiring source (never an image)."""
+
+    activity: ActivityName | None = None
+    activity_confidence: float | None = Field(default=None, ge=0, le=1)
+    activity_tier: Literal[1, 2, 3] | None = None
+    activity_check_id: str | None = Field(default=None, max_length=64)
+    phone_parked: bool | None = None
+
+
 VISION_SOURCE = "vision"
+ACTIVITY_SOURCE = "activity"
 ENVIRONMENT_SOURCE = "pi_environment"
 AUDIO_SOURCE = "pi_audio"
 CHAIR_SOURCE = "smartchair"
@@ -226,6 +239,7 @@ SOURCES: dict[str, SourceSpec] = {
     AUDIO_SOURCE: _spec("microphone", "Pi I2S microphone", AudioPayload),
     CHAIR_SOURCE: _spec("chair", "Smart Chair", ChairOccupancyPayload, frozenset({"imu_available"})),
     CHAIR_MOVEMENT_SOURCE: _spec("chair", "Smart Chair", ChairMovementPayload),
+    ACTIVITY_SOURCE: _spec("activity", "Activity check", ActivityPayload),
 }
 
 
@@ -276,6 +290,11 @@ class SensorSnapshot(TypedDict):
     accel_y: float | None
     accel_z: float | None
     accel_dyn_g: float | None
+    activity: str | None
+    activity_confidence: float | None
+    activity_tier: int | None
+    activity_check_id: str | None
+    phone_parked: bool | None
 
 
 class ScoreResult(TypedDict):
