@@ -25,7 +25,8 @@ describe('Student Console shell', () => {
     expect(within(nav).getAllByRole('link').map(link => link.textContent)).toEqual(['Home', 'My desk', 'History', 'Desk & sensors', 'Settings']);
     for (const [link, heading] of [['My desk', 'My desk'], ['History', 'My history'], ['Desk & sensors', 'Desk & sensors'], ['Settings', 'Settings'], ['Home', 'Hi. This time is yours.']] as const) {
       await user.click(within(nav).getByRole('link', { name: link }));
-      expect(await screen.findByRole('heading', { level: 1, name: heading })).toBeInTheDocument();
+      // The History page is lazy-loaded together with generated schema validators.
+      expect(await screen.findByRole('heading', { level: 1, name: heading }, { timeout: 5000 })).toBeInTheDocument();
       expect(within(nav).getByRole('link', { name: link })).toHaveAttribute('aria-current', 'page');
     }
     expect(screen.getByRole('link', { name: 'ParentSense home' })).toHaveTextContent('ParentSense');
