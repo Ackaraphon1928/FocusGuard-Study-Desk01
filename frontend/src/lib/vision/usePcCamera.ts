@@ -2,7 +2,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { setVisionSource } from '../actions-api';
 import { calibrateVision, getVisionStatus, setVisionInput, setVisionPreview, setVisionView, startVision, stopVision } from '../vision-api';
-import { deskKeys } from '../queries';
+import { deskKeys, useAssignments } from '../queries';
 import type { DeskState } from '../types';
 import type { CameraView } from './posture';
 import { initialVisionSnapshot, type VisionSnapshot } from './protocol';
@@ -53,6 +53,11 @@ function cameraError(error: unknown): string {
 /** Python owns inference in both modes. The optional browser mode only sends JPEGs. */
 export function usePcCamera(state: DeskState, videoRef: RefObject<HTMLVideoElement | null>) {
   const queryClient = useQueryClient();
+  const { locked: assignmentLocked } = useAssignments();
+  const assignmentLockedRef = useRef(assignmentLocked);
+  useEffect(() => {
+    assignmentLockedRef.current = assignmentLocked;
+  }, [assignmentLocked]);
   const status = useQuery({
     queryKey: visionStatusKey,
     queryFn: ({ signal }) => getVisionStatus(signal),
@@ -99,7 +104,7 @@ export function usePcCamera(state: DeskState, videoRef: RefObject<HTMLVideoEleme
     }
     // Closing the socket also restores the backend. The explicit request covers
     // permission denial, page navigation and a lease that has not connected yet.
-    if (lease.token) {
+    if (lease.token && !assignmentLockedRef.current) {
       try {
         const next = await setVisionInput({ mode: 'python_backend', token: lease.token }, true);
         if (mounted.current && wasCurrent && !browser.current) saveSnapshot(next);
@@ -140,6 +145,13 @@ export function usePcCamera(state: DeskState, videoRef: RefObject<HTMLVideoEleme
   useEffect(() => {
     mounted.current = true;
     const leave = () => {
+      if (assignmentLockedRef.current) {
+        if (browser.current) {
+          releaseBrowser(browser.current, videoRef.current);
+          browser.current = null;
+        }
+        return;
+      }
       requestEpoch.current += 1;
       if (browser.current) {
         void restoreBrowser(browser.current);
@@ -159,14 +171,14 @@ export function usePcCamera(state: DeskState, videoRef: RefObject<HTMLVideoEleme
       window.removeEventListener('pagehide', leave);
       leave();
     };
-  }, [restoreBrowser]);
+  }, [restoreBrowser, videoRef]);
 
   useEffect(() => {
     const switchedMode = previousMode.current !== state.mode;
     const switchedAway = (previousSource.current === 'pc_camera' || previousSource.current === 'hardware_camera') && previousSource.current !== state.vision_source;
     previousMode.current = state.mode;
     previousSource.current = state.vision_source;
-    if ((owned.current || browser.current) && (switchedMode || switchedAway)) void stop();
+    if (!assignmentLockedRef.current && (owned.current || browser.current) && (switchedMode || switchedAway)) void stop();
   }, [state.mode, state.vision_source, stop]);
 
   const command = useCallback(async (request: () => Promise<VisionSnapshot>) => {
@@ -194,7 +206,7 @@ export function usePcCamera(state: DeskState, videoRef: RefObject<HTMLVideoEleme
       if (!mounted.current || requestEpoch.current !== epoch) {
         // A cancelled old Start may finish after a new PC/native session began.
         // Its compensation must never stop that replacement pipeline.
-        if (captureGeneration.current === generation) void stopVision(true).catch(() => {});
+        if (captureGeneration.current === generation && !assignmentLockedRef.current) void stopVision(true).catch(() => {});
         return;
       }
       saveSnapshot(next);

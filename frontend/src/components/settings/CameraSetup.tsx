@@ -5,7 +5,7 @@ import { Badge, Button, ErrorNotice, type BadgeTone } from '../console';
 import { ApiError } from '../../lib/api';
 import { calibrateVision, setVisionPreview, setVisionView, startVision, stopVision } from '../../lib/vision-api';
 import { errorMessage, formatNumber } from '../../lib/format';
-import { deskKeys, useVisionStatus, visionStatusKey } from '../../lib/queries';
+import { deskKeys, useAssignments, useVisionStatus, visionStatusKey } from '../../lib/queries';
 import { notifyError } from '../../lib/toast';
 import type { VisionSnapshot } from '../../lib/vision/protocol';
 import { FormSection } from './fields';
@@ -42,15 +42,22 @@ function calibrationWords(snapshot: VisionSnapshot): string {
 export function CameraSetup() {
   const queryClient = useQueryClient();
   const status = useVisionStatus();
+  const assignments = useAssignments();
+  const assignmentLocked = assignments.locked;
+  const assignmentLockedRef = useRef(assignmentLocked);
   const [busy, setBusy] = useState<string | null>(null);
   const previewOwned = useRef(false);
   const previewAsked = useRef(false);
   const [hidden, setHidden] = useState(false);
 
+  useEffect(() => {
+    assignmentLockedRef.current = assignmentLocked;
+  }, [assignmentLocked]);
+
   // The preview turns off when you leave this screen or close the tab, if this screen turned it on.
   useEffect(() => {
     const off = () => {
-      if (!previewOwned.current) return;
+      if (!previewOwned.current || assignmentLockedRef.current) return;
       previewOwned.current = false;
       previewAsked.current = false;
       void setVisionPreview(false, true).catch(() => {});
@@ -78,15 +85,15 @@ export function CameraSetup() {
   const preview = Boolean(snapshot?.previewEnabled);
   const cameraOn = snapshot?.status === 'running';
 
-  // Turn the preview on once the camera is running, unless you hid it on this visit.
+  // Turn the preview on once the camera is running, unless you hid it on this visit or an assignment is locking.
   useEffect(() => {
-    if (!cameraOn || preview || hidden || previewAsked.current) return;
+    if (!cameraOn || preview || hidden || previewAsked.current || assignments.isLoading || assignmentLocked) return;
     previewAsked.current = true;
     previewOwned.current = true;
     void setVisionPreview(true)
       .then(next => queryClient.setQueryData(visionStatusKey, next))
       .catch(() => { previewAsked.current = false; });
-  }, [cameraOn, preview, hidden, queryClient]);
+  }, [cameraOn, preview, hidden, assignments.isLoading, assignmentLocked, queryClient]);
 
   function setPreview(enabled: boolean) {
     setHidden(!enabled);

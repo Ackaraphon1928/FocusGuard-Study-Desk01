@@ -43,6 +43,7 @@ describe('Settings', () => {
     expect(screen.getByRole('switch', { name: /Adapt reminders/ })).toBeChecked();
     expect(screen.queryByRole('switch', { name: /Start a session/ })).not.toBeInTheDocument();
     expect(screen.queryByText(/cloud AI|Optional AI/i)).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /What my guardian sees/ })).toHaveAttribute('href', '/guardian-view');
     expect(screen.getByRole('link', { name: /Admin/ })).toHaveAttribute('href', '/settings/admin');
   });
 
@@ -51,6 +52,7 @@ describe('Settings', () => {
     await screen.findByRole('spinbutton', { name: 'Slouch reminder delay' });
     for (const name of [/Room conditions/, /^Posture/, /Session reports/]) expect(screen.getByRole('switch', { name })).toBeDisabled();
     expect(screen.getByText('Available once your desk is paired with a guardian.')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /What my guardian sees/ })).toHaveAttribute('href', '/guardian-view');
     expect(fetchMock.mock.calls.every(([input]) => String(input) === '/api/state')).toBe(true);
   });
 
