@@ -7,7 +7,7 @@ import unittest
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
-from unittest.mock import MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock, patch
 
 from fastapi.testclient import TestClient
 
@@ -30,10 +30,11 @@ ENV = {
 
 class ApiCase(unittest.TestCase):
     mode = "hardware"
+    start_time = 1_000.0
     env: dict[str, str] = {}
 
     def setUp(self) -> None:
-        self.now = 1_000.0
+        self.now = self.start_time
         patcher = patch.dict(os.environ, {**ENV, **self.env})
         patcher.start()
         self.addCleanup(patcher.stop)
@@ -146,6 +147,19 @@ class WindowLock(ApiCase):
         self.start()
         self.assertEqual(self.client.post("/api/admin/unlock", json={"pin": "123456"}).status_code, 423)
 
+    def test_refused_unlock_is_not_a_violation(self) -> None:
+        self.client.post("/api/admin/pin", json={"pin": "123456"})
+        self.start()
+        self.client.post("/api/admin/unlock", json={"pin": "123456"})
+        self.tick(2, desk=True)
+        ledger = self.ps.manager.ledger(READ)
+        assert ledger is not None
+        self.assertEqual(ledger.lock_violations, 0)
+        totals = self.client.get(f"/api/assignments/{READ}/ledger").json()["totals"]
+        self.assertEqual(totals["unverified_by_reason"]["lock_violation"], 0)
+        self.assertEqual(self.client.post("/api/mode", json={"mode": "demo"}).status_code, 423)  # a real one still counts
+        self.assertEqual(ledger.lock_violations, 1)
+
     def test_routes_open_outside_assignments(self) -> None:
         self.assertEqual(self.client.post("/api/demo", json={"scenario": "normal"}).status_code, 422)  # demo needs demo mode, not the lock
         self.assertEqual(self.client.patch("/api/settings", json={"confidence_min": 0.5}).status_code, 200)
@@ -194,14 +208,57 @@ class Disabled(unittest.TestCase):
                 self.assertEqual(tables, [])
 
 
-class DevSwitch(ApiCase):
+class SwitchCase(ApiCase):
+    """A non-dev assignment leaves demo mode through the runtime's mode path, not just the engine."""
+
     mode = "demo"
     env = {"PARENTSENSE_DEV": "false"}
 
+    def setUp(self) -> None:
+        super().setUp()
+        self.resync = patch.object(self.runtime.chair, "resync").start()
+        self.cancel = patch.object(self.runtime.vision_input, "cancel", new_callable=AsyncMock).start()
+        self.stop = patch.object(self.runtime, "stop_vision").start()
+        self.sync = patch.object(self.runtime.hardware, "sync_mode", wraps=self.runtime.hardware.sync_mode).start()
+        self.addCleanup(patch.stopall)
+
+    def assert_switched(self) -> None:
+        self.assertEqual(self.runtime.engine.mode, "hardware")
+        self.resync.assert_called_once()
+        self.cancel.assert_awaited_once()
+        self.stop.assert_called_once()
+        self.sync.assert_any_call("hardware")
+
+
+class DevSwitch(SwitchCase):
     def test_start_forces_hardware_mode_when_not_dev(self) -> None:
         self.assertEqual(self.runtime.engine.mode, "demo")
         self.assertEqual(self.start().status_code, 200)
-        self.assertEqual(self.runtime.engine.mode, "hardware")
+        self.assert_switched()
+
+    def test_unknown_assignment_does_not_switch(self) -> None:
+        self.assertEqual(self.client.post("/api/assignments/nope/start").status_code, 404)
+        self.assertEqual(self.runtime.engine.mode, "demo")
+        self.resync.assert_not_called()
+
+
+class AutoStartSwitch(SwitchCase):
+    start_time = datetime(2026, 12, 1, 9, 30, tzinfo=UTC).timestamp()  # inside the demo block's window
+
+    def test_auto_start_forces_hardware_mode_when_not_dev(self) -> None:
+        self.tick(3)
+        self.assertEqual(self.client.get("/api/assignments").json()[0]["state"], "ACTIVE")
+        self.assert_switched()
+
+
+class AutoStartKeepsDemoInDev(ApiCase):
+    mode = "demo"
+    start_time = datetime(2026, 12, 1, 9, 30, tzinfo=UTC).timestamp()
+
+    def test_auto_start_in_dev_keeps_demo_mode(self) -> None:
+        self.tick(3)
+        self.assertEqual(self.client.get("/api/assignments").json()[0]["state"], "ACTIVE")
+        self.assertEqual(self.runtime.engine.mode, "demo")
 
 
 class DevAllowsDemo(ApiCase):
@@ -212,11 +269,25 @@ class DevAllowsDemo(ApiCase):
         self.assertEqual(self.runtime.engine.mode, "demo")
 
 
+class FailingTick(ApiCase):
+    def test_a_failing_parentsense_tick_does_not_stop_the_runtime_tick(self) -> None:
+        with (
+            patch.object(self.ps, "tick", new=AsyncMock(side_effect=RuntimeError("boom"))),
+            patch.object(self.runtime.engine, "step", wraps=self.runtime.engine.step) as step,
+            patch.object(self.runtime, "process_events", new=AsyncMock()) as events,
+            self.assertLogs("focusguard", logging.ERROR),
+        ):
+            self.now += 1
+            self.client.portal.call(self.runtime.tick)
+        step.assert_called()
+        events.assert_awaited_once()
+
+
 def utc(second: float) -> datetime:
     return datetime.fromtimestamp(second, UTC)
 
 
-class Cadence(unittest.TestCase):
+class Cadence(unittest.IsolatedAsyncioTestCase):
     """``ParentSenseRuntime.tick`` feeds the manager once per new whole second (ruling R35)."""
 
     def setUp(self) -> None:
@@ -235,29 +306,47 @@ class Cadence(unittest.TestCase):
     def seconds(self) -> list[float]:
         return [at.timestamp() for at in self.fed]
 
-    def test_one_tick_per_whole_second(self) -> None:
+    async def test_one_tick_per_whole_second(self) -> None:
         for now in (1000.25, 1000.5, 1000.75, 1001.0, 1001.25, 1001.5, 1002.0):
-            self.ps.tick(utc(now))
+            await self.ps.tick(utc(now))
         self.assertEqual(self.seconds(), [1001.0, 1002.0])
 
-    def test_catch_up_after_a_stall(self) -> None:
-        self.ps.tick(utc(1004.2))
+    async def test_a_failure_mid_catch_up_drops_no_second(self) -> None:
+        calls = 0
+
+        def flaky(at: datetime, inp: object) -> list[object]:
+            nonlocal calls
+            calls += 1
+            if calls == 2:
+                raise RuntimeError("boom")
+            self.fed.append(at)
+            return []
+
+        self.ps.manager.tick = MagicMock(side_effect=flaky)  # type: ignore[method-assign]
+        with self.assertRaises(RuntimeError):
+            await self.ps.tick(utc(1004.2))
+        self.assertEqual(self.seconds(), [1001.0])
+        await self.ps.tick(utc(1004.4))
         self.assertEqual(self.seconds(), [1001.0, 1002.0, 1003.0, 1004.0])
 
-    def test_forward_jump_is_one_tick_and_logged(self) -> None:
+    async def test_catch_up_after_a_stall(self) -> None:
+        await self.ps.tick(utc(1004.2))
+        self.assertEqual(self.seconds(), [1001.0, 1002.0, 1003.0, 1004.0])
+
+    async def test_forward_jump_is_one_tick_and_logged(self) -> None:
         with self.assertLogs("backend.parentsense.runtime", logging.WARNING):
-            self.ps.tick(utc(1000.0 + 3600))
+            await self.ps.tick(utc(1000.0 + 3600))
         self.assertEqual(self.seconds(), [4600.0])
-        self.ps.tick(utc(4601.1))
+        await self.ps.tick(utc(4601.1))
         self.assertEqual(self.seconds(), [4600.0, 4601.0])
 
-    def test_backward_jump_is_one_tick_with_labels_that_never_go_back(self) -> None:
-        self.ps.tick(utc(1010.0))
+    async def test_backward_jump_is_one_tick_with_labels_that_never_go_back(self) -> None:
+        await self.ps.tick(utc(1010.0))
         self.fed.clear()
         with self.assertLogs("backend.parentsense.runtime", logging.WARNING):
-            self.ps.tick(utc(500.0))
+            await self.ps.tick(utc(500.0))
         self.assertEqual(self.seconds(), [1011.0])
-        self.ps.tick(utc(501.0))
+        await self.ps.tick(utc(501.0))
         self.assertEqual(self.seconds(), [1011.0, 1012.0])
 
 

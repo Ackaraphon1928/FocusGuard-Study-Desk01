@@ -127,7 +127,7 @@ class Runtime:
         # Built only when enabled: a disabled desk creates no ParentSense tables or objects.
         self.parentsense = ParentSenseRuntime(
             db_path=db_path, engine=self.engine, store=self.store, clock=clock_from_env(),
-            dev=parentsense_dev(), state=self.state,
+            dev=parentsense_dev(), state=self.state, switch_mode=self.switch_mode,
         ) if parentsense else None
 
     def _record_sample(self, point: SamplePoint) -> None:
@@ -235,6 +235,24 @@ class Runtime:
             "vision_runtime": vision_runtime,
         }
 
+    async def switch_mode(self, mode: str) -> EngineState:
+        """The one mode-switch path: ``/api/mode`` and a ParentSense assignment start both use it."""
+        async with self.vision_controls:
+            if mode != self.engine.mode:
+                await self.vision_input.cancel()
+                await asyncio.to_thread(self.stop_vision)
+            # An explicit safe command clears physical outputs before demo mode.
+            if self.engine.mode == "hardware" and mode == "demo":
+                self.engine.actuators.update(buzzer=False)
+                self.hardware.buzzer_off()
+            result = self.engine.set_mode(mode, time.time())
+            await asyncio.to_thread(self.hardware.sync_mode, mode)
+            if mode == "hardware":
+                self.chair.resync(time.time())
+                result = self.engine.state(time.time())
+            await self.process_events()
+            return result
+
     async def tick(self) -> None:
         """One runtime tick: feed the Pi sensors and chair, step, forward new events."""
         await asyncio.to_thread(self.hardware.sync_mode, self.engine.mode)
@@ -243,7 +261,7 @@ class Runtime:
         self.engine.step(time.time())
         if self.parentsense is not None:
             try:
-                self.parentsense.tick(datetime.fromtimestamp(time.time(), UTC))
+                await self.parentsense.tick(datetime.fromtimestamp(time.time(), UTC))
             except Exception:
                 log.exception("ParentSense tick failed; retrying next tick")
         await self.process_events()
@@ -486,21 +504,7 @@ def create_app(db_path: str | Path | None = None, mode: str | None = None, backg
 
     @application.post("/api/mode", response_model=EngineState, dependencies=[Depends(lock_guard("POST /api/mode"))], responses=LOCKED_RESPONSE)
     async def mode_change(data: ModeRequest):
-        async with runtime().vision_controls:
-            if data.mode != runtime().engine.mode:
-                await runtime().vision_input.cancel()
-                await asyncio.to_thread(runtime().stop_vision)
-            # An explicit safe command clears physical outputs before demo mode.
-            if runtime().engine.mode == "hardware" and data.mode == "demo":
-                runtime().engine.actuators.update(buzzer=False)
-                runtime().hardware.buzzer_off()
-            result = runtime().engine.set_mode(data.mode, time.time())
-            await asyncio.to_thread(runtime().hardware.sync_mode, data.mode)
-            if data.mode == "hardware":
-                runtime().chair.resync(time.time())
-                result = runtime().engine.state(time.time())
-            await runtime().process_events()
-            return result
+        return await runtime().switch_mode(data.mode)
 
     @application.post("/api/sessions/{session_id}/summary", response_model=SummaryResponse)
     async def summary(session_id: str):

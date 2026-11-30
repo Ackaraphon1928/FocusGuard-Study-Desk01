@@ -11,7 +11,7 @@ import json
 import logging
 import math
 import time
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Final, cast
@@ -34,7 +34,6 @@ from .lock import WindowLock
 from .pin import AdminSessions, PinStore
 from .store import AssignmentStore, load_fixture
 from .summary import conditions_from_store
-from .types import Transition
 from .views import AssignmentView, GuardianView, LedgerView, LiveStatus, PairingView
 
 __all__ = ["ParentSenseRuntime"]
@@ -72,9 +71,11 @@ class ParentSenseRuntime:
         clock: ClockStatus,
         dev: bool,
         state: Callable[[], RuntimeState] | None = None,
+        switch_mode: Callable[[str], Awaitable[object]] | None = None,
     ) -> None:
         self._engine = engine
         self._dev = dev
+        self._switch_mode = switch_mode
         # Without the backend's runtime the engine's own state is used; it has no chair or camera
         # sections, which the ledger input reads as "no usable reading".
         self._state = state or (lambda: cast(RuntimeState, engine.state(time.time())))
@@ -85,7 +86,6 @@ class ParentSenseRuntime:
         self._sessions = AdminSessions()
         self._last_fed = math.floor(time.time())
         self._last_at: datetime | None = None
-        self._manager.on_transition(self._on_transition)
         self._manager.recover(self.now())
         fixture = parentsense_fixture()
         if fixture is not None:
@@ -125,7 +125,7 @@ class ParentSenseRuntime:
 
     # -- the tick ---------------------------------------------------------------------------
 
-    def tick(self, now: datetime) -> None:
+    async def tick(self, now: datetime) -> None:
         """Feed the manager once per new whole second; see the module docstring."""
         wall = math.floor(now.timestamp())
         gap = wall - self._last_fed
@@ -136,21 +136,30 @@ class ParentSenseRuntime:
         else:
             _log.warning("wall clock jumped by %d s; feeding one second", gap)
             seconds = [wall]
-        self._last_fed = wall
         inp = ledger_input_from_state(self._state())
         for second in seconds:
             at = datetime.fromtimestamp(second, UTC)
             if self._last_at is not None and at <= self._last_at:
                 at = self._last_at + _SECOND  # labels never collide or go backwards
+            transitions = self._manager.tick(at, inp)
             self._last_at = at
-            self._manager.tick(at, inp)
+            self._last_fed = second  # per second: a failure later in a catch-up drops nothing
+            if any(t.reason == "auto_start" for t in transitions):
+                await self.ensure_hardware()
 
-    def _on_transition(self, t: Transition) -> None:
-        """A new attempt must not run on simulated data outside a development build (spec §3.3)."""
-        if t.to_state is AssignmentState.ACTIVE and t.from_state is AssignmentState.SCHEDULED:
-            if not self._dev and self._engine.mode == "demo":
-                _log.info("assignment %s started in demo mode; switching the desk to hardware", t.assignment_id)
-                self._engine.set_mode("hardware", time.time())
+    async def ensure_hardware(self) -> None:
+        """Outside a development build an assignment runs on hardware data, never the simulator
+        (spec §3.3): leave demo mode through the runtime's own mode path (camera, chair, outputs)."""
+        if not self._dev and self._engine.mode == "demo" and self._switch_mode is not None:
+            _log.info("an assignment starts in demo mode; switching the desk to hardware")
+            await self._switch_mode("hardware")
+
+    async def start(self, assignment_id: str) -> Assignment:
+        """Start an assignment, first leaving demo mode when that is required."""
+        known = self._store.get(assignment_id)
+        if known is not None and known.state is AssignmentState.SCHEDULED:
+            await self.ensure_hardware()
+        return self._manager.start(assignment_id, self.now())
 
     # -- views ------------------------------------------------------------------------------
 

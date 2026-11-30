@@ -115,7 +115,14 @@ def build_router() -> APIRouter:
         router.post(path, response_model=AssignmentView, operation_id=operation_id)(handler)
 
     action("/api/assignments/{assignment_id}/seen", "markSeen", "mark_seen", lambda m: m.mark_seen)
-    action("/api/assignments/{assignment_id}/start", "startAssignment", "start_assignment", lambda m: m.start)
+
+    @router.post("/api/assignments/{assignment_id}/start", response_model=AssignmentView, operation_id="startAssignment")
+    async def start_assignment(assignment_id: str, request: Request):
+        runtime = _required(request)
+        with _http_errors():
+            started = await runtime.start(assignment_id)
+        return runtime.assignment_view(started)
+
     action("/api/assignments/{assignment_id}/pause", "pauseAssignment", "pause_assignment", lambda m: m.pause)
     action("/api/assignments/{assignment_id}/resume", "resumeAssignment", "resume_assignment", lambda m: m.resume)
     action("/api/assignments/{assignment_id}/finish", "finishAssignment", "finish_assignment", lambda m: m.finish)
@@ -149,7 +156,8 @@ def build_router() -> APIRouter:
         runtime = _required(request)
         now = runtime.now()
         with _http_errors():
-            runtime.lock.check("POST /api/admin/unlock", now)  # the lock holds even for the admin
+            if runtime.lock.locked():  # the lock holds even for the admin; a guardian's PIN is no violation
+                raise Locked("POST /api/admin/unlock")
             if not runtime.pins.verify(body.pin, now):
                 raise HTTPException(status_code=401, detail="Wrong PIN")
         token, expires = runtime.sessions.issue(now)
