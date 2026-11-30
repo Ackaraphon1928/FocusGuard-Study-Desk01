@@ -1,0 +1,759 @@
+{
+  "components": {
+    "schemas": {
+      "ActivityLabel": {
+        "enum": [
+          "WRITING",
+          "READING",
+          "SCREEN_WORK",
+          "PHONE_IN_USE",
+          "HEAD_DOWN",
+          "OTHER",
+          "UNCLEAR"
+        ],
+        "title": "ActivityLabel",
+        "type": "string"
+      },
+      "CheckTrigger": {
+        "enum": [
+          "T1",
+          "T2",
+          "T3",
+          "T4",
+          "T5",
+          "T6"
+        ],
+        "title": "CheckTrigger",
+        "type": "string"
+      },
+      "CreateEvidenceRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "assignment_id": {
+            "title": "Assignment Id",
+            "type": "string"
+          },
+          "at": {
+            "format": "date-time",
+            "title": "At",
+            "type": "string"
+          },
+          "bytes": {
+            "minimum": 1.0,
+            "title": "Bytes",
+            "type": "integer"
+          },
+          "evidence_id": {
+            "title": "Evidence Id",
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/EvidenceKind"
+          },
+          "label": {
+            "minLength": 1,
+            "title": "Label",
+            "type": "string"
+          }
+        },
+        "required": [
+          "evidence_id",
+          "assignment_id",
+          "kind",
+          "label",
+          "at",
+          "bytes"
+        ],
+        "title": "CreateEvidenceRequest",
+        "type": "object"
+      },
+      "CreateEvidenceResponse": {
+        "properties": {
+          "max_bytes": {
+            "title": "Max Bytes",
+            "type": "integer"
+          },
+          "put_url": {
+            "title": "Put Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "put_url",
+          "max_bytes"
+        ],
+        "title": "CreateEvidenceResponse",
+        "type": "object"
+      },
+      "CreateHandinRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "assignment_id": {
+            "title": "Assignment Id",
+            "type": "string"
+          },
+          "files": {
+            "items": {
+              "$ref": "#/components/schemas/HandinFile"
+            },
+            "title": "Files",
+            "type": "array"
+          },
+          "link": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Link"
+          },
+          "method": {
+            "$ref": "#/components/schemas/HandinMethod"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          }
+        },
+        "required": [
+          "assignment_id",
+          "method",
+          "files"
+        ],
+        "title": "CreateHandinRequest",
+        "type": "object"
+      },
+      "CreateHandinResponse": {
+        "properties": {
+          "handin_id": {
+            "title": "Handin Id",
+            "type": "string"
+          },
+          "uploads": {
+            "items": {
+              "$ref": "#/components/schemas/HandinUpload"
+            },
+            "title": "Uploads",
+            "type": "array"
+          }
+        },
+        "required": [
+          "handin_id",
+          "uploads"
+        ],
+        "title": "CreateHandinResponse",
+        "type": "object"
+      },
+      "DisputeEvidenceRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "note": {
+            "maxLength": 140,
+            "title": "Note",
+            "type": "string"
+          }
+        },
+        "required": [
+          "note"
+        ],
+        "title": "DisputeEvidenceRequest",
+        "type": "object"
+      },
+      "EvidenceKind": {
+        "enum": [
+          "off_task",
+          "posture"
+        ],
+        "title": "EvidenceKind",
+        "type": "string"
+      },
+      "HTTPValidationError": {
+        "properties": {
+          "detail": {
+            "items": {
+              "$ref": "#/components/schemas/ValidationError"
+            },
+            "title": "Detail",
+            "type": "array"
+          }
+        },
+        "title": "HTTPValidationError",
+        "type": "object"
+      },
+      "HandinFile": {
+        "additionalProperties": false,
+        "properties": {
+          "bytes": {
+            "minimum": 1.0,
+            "title": "Bytes",
+            "type": "integer"
+          },
+          "content_type": {
+            "title": "Content Type",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "content_type",
+          "bytes"
+        ],
+        "title": "HandinFile",
+        "type": "object"
+      },
+      "HandinMethod": {
+        "enum": [
+          "photo",
+          "file",
+          "mark_done"
+        ],
+        "title": "HandinMethod",
+        "type": "string"
+      },
+      "HandinUpload": {
+        "properties": {
+          "max_bytes": {
+            "title": "Max Bytes",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "put_url": {
+            "title": "Put Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "put_url",
+          "max_bytes"
+        ],
+        "title": "HandinUpload",
+        "type": "object"
+      },
+      "SubmitHandinResponse": {
+        "properties": {
+          "status": {
+            "const": "CHECKING",
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status"
+        ],
+        "title": "SubmitHandinResponse",
+        "type": "object"
+      },
+      "Tier2Context": {
+        "additionalProperties": false,
+        "properties": {
+          "score": {
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Score",
+            "type": "number"
+          },
+          "top": {
+            "title": "Top",
+            "type": "string"
+          }
+        },
+        "required": [
+          "top",
+          "score"
+        ],
+        "title": "Tier2Context",
+        "type": "object"
+      },
+      "ValidationError": {
+        "properties": {
+          "ctx": {
+            "title": "Context",
+            "type": "object"
+          },
+          "input": {
+            "title": "Input"
+          },
+          "loc": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "title": "Location",
+            "type": "array"
+          },
+          "msg": {
+            "title": "Message",
+            "type": "string"
+          },
+          "type": {
+            "title": "Error Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "loc",
+          "msg",
+          "type"
+        ],
+        "title": "ValidationError",
+        "type": "object"
+      },
+      "VisionCheckRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "assignment_id": {
+            "title": "Assignment Id",
+            "type": "string"
+          },
+          "check_id": {
+            "title": "Check Id",
+            "type": "string"
+          },
+          "context": {
+            "$ref": "#/components/schemas/VisionContext"
+          },
+          "image_jpeg_b64": {
+            "title": "Image Jpeg B64",
+            "type": "string"
+          },
+          "trigger": {
+            "$ref": "#/components/schemas/CheckTrigger"
+          }
+        },
+        "required": [
+          "image_jpeg_b64",
+          "check_id",
+          "trigger",
+          "assignment_id",
+          "context"
+        ],
+        "title": "VisionCheckRequest",
+        "type": "object"
+      },
+      "VisionCheckResponse": {
+        "properties": {
+          "activity": {
+            "$ref": "#/components/schemas/ActivityLabel"
+          },
+          "confidence": {
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Confidence",
+            "type": "number"
+          },
+          "evidence": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Evidence"
+          },
+          "latency_ms": {
+            "minimum": 0.0,
+            "title": "Latency Ms",
+            "type": "integer"
+          },
+          "material": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Material"
+          },
+          "model": {
+            "title": "Model",
+            "type": "string"
+          }
+        },
+        "required": [
+          "activity",
+          "confidence",
+          "material",
+          "evidence",
+          "model",
+          "latency_ms"
+        ],
+        "title": "VisionCheckResponse",
+        "type": "object"
+      },
+      "VisionContext": {
+        "additionalProperties": false,
+        "properties": {
+          "accel_dyn_g": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Accel Dyn G"
+          },
+          "noise_dbfs": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Noise Dbfs"
+          },
+          "occupied": {
+            "anyOf": [
+              {
+                "enum": [
+                  0,
+                  1
+                ],
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Occupied"
+          },
+          "posture": {
+            "anyOf": [
+              {
+                "enum": [
+                  "GOOD",
+                  "SLOUCH",
+                  "LEAN_FORWARD",
+                  "LEAN_LEFT_RIGHT",
+                  "NO_PERSON",
+                  "UNKNOWN"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Posture"
+          },
+          "temperature_c": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Temperature C"
+          },
+          "tier2": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Tier2Context"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "title": "VisionContext",
+        "type": "object"
+      }
+    }
+  },
+  "info": {
+    "title": "ParentSense Device API",
+    "version": "1.0.0"
+  },
+  "openapi": "3.1.0",
+  "paths": {
+    "/v1/devices/{thingId}/evidence": {
+      "post": {
+        "operationId": "createEvidence",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "thingId",
+            "required": true,
+            "schema": {
+              "title": "Thingid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateEvidenceRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreateEvidenceResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Create Evidence"
+      }
+    },
+    "/v1/devices/{thingId}/evidence/{evidence_id}/dispute": {
+      "post": {
+        "operationId": "disputeEvidence",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "thingId",
+            "required": true,
+            "schema": {
+              "title": "Thingid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "evidence_id",
+            "required": true,
+            "schema": {
+              "title": "Evidence Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DisputeEvidenceRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Dispute Evidence"
+      }
+    },
+    "/v1/devices/{thingId}/handins": {
+      "post": {
+        "operationId": "createHandin",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "thingId",
+            "required": true,
+            "schema": {
+              "title": "Thingid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateHandinRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreateHandinResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Create Handin"
+      }
+    },
+    "/v1/devices/{thingId}/handins/{handin_id}/submit": {
+      "post": {
+        "operationId": "submitHandin",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "thingId",
+            "required": true,
+            "schema": {
+              "title": "Thingid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "handin_id",
+            "required": true,
+            "schema": {
+              "title": "Handin Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubmitHandinResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Submit Handin"
+      }
+    },
+    "/v1/devices/{thingId}/vision-check": {
+      "post": {
+        "operationId": "visionCheck",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "thingId",
+            "required": true,
+            "schema": {
+              "title": "Thingid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VisionCheckRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VisionCheckResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "429": {
+            "description": "Daily budget exhausted"
+          }
+        },
+        "summary": "Vision Check"
+      }
+    }
+  }
+}
