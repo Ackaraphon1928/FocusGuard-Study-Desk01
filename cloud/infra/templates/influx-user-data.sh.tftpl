@@ -1,0 +1,58 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+dnf install -y docker
+systemctl enable --now docker
+
+BASE_DIR="/opt/parentsense-influx"
+mkdir -p "$BASE_DIR/data" "$BASE_DIR/config" "$BASE_DIR/caddy-data" "$BASE_DIR/caddy-config"
+
+if [ ! -f "$BASE_DIR/.initialized" ]; then
+  INFLUX_TOKEN="$(openssl rand -hex 32)"
+  INFLUX_PASSWORD="$(openssl rand -hex 24)"
+
+  aws ssm put-parameter \
+    --region "${region}" \
+    --name "${token_parameter}" \
+    --type SecureString \
+    --value "$INFLUX_TOKEN" \
+    --overwrite
+
+  docker rm -f influxdb >/dev/null 2>&1 || true
+  docker run -d \
+    --name influxdb \
+    --restart unless-stopped \
+    -p 127.0.0.1:8086:8086 \
+    -v "$BASE_DIR/data:/var/lib/influxdb2" \
+    -v "$BASE_DIR/config:/etc/influxdb2" \
+    -e DOCKER_INFLUXDB_INIT_MODE=setup \
+    -e DOCKER_INFLUXDB_INIT_USERNAME=parentsense \
+    -e "DOCKER_INFLUXDB_INIT_PASSWORD=$INFLUX_PASSWORD" \
+    -e DOCKER_INFLUXDB_INIT_ORG=parentsense \
+    -e DOCKER_INFLUXDB_INIT_BUCKET=desk \
+    -e DOCKER_INFLUXDB_INIT_RETENTION=30d \
+    -e "DOCKER_INFLUXDB_INIT_ADMIN_TOKEN=$INFLUX_TOKEN" \
+    influxdb:2
+
+  touch "$BASE_DIR/.initialized"
+fi
+
+cat > "$BASE_DIR/Caddyfile" <<'EOF'
+{
+  auto_https disable_redirects
+}
+
+${eip_host} {
+  reverse_proxy 127.0.0.1:8086
+}
+EOF
+
+docker rm -f caddy >/dev/null 2>&1 || true
+docker run -d \
+  --name caddy \
+  --restart unless-stopped \
+  --network host \
+  -v "$BASE_DIR/Caddyfile:/etc/caddy/Caddyfile:ro" \
+  -v "$BASE_DIR/caddy-data:/data" \
+  -v "$BASE_DIR/caddy-config:/config" \
+  caddy:2

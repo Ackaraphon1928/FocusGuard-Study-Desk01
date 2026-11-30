@@ -22,3 +22,13 @@ output "media_bucket" {
   description = "Private S3 bucket name for hand-in and opt-in evidence photos."
   value       = aws_s3_bucket.media.bucket
 }
+
+output "influx_url" {
+  description = "HTTPS endpoint for the InfluxDB v2 instance behind Caddy."
+  value       = local.influx_url
+}
+
+output "influx_token_parameter" {
+  description = "SSM Parameter Store SecureString path holding the InfluxDB admin token."
+  value       = local.influx_token_parameter
+}
