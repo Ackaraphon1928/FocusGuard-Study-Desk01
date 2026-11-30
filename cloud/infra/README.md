@@ -5,7 +5,7 @@ Terraform configuration for the ParentSense MVP AWS stack. Every resource is nam
 ## Cost & safety overview
 
 - **Budget alarm:** Created in the same apply (`var.monthly_budget_usd`, default **$20/month**) with email notifications at **50% ($10)** and **100% ($20)**.
-- **Idle cost:** Everything is pay-per-request or serverless (DynamoDB on-demand, Lambda, HTTP API Gateway, IoT Core, Cognito, S3, CloudFront) **except** the InfluxDB EC2 instance (`t4g.small`, ~$0.017/hr) and its Elastic IP (~$0.005/hr). Stop the EC2 instance between demos to keep idle spend near zero.
+- **Idle cost.** Stop the InfluxDB `t4g.small` between demos to avoid EC2 compute charges. The EBS volume and Elastic IP still accrue charges while it is stopped. [AWS EC2 billing by instance state](https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/ec2-instance-lifecycle.html#lifecycle-billing)
 - **No expensive networking:** No NAT Gateway, no VPC Lambdas, no Timestream.
 - **Secrets:** Device certificates and private keys are written to `cloud/infra/out/<thing>/` (git-ignored). Never commit `out/` or `*.tfstate*`.
 
@@ -73,7 +73,7 @@ Optional overrides:
 - `-var="region=ap-southeast-1"` (default `ap-southeast-1`)
 - `-var="monthly_budget_usd=20"` (default `20`)
 - `-var="desks=[\"desk001\"]"` (default `["desk001"]`)
-- `-var="lambda_zip=../dist/lambda.zip"` (once WP06's package is built via `make -C cloud package`)
+- `-var="lambda_zip=out/wp06-lambda.zip"` (after preparing the WP06 deployment package below)
 - `-var="portal_origin=https://<your-cloudfront-domain>"` (set after the first apply so CORS allows your Portal URL)
 
 After applying:
@@ -100,7 +100,88 @@ aws iot describe-thing --thing-name desk001 --region ap-southeast-1
 terraform output
 ```
 
-Once WP06 is ready to deploy, build the arm64 Lambda archive (`make -C cloud package`) and re-apply with `-var="lambda_zip=../dist/lambda.zip"`.
+### Deploy WP06 to the existing dev stack
+
+Terraform uses the same archive for all seven functions. WP06 implements Portal, Device, Ingest, and Pairing. Include the existing Vision, Hand-in, and Report stubs so those functions still have handlers.
+
+To build the archive again, run this from the repository root with WP05 and WP06 merged.
+
+```sh
+make -C cloud package
+mkdir -p cloud/infra/out
+cp cloud/dist/lambda.zip cloud/infra/out/wp06-lambda.zip
+unzip -qn cloud/infra/placeholder.zip -d cloud/build/placeholder
+(
+  cd cloud/build/placeholder &&
+  zip -qr ../../infra/out/wp06-lambda.zip \
+    parentsense_cloud/vision parentsense_cloud/handin parentsense_cloud/report
+)
+unzip -tq cloud/infra/out/wp06-lambda.zip
+```
+
+From the already initialized `cloud/infra/` directory for dev, verify the account and plan the update. Use the same budget alert email used for the original stack.
+
+```bash
+export AWS_PROFILE=parentsense AWS_REGION=ap-southeast-1 AWS_DEFAULT_REGION=ap-southeast-1
+aws sts get-caller-identity
+read -r -p 'Existing budget alert email: ' TF_VAR_alert_email
+TF_VAR_portal_origin=$(terraform output -raw portal_url)
+export TF_VAR_alert_email TF_VAR_portal_origin
+export TF_VAR_lambda_zip=out/wp06-lambda.zip
+terraform plan
+```
+
+Expect in-place Lambda code updates and, if still pending, CORS updates for the CloudFront origin. Investigate unexpected changes, replacements, or deletes before applying. Run `terraform apply` in the same shell after reviewing the plan. Keep the deployment archive selected in future applies so the Lambda code stays deployed.
+
+### Verify the Portal API and health ingest
+
+Use a fresh test email you control to check Cognito sign-in and the Portal API. The expected result is HTTP 200 with an empty `households` list. Run this in Bash with `jq` installed.
+
+```bash
+POOL_ID=$(terraform output -raw cognito_user_pool_id)
+CLIENT_ID=$(terraform output -raw cognito_client_id)
+PORTAL_API=$(terraform output -raw portal_api_url)
+read -r -p 'Test email: ' SMOKE_EMAIL
+aws cognito-idp admin-create-user \
+  --user-pool-id "$POOL_ID" --username "$SMOKE_EMAIL" \
+  --user-attributes "Name=email,Value=$SMOKE_EMAIL" --message-action SUPPRESS
+
+read -r -s -p 'Test password: ' SMOKE_PASSWORD
+printf '\n'
+printf '%s' "$SMOKE_PASSWORD" |
+  jq -Rs --arg pool "$POOL_ID" --arg user "$SMOKE_EMAIL" \
+    '{UserPoolId: $pool, Username: $user, Password: ., Permanent: true}' |
+  aws cognito-idp admin-set-user-password --cli-input-json file:///dev/stdin
+ID_TOKEN=$(
+  printf '%s' "$SMOKE_PASSWORD" |
+    jq -Rs --arg client "$CLIENT_ID" --arg user "$SMOKE_EMAIL" \
+      '{ClientId: $client, AuthFlow: "USER_PASSWORD_AUTH", AuthParameters: {USERNAME: $user, PASSWORD: .}}' |
+    aws cognito-idp initiate-auth --cli-input-json file:///dev/stdin \
+      --query AuthenticationResult.IdToken --output text
+)
+unset SMOKE_PASSWORD
+curl -fsS -H "Authorization: Bearer $ID_TOKEN" "$PORTAL_API/v1/me"
+```
+
+For the ingest check, use a dev test desk already registered by the pairing Lambda. Ingest looks up its record in DynamoDB. To read device status through the Portal API, repeat the sign-in above with a guardian in that desk's paired household and store the result in `GUARDIAN_ID_TOKEN`. Pause the test desk's ordinary health reports if you need to distinguish the synthetic event.
+
+```bash
+TEST_DESK=desk001
+HEALTH_TS=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+IOT_ENDPOINT=$(terraform output -raw iot_endpoint)
+HEALTH_PAYLOAD=$(jq -n --arg id "$(uuidgen --random)" --arg desk "$TEST_DESK" --arg ts "$HEALTH_TS" '{
+  event_id: $id, thing_id: $desk, ts: $ts, source: "simulator", clock_synced: true,
+  online: true, versions: {}, pi_temperature_c: null, outbox_depth: 0,
+  locked: false, chair_link: "offline"
+}')
+aws iot-data publish --endpoint-url "https://$IOT_ENDPOINT" \
+  --topic "parentsense/v1/$TEST_DESK/health" --qos 1 \
+  --cli-binary-format raw-in-base64-out --payload "$HEALTH_PAYLOAD"
+# Allow a few seconds for ingest before checking status.
+curl -fsS -H "Authorization: Bearer $GUARDIAN_ID_TOKEN" "$PORTAL_API/v1/devices/$TEST_DESK/status"
+```
+
+Check that `last_seen` matches the published UTC timestamp and `online` is true. The health check writes to DynamoDB and can run with InfluxDB stopped. Run `unset ID_TOKEN GUARDIAN_ID_TOKEN` after checking.
 
 ## 4. Stopping and starting the InfluxDB EC2 instance (save credits)
 
