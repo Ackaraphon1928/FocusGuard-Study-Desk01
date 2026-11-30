@@ -19,6 +19,9 @@ class CloudTestCase(unittest.TestCase):
             "AWS_CONFIG_FILE": "/dev/null",
             "AWS_SHARED_CREDENTIALS_FILE": "/dev/null",
             "AWS_EC2_METADATA_DISABLED": "true",
+            "AWS_IGNORE_CONFIGURED_ENDPOINT_URLS": "true",
+            "IOT_DATA_ENDPOINT": "",
+            "INFLUX_URL": "",
         }))
         self.enterContext(mock_aws())
         self.config = load_config()

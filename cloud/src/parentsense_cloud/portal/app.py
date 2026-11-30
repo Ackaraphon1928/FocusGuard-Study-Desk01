@@ -3,13 +3,13 @@ from fastapi import Depends, FastAPI, HTTPException, Response
 from parentsense_cloud.common.auth import (
     AssignmentAccess, DeviceAccess, current_user,
 )
-from parentsense_cloud.portal import routes_assignments, routes_household, routes_settings
+from parentsense_cloud.portal import (
+    routes_assignments, routes_household, routes_report, routes_settings, routes_status,
+)
 from parentsense_cloud.portal.views import (
     CommandView,
-    DeviceStatus,
     EvidencePhotoView,
     HandinView,
-    Report,
     SendCommandRequest,
 )
 
@@ -24,13 +24,8 @@ def create_portal_app() -> FastAPI:
     app.include_router(routes_assignments.router)
     app.include_router(routes_settings.router)
 
-    @app.get("/v1/devices/{thingId}/status", operation_id="getDeviceStatus")
-    def get_device_status(thingId: str, device: DeviceAccess) -> DeviceStatus:
-        raise HTTPException(501)
-
-    @app.get("/v1/assignments/{assignmentId}/report", operation_id="getReport")
-    def get_report(assignmentId: str, assignment: AssignmentAccess) -> Report:
-        raise HTTPException(501)
+    app.include_router(routes_status.router)
+    app.include_router(routes_report.router)
 
     @app.get("/v1/handins/{handinId}", operation_id="getHandin")
     def get_handin(handinId: str) -> HandinView:
