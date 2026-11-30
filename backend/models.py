@@ -2,7 +2,8 @@
 
 from dataclasses import dataclass
 from datetime import datetime, timezone
-from typing import ClassVar, Literal, NotRequired, TypedDict
+from typing import ClassVar, Literal, NotRequired
+from typing_extensions import TypedDict
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator, model_validator
 
@@ -543,3 +544,60 @@ class RuntimeState(_StateBase):
     chair: JsonObject
     hardware: HardwareSnapshot
     vision_runtime: JsonObject
+
+
+class VisionSnapshot(TypedDict):
+    """Public camera status; the browser token appears only during activation."""
+
+    status: str
+    error: str | None
+    message: str
+    delegate: str | None
+    cameraIndex: int
+    view: str
+    observation: JsonObject | None
+    fps: float
+    inferenceMs: float
+    frames: int
+    updatedAt: str | None
+    previewEnabled: bool
+    inputMode: str
+    trackerState: TrackerState | None
+    cameraMoving: bool
+    browserToken: NotRequired[str]
+
+
+class IngestionLatency(TypedDict):
+    mean: float | None
+    p95: float | None
+    samples: int
+    note: str
+
+
+class ObservedMetrics(TypedDict):
+    telemetry_messages: int
+    invalid_messages: int
+    observed_fps: float | None
+    vision_source: VisionSource
+    vision_input: VisionInput | None
+    vision_confidence: float | None
+    ingestion_latency_ms: IngestionLatency
+    warning_counts: dict[str, int]
+    posture_accuracy: None
+    note: str
+    mode: Mode
+
+
+class SummaryResponse(TypedDict):
+    session_id: str
+    summary: str
+    summary_source: str
+    source: str
+    cloud_sent: bool
+    aggregates: dict[str, float | int | None]
+    structured_summary: SessionSummary
+    note: str
+
+
+class SessionEndedResponse(TypedDict):
+    session: SessionRecord
