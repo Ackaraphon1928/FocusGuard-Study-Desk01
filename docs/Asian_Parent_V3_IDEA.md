@@ -75,8 +75,8 @@ Reports and nudges come in two tones: **Supportive** (default) and **Asian Paren
 | Gaps in data | Shown as coverage | Not addressed | Counted as **unverified**, listed with a reason |
 | Tamper resistance | n/a | n/a | Window lock on the Pi during assignments |
 | Activity inference | Forbidden | Cloud VLM on every trigger | Tier 2 on-device detector for the easy cases; cloud VLM for the rest |
-| Images leaving the Pi | Never | Full frames on every trigger + periodic | Desk crops on tier-3 escalation (in memory only); hand-in photos/files |
-| Images stored in the cloud | None | Latest ~20 thumbnails | Hand-in photos/files only (30-day TTL); desk crops never |
+| Images leaving the Pi | Never | Full frames on every trigger + periodic | Desk crops on tier-3 escalation (in memory only); hand-in photos/files; opt-in evidence photos (§6.7) |
+| Images stored in the cloud | None | Latest ~20 thumbnails | Hand-in photos/files and opt-in evidence photos (30-day TTL); desk crops never |
 | Who decides the buzzer | Edge | Cloud publishes `/cmd` | Edge, using the verdict returned to it |
 | Activity labels | n/a | `PHONE_DISTRACTION`, `SLEEPING_ON_DESK`, … | Observable labels: `PHONE_IN_USE`, `HEAD_DOWN`, … plus `UNCLEAR` |
 | Pi dashboard | Local only | Removed (headless) | Kept as the **Student Console**, with a local API (§9.5) |
@@ -93,7 +93,7 @@ Reports and nudges come in two tones: **Supportive** (default) and **Asian Paren
 |---|---|---|
 | Who owns the data | Student | Family rules (set by the guardian, always visible to the student) |
 | What the guardian sees | Device online/offline, plus anything the student chooses to share (`self_sharing`, §9.3) | Live status, activity timeline, verified-time ledger, hand-in, report |
-| Activity checks | Only if the student turns them on for themselves | Trigger checks + random spot checks (§5.2) |
+| Activity checks | Only if the student turns on `self_checks` (Comfort settings, off by default) | Trigger checks + random spot checks (§5.2) |
 | Buzzer | The student's own reminders | Plus the enforcement alert, if the guardian enabled it (§5.6) |
 | Nudge / Peek | Not available | Available, rate-limited, visible to the student |
 | Window lock | Off | **On** (§3.3) |
@@ -214,12 +214,12 @@ flowchart TB
     HL <--> BR
     HL --> IOT
     IOT --> RULE["IoT Rules → ingest Lambda (schema, registry, assignment time range)"]
-    RULE --> TS["Time-series DB"]
+    RULE --> TS["InfluxDB v2 on EC2"]
     RULE --> DDB["DynamoDB"]
     RULE --> LIVE["republish → parentsense/v1/live/{householdId}/{thingId}/…"]
     RPT["report Lambda"] <--> BR
     RPT <--> DDB
-    API["Portal API (API GW + Cognito authorizer)"] <--> DDB
+    API["Portal API (FastAPI on Lambda, API GW + Cognito authorizer)"] <--> DDB
     API <--> TS
     API --> OBJ
     API --> IOT
@@ -238,7 +238,8 @@ flowchart TB
   - The cloud never sends "beep because of X". It sends settings and assignments (Shadows) and explicit human actions (`cmd`).
 - **The cloud owns** identity, household authorization, history, hand-in storage and checking, reports, the vision model calls and the configuration workflow.
 - **The chair stays behind `ChairClient`.** The edge republishes values derived by `ChairAdapter` on its own `parentsense/v1/...` topics. No Mosquitto bridge on `smartchair/v1/#`.
-- **Two frontends from one codebase.** `frontend/` builds the Student Console (served by the Pi backend, reachable on the LAN at `http://<pi>.local:8000`, working offline) and the Guardian Portal (hosted in the cloud).
+- **Two frontend apps.** `frontend/` is the Student Console (served by the Pi backend, reachable on the LAN at `http://<pi>.local:8000`, working offline). `portal/` is the Guardian Portal (a static app hosted in the cloud). They share design tokens, not code, so neither depends on the other.
+- **No hand-written API clients.** Every HTTP API is FastAPI with typed responses, and every caller uses a client generated from that API's OpenAPI document (§9.7).
 
 ---
 
@@ -301,10 +302,10 @@ A check opens only when the **gates** hold: fused `present = true`, the pan trac
 
 | Check | When (initial values) | Mode |
 |---|---|---|
-| T1 Ambiguous lean | `LEAN_FORWARD` sustained ≥ 8 s; cooldown 30 s | Assignment; self time if opted in |
-| T2 Hands-up hold | Both wrist keypoints raised and close together ≥ 5 s; cooldown 30 s (keypoint models only) | Assignment; self time if opted in |
-| T3 Restless + noisy | Chair motion episode overlapping `noise_dbfs` above the room baseline; cooldown 60 s | Assignment; self time if opted in |
-| **T4 Random spot check** | Random interval (exponential, mean ~90 s), **no minimum gap**, so a check that just happened says nothing about when the next one comes | Assignment only |
+| T1 Ambiguous lean | `LEAN_FORWARD` sustained ≥ 8 s; cooldown 30 s | Assignment; self time if `self_checks` |
+| T2 Hands-up hold | Both wrist keypoints raised and close together ≥ 5 s; cooldown 30 s (keypoint models only) | Assignment; self time if `self_checks` |
+| T3 Restless + noisy | Chair motion episode overlapping `noise_dbfs` above the room baseline; cooldown 60 s | Assignment; self time if `self_checks` |
+| **T4 Random spot check** | Random interval (exponential; mean ~90 s for `spot_checks: normal`, ~45 s for `frequent`; none for `off`), **no minimum gap**, so a check that just happened says nothing about when the next one comes | Assignment only |
 | T5 On demand | Student "Check now"; guardian "Peek" (§7.4) | As stated |
 | T6 Confirmation | 20–30 s after a first off-task verdict (§5.6) | Assignment |
 
@@ -391,7 +392,7 @@ v3 adds a `beep_pattern` to the warning event, mapped in `BuzzerSink`:
 
 | Pattern | Sound (initial) | Used for | Gated by |
 |---|---|---|---|
-| `warning` | 2 × 0.15 s (today's behaviour) | Posture, break, noise reminders | Student's `buzzer_enabled` |
+| `warning` | 2 × 0.12 s, 0.08 s apart (today's behaviour, `backend/sinks.py`) | Posture, break, noise reminders | Student's `buzzer_enabled` |
 | `gentle` | 1 × 0.3 s | Same reminders for the elementary profile | Student's `buzzer_enabled` |
 | `nudge` | 1 × 0.08 s chirp | Guardian nudge | Not mutable during an assignment |
 | `enforcement` | 3 × 0.15 s | Enforcement alert | Family rule `enforcement_buzzer`, not the student's `buzzer_enabled` |
@@ -427,6 +428,7 @@ v3 adds a `beep_pattern` to the warning event, mapped in `BuzzerSink`:
 | `work_type` | `paper`, `screen`, `mixed`. Sets report expectations and the default `handin_methods` (`paper` → `photo`; `screen` → `file`; `mixed` → `photo` + `file`) |
 | `handin_methods` | Any of `photo`, `file`, `mark_done`. The guardian chooses; `handin_default` is pre-selected on the Console |
 | `subject` | From a fixed list (math, science, Thai, English, social studies, other) or custom text |
+| `allow_late` | When true, a hand-in is still accepted up to **24 h after `due_by`** (the late window, fixed in v3) and tagged **Late**; after that the assignment stays `OVERDUE` |
 | `repeat` | `null`, or `{ "days": ["MON", "WED"], "until": "…" }`. The cloud expands repeats into individual assignments |
 | Times | Stored in UTC; shown in the household timezone (default `Asia/Bangkok`) |
 
@@ -458,6 +460,8 @@ Every second of `ACTIVE`/`PAUSED` time lands in exactly one category:
 | **Unverified** | Present, but no fresh or bracketed verdict. Each run has a reason: `no_check`, `unclear`, `budget_exhausted`, `ai_unavailable`, `camera_dark`, `no_person_seen`, `camera_moving`, `chair_unavailable`, `model_unknown`, `sensors_stale`, `lock_violation` |
 | **Paused** | State `PAUSED` |
 | **Offline** | The edge wasn't running (from the checkpoint gap, §6.2) |
+
+**Attempts.** Redo starts a new attempt. The ledger is keyed by `(assignment_id, attempt)`, where `attempt = redo_count + 1`; each attempt has its own window summary (§6.5) carrying `attempt`. The report shows the latest attempt in full and earlier attempts as one summary line each.
 
 **Bracketing.** The time between two consecutive checks counts as their label only if:
 
@@ -604,7 +608,7 @@ Rules:
 
 | Rule | Supportive | Asian Parent Mode |
 |---|---|---|
-| `spot_checks` | On (T4 mean ~90 s) | On, mean interval halved (initial: ~45 s) |
+| `spot_checks` | `normal` (T4 mean ~90 s) | `frequent` (T4 mean ~45 s) |
 | `enforcement_buzzer` | Off (elementary) / on (lower secondary) | On |
 | `ai_images` | On | On |
 | `evidence_photos.off_task` | Off | On |
@@ -667,8 +671,8 @@ This is a course project, so legal review is out of scope. A real deployment wou
 
 | Group | Fields | Who changes it | During an assignment |
 |---|---|---|---|
-| **Family rules** (`settings` Shadow) | `enforcement_buzzer`, `spot_checks`, `ai_images`, `evidence_photos` (`off_task`, `posture`; §6.7), `age_profile` (`elementary` \| `lower_secondary` \| `solo`), `report_persona` (`supportive` \| `asian_parent`; applies a preset, §7.3), `cousin_name` | Guardian | Read-only on the Pi |
-| **Comfort** (existing `Settings`) | `posture_warning_seconds`, `lean_warning_seconds`, `noise_warning_seconds`, `environment_warning_seconds`, `warm_warning_c`, `warning_cooldown_seconds`, `break_interval_minutes`, `eye_break_interval_minutes`, `break_duration_seconds`, `noise_warning_dbfs`, `quiet_dbfs`, `adaptive_reminders`, `buzzer_enabled` | Student (the guardian may propose) | Editable |
+| **Family rules** (`settings` Shadow) | `enforcement_buzzer`, `spot_checks` (`off` \| `normal` \| `frequent`; T4 mean interval ~90 s / ~45 s), `ai_images`, `evidence_photos` (`off_task`, `posture`; §6.7), `age_profile` (`elementary` \| `lower_secondary` \| `solo`), `report_persona` (`supportive` \| `asian_parent`; applies a preset, §7.3), `cousin_name` | Guardian | Read-only on the Pi |
+| **Comfort** (existing `Settings`) | `posture_warning_seconds`, `lean_warning_seconds`, `noise_warning_seconds`, `environment_warning_seconds`, `warm_warning_c`, `warning_cooldown_seconds`, `break_interval_minutes`, `eye_break_interval_minutes`, `break_duration_seconds`, `noise_warning_dbfs`, `quiet_dbfs`, `adaptive_reminders`, `buzzer_enabled`, `self_checks` (activity checks in self time, off by default), `self_buzzer` (enforcement alert in self time, off by default) | Student (the guardian may propose) | Editable |
 | **Engine / device** (existing `Settings`) | `occupancy_pause_seconds`, `occupancy_end_minutes`, `sensor_stale_seconds`, `confidence_min`, `auto_session`, `weights`, `cloud_ai_consent` (superseded by `ai_images`), plus mode and vision source | Admin (Console PIN) | Locked (§3.3) |
 | **Self sharing** | `self_sharing.environment`, `self_sharing.posture`, `self_sharing.session_reports` | Student | n/a |
 
@@ -735,7 +739,7 @@ Cloud → edge:
 
 **Ingest rules (order-independent):**
 
-- An assignment message (topics 1–4 with an `assignment_id`) is accepted if that assignment exists for this Thing and the message's own `ts` falls within the assignment's time range (`start_after` minus a 10 min slack, up to `due_by` plus the late window). It doesn't depend on the order in which the outbox replays.
+- An assignment message (topics 1–4 with an `assignment_id`) is accepted if that assignment exists for this Thing and the message's own `ts` falls within the assignment's time range (`start_after` minus a 10 min slack, up to `due_by` plus the 24 h late window when `allow_late`). It doesn't depend on the order in which the outbox replays.
 - `source=simulator` is rejected for assignments in production. Only the `dev` cloud stage accepts it, for development builds (§3.3).
 - Self-time messages are accepted only for the scopes in the reported `self_sharing`.
 - Accepted topics 1–4 are republished to `parentsense/v1/live/{householdId}/{thingId}/{topic}` for the live view. Browsers never subscribe to device topics directly.
@@ -788,13 +792,13 @@ POST /v1/devices/{thingId}/evidence/{evidence_id}/dispute
 ```json
 // named shadow "settings"
 { "desired":  { "config_version": 6,
-                "family": { "enforcement_buzzer": true, "spot_checks": true, "ai_images": true,
+                "family": { "enforcement_buzzer": true, "spot_checks": "frequent", "ai_images": true,
                             "evidence_photos": { "off_task": true, "posture": false },
                             "age_profile": "lower_secondary", "report_persona": "asian_parent",
                             "cousin_name": "Cousin Bank" },
                 "comfort_proposal": { "request_id": "r-06", "break_interval_minutes": 45 } },
   "reported": { "config_version": 6,
-                "family": { "enforcement_buzzer": true, "spot_checks": true, "ai_images": true,
+                "family": { "enforcement_buzzer": true, "spot_checks": "frequent", "ai_images": true,
                             "evidence_photos": { "off_task": true, "posture": false },
                             "age_profile": "lower_secondary", "report_persona": "asian_parent",
                             "cousin_name": "Cousin Bank" },
@@ -807,7 +811,7 @@ POST /v1/devices/{thingId}/evidence/{evidence_id}/dispute
                   { "id": "a-0142", "kind": "homework", "title": "Math worksheet 4.2", "subject": "math",
                     "work_type": "paper", "start_after": "...", "due_by": "...", "expected_minutes": 45,
                     "handin_methods": ["photo", "mark_done"], "handin_default": "photo", "allow_late": true } ],
-                "decisions": { "a-0139": { "action": "REDO", "due_by": "..." } },
+                "decisions": { "a-0139": { "action": "REDO", "due_by": "...", "note": "Show the working for Q5" } },
                 "cancelled": ["a-0140"] },
   "reported": { "version": 14,
                 "states": { "a-0142": "SCHEDULED", "a-0139": "SCHEDULED", "a-0140": "CANCELLED" },
@@ -868,6 +872,7 @@ New routes on the existing FastAPI backend, alongside today's `/api/...` routes 
 | `PATCH /api/settings` | Comfort fields (any time); engine fields only when unlocked | 423 during an assignment |
 | `GET /api/pairing` | Pairing code for the portal | Needs the Console PIN once paired |
 | `POST /api/admin/unlock` | Admin unlock with the Console PIN | Logged |
+| `GET /api/camera/zones`, `PUT /api/camera/zones` | Camera home view and phone parking zone (§5.3), as normalised rectangles in the home view | Admin only; stored with the posture calibration; 423 during an assignment |
 
 ### 9.6 Error and empty states the UI must show
 
@@ -881,6 +886,22 @@ New routes on the existing FastAPI backend, alongside today's `/api/...` routes 
 | No assignments | Both | Empty state with "Create assignment" (portal) / self-time view (Console) |
 | Sharing paused | Portal | "Paused at hh:mm by the student" |
 
+
+### 9.7 Contracts and generated clients
+
+Nothing that calls an HTTP API hand-writes its types or requests.
+
+| Producer (OpenAPI source) | Consumer | Generated with |
+|---|---|---|
+| Pi backend (§9.5 and today's `/api/...`) | Student Console (`frontend/`) | `@hey-api/openapi-ts` (fetch client, TypeScript types, TanStack Query options) |
+| Portal API (§9.4) | Guardian Portal (`portal/`) | `@hey-api/openapi-ts`, same setup |
+| Device HTTPS APIs (§9.2) | Pi backend (`cloud_bridge`, vision client, hand-in upload) | `openapi-python-client` |
+
+- **Every route declares its response type** (pydantic model or `TypedDict`), so the OpenAPI document is complete. A route without one fails a check.
+- **The OpenAPI document is exported by a script, not from a running server** (e.g. `python -m backend.openapi`), committed next to the client, and regenerated in CI. CI fails when the committed client is stale.
+- **Shared payloads live in one Python package, `contracts/`**: the assignment schema (§6.1), the state enum (§3.2), ledger categories and reasons (§6.3), activity labels (§5.5), MQTT payloads (§9.1) and Shadow documents (§9.3). The edge and every cloud function import it, so the MQTT and Shadow shapes (which have no OpenAPI) are shared rather than copied.
+- Streaming and binary routes (MJPEG preview, file upload, CSV export) stay outside the generated client and are listed as exceptions.
+
 ---
 
 ## 10. Cloud components
@@ -891,16 +912,16 @@ New routes on the existing FastAPI backend, alongside today's `/api/...` routes 
 | Settings + assignments | Named Device Shadows `settings`, `assignments` | Desired/reported; work while the device is offline; ~8 KB document limit, hence the item cap |
 | Ingestion | IoT Rules → ingest Lambda | Schema, registry, assignment time-range check (§9.1), dedupe by event ID |
 | Live view | IoT Rule republish → `parentsense/v1/live/{householdId}/…`; browser MQTT over WSS | Cognito identity-pool credentials; IoT policy attached per identity at join, client ID = `${cognito-identity.amazonaws.com:sub}`, subscribe/receive only on the household's live topics; detached when a member is removed |
-| Time series | Self-hosted InfluxDB v2, or Amazon Timestream for InfluxDB | Timestream for InfluxDB runs provisioned instances in a VPC (Lambdas need VPC access; hourly cost even when idle) |
-| Records | DynamoDB | Households, Memberships, Students, Devices, Assignments, Ledgers (window summaries), HandIns (+ reuse hashes, 1 year), Reports, ConfigRequests, Commands, Audit |
-| Objects | S3 (SSE, 30-day lifecycle) | Hand-ins only; presigned PUT (device) and GET (portal) |
+| Time series | InfluxDB v2 on one small EC2 instance (Docker, same image as the local stack), HTTPS via a reverse proxy, token auth | The ingest Lambda writes over HTTPS, so no Lambda runs in a VPC and no NAT gateway is needed. Stopped between development and demos to save credits. Timestream for InfluxDB was rejected: hourly cost even when idle, plus VPC networking for the Lambdas |
+| Records | DynamoDB | Households, Memberships, Students, Devices, Assignments, Ledgers (window summaries), HandIns (+ reuse hashes, 1 year), EvidencePhotos (metadata, disputes), Reports, ConfigRequests, Commands, Audit |
+| Objects | S3 (SSE, 30-day lifecycle) | Hand-ins and evidence photos; presigned PUT (device) and GET (portal) |
 | Vision | API Gateway (IAM) → vision-check Lambda → Bedrock; S3 event → hand-in Lambda → Bedrock | Daily budget per device |
 | Reports | Report Lambda → Bedrock (text); EventBridge Scheduler for weekly reports, repeat expansion and provisional overdue | Template fallback |
 | Identity | Cognito user pool + identity pool | |
-| Portal API | API Gateway + Cognito authorizer → one API service (Lambda or App Runner) | Server-side household authorization on every call |
-| Hosting | S3 + CloudFront (or Amplify) | Guardian Portal |
+| Portal API | API Gateway HTTP API + Cognito JWT authorizer → one FastAPI app on Lambda (Mangum adapter), `cloud/api/` | Server-side household authorization on every call; publishes its OpenAPI document for the Portal's generated client |
+| Hosting | S3 + CloudFront | Guardian Portal (`portal/`), a static React build |
 | Observability | CloudWatch | No payload bodies or images in logs; budget alarm |
-| Infrastructure as code | CDK, SAM or Terraform (`cloud/infra/`) | |
+| Infrastructure as code | Terraform (`cloud/infra/`) | One personal AWS account on the Free Tier credits; a budget alarm is part of the stack |
 
 S3 lifecycle and DynamoDB TTL deletions run asynchronously, so tests check the rule configuration rather than exact deletion times.
 
@@ -939,13 +960,31 @@ Can tier-3 verdicts train a small on-device desk-activity classifier, so that fe
 
 1. **Edge base:** bench-verify DHT11, mic, camera, servo and buzzer together on the Pi (`pi_hub/bench`) and record results in `BENCH_RESULTS.md`. Put the posture model behind the §5.0 contract; adapt the pan tracker.
 2. **Assignments on the edge:** `AssignmentManager` (state machine + SQLite checkpoints), `EvidenceLedger`, `WindowLock`, and the §9.5 local API, with assignments loaded from a local fixture. Without activity verdicts, present time shows as unverified `no_check`.
-3. **Cloud skeleton:** IaC for IoT Thing/policy, Shadows, ingest Lambda, time-series DB, DynamoDB; `cloud_bridge.py` with the sharing filter and outbox; assignment CRUD and read-only reports on the portal.
+3. **Cloud skeleton:** the `contracts` package and client generation (§9.7); IaC for IoT Thing/policy, Shadows, ingest Lambda, time-series DB, DynamoDB; `cloud_bridge.py` with the sharing filter and outbox; assignment CRUD and read-only reports on the portal.
 4. **Activity cascade:** checks, desk crop, `ACTIVITY_SOURCE`, confirmation checks, buzzer patterns. Build tier 3 first (its verdicts bootstrap the evaluation set), then tier 2 once benchmarked.
 5. **Hand-in:** capture mode, file upload, presigned S3 flow, hand-in Lambda, accept/redo.
 6. **Identity and household:** Cognito, households, pairing, students, Console PIN.
 7. **Interaction:** nudge/Peek, enforcement alert, persona reports, weekly reports, live view.
 8. **Evaluation:** E1–E7.
 9. **Optional extras:** guardian notifications (§7.5); distillation (§12).
+
+### 13.1 MVP cut
+
+The course demo needs the core loop end to end, not every feature. **MVP** is built first; **Later** waits until the MVP demo works.
+
+| MVP | Later |
+|---|---|
+| Contracts package and generated API clients (§9.7) | Repeating assignments (`repeat`) |
+| Assignments on the edge: state machine, ledger, window lock, local API, Console screens | File hand-in and PDF rendering; the reuse check |
+| Cloud skeleton: IoT Thing, Shadows, ingest, DynamoDB, S3, InfluxDB on EC2, budget alarm | Tier-2 desk detector (only if the Pi benchmark leaves headroom) |
+| Activity checks with tier 1 and tier 3 (spot checks, confirmation, enforcement buzzer) | Live view over MQTT/WSS (the MVP Portal polls `GET /v1/devices/{thingId}/status`) |
+| Photo hand-in and mark as done; hand-in Lambda; Accept / Redo | Weekly reports, comfort proposals, self-time sharing, self-time checks |
+| Evidence photos with dispute | Solo mode, Nudge presets beyond the fixed list, guardian notifications (§7.5) |
+| Persona reports with the fictional cousin (assignment report only) | Distillation (§12) |
+| Pairing, Cognito sign-in, one household, one student, Console PIN | Several guardians per household (invites) |
+| Nudge and Peek | E1–E7 beyond what the demo needs |
+
+The implementation plan is `docs/superpowers/plans/2026-11-30-parentsense-plan.md`.
 
 ---
 
@@ -965,7 +1004,7 @@ Can tier-3 verdicts train a small on-device desk-activity classifier, so that fe
 | Quantitative / qualitative evaluation | E1–E4, E7 + FPS; failure galleries |
 | MQTT ≥ 3 topics from different sources | Topics 1–4 (chair, environment, posture, activity), plus assignment/session/health |
 | Server processes MQTT | IoT Rules → ingest Lambda |
-| Time-series DB | InfluxDB v2 / Timestream for InfluxDB |
+| Time-series DB | InfluxDB v2 on EC2 |
 | Dashboard: real-time + history | Guardian Portal (live + history + reports) and Student Console |
 
 ---
@@ -983,6 +1022,11 @@ Decided:
 - [x] `SCREEN_WORK` shown separately, never counted as verified.
 - [x] Out of scope: identifying who sits, rewards, grading correctness. Notifications are an optional extra.
 - [x] Legal review out of scope for the course project.
+- [x] Cloud runs in a personal AWS account on the Free Tier credits (not AWS Academy Learner Lab); infrastructure as code is Terraform.
+- [x] Time-series database: InfluxDB v2 on one small EC2 instance (§10), not Timestream for InfluxDB.
+- [x] Portal API: Python FastAPI on Lambda behind API Gateway with the Cognito authorizer; the other cloud functions are Python Lambdas too.
+- [x] Two frontend apps: `frontend/` (Student Console) and `portal/` (Guardian Portal), sharing design tokens only.
+- [x] API clients are generated from OpenAPI, never hand-written (§9.7), including today's Console ↔ Pi backend.
 
 Still open (settled by testing or at implementation):
 
@@ -990,6 +1034,4 @@ Still open (settled by testing or at implementation):
 - [ ] Tier-1 posture model (E1), and how a coarse model's "bad" maps onto the six labels.
 - [ ] Tier-2 detector (Pi benchmark) and the tier thresholds (E2).
 - [ ] Bedrock vision model and region (model access on the course account), daily per-device budget.
-- [ ] Time-series database: self-hosted InfluxDB v2 (recommended first) vs Timestream for InfluxDB.
-- [ ] `frontend/`: one app with two build targets (recommended) vs two apps sharing components.
 - [ ] Live view transport: IoT Core WSS (current proposal) vs API Gateway WebSocket.
