@@ -21,6 +21,9 @@ from parentsense_contracts.assignment import Assignment
 from ..models import Settings
 from .activity.scheduler import CheckBusy, CheckRateLimited, ChecksOff
 from .activity.service import CheckNotAllowed
+from .handin.capture import CaptureUnavailable
+from .handin.manager import HandinNotFound, MethodUnavailable
+from .handin.page import PageRejected
 from .lifecycle import AssignmentConflict, AssignmentManager, AssignmentNotFound
 from .lock import COMFORT_FIELDS, Locked
 from .pin import ADMIN_COOKIE, ADMIN_SESSION_TTL, TooManyTries
@@ -66,6 +69,20 @@ def _required(request: Request) -> ParentSenseRuntime:
     return runtime
 
 
+def _console_image(request: Request) -> None:
+    origin = request.headers.get("origin")
+    site = request.headers.get("sec-fetch-site")
+    if site in {"cross-site", "same-site"} or (origin and origin.rstrip("/") != str(request.base_url).rstrip("/")):
+        raise HTTPException(status_code=403, detail="This image is restricted to the Console")
+
+
+def _jpeg(data: bytes) -> Response:
+    return Response(
+        data, media_type="image/jpeg",
+        headers={"Cache-Control": "no-store", "Cross-Origin-Resource-Policy": "same-origin"},
+    )
+
+
 @contextmanager
 def _http_errors() -> Generator[None]:
     try:
@@ -74,6 +91,12 @@ def _http_errors() -> Generator[None]:
         raise HTTPException(status_code=404, detail="Unknown assignment") from exc
     except AssignmentConflict as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except HandinNotFound as exc:
+        raise HTTPException(status_code=404, detail="Unknown hand-in or page") from exc
+    except (MethodUnavailable, PageRejected) as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except CaptureUnavailable as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
     except Locked as exc:
         raise HTTPException(status_code=423, detail=LOCKED_DETAIL) from exc
     except TooManyTries as exc:
@@ -212,36 +235,53 @@ def build_router() -> APIRouter:
         return _required(request).current_check()
 
     @router.post("/api/assignments/{assignment_id}/handin", response_model=HandinView, operation_id="beginHandin")
-    async def begin_handin(assignment_id: str, body: BeginHandinRequest) -> HandinView:
-        raise HTTPException(status_code=501)
+    def begin_handin(assignment_id: str, body: BeginHandinRequest, request: Request) -> HandinView:
+        runtime = _required(request)
+        with _http_errors():
+            return runtime.handin.begin(assignment_id, body.method, runtime.now())
 
     @router.delete("/api/assignments/{assignment_id}/handin", status_code=204, response_class=Response, operation_id="cancelHandin")
-    async def cancel_handin(assignment_id: str) -> Response:
-        raise HTTPException(status_code=501)
+    def cancel_handin(assignment_id: str, request: Request) -> Response:
+        runtime = _required(request)
+        with _http_errors():
+            runtime.handin.cancel(assignment_id, runtime.now())
+        return Response(status_code=204)
 
     @router.post("/api/handin/{handin_id}/capture", response_model=HandinView, operation_id="captureHandinPage")
-    async def capture_handin_page(handin_id: str) -> HandinView:
-        raise HTTPException(status_code=501)
+    def capture_handin_page(handin_id: str, request: Request) -> HandinView:
+        runtime = _required(request)
+        with _http_errors():
+            return runtime.handin.capture(handin_id, runtime.handin_frame(), runtime.now())
 
     @router.get("/api/handin/{handin_id}/pages/{n}", response_class=Response, responses=_JPEG_RESPONSE, operation_id="getHandinPage")
-    async def get_handin_page(handin_id: str, n: int) -> Response:
-        raise HTTPException(status_code=501)
+    def get_handin_page(handin_id: str, n: int, request: Request) -> Response:
+        _console_image(request)
+        with _http_errors():
+            return _jpeg(_required(request).handin.page(handin_id, n))
 
     @router.delete("/api/handin/{handin_id}/pages/{n}", status_code=204, response_class=Response, operation_id="deleteHandinPage")
-    async def delete_handin_page(handin_id: str, n: int) -> Response:
-        raise HTTPException(status_code=501)
+    def delete_handin_page(handin_id: str, n: int, request: Request) -> Response:
+        with _http_errors():
+            _required(request).handin.delete_page(handin_id, n)
+        return Response(status_code=204)
 
     @router.post("/api/handin/{handin_id}/submit", response_model=HandinView, operation_id="submitHandin")
-    async def submit_handin(handin_id: str, body: SubmitHandinRequest) -> HandinView:
-        raise HTTPException(status_code=501)
+    def submit_handin(handin_id: str, body: SubmitHandinRequest, request: Request) -> HandinView:
+        runtime = _required(request)
+        with _http_errors():
+            return runtime.handin.submit(handin_id, body.note, body.link, runtime.now())
 
     @router.get("/api/handin/preview", response_class=Response, responses=_JPEG_RESPONSE, operation_id="getHandinPreview")
-    async def get_handin_preview() -> Response:
-        raise HTTPException(status_code=501)
+    def get_handin_preview(request: Request) -> Response:
+        _console_image(request)
+        runtime = _required(request)
+        with _http_errors():
+            return _jpeg(runtime.handin.preview(runtime.handin_frame))
 
     @router.get("/api/handin/{handin_id}", response_model=HandinView, operation_id="getHandin")
-    async def get_handin(handin_id: str) -> HandinView:
-        raise HTTPException(status_code=501)
+    def get_handin(handin_id: str, request: Request) -> HandinView:
+        with _http_errors():
+            return _required(request).handin.get(handin_id)
 
     @router.get("/api/evidence", response_model=list[EvidenceView], operation_id="listEvidence")
     async def list_evidence() -> list[EvidenceView]:

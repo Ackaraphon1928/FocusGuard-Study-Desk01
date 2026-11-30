@@ -41,6 +41,7 @@ from .cloud.publishers import PublishContext
 from .cloud.runtime import CloudRuntime
 from .cloud.sharing import SharingFilter
 from .family import FamilyRulesStore
+from .handin.manager import HandinManager
 from .inputs import LedgerInput, camera_dark, ledger_input_from_state
 from .ledger import EvidenceLedger
 from .lifecycle import AssignmentManager, AssignmentNotFound
@@ -51,6 +52,7 @@ from .summary import conditions_from_store
 from .views import AssignmentView, CheckStatus, GuardianView, LedgerView, LiveStatus, PairingView
 
 if TYPE_CHECKING:
+    from ..vision.contract import BGRImage
     from ..vision.service import DeskFrame
 
 __all__ = ["ParentSenseRuntime"]
@@ -76,6 +78,9 @@ class ParentSenseRuntime:
         switch_mode: Callable[[str], Awaitable[object]] | None = None,
         preview_off: Callable[[], Awaitable[object]] | None = None,
         desk: Callable[[], DeskFrame | None] | None = None,
+        hold_pan: Callable[[], None] | None = None,
+        release_pan: Callable[[], None] | None = None,
+        handin_frame: Callable[[], BGRImage | None] | None = None,
         rng: random.Random | None = None,
     ) -> None:
         self._engine = engine
@@ -91,6 +96,10 @@ class ParentSenseRuntime:
         self._family = FamilyRulesStore(self._store)
         self._pairing: tuple[str, datetime] | None = None
         self._manager = AssignmentManager(self._store, clock, conditions=conditions_from_store(store))
+        self.handin = HandinManager(
+            self._manager, hold_pan=hold_pan or (lambda: None), release=release_pan or (lambda: None),
+        )
+        self.handin_frame: Callable[[], BGRImage | None] = handin_frame or (lambda: None)
         self._lock = WindowLock(self._manager)
         self._pins = PinStore(self._store)
         self._sessions = AdminSessions()
@@ -181,6 +190,7 @@ class ParentSenseRuntime:
         if self._closed:
             return
         self._closed = True
+        self.handin.close()
         self.activity.close()
         if self.cloud is not None:
             self.cloud.close()
