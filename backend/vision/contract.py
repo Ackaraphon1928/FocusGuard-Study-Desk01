@@ -60,7 +60,12 @@ class CameraConfiguredPostureModel(PostureModel, Protocol):
 
 
 class FrameObservingPostureModel(PostureModel, Protocol):
-    """Observe tracking geometry before deciding whether a capture can be classified."""
+    """Observe tracking geometry before deciding whether a capture can be classified.
+
+    The service calls ``observe``, then updates the pan tracker from that observation (through
+    ``LocalVisionService._track_pan``, so a hand-in's hold applies), and calls ``predict_still`` only
+    when the camera is not moving; with ``motion_suspension`` it calls ``suspend`` otherwise.
+    """
 
     def observe(self, frame: BGRImage, timestamp_ms: int) -> PosturePrediction: ...
     def predict_still(self, frame: BGRImage, observation: PosturePrediction,

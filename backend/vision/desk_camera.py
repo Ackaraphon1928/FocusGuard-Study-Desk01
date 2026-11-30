@@ -109,7 +109,7 @@ class DeskPostureModel:
 
     def predict_still(self, frame: BGRImage, observation: PosturePrediction, timestamp_ms: int) -> PosturePrediction:
         if self._pose is None or max(self._pose.visibility[7:9]) < .4:
-            self.suspend()
+            self._drop_temporal()  # one unreliable frame keeps the calibration samples collected so far
             self.candidate = observation.label
             return observation
         output = self._engine.predict_pose(frame, self._pose)
@@ -134,8 +134,12 @@ class DeskPostureModel:
         return self.predict_still(frame, self.observe(frame, timestamp), timestamp)
 
     def suspend(self) -> None:
+        """The camera moved: restart a running calibration and drop the temporal evidence."""
         if self.calibration_status()["status"] == "collecting":
             self._engine.reset_calibration()
+        self._drop_temporal()
+
+    def _drop_temporal(self) -> None:
         self._temporal.reset()
         self._engine.reset_temporal()
         self.candidate = "UNKNOWN"

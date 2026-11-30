@@ -87,6 +87,29 @@ class RuntimeCase(unittest.IsolatedAsyncioTestCase):
         return self.runtime(mode, **overrides)
 
 
+class PhoneHintReadsTheRawDesk(RuntimeCase):
+    """The once-a-second phone-hint read must not latch an evidence frame (only a check's worker may)."""
+
+    async def test_the_tick_reads_the_raw_desk_while_a_check_reads_the_latching_one(self) -> None:
+        from dataclasses import replace
+
+        import numpy as np
+
+        from backend.vision.contract import PosturePrediction
+        from backend.vision.service import DeskFrame
+
+        prediction = PosturePrediction("GOOD", 0.9, True, 1, None, None, False, "test")
+        frame = DeskFrame(np.zeros((8, 8, 3), np.uint8), prediction, 0.0, 90.0)
+        frame = replace(frame, phone_in_hand_agreement=1.0)
+        ps = self.runtime(desk=lambda: frame)
+        observer = ps._evidence_observer  # pyright: ignore[reportPrivateUsage]
+        activity = ps.activity
+        self.assertEqual(activity._desk, observer.check_frame)  # pyright: ignore[reportPrivateUsage]
+        self.assertNotEqual(activity._hint_desk, observer.check_frame)  # pyright: ignore[reportPrivateUsage]
+        self.assertIs(activity._hint_desk(), frame)  # pyright: ignore[reportPrivateUsage]
+        self.assertIsNone(observer._check.shot)  # pyright: ignore[reportPrivateUsage]
+
+
 class StaysOnHardware(RuntimeCase):
     """I1: a running assignment never stays on simulator data outside a development build."""
 

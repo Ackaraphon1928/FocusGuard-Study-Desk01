@@ -20,7 +20,8 @@ def where(condition: Any, x: Any, y: Any) -> NDArray[Any]:
     return np.where(condition, x, y)  # pyright: ignore[reportUnknownMemberType, reportUnknownVariableType]
 
 
-def clip(a: Any, low: Any, high: Any) -> NDArray[Any]:
+def clip(a: NDArray[Any], low: Any, high: Any) -> NDArray[Any]:
+    """Array inputs only: ``np.clip`` of a scalar returns a NumPy scalar, which this type would hide."""
     return np.clip(a, low, high)  # pyright: ignore[reportUnknownMemberType, reportUnknownVariableType]
 
 

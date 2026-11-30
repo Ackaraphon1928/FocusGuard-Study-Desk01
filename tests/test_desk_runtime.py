@@ -70,7 +70,9 @@ class PhoneDetectorTests(unittest.TestCase):
 
 
 class EngineAgreementTests(unittest.TestCase):
-    def run_engine(self, in_hand_scores: list[float], times: list[float], **options: object) -> list[float | None]:
+    def run_engine(
+        self, in_hand_scores: list[float], times: list[float], *, no_person_at: int | None = None, **options: object,
+    ) -> list[float | None]:
         frame = np.zeros((48, 48, 3), np.uint8)
         with desk_runtime_module() as desk_runtime:
             pose = pose_of(desk_runtime)
@@ -87,7 +89,10 @@ class EngineAgreementTests(unittest.TestCase):
                         np.zeros(76), {"has_face": True, "is_side_view": False},
                     )), patch.object(desk_runtime, "time", Mock(monotonic=Mock(side_effect=times))):
                 engine = desk_runtime.DeskCameraEngine(Path("."), Path("."), video=True, **options)
-                return [engine.predict_pose(frame, pose).phone_in_hand_agreement for _ in in_hand_scores]
+                return [
+                    engine.predict_pose(frame, None if index == no_person_at else pose).phone_in_hand_agreement
+                    for index in range(len(in_hand_scores))
+                ]
 
     def test_default_rule_needs_a_full_window_of_strong_hits(self) -> None:
         config = PhoneEvidenceConfig()
@@ -111,6 +116,17 @@ class EngineAgreementTests(unittest.TestCase):
         times = [.5 * i for i in range(config.window - 1)] + [10.0, 10.5]
         result = self.run_engine(scores, times)
         self.assertTrue(all(value is None for value in result))
+
+    def test_no_person_drops_the_collected_samples(self) -> None:
+        config = PhoneEvidenceConfig()
+        count = config.window + 2
+        scores = [.9] * count
+        # Person lost on the 4th frame: the earlier hits are gone and the window must fill again.
+        result = self.run_engine(scores, [.5 * i for i in range(count)], no_person_at=3)
+        self.assertTrue(all(value is None for value in result))
+        # Without the loss the same stream does report agreement.
+        clean = self.run_engine(scores, [.5 * i for i in range(count)])
+        self.assertIsNotNone(clean[-1])
 
     def test_the_rule_is_configurable(self) -> None:
         loose = PhoneEvidenceConfig(min_score=.1, window=3, min_hits=2)

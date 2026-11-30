@@ -566,6 +566,31 @@ class AdaptedDeskTrackingTests(unittest.TestCase):
         engine.predict_pose.assert_not_called()
         servo.release.assert_called()
 
+    def test_a_single_unreliable_frame_keeps_the_calibration_samples(self):
+        from backend.vision.desk_camera import DeskPostureModel
+
+        engine = Mock()
+        engine.calibration_progress = ("collecting", 9, 18)
+        model = DeskPostureModel("front", engine=engine)
+        model._pose = Mock(visibility=np.array([.0] * 7 + [.2, .2] + [.0] * 6))  # pyright: ignore[reportPrivateUsage]
+        observation = PosturePrediction("UNKNOWN", 0.0, True, 1, None, None, True, "desk_camera")
+        model.predict_still(np.zeros((4, 4, 3), np.uint8), observation, 0)
+        engine.reset_calibration.assert_not_called()  # only camera motion restarts the collection
+        engine.reset_temporal.assert_called()  # but the temporal evidence is dropped
+        model.suspend()
+        engine.reset_calibration.assert_called_once()
+
+    def test_a_calibration_saved_by_the_old_model_is_rejected_not_loaded(self):
+        from backend.vision.desk_camera import DeskPostureModel
+
+        engine = Mock()
+        engine.calibration_progress = ("needed", 0, 18)
+        model = DeskPostureModel("front", engine=engine)
+        for payload in ({"schema": "focusguard.calibration.v1", "view": "front", "baseline": {}}, {}):
+            with self.subTest(payload=payload), self.assertRaises(ValueError):
+                model.load_calibration(payload)
+        engine.clear_calibration.assert_not_called()
+
     def test_competing_subjects_yield_no_tracking_center(self):
         from backend.vision.desk_camera import DeskPostureModel
         from backend.vision.pan_subject import prediction_center_x
