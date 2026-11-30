@@ -6,8 +6,12 @@ the activity -> ``unverified/no_check``). When the next verdict arrives within `
 with the same label, the span's ``unverified/no_check`` seconds are reclassified to the label's
 category (``UNCLEAR`` -> ``unverified`` with the verdict's reason). Seconds with any other
 unverified reason stay as they are. A break, paused or offline second, or a ``NO_PERSON`` /
-``UNKNOWN`` posture, closes the span unresolved, as does the gap running out. ``SCREEN_WORK``
+``UNKNOWN`` posture, is a *closing second*: a span cannot bracket across one. ``SCREEN_WORK``
 maps to ``screen`` and is never counted as verified.
+
+Bracketing is decided in capture order, not arrival order (R24): ``add_second`` only records
+closing seconds, and ``record_verdict`` checks them against the verdict's own timestamps. A
+verdict that arrives late therefore brackets exactly as it would have on time.
 
 The ledger never reads the clock: every method takes the time it needs. Seconds are keyed by the
 floor of their timestamp; one ``add_second`` call adds one second. A verdict's ``captured_at``
@@ -17,7 +21,9 @@ still opens its span at that second.
 
 from __future__ import annotations
 
+import logging
 import math
+from bisect import bisect_left, insort
 from dataclasses import dataclass
 from datetime import UTC, datetime
 
@@ -30,6 +36,7 @@ from .types import LedgerSnapshot
 
 __all__ = ["EvidenceLedger"]
 
+_log = logging.getLogger(__name__)
 _C = LedgerCategory
 _R = UnverifiedReason
 _CLOSING_POSTURES = frozenset({"NO_PERSON", "UNKNOWN"})
@@ -74,7 +81,8 @@ class EvidenceLedger:
         self._gap = bracket_max_gap_s
         self._runs: list[_Run] = []
         self._span: _Span | None = None
-        self._last_close: int | None = None  # latest second that closed a span
+        self._closes: list[int] = []  # sorted closing seconds, pruned below the open span's start
+        self._horizon: int | None = None  # newest second the ledger knows about
         self._violations: list[int] = []  # recorded, not yet consumed
         self._violation_count = 0
         self.clock_unsynced = False
@@ -89,10 +97,9 @@ class EvidenceLedger:
         self._violations = [v for v in self._violations if v > sec]
         category, reason = self._classify(inp, state, violated)
         self._append(category, reason, sec)
+        self._horizon = sec if self._horizon is None else max(self._horizon, sec)
         if category in {_C.paused, _C.break_} or inp.posture in _CLOSING_POSTURES:
-            self._close(sec)
-        elif self._span is not None and sec - self._span.since > self._gap:
-            self._span = None  # the next verdict can no longer bracket it
+            self._mark_close(sec)
         return category, reason
 
     @staticmethod
@@ -128,14 +135,20 @@ class EvidenceLedger:
         span = self._span
         if span is not None:
             if t < span.since:
-                return  # out of order: an older verdict never rewinds the open span
-            if v.label is span.label and t - span.since <= self._gap:
+                _log.debug("verdict %s captured before the open span: not used for bracketing", v.check_id)
+                return
+            if v.label is span.label and t - span.since <= self._gap and not self._closed_in(span.since, t):
                 if v.label is ActivityLabel.UNCLEAR:
                     self._reclassify(span.since, t, _C.unverified, v.reason or _R.unclear)
                 else:
                     self._reclassify(span.since, t, ACTIVITY_CATEGORY[v.label], None)
-        closed_since = self._last_close is not None and self._last_close >= t
-        self._span = None if closed_since else _Span(t, v.label)
+        # The new span opens at t unless a closing second already lies in [t, newest second].
+        # A verdict beyond the newest second opens its span at t; seconds added later in the
+        # gap before t fall outside any span and stay no_check (accepted edge case).
+        dead = self._horizon is not None and self._closed_in(t, self._horizon + 1)
+        self._span = None if dead else _Span(t, v.label)
+        if self._span is not None:
+            del self._closes[: bisect_left(self._closes, t)]
 
     def add_offline(self, start: datetime, seconds: int) -> None:
         """Record ``seconds`` of downtime starting at ``start`` (a restart gap)."""
@@ -143,7 +156,10 @@ class EvidenceLedger:
             return
         begin = _sec(start)
         self._runs.append(_Run(_C.offline, None, begin, seconds))
-        self._close(begin + seconds)
+        end = begin + seconds - 1
+        self._horizon = end if self._horizon is None else max(self._horizon, end)
+        self._mark_close(begin)
+        self._mark_close(end)
 
     # -- reading ----------------------------------------------------------------------------
 
@@ -161,9 +177,11 @@ class EvidenceLedger:
 
     def provisional_seconds(self) -> int:
         """Seconds of the open span still waiting for a bracketing verdict."""
-        if self._span is None:
+        if self._span is None or self._horizon is None:
             return 0
         since = self._span.since
+        if self._horizon - since > self._gap:
+            return 0  # no verdict captured from now on can bracket it
         total = 0
         for run in reversed(self._runs):
             if run.end <= since:
@@ -183,12 +201,16 @@ class EvidenceLedger:
             lock_violations=self._violation_count,
             clock_unsynced=self.clock_unsynced,
             unconsumed_violations=tuple(_moment(v) for v in self._violations),
+            closing_seconds=tuple(_moment(c) for c in self._closes),
+            bracket_max_gap_s=self._gap,
         )
 
     @classmethod
     def restore(cls, s: LedgerSnapshot) -> EvidenceLedger:
-        ledger = cls(s.assignment_id, s.attempt, s.started_at)
+        ledger = cls(s.assignment_id, s.attempt, s.started_at, bracket_max_gap_s=s.bracket_max_gap_s)
         ledger._runs = [_Run(r.category, r.reason, _sec(r.start), r.seconds) for r in s.runs]
+        ledger._horizon = max((r.end - 1 for r in ledger._runs), default=None)
+        ledger._closes = sorted(_sec(c) for c in s.closing_seconds)
         if s.pending is not None:
             since = datetime.fromisoformat(str(s.pending["since"]))
             ledger._span = _Span(_sec(since), ActivityLabel(str(s.pending["label"])))
@@ -199,9 +221,17 @@ class EvidenceLedger:
 
     # -- internals --------------------------------------------------------------------------
 
-    def _close(self, sec: int) -> None:
-        self._span = None
-        self._last_close = sec
+    def _mark_close(self, sec: int) -> None:
+        if self._span is not None and sec < self._span.since:
+            return  # cannot affect any bracket the open span could still make
+        i = bisect_left(self._closes, sec)
+        if i == len(self._closes) or self._closes[i] != sec:
+            insort(self._closes, sec)
+
+    def _closed_in(self, lo: int, hi: int) -> bool:
+        """Is there a closing second in ``[lo, hi)``?"""
+        i = bisect_left(self._closes, lo)
+        return i < len(self._closes) and self._closes[i] < hi
 
     def _append(self, category: LedgerCategory, reason: UnverifiedReason | None, sec: int) -> None:
         last = self._runs[-1] if self._runs else None

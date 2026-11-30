@@ -6,6 +6,7 @@ from typing import cast
 from backend.models import RuntimeState
 from backend.parentsense.inputs import LedgerInput, ledger_input_from_state
 from backend.parentsense.ledger import EvidenceLedger
+from backend.parentsense.types import snapshot_from_json, snapshot_to_json
 from parentsense_contracts.activity import ActivityLabel, CheckTrigger, Verdict
 from parentsense_contracts.assignment import AssignmentState
 from parentsense_contracts.ledger import LedgerCategory, UnverifiedReason
@@ -231,6 +232,98 @@ class Bracketing(unittest.TestCase):
         feed(ledger, 30, 10)
         ledger.record_verdict(verdict(ActivityLabel.WRITING, 40))
         self.assertEqual(ledger.totals().seconds[C.on_task], 20)
+
+
+class CaptureOrder(unittest.TestCase):
+    """Bracketing follows each verdict's capture time, not when it arrives (R24)."""
+
+    def test_late_verdict_inside_the_gap_still_brackets(self) -> None:
+        ledger = fresh()
+        ledger.record_verdict(verdict(ActivityLabel.WRITING, 0))
+        feed(ledger, 0, 126)
+        ledger.record_verdict(verdict(ActivityLabel.WRITING, 100))
+        self.assertEqual(ledger.totals().seconds[C.on_task], 100)
+        self.assertEqual(ledger.provisional_seconds(), 26)  # 100..125 wait for the next verdict
+
+    def test_late_verdict_captured_before_a_later_closing_second_brackets(self) -> None:
+        ledger = fresh()
+        ledger.record_verdict(verdict(ActivityLabel.WRITING, 0))
+        feed(ledger, 0, 50)
+        ledger.add_second(at(50), make_input(posture="NO_PERSON", person_seen=False), ACTIVE)
+        feed(ledger, 51, 10)
+        ledger.record_verdict(verdict(ActivityLabel.WRITING, 40))
+        self.assertEqual(ledger.totals().seconds[C.on_task], 40)
+        # the new span opens at 40 but a closing second (50) already lies after it
+        ledger.record_verdict(verdict(ActivityLabel.WRITING, 61))
+        self.assertEqual(ledger.totals().seconds[C.on_task], 40)
+
+    def test_verdict_captured_after_a_closing_second_does_not_bracket_across_it(self) -> None:
+        ledger = fresh()
+        ledger.record_verdict(verdict(ActivityLabel.WRITING, 0))
+        feed(ledger, 0, 50)
+        ledger.add_second(at(50), make_input(on_break=True), ACTIVE)
+        feed(ledger, 51, 10)
+        ledger.record_verdict(verdict(ActivityLabel.WRITING, 55))
+        self.assertEqual(ledger.totals().seconds[C.on_task], 0)
+
+    def test_verdict_older_than_the_open_span_is_ignored(self) -> None:
+        ledger = fresh()
+        feed(ledger, 0, 30)
+        ledger.record_verdict(verdict(ActivityLabel.WRITING, 20))
+        with self.assertLogs("backend.parentsense.ledger", level="DEBUG"):
+            ledger.record_verdict(verdict(ActivityLabel.READING, 5))
+        ledger.record_verdict(verdict(ActivityLabel.WRITING, 30))
+        self.assertEqual(ledger.totals().seconds[C.on_task], 10)
+
+    def test_verdict_beyond_the_newest_second_opens_at_its_own_time(self) -> None:
+        ledger = fresh()
+        feed(ledger, 0, 5)
+        ledger.record_verdict(verdict(ActivityLabel.WRITING, 10))
+        feed(ledger, 5, 10)  # seconds 5..9 fall outside any span
+        ledger.record_verdict(verdict(ActivityLabel.WRITING, 15))
+        self.assertEqual(ledger.totals().seconds[C.on_task], 5)  # only 10..14
+
+    def test_restored_ledger_brackets_exactly_like_the_original(self) -> None:
+        ledger = fresh()
+        feed(ledger, 0, 50)
+        ledger.add_second(at(50), make_input(posture="NO_PERSON", person_seen=False), ACTIVE)
+        feed(ledger, 51, 10)
+        restored = EvidenceLedger.restore(snapshot_from_json(snapshot_to_json(ledger.snapshot())))
+        for each in (ledger, restored):
+            each.record_verdict(verdict(ActivityLabel.WRITING, 40))  # late, a close lies after it
+            feed(each, 61, 10)
+            each.record_verdict(verdict(ActivityLabel.WRITING, 71))
+        self.assertEqual(ledger.totals().seconds[C.on_task], 0)
+        self.assertEqual(restored.totals(), ledger.totals())
+        self.assertEqual(restored.runs(), ledger.runs())
+
+    def test_restored_ledger_keeps_a_custom_gap_and_offline_closes(self) -> None:
+        ledger = EvidenceLedger("a1", 1, T0, bracket_max_gap_s=30)
+        ledger.record_verdict(verdict(ActivityLabel.WRITING, 0))
+        feed(ledger, 0, 10)
+        ledger.add_offline(at(10), 5)
+        restored = EvidenceLedger.restore(snapshot_from_json(snapshot_to_json(ledger.snapshot())))
+        feed(restored, 15, 10)
+        restored.record_verdict(verdict(ActivityLabel.WRITING, 25))
+        self.assertEqual(restored.totals().seconds[C.on_task], 0)  # the offline run closes it
+        fast = EvidenceLedger.restore(snapshot_from_json(snapshot_to_json(EvidenceLedger("a", 1, T0, bracket_max_gap_s=30).snapshot())))
+        fast.record_verdict(verdict(ActivityLabel.WRITING, 0))
+        feed(fast, 0, 40)
+        fast.record_verdict(verdict(ActivityLabel.WRITING, 40))
+        self.assertEqual(fast.totals().seconds[C.on_task], 0)  # 40 s > the restored 30 s gap
+
+    def test_snapshot_json_round_trip_covers_the_new_fields(self) -> None:
+        ledger = EvidenceLedger("a1", 2, T0, bracket_max_gap_s=45.5)
+        ledger.record_verdict(verdict(ActivityLabel.WRITING, 0))
+        feed(ledger, 0, 5)
+        ledger.add_second(at(5), make_input(on_break=True), ACTIVE)
+        ledger.record_lock_violation(at(30))
+        ledger.record_lock_violation(at(31))
+        snap = ledger.snapshot()
+        self.assertEqual(snap.closing_seconds, (at(5),))
+        self.assertEqual(snap.unconsumed_violations, (at(30), at(31)))
+        self.assertEqual(snapshot_from_json(snapshot_to_json(snap)), snap)
+        self.assertEqual(snap.bracket_max_gap_s, 45.5)
 
 
 class LockViolations(unittest.TestCase):
