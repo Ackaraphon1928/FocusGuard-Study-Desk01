@@ -21,10 +21,13 @@ from parentsense_contracts.assignment import (
     AssignmentState,
     can_transition,
 )
+from parentsense_contracts.activity import Verdict
 from parentsense_contracts.shadow import Decision
 from pydantic import ValidationError
 
 from .clock import ClockStatus
+from .inputs import LedgerInput
+from .ledger import EvidenceLedger
 from .store import AssignmentStore
 from .types import Transition
 
@@ -38,6 +41,7 @@ __all__ = [
 _log = logging.getLogger(__name__)
 _S = AssignmentState
 _RUNNING: Final = frozenset({_S.ACTIVE, _S.PAUSED})
+CHECKPOINT_EVERY_S: Final = 10  # ledger seconds between checkpoints
 
 # ``AssignmentManager.list`` shadows the builtin inside the class body, so annotate with aliases.
 AssignmentList = list[Assignment]
@@ -60,6 +64,8 @@ class AssignmentManager:
         self._lock = threading.RLock()
         self._listeners: list[Callable[[Transition], None]] = []
         self._unsynced: set[str] = set()  # ids whose current attempt saw an unsynced clock
+        self._ledgers: dict[str, EvidenceLedger] = {}  # newest attempt's ledger per assignment
+        self._since_checkpoint: dict[str, int] = {}  # ledger seconds since the last checkpoint
 
     def on_transition(self, cb: Callable[[Transition], None]) -> None:
         with self._lock:
@@ -81,6 +87,76 @@ class AssignmentManager:
         with self._lock:
             self._get(assignment_id)
             return assignment_id in self._unsynced
+
+    def ledger(self, assignment_id: str, attempt: int | None = None) -> EvidenceLedger | None:
+        """The evidence ledger of an attempt (default: the newest one that has a ledger), or
+        ``None`` when the assignment is unknown or has no ledger yet.
+
+        A running attempt's live ledger is returned as is (not a copy); a closed attempt's is
+        loaded from its last checkpoint, which every transition writes.
+        """
+        with self._lock:
+            a = self._store.get(assignment_id)
+            if a is None:
+                return None
+            live = self._ledgers.get(assignment_id)
+            if live is not None and attempt in {None, live.attempt}:
+                return live
+            for n in [attempt] if attempt is not None else range(a.attempt, 0, -1):
+                loaded = self._store.load_ledger(assignment_id, n)
+                if loaded is not None:
+                    return EvidenceLedger.restore(loaded[0])
+            return None
+
+    # -- ledger inputs ----------------------------------------------------------------------
+
+    def record_lock_violation(self, now: datetime, route: str) -> None:
+        """A lock-guarded route was refused while an assignment runs; no-op without one."""
+        with self._lock:
+            a = self.active()
+            if a is None:
+                return
+            _log.info("lock violation on %s during %s", route, a.assignment_id)
+            self._running_ledger(a, now).record_lock_violation(now)
+
+    def record_verdict(self, v: Verdict) -> None:
+        """An activity verdict for the running assignment; no-op without one."""
+        with self._lock:
+            a = self.active()
+            if a is not None:
+                self._running_ledger(a, v.captured_at).record_verdict(v)
+
+    # -- recovery ---------------------------------------------------------------------------
+
+    def recover(self, now: datetime) -> TransitionList:
+        """Resume a running attempt after a restart (call once, before the first ``tick``).
+
+        The ledger comes back from its last checkpoint and the time since then is recorded as one
+        ``offline`` run (``checkpoint_at`` .. ``now``); a checkpoint at ``now`` follows, so a
+        second restart adds only its own downtime. An attempt with no checkpoint (it started but
+        the process died before the first write) gets a fresh ledger that begins at its start
+        transition, or at ``now`` if that is unknown, with nothing offline to add. A ledger
+        already in memory is left alone. Returns no transitions: a ``due_by`` that passed while
+        the desk was off is enforced by the next ``tick``.
+        """
+        with self._lock:
+            for a in self._store.all():
+                if a.state not in _RUNNING or a.assignment_id in self._ledgers:
+                    continue
+                loaded = self._store.load_ledger(a.assignment_id, a.attempt)
+                if loaded is None:
+                    self._ledgers[a.assignment_id] = EvidenceLedger(
+                        a.assignment_id, a.attempt, self._attempt_started_at(a) or now
+                    )
+                else:
+                    snapshot, checkpoint_at = loaded
+                    ledger = EvidenceLedger.restore(snapshot)
+                    ledger.add_offline(checkpoint_at, int((now - checkpoint_at).total_seconds()))
+                    self._ledgers[a.assignment_id] = ledger
+                    if snapshot.clock_unsynced:
+                        self._unsynced.add(a.assignment_id)
+                self._checkpoint(a.assignment_id, now)
+            return []
 
     # -- student actions --------------------------------------------------------------------
 
@@ -197,34 +273,43 @@ class AssignmentManager:
 
     # -- the clock tick ---------------------------------------------------------------------
 
-    def tick(self, now: datetime, present: bool) -> TransitionList:
-        """Enforce ``due_by`` (synced clock only), then auto-start the next item if allowed."""
+    def tick(self, now: datetime, inp: LedgerInput) -> TransitionList:
+        """One second of the edge loop: enforce ``due_by`` and auto-start (synced clock only),
+        then add the second to the running assignment's ledger (synced or not)."""
         with self._lock:
             synced = self._clock.synced()
             out: TransitionList = []
-            if not synced:
-                for a in self._store.all():
-                    if a.state is _S.ACTIVE:
-                        self._unsynced.add(a.assignment_id)
-                return out
-            for a in self._store.all():
-                if now < a.due_by or a.state not in {_S.SCHEDULED, *_RUNNING}:
-                    continue
-                if a.state in _RUNNING and a.kind is AssignmentKind.study_block:
-                    to = _S.FINISHED
-                else:
-                    to = _S.OVERDUE
-                out.append(self._transition(a, to, now, "due_by"))
-            if self._auto_start and present and self.active() is None:
-                due = [
-                    a
-                    for a in self._store.all()
-                    if a.state is _S.SCHEDULED and a.start_after <= now <= a.due_by
-                ]
-                if due:
-                    first = min(due, key=lambda a: (a.due_by, a.start_after, a.assignment_id))
-                    out.append(self._start(first, now, "auto_start"))
+            if synced:
+                self._enforce_due_by(now, out)
+                if self._auto_start and inp.present and self.active() is None:
+                    due = [
+                        a
+                        for a in self._store.all()
+                        if a.state is _S.SCHEDULED and a.start_after <= now <= a.due_by
+                    ]
+                    if due:
+                        first = min(due, key=lambda a: (a.due_by, a.start_after, a.assignment_id))
+                        out.append(self._start(first, now, "auto_start"))
+            a = self.active()
+            if a is not None:
+                if not synced:
+                    self._unsynced.add(a.assignment_id)
+                self._running_ledger(a, now).add_second(now, inp, a.state)
+                count = self._since_checkpoint.get(a.assignment_id, 0) + 1
+                self._since_checkpoint[a.assignment_id] = count
+                if count >= CHECKPOINT_EVERY_S:
+                    self._checkpoint(a.assignment_id, now)
             return out
+
+    def _enforce_due_by(self, now: datetime, out: TransitionList) -> None:
+        for a in self._store.all():
+            if now < a.due_by or a.state not in {_S.SCHEDULED, *_RUNNING}:
+                continue
+            if a.state in _RUNNING and a.kind is AssignmentKind.study_block:
+                to = _S.FINISHED
+            else:
+                to = _S.OVERDUE
+            out.append(self._transition(a, to, now, "due_by"))
 
     # -- internals --------------------------------------------------------------------------
 
@@ -269,9 +354,52 @@ class AssignmentManager:
             self._unsynced.add(a.assignment_id)
         elif unsynced is False:
             self._unsynced.discard(a.assignment_id)
+        self._ledger_transition(a, to, now)
         for listener in list(self._listeners):
             try:
                 listener(t)
             except Exception:
                 _log.exception("assignment transition listener failed")
         return t
+
+    # -- ledger plumbing --------------------------------------------------------------------
+
+    def _ledger_transition(self, a: Assignment, to: AssignmentState, now: datetime) -> None:
+        """Start the attempt's ledger on its start transition; checkpoint on every transition."""
+        if to is _S.ACTIVE and a.state is _S.SCHEDULED:
+            ledger = EvidenceLedger(a.assignment_id, a.attempt, now)
+            ledger.clock_unsynced = a.assignment_id in self._unsynced
+            self._ledgers[a.assignment_id] = ledger
+            self._since_checkpoint[a.assignment_id] = 0
+        if a.assignment_id in self._ledgers:
+            self._checkpoint(a.assignment_id, now)
+
+    def _running_ledger(self, a: Assignment, now: datetime) -> EvidenceLedger:
+        """The running attempt's ledger; made (from its checkpoint, else fresh) if missing."""
+        ledger = self._ledgers.get(a.assignment_id)
+        if ledger is None:
+            loaded = self._store.load_ledger(a.assignment_id, a.attempt)
+            if loaded is None:
+                ledger = EvidenceLedger(a.assignment_id, a.attempt, self._attempt_started_at(a) or now)
+            else:
+                ledger = EvidenceLedger.restore(loaded[0])
+                if ledger.clock_unsynced:
+                    self._unsynced.add(a.assignment_id)
+            self._ledgers[a.assignment_id] = ledger
+        return ledger
+
+    def _attempt_started_at(self, a: Assignment) -> datetime | None:
+        for t in reversed(self._store.transitions(a.assignment_id)):
+            if t.attempt == a.attempt and t.from_state is _S.SCHEDULED and t.to_state is _S.ACTIVE:
+                return t.at
+        return None
+
+    def _checkpoint(self, assignment_id: str, at: datetime) -> None:
+        ledger = self._ledgers[assignment_id]
+        if assignment_id in self._unsynced:
+            ledger.clock_unsynced = True  # never cleared here: a REDO drops the set entry, not the history
+        self._since_checkpoint[assignment_id] = 0
+        try:
+            self._store.save_ledger(assignment_id, ledger.attempt, ledger.snapshot(), at)
+        except Exception:  # a failed write must not stop the tick; the next checkpoint retries
+            _log.exception("ledger checkpoint failed for %s", assignment_id)

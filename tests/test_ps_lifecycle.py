@@ -14,6 +14,7 @@ from backend.parentsense.lifecycle import (
     Transition,
 )
 from backend.parentsense.store import AssignmentStore
+from tests.test_ps_ledger import make_input
 from parentsense_contracts.assignment import LATE_WINDOW, Assignment, AssignmentState
 from parentsense_contracts.shadow import Decision
 
@@ -141,12 +142,12 @@ class AutoStart(LifecycleCase):
         now = T0 + timedelta(minutes=10)
 
         self.clock.set(False)
-        self.assertEqual(self.manager.tick(now, present=True), [])
+        self.assertEqual(self.manager.tick(now, make_input(present=True)), [])
         self.clock.set(True)
-        self.assertEqual(self.manager.tick(now, present=False), [])
+        self.assertEqual(self.manager.tick(now, make_input(present=False)), [])
         self.assertEqual(self.state("early"), S.SCHEDULED)
 
-        out = self.manager.tick(now, present=True)
+        out = self.manager.tick(now, make_input(present=True))
         self.assertEqual(len(out), 1)
         self.assertEqual(out[0].assignment_id, "early")
         self.assertEqual(out[0].reason, "auto_start")
@@ -155,17 +156,17 @@ class AutoStart(LifecycleCase):
 
     def test_auto_start_waits_for_start_after(self) -> None:
         self.add(make())
-        self.assertEqual(self.manager.tick(T0 - timedelta(minutes=1), present=True), [])
+        self.assertEqual(self.manager.tick(T0 - timedelta(minutes=1), make_input(present=True)), [])
 
     def test_no_auto_start_while_another_is_active(self) -> None:
         self.add(make("a"), make("b"))
         self.manager.start("a", T0)
-        self.assertEqual(self.manager.tick(T0 + timedelta(minutes=1), present=True), [])
+        self.assertEqual(self.manager.tick(T0 + timedelta(minutes=1), make_input(present=True)), [])
 
     def test_auto_start_can_be_disabled(self) -> None:
         manager = AssignmentManager(self.store, self.clock, auto_start=False)
         self.add(make())
-        self.assertEqual(manager.tick(T0 + timedelta(minutes=1), present=True), [])
+        self.assertEqual(manager.tick(T0 + timedelta(minutes=1), make_input(present=True)), [])
 
 
 class DueBy(LifecycleCase):
@@ -178,7 +179,7 @@ class DueBy(LifecycleCase):
         )
         self.manager.start("study", T0)
         self.manager.pause("study", T0 + timedelta(minutes=1))  # PAUSED study also finishes
-        out = self.manager.tick(DUE, present=False)
+        out = self.manager.tick(DUE, make_input(present=False))
         by_id = {t.assignment_id: t for t in out}
         self.assertEqual(by_id["study"].to_state, S.FINISHED)
         self.assertEqual(by_id["study"].reason, "due_by")
@@ -189,32 +190,32 @@ class DueBy(LifecycleCase):
     def test_active_homework_goes_overdue_and_study_block_finishes(self) -> None:
         self.add(make("study"), homework("hw", start_after=(T0 - timedelta(hours=1)).isoformat()))
         self.manager.start("hw", T0)
-        out = self.manager.tick(DUE, present=False)
+        out = self.manager.tick(DUE, make_input(present=False))
         self.assertEqual({t.assignment_id: t.to_state for t in out}, {"hw": S.OVERDUE, "study": S.OVERDUE})
         self.assertEqual(out[0].reason, "due_by")
 
     def test_active_study_block_finishes(self) -> None:
         self.add(make())
         self.manager.start("a1", T0)
-        out = self.manager.tick(DUE, present=True)
+        out = self.manager.tick(DUE, make_input(present=True))
         self.assertEqual([(t.to_state, t.reason) for t in out], [(S.FINISHED, "due_by")])
 
     def test_nothing_before_due_by(self) -> None:
         self.add(make())
         self.manager.start("a1", T0)
-        self.assertEqual(self.manager.tick(DUE - timedelta(seconds=1), present=True), [])
+        self.assertEqual(self.manager.tick(DUE - timedelta(seconds=1), make_input(present=True)), [])
 
     def test_unsynced_clock_never_enforces_due_by(self) -> None:
         self.clock.set(False)
         self.add(make("a"), make("b"))
         self.manager.start("a", T0)
-        self.assertEqual(self.manager.tick(DUE + timedelta(hours=5), present=True), [])
+        self.assertEqual(self.manager.tick(DUE + timedelta(hours=5), make_input(present=True)), [])
         self.assertEqual(self.state("a"), S.ACTIVE)
         self.assertEqual(self.state("b"), S.SCHEDULED)
 
     def test_terminal_states_are_left_alone(self) -> None:
         self.add(make(state="CANCELLED"))
-        self.assertEqual(self.manager.tick(DUE + timedelta(hours=5), present=True), [])
+        self.assertEqual(self.manager.tick(DUE + timedelta(hours=5), make_input(present=True)), [])
 
 
 class ClockArrival(LifecycleCase):
@@ -223,10 +224,10 @@ class ClockArrival(LifecycleCase):
     def test_clock_sync_arrives_mid_window(self) -> None:
         self.add(make())
         self.manager.start("a1", T0 + timedelta(minutes=5))
-        self.assertEqual(self.manager.tick(DUE, present=True), [])
+        self.assertEqual(self.manager.tick(DUE, make_input(present=True)), [])
         self.assertEqual(self.state(), S.ACTIVE)
         self.clock.set(True)
-        out = self.manager.tick(DUE + timedelta(minutes=1), present=True)
+        out = self.manager.tick(DUE + timedelta(minutes=1), make_input(present=True))
         self.assertEqual([(t.to_state, t.reason) for t in out], [(S.FINISHED, "due_by")])
         self.assertIs(self.manager.clock_unsynced("a1"), True)
 
@@ -236,7 +237,7 @@ class ClockArrival(LifecycleCase):
         self.manager.start("a1", T0)
         self.assertIs(self.manager.clock_unsynced("a1"), False)
         self.clock.set(False)
-        self.manager.tick(T0 + timedelta(minutes=10), present=True)
+        self.manager.tick(T0 + timedelta(minutes=10), make_input(present=True))
         self.assertIs(self.manager.clock_unsynced("a1"), True)
 
     def test_flag_resets_on_a_new_attempt(self) -> None:
@@ -333,27 +334,27 @@ class PauseAndFinish(LifecycleCase):
 class Handin(LifecycleCase):
     def test_late_handin_window(self) -> None:
         self.add(homework(allow_late=True))
-        self.manager.tick(DUE, present=False)
+        self.manager.tick(DUE, make_input(present=False))
         self.assertEqual(self.state(), S.OVERDUE)
         self.manager.begin_handin("a1", DUE + timedelta(hours=23))
         self.assertEqual(self.state(), S.HANDIN_PENDING)
 
     def test_late_handin_after_window_raises(self) -> None:
         self.add(homework(allow_late=True))
-        self.manager.tick(DUE, present=False)
+        self.manager.tick(DUE, make_input(present=False))
         with self.assertRaises(AssignmentConflict):
             self.manager.begin_handin("a1", DUE + timedelta(hours=25))
         self.assertEqual(self.state(), S.OVERDUE)
 
     def test_late_handin_exactly_at_the_limit(self) -> None:
         self.add(homework(allow_late=True))
-        self.manager.tick(DUE, present=False)
+        self.manager.tick(DUE, make_input(present=False))
         self.manager.begin_handin("a1", DUE + LATE_WINDOW)
         self.assertEqual(self.state(), S.HANDIN_PENDING)
 
     def test_overdue_without_allow_late_cannot_hand_in(self) -> None:
         self.add(homework())
-        self.manager.tick(DUE, present=False)
+        self.manager.tick(DUE, make_input(present=False))
         with self.assertRaises(AssignmentConflict):
             self.manager.begin_handin("a1", DUE + timedelta(hours=1))
 

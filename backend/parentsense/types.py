@@ -33,6 +33,8 @@ class LedgerSnapshot:
     pending: Mapping[str, object] | None = None
     lock_violations: int = 0
     clock_unsynced: bool = False
+    # Lock violations recorded but not yet matched to a second (each is consumed once).
+    unconsumed_violations: tuple[datetime, ...] = ()
 
 
 def snapshot_to_json(s: LedgerSnapshot) -> str:
@@ -45,6 +47,7 @@ def snapshot_to_json(s: LedgerSnapshot) -> str:
         "pending": None if s.pending is None else dict(s.pending),
         "lock_violations": s.lock_violations,
         "clock_unsynced": s.clock_unsynced,
+        "unconsumed_violations": [at.isoformat() for at in s.unconsumed_violations],
     })
 
 
@@ -59,4 +62,7 @@ def snapshot_from_json(text: str) -> LedgerSnapshot:
         pending=None if pending is None else dict(pending),
         lock_violations=cast(int, raw["lock_violations"]),
         clock_unsynced=cast(bool, raw["clock_unsynced"]),
+        unconsumed_violations=tuple(
+            datetime.fromisoformat(at) for at in cast("list[str]", raw.get("unconsumed_violations", []))
+        ),
     )
