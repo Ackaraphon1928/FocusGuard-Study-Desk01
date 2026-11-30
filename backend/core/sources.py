@@ -21,6 +21,7 @@ from pydantic import ValidationError
 from .._narrow import json_object
 from ..models import (
     ACCEL_FIELDS,
+    ACTIVITY_SOURCE,
     CHAIR_MOVEMENT_SOURCE,
     GYRO_AXES,
     MOVEMENT_FIELDS,
@@ -159,6 +160,8 @@ class SourceRegistry:
             self.metrics["latencies_ms"] = self.metrics["latencies_ms"][-LATENCY_WINDOW:]
         previous = self.observations.get(source)
         if previous and captured < previous.captured:
+            if source == ACTIVITY_SOURCE:  # a slow verdict that a newer one already replaced
+                return {"accepted": False, "source": source, "timestamp": iso(now)}
             raise ValueError("Out-of-order telemetry rejected")
         # Payloads are snapshots. Omitted fields become unknown instead of leaving
         # an old numeric reading artificially fresh after a sensor fails.

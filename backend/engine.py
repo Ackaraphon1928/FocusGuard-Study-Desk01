@@ -71,6 +71,9 @@ from .study_score import calculate as study_score
 # The desk has no distance sensor. lux_estimate is estimated from the camera
 # image; it is context for the dashboard and is never scored.
 
+_NO_POSE = frozenset({"NO_PERSON", "UNKNOWN"})
+_ON_PAPER = frozenset({"WRITING", "READING"})  # activity verdicts that explain a forward lean
+
 SCENARIOS = {"normal", "slouch", "lean_forward", "lean_side", "movement", "noisy", "hot", "away", "camera_offline", "occluded", "network_offline"}
 PC_CAMERA_SCENARIOS = {"normal", "movement", "noisy", "hot", "network_offline"}
 PC_VISION_REQUIRED = {"person_detected", "posture", "confidence", "fps", "vision_available"}
@@ -136,6 +139,9 @@ class FocusGuardEngine:
         self._imu_available = False
         self._chair_batch_driven = False
         self._pending_chair_batches: list[_PendingChairBatch] = []
+        # An activity verdict captured at or before this moment predates the last presence or
+        # posture break (the student left, or the camera lost them) and must not be kept.
+        self._activity_floor: float | None = None
         self.sessions.recover(now)
 
     @property
@@ -206,7 +212,17 @@ class FocusGuardEngine:
         between heartbeats.
         """
         with self.lock:
+            if (source == ACTIVITY_SOURCE and captured is not None and self._activity_floor is not None
+                    and captured <= self._activity_floor):
+                return {"accepted": False, "source": source, "timestamp": iso(now)}
             return self.registry.ingest(source, payload, now, captured=captured, valid_until=valid_until)
+
+    def _clear_activity(self, now: float) -> None:
+        """Forget the activity verdict; one captured before ``now`` is not accepted later."""
+        self.registry.clear(ACTIVITY_SOURCE)
+        self._activity_floor = now
+        self.sensors.update(activity=None, activity_confidence=None, activity_tier=None,
+                            activity_check_id=None, phone_parked=None)
 
     def clear_internal(self, source: str) -> None:
         """Make a source unavailable now (for example, chair bridge offline)."""
@@ -350,6 +366,7 @@ class FocusGuardEngine:
             self.vision_input = "python_backend"
             self.scenario = "normal"
             self.registry.clear_all()
+            self._activity_floor = None
             self.rule_engine.reset()
             self.sensors = self._empty_sensors()
             self.presence.reset()
@@ -506,6 +523,7 @@ class FocusGuardEngine:
                 for source, payload in telemetry.items():
                     self.registry.ingest(source, payload, now)
             previous_vision = self.sensors["vision_available"]
+            previous_posture = self.sensors["posture"]
             self.sensors = self.registry.snapshot(now, pc_camera=self.vision_source == "pc_camera")
             self.observation_valid_until = self.registry.valid_until(now)
             vision_obs = self.registry.vision()
@@ -525,9 +543,15 @@ class FocusGuardEngine:
             else:
                 self._imu_available = False
             prior_absent_for = self.presence.absent_for(now)
+            was_present = self.present
             self.presence.update(now, fuse_presence(self.sensors, vision_obs, settings),
                                  has_session=self.session is not None)
             present = self.present
+            # An activity verdict describes one person at the desk: it ends when presence changes or
+            # the posture becomes NO_PERSON/UNKNOWN, and not on any other posture change.
+            posture = self.sensors["posture"]
+            if present != was_present or (posture in _NO_POSE and previous_posture not in _NO_POSE):
+                self._clear_activity(now)
             if present and settings.auto_session and not self.session and not self.sessions.auto_suppressed:
                 self._start_session(now)
             absent_for = prior_absent_for if present else self.presence.absent_for(now)
@@ -565,6 +589,7 @@ class FocusGuardEngine:
                 self.score,
                 chair_motion_available=chair_motion_available,
                 bout_motion_episodes=self.sessions.bout_motion_episodes,
+                activity_fresh_on_paper=self.sensors["activity"] in _ON_PAPER,
             )
             for firing in self.rule_engine.evaluate(ctx, now, has_session=self.session is not None):
                 rule = firing.rule
