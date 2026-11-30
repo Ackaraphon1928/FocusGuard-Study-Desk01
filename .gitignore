@@ -29,3 +29,7 @@ frontend/public/vision/
 *.tsbuildinfo
 coverage/
 IMG_dataset/
+cloud/infra/out/
+*.tfstate
+*.tfstate.*
+.terraform/

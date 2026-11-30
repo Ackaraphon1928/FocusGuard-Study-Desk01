@@ -13,7 +13,7 @@ def export(path: Path) -> None:
     previous = os.environ.get("HARDWARE_PROFILE")
     os.environ["HARDWARE_PROFILE"] = "none"
     try:
-        application = create_app(db_path=":memory:", mode="demo", background=False)
+        application = create_app(db_path=":memory:", mode="demo", background=False, parentsense=True)
         schema = application.openapi()
     finally:
         if previous is None:

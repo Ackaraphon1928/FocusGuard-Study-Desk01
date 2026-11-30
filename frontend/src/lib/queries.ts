@@ -1,9 +1,42 @@
 import { useEffect, useRef } from 'react';
 import { useMutation, useQuery, useQueryClient, type UseQueryResult } from '@tanstack/react-query';
 import { ApiError } from './api';
+import {
+  assignmentErrorMessage,
+  isLockingState,
+  isNotFoundError,
+  isRunningState,
+  upcomingSorted,
+} from './assignments';
 import { getVisionStatus } from './vision-api';
-import { events as eventsRequest, history_ as historyRequest, metrics as metricsRequest,
-  sessionDetail, sessions as sessionsRequest, state as stateRequest } from '../client';
+import {
+  events as eventsRequest,
+  history_ as historyRequest,
+  metrics as metricsRequest,
+  sessionDetail,
+  sessions as sessionsRequest,
+  state as stateRequest,
+  type AssignmentView,
+} from '../client';
+import {
+  adminUnlockMutation,
+  finishAssignmentMutation,
+  getFamilyRulesOptions,
+  getFamilyRulesQueryKey,
+  getGuardianViewOptions,
+  getGuardianViewQueryKey,
+  getLedgerOptions,
+  getLedgerQueryKey,
+  getPairingOptions,
+  getPairingQueryKey,
+  listAssignmentsOptions,
+  listAssignmentsQueryKey,
+  markSeenMutation,
+  pauseAssignmentMutation,
+  resumeAssignmentMutation,
+  setPinMutation,
+  startAssignmentMutation,
+} from '../client/@tanstack/react-query.gen';
 import { notifyError } from './toast';
 import type { DataMode, DeskState } from './types';
 
@@ -115,5 +148,168 @@ export function useDeskMutation<TVariables, TData = DeskState>(mutationFn: (vari
       }
       await queryClient.invalidateQueries({ queryKey: deskKeys.all });
     },
+  });
+}
+
+function retryUnlessNotFound(failures: number, error: unknown): boolean {
+  return !isNotFoundError(error) && failures < 1;
+}
+
+export function useAssignments() {
+  const query = useQuery({
+    ...listAssignmentsOptions(),
+    retry: retryUnlessNotFound,
+    refetchInterval: (q) => {
+      if (isNotFoundError(q.state.error)) return false;
+      return q.state.data?.some(item => isLockingState(item.state)) ? 1000 : 10000;
+    },
+    staleTime: 500,
+  });
+
+  const disabled = isNotFoundError(query.error);
+  const items = disabled ? [] : (query.data ?? []);
+  const active = items.find(item => isRunningState(item.state)) ?? null;
+  const locking = items.find(item => isLockingState(item.state)) ?? null;
+  const locked = locking !== null;
+  const upcoming = upcomingSorted(items).filter(item => !isLockingState(item.state));
+
+  return {
+    items,
+    active,
+    locking,
+    locked,
+    upcoming,
+    disabled,
+    isLoading: query.isLoading,
+    isError: disabled ? false : query.isError,
+    error: disabled ? null : query.error,
+    refetch: query.refetch,
+  };
+}
+
+export function useLedger(id: string | undefined, options?: { active?: boolean; enabled?: boolean }) {
+  return useQuery({
+    ...getLedgerOptions({ path: { assignment_id: id ?? '' } }),
+    enabled: Boolean(id) && (options?.enabled ?? true),
+    retry: retryUnlessNotFound,
+    refetchInterval: q => (isNotFoundError(q.state.error) ? false : (options?.active ? 1000 : false)),
+    staleTime: 500,
+  });
+}
+
+export function useFamilyRules() {
+  const query = useQuery({
+    ...getFamilyRulesOptions(),
+    retry: retryUnlessNotFound,
+    refetchInterval: q => (isNotFoundError(q.state.error) ? false : 10000),
+    staleTime: 500,
+  });
+  const disabled = isNotFoundError(query.error);
+  return {
+    data: disabled ? undefined : query.data,
+    disabled,
+    isLoading: query.isLoading,
+    isError: disabled ? false : query.isError,
+    error: disabled ? null : query.error,
+    refetch: query.refetch,
+  };
+}
+
+export function useGuardianView() {
+  const query = useQuery({
+    ...getGuardianViewOptions(),
+    retry: retryUnlessNotFound,
+    refetchInterval: (q) => {
+      if (isNotFoundError(q.state.error)) return false;
+      return q.state.data?.active ? 1000 : 10000;
+    },
+    staleTime: 500,
+  });
+  const disabled = isNotFoundError(query.error);
+  return {
+    data: disabled ? undefined : query.data,
+    disabled,
+    isLoading: query.isLoading,
+    isError: disabled ? false : query.isError,
+    error: disabled ? null : query.error,
+    refetch: query.refetch,
+  };
+}
+
+export function usePairing() {
+  const query = useQuery({
+    ...getPairingOptions(),
+    retry: retryUnlessNotFound,
+    refetchInterval: q => (isNotFoundError(q.state.error) ? false : 10000),
+    staleTime: 500,
+  });
+  const disabled = isNotFoundError(query.error);
+  return {
+    data: disabled ? undefined : query.data,
+    disabled,
+    isLoading: query.isLoading,
+    isError: disabled ? false : query.isError,
+    error: disabled ? null : query.error,
+    refetch: query.refetch,
+  };
+}
+
+export type AssignmentActionKind = 'start' | 'pause' | 'resume' | 'finish' | 'seen';
+
+const ACTION_MUTATION_FACTORIES = {
+  start: startAssignmentMutation,
+  pause: pauseAssignmentMutation,
+  resume: resumeAssignmentMutation,
+  finish: finishAssignmentMutation,
+  seen: markSeenMutation,
+} as const;
+
+export function useAssignmentAction(kind: AssignmentActionKind) {
+  const queryClient = useQueryClient();
+  const base = ACTION_MUTATION_FACTORIES[kind]();
+  const mutation = useMutation<AssignmentView, unknown, string>({
+    mutationFn: async (assignmentId, context) => {
+      if (!base.mutationFn) throw new Error(`Missing mutation handler for assignment action: ${kind}`);
+      return base.mutationFn({ path: { assignment_id: assignmentId } }, context);
+    },
+    onSuccess: async (updated, assignmentId) => {
+      queryClient.setQueryData<AssignmentView[]>(listAssignmentsQueryKey(), (current) => {
+        if (!Array.isArray(current)) return current;
+        return current.map(item => (item.assignment_id === updated.assignment_id ? updated : item));
+      });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: listAssignmentsQueryKey() }),
+        queryClient.invalidateQueries({ queryKey: getLedgerQueryKey({ path: { assignment_id: assignmentId } }) }),
+        queryClient.invalidateQueries({ queryKey: getGuardianViewQueryKey() }),
+        queryClient.invalidateQueries({ queryKey: getFamilyRulesQueryKey() }),
+        queryClient.invalidateQueries({ queryKey: deskKeys.state }),
+      ]);
+    },
+    onError: (error, assignmentId) => {
+      if (kind === 'seen') return;
+      const message = assignmentErrorMessage(error);
+      if (error instanceof ApiError && (error.status === 409 || error.status === 423)) {
+        notifyError(message);
+        return;
+      }
+      notifyError(message, { label: 'Retry', onAction: () => { mutation.mutate(assignmentId); } });
+    },
+  });
+  return mutation;
+}
+
+export function useSetPinMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    ...setPinMutation(),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: getPairingQueryKey() });
+    },
+  });
+}
+
+export function useAdminUnlockMutation() {
+  return useMutation({
+    ...adminUnlockMutation(),
   });
 }

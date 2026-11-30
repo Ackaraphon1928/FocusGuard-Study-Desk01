@@ -95,6 +95,13 @@ export function SettingsPage() {
     </FormSection>
 
     <Card>
+      <Link to="/guardian-view" className="flex min-h-16 items-center justify-between gap-4 rounded-2xl p-5 text-ink no-underline hover:bg-sage-light sm:p-6">
+        <span><span className="block font-display text-xl font-bold tracking-tight">What my guardian sees</span><span className="mt-1 block text-sm text-muted-strong">Active family rules, sharing summary and lock status.</span></span>
+        <ChevronRight aria-hidden className="size-5 shrink-0 text-muted-strong" />
+      </Link>
+    </Card>
+
+    <Card>
       <Link to="/settings/admin" className="flex min-h-16 items-center justify-between gap-4 rounded-2xl p-5 text-ink no-underline hover:bg-sage-light sm:p-6">
         <span><span className="block font-display text-xl font-bold tracking-tight">Admin</span><span className="mt-1 block text-sm text-muted-strong">{isDevBuild() ? 'Camera setup, sensor timing and developer tools.' : 'Camera setup and sensor timing.'}</span></span>
         <ChevronRight aria-hidden className="size-5 shrink-0 text-muted-strong" />

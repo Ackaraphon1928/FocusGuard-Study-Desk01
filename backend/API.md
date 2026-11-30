@@ -453,6 +453,64 @@ wall clock, GPIO or network; the buzzer sink and hardware runtime sit outside it
 `create_app(db_path=":memory:", mode="hardware", background=False)` and FastAPI's
 TestClient; the runtime is at `app.state.runtime` after entering its lifespan.
 
+## ParentSense demo assignments
+
+`tests/fixtures/assignments_demo.json` is a JSON list of `Assignment` objects (the shared contract
+model) for the demo desk `desk001`; `backend.parentsense.store.load_fixture(store, path)` validates
+every item, then inserts only the ones whose id is not stored yet and returns how many it inserted. An
+invalid item raises `ValueError` naming `item <index>`, and nothing is stored. A stored item is never
+touched, so reloading (every restart) keeps its state, redo count, seen time and times. The file holds
+fixed times on 2026-12-01 (`+07:00`): a 30-minute study block "Read chapter 3" (16:00-17:00) and the
+homework "Math worksheet 4.2" (17:30-19:30, 45 minutes, hand-in by `photo` or `mark_done`). The runtime
+passes `today=` (its date in Asia/Bangkok, the household default), and `load_fixture` then moves each new
+item by whole days so its `start_after` falls on that date, with the same times of day. The demo
+therefore works on any day, but an item stored on an earlier day keeps that day's times.
+
+## ParentSense API (off by default)
+
+Set `PARENTSENSE_ENABLED=true` to mount the assignment API and the window lock. With it off the routes,
+the lock and the `ps_*` SQLite tables do not exist, and the engine routes behave as before.
+
+| Method | Path | Notes |
+| --- | --- | --- |
+| GET | `/api/assignments` | `AssignmentView[]`: the assignment plus `ledger` totals and, while ACTIVE/PAUSED, `current` |
+| POST | `/api/assignments/{id}/seen` `/start` `/pause` `/resume` `/finish` | The updated `AssignmentView`. 404 unknown id; 409 not allowed from the current state (a second start, `finish` on homework, another assignment running) |
+| GET | `/api/assignments/{id}/ledger` | `LedgerView`: totals, runs, provisional seconds |
+| GET | `/api/family-rules`, `/api/guardian-view` | Applied family rules and the desk's sharing policy |
+| GET | `/api/pairing` | With the cloud bridge enabled and a PIN set, an unpaired desk returns an eight-character code (`XXXX-XXXX`) valid for 10 minutes. Repeat calls reuse it. Send `X-ParentSense-New-Code: true` to rotate it. The settings Shadow receives the SHA-256 hash of the normalized 8-character code (uppercase, no hyphen) and its expiry. After the Shadow applies both IDs, the response returns `paired: true` and no code. |
+| POST | `/api/admin/pin` | `{ "pin": "123456" }`; 204, or 409 when a PIN is already set; 423 during an assignment (no violation) |
+| POST | `/api/admin/unlock` | 200 sets the `ps_admin` cookie (HttpOnly, SameSite=Strict, Path=/api, 10 minutes, no `Secure`: the Pi serves plain http on the LAN). 401 wrong PIN; 409 `No PIN set` (not a wrong try, not rate limited); 429 after 5 wrong PINs in 10 minutes; 423 during an assignment (no violation). Outcomes are logged at info, never the PIN |
+
+Errors are `{ "detail": "..." }`. **Window lock:** from ACTIVE through PAUSED and HANDIN_PENDING,
+`POST /api/mode`, `/api/vision/input`, `/api/vision/start`, `/api/vision/stop`, `/api/vision/calibrate`,
+`/api/vision/view`, `/api/vision/preview`, `/api/demo`, `/api/demo/vision-source` and
+`PATCH /api/settings` with any key outside the comfort list return 423 `Locked during an assignment`, and the
+refusal counts as a `lock_violation` second in the ledger. A comfort-only settings patch passes. Cleanup is
+never punished: `POST /api/vision/preview {"enabled": false}` and `POST /api/mode` to the mode already in use
+pass, and `GET /api/vision/preview.mjpeg` is refused with 423 without a violation. Starting an assignment
+(or resuming one after a restart) turns the camera preview off. Outside a development build the runtime also
+keeps a running assignment on hardware data: if the desk is in demo mode (for example after a restart) it
+switches to hardware on the next tick and retries a failed switch every 5 seconds. Outside an
+assignment, once a PIN is set, a non-comfort `PATCH /api/settings` needs the admin cookie (401 without it).
+The desk's own `ParentSenseRuntime` ticks the ledger once per new wall-clock second; a stall of up to 60 s is
+replayed, a larger or backwards clock jump feeds one second and is logged. Ledger seconds are labelled
+strictly after the newest second a recovered ledger holds, so a restart with the clock behind the last
+checkpoint adds no offline run, flags the attempt as clock-unsynced, and never makes ledger time run
+backwards. A clean shutdown checkpoints the running ledger.
+
+The paired response currently has null display names. WP06/WP08 own the later additive `SettingsDesired` change for optional `household_name` and `student_name`.
+
+| Variable | Meaning | Default |
+| --- | --- | --- |
+| `PARENTSENSE_ENABLED` | Mount the API, the lock and the assignment store | `false` |
+| `PARENTSENSE_DEV` | Development build: demo (simulator) mode may run an assignment; otherwise starting one switches the desk to hardware mode | `false` |
+| `PARENTSENSE_ASSIGNMENTS_FIXTURE` | JSON file of `Assignment` objects loaded at start, relative to the working directory | unset |
+| `PARENTSENSE_ASSUME_CLOCK_SYNCED` | Treat the clock as synced (laptops, tests); otherwise `/run/systemd/timesync/synchronized` (systemd-timesyncd, Raspberry Pi OS) decides, and only where `/run/systemd/timesync` does not exist, `timedatectl` (answers cached 30 s) | `false` |
+| `PARENTSENSE_CLOUD_ENABLED` | Start the MQTT/TLS bridge and outbox when ParentSense is enabled | `false` |
+| `PARENTSENSE_THING_NAME` | IoT Thing name | unset |
+| `PARENTSENSE_IOT_ENDPOINT` | AWS IoT data endpoint hostname for MQTT over TLS on port 8883 | unset |
+| `PARENTSENSE_CERT_DIR` | Directory containing `certificate.pem.crt`, `private.pem.key` and `AmazonRootCA1.pem` | `/etc/parentsense` |
+
 Official API references used for implementation:
 [FastAPI lifespan](https://fastapi.tiangolo.com/advanced/events/),
 [Eclipse Paho Python](https://eclipse.dev/paho/clients/python/docs/),

@@ -1,6 +1,8 @@
 ﻿import { act, cleanup, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { AssignmentState, AssignmentView } from '../client';
+import { listAssignmentsQueryKey } from '../client/@tanstack/react-query.gen';
 import { PcCameraPanel } from './PcCameraPanel';
 import { deskKeys, useDesk } from '../lib/queries';
 import { initialVisionSnapshot, type VisionSnapshot, type PoseObservation } from '../lib/vision/protocol';
@@ -8,6 +10,31 @@ import { visionStatusKey } from '../lib/vision/usePcCamera';
 import { makeDesk } from '../test/fixtures';
 import { renderWorkspace } from '../test/render';
 import type { DeskState } from '../lib/types';
+
+function makeAssignment(state: AssignmentState): AssignmentView {
+  return {
+    assignment_id: 'asg-1',
+    household_id: 'hh-1',
+    student_id: 'stu-1',
+    thing_id: 'desk-1',
+    created_by: 'parent-1',
+    kind: 'homework',
+    title: 'Math worksheet 4.2',
+    subject: 'Math',
+    work_type: 'paper',
+    expected_minutes: 45,
+    start_after: '2026-11-30T10:00:00Z',
+    due_by: '2026-11-30T13:00:00Z',
+    allow_late: true,
+    handin_methods: ['photo', 'mark_done'],
+    handin_default: 'photo',
+    state,
+    seen_at: '2026-11-30T10:05:00Z',
+    redo_count: 0,
+    current: null,
+    ledger: null,
+  };
+}
 
 function Harness() {
   const { data } = useDesk();
@@ -28,24 +55,27 @@ function observation(): PoseObservation {
 let currentState: DeskState;
 let currentSnapshot: VisionSnapshot;
 let backendSnapshot: VisionSnapshot;
+let currentAssignments: AssignmentView[];
 let fetchMock: ReturnType<typeof vi.fn<(input: RequestInfo | URL, options?: RequestInit) => Promise<Response>>>;
 let getUserMedia: ReturnType<typeof vi.fn>;
 const originalMediaDevices = Object.getOwnPropertyDescriptor(navigator, 'mediaDevices');
 
-function calls(path: string) { return fetchMock.mock.calls.filter(([input]) => String(input) === `/api${path}`); }
+function calls(path: string) { return fetchMock.mock.calls.filter(([input]) => String(input).split('?')[0] === `/api${path}`); }
 
 beforeEach(() => {
   currentState = makeDesk();
   currentSnapshot = { ...initialVisionSnapshot };
   backendSnapshot = { ...initialVisionSnapshot };
+  currentAssignments = [];
   getUserMedia = vi.fn();
   Object.defineProperty(navigator, 'mediaDevices', { configurable: true, value: { getUserMedia } });
   vi.spyOn(document, 'hidden', 'get').mockReturnValue(false);
   vi.stubGlobal('Worker', vi.fn());
   vi.stubGlobal('createImageBitmap', vi.fn());
   fetchMock = vi.fn(async (input, options) => {
-    const path = String(input);
+    const path = String(input).split('?')[0]!;
     if (path === '/api/state') return Response.json(currentState);
+    if (path === '/api/assignments') return Response.json(currentAssignments);
     if (path === '/api/vision/status') return Response.json(currentSnapshot);
     const body = options?.body ? JSON.parse(String(options.body)) : {};
     if (path === '/api/vision/input') {
@@ -568,5 +598,57 @@ describe('PC webcam input with Python inference', () => {
     expect(screen.getByLabelText('PC camera local preview')).toHaveProperty('srcObject', stream);
     expect(track.stop).not.toHaveBeenCalled();
     expect(socket.close).not.toHaveBeenCalled();
+  });
+});
+
+describe('R48 camera lock safety during assignments', () => {
+  it.each(['ACTIVE', 'PAUSED', 'HANDIN_PENDING'] as const)(
+    'skips automatic /api/vision/stop on hidden tab, pagehide, mode change, and unmount while assignment is %s',
+    async (assignmentState) => {
+      currentAssignments = [makeAssignment(assignmentState)];
+      const mounted = renderWorkspace(<Harness />);
+      await startRunning();
+      await waitFor(() => {
+        expect(mounted.queryClient.getQueryData(listAssignmentsQueryKey())).toHaveLength(1);
+      });
+
+      await act(async () => {
+        vi.spyOn(document, 'hidden', 'get').mockReturnValue(true);
+        document.dispatchEvent(new Event('visibilitychange'));
+      });
+      await act(async () => {
+        window.dispatchEvent(new Event('pagehide'));
+      });
+      await act(async () => {
+        currentState = { ...currentState, mode: 'hardware', vision_source: 'hardware_camera' };
+        mounted.queryClient.setQueryData(deskKeys.state, currentState);
+      });
+      mounted.unmount();
+
+      expect(calls('/vision/stop')).toHaveLength(0);
+    },
+  );
+
+  it('skips automatic /api/vision/input restore while an assignment is ACTIVE while still releasing local browser resources', async () => {
+    const { track } = setupBrowserCamera();
+    currentAssignments = [makeAssignment('ACTIVE')];
+    const mounted = renderWorkspace(<Harness />);
+    const socket = await startPcMode();
+    await act(async () => socket.acknowledge(pcResult()));
+    await waitFor(() => {
+      expect(mounted.queryClient.getQueryData(listAssignmentsQueryKey())).toHaveLength(1);
+    });
+
+    await act(async () => {
+      vi.spyOn(document, 'hidden', 'get').mockReturnValue(true);
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+    mounted.unmount();
+
+    // Only the initial activation call to /api/vision/input; never a python_backend restore or stop.
+    expect(calls('/vision/input')).toHaveLength(1);
+    expect(calls('/vision/stop')).toHaveLength(0);
+    expect(track.stop).toHaveBeenCalledOnce();
+    expect(socket.close).toHaveBeenCalledOnce();
   });
 });

@@ -3,8 +3,196 @@
 import { type DefaultError, queryOptions, type UseMutationOptions } from '@tanstack/react-query';
 
 import { client } from '../client.gen';
-import { control, demo, evaluation, events, export_, health, history_, metrics, modeChange, type Options, patchSettings, sessionDetail, sessions, settings, state, summary, visionCalibrate, visionInput, visionPreview, visionSource, visionStart, visionStatus, visionStop, visionView } from '../sdk.gen';
-import type { ControlData, ControlError, ControlResponse, DemoData, DemoError, DemoResponse, EvaluationData, EvaluationResponse, EventsData, EventsError, EventsResponse, ExportData, ExportError, HealthData, HealthResponse, HistoryData, HistoryError, HistoryResponse, MetricsData, MetricsResponse, ModeChangeData, ModeChangeError, ModeChangeResponse, PatchSettingsData, PatchSettingsError, PatchSettingsResponse, SessionDetailData, SessionDetailError, SessionDetailResponse, SessionsData, SessionsError, SessionsResponse, SettingsData, SettingsResponse, StateData, StateResponse, SummaryData, SummaryError, SummaryResponse2, VisionCalibrateData, VisionCalibrateError, VisionCalibrateResponse, VisionInputData, VisionInputError, VisionInputResponse, VisionPreviewData, VisionPreviewError, VisionPreviewResponse, VisionSourceData, VisionSourceError, VisionSourceResponse, VisionStartData, VisionStartError, VisionStartResponse, VisionStatusData, VisionStatusResponse, VisionStopData, VisionStopError, VisionStopResponse, VisionViewData, VisionViewError, VisionViewResponse } from '../types.gen';
+import { adminUnlock, control, demo, evaluation, events, export_, finishAssignment, getFamilyRules, getGuardianView, getLedger, getPairing, health, history_, listAssignments, markSeen, metrics, modeChange, type Options, patchSettings, pauseAssignment, resumeAssignment, sessionDetail, sessions, setPin, settings, startAssignment, state, summary, visionCalibrate, visionInput, visionPreview, visionSource, visionStart, visionStatus, visionStop, visionView } from '../sdk.gen';
+import type { AdminUnlockData, AdminUnlockError, AdminUnlockResponse, ControlData, ControlError, ControlResponse, DemoData, DemoError, DemoResponse, EvaluationData, EvaluationResponse, EventsData, EventsError, EventsResponse, ExportData, ExportError, FinishAssignmentData, FinishAssignmentError, FinishAssignmentResponse, GetFamilyRulesData, GetFamilyRulesError, GetFamilyRulesResponse, GetGuardianViewData, GetGuardianViewError, GetGuardianViewResponse, GetLedgerData, GetLedgerError, GetLedgerResponse, GetPairingData, GetPairingError, GetPairingResponse, HealthData, HealthResponse, HistoryData, HistoryError, HistoryResponse, ListAssignmentsData, ListAssignmentsError, ListAssignmentsResponse, MarkSeenData, MarkSeenError, MarkSeenResponse, MetricsData, MetricsResponse, ModeChangeData, ModeChangeError, ModeChangeResponse, PatchSettingsData, PatchSettingsError, PatchSettingsResponse, PauseAssignmentData, PauseAssignmentError, PauseAssignmentResponse, ResumeAssignmentData, ResumeAssignmentError, ResumeAssignmentResponse, SessionDetailData, SessionDetailError, SessionDetailResponse, SessionsData, SessionsError, SessionsResponse, SetPinData, SetPinError, SetPinResponse, SettingsData, SettingsResponse, StartAssignmentData, StartAssignmentError, StartAssignmentResponse, StateData, StateResponse, SummaryData, SummaryError, SummaryResponse2, VisionCalibrateData, VisionCalibrateError, VisionCalibrateResponse, VisionInputData, VisionInputError, VisionInputResponse, VisionPreviewData, VisionPreviewError, VisionPreviewResponse, VisionSourceData, VisionSourceError, VisionSourceResponse, VisionStartData, VisionStartError, VisionStartResponse, VisionStatusData, VisionStatusResponse, VisionStopData, VisionStopError, VisionStopResponse, VisionViewData, VisionViewError, VisionViewResponse } from '../types.gen';
+
+/**
+ * Set Pin
+ */
+export const setPinMutation = (options?: Partial<Options<SetPinData>>): UseMutationOptions<SetPinResponse, SetPinError, Options<SetPinData>> => {
+    const mutationOptions: UseMutationOptions<SetPinResponse, SetPinError, Options<SetPinData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await setPin({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+/**
+ * Admin Unlock
+ */
+export const adminUnlockMutation = (options?: Partial<Options<AdminUnlockData>>): UseMutationOptions<AdminUnlockResponse, AdminUnlockError, Options<AdminUnlockData>> => {
+    const mutationOptions: UseMutationOptions<AdminUnlockResponse, AdminUnlockError, Options<AdminUnlockData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await adminUnlock({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+export type QueryKey<TOptions extends Options> = [
+    Pick<TOptions, 'baseUrl' | 'body' | 'headers' | 'path' | 'query'> & {
+        _id: string;
+        _infinite?: boolean;
+        tags?: ReadonlyArray<string>;
+    }
+];
+
+const createQueryKey = <TOptions extends Options>(id: string, options?: TOptions, infinite?: boolean, tags?: ReadonlyArray<string>): [
+    QueryKey<TOptions>[0]
+] => {
+    const params: QueryKey<TOptions>[0] = { _id: id, baseUrl: options?.baseUrl || (options?.client ?? client).getConfig().baseUrl } as QueryKey<TOptions>[0];
+    if (infinite) {
+        params._infinite = infinite;
+    }
+    if (tags) {
+        params.tags = tags;
+    }
+    if (options?.body) {
+        params.body = options.body;
+    }
+    if (options?.headers) {
+        params.headers = options.headers;
+    }
+    if (options?.path) {
+        params.path = options.path;
+    }
+    if (options?.query) {
+        params.query = options.query;
+    }
+    return [params];
+};
+
+export const listAssignmentsQueryKey = (options?: Options<ListAssignmentsData>) => createQueryKey('listAssignments', options);
+
+/**
+ * List Assignments
+ */
+export const listAssignmentsOptions = (options?: Options<ListAssignmentsData>) => queryOptions<ListAssignmentsResponse, ListAssignmentsError, ListAssignmentsResponse, ReturnType<typeof listAssignmentsQueryKey>>({
+    queryFn: async ({ queryKey, signal }) => {
+        const { data } = await listAssignments({
+            ...options,
+            ...queryKey[0],
+            signal,
+            throwOnError: true
+        });
+        return data;
+    },
+    queryKey: listAssignmentsQueryKey(options)
+});
+
+/**
+ * Finish Assignment
+ */
+export const finishAssignmentMutation = (options?: Partial<Options<FinishAssignmentData>>): UseMutationOptions<FinishAssignmentResponse, FinishAssignmentError, Options<FinishAssignmentData>> => {
+    const mutationOptions: UseMutationOptions<FinishAssignmentResponse, FinishAssignmentError, Options<FinishAssignmentData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await finishAssignment({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+export const getLedgerQueryKey = (options: Options<GetLedgerData>) => createQueryKey('getLedger', options);
+
+/**
+ * Get Ledger
+ */
+export const getLedgerOptions = (options: Options<GetLedgerData>) => queryOptions<GetLedgerResponse, GetLedgerError, GetLedgerResponse, ReturnType<typeof getLedgerQueryKey>>({
+    queryFn: async ({ queryKey, signal }) => {
+        const { data } = await getLedger({
+            ...options,
+            ...queryKey[0],
+            signal,
+            throwOnError: true
+        });
+        return data;
+    },
+    queryKey: getLedgerQueryKey(options)
+});
+
+/**
+ * Pause Assignment
+ */
+export const pauseAssignmentMutation = (options?: Partial<Options<PauseAssignmentData>>): UseMutationOptions<PauseAssignmentResponse, PauseAssignmentError, Options<PauseAssignmentData>> => {
+    const mutationOptions: UseMutationOptions<PauseAssignmentResponse, PauseAssignmentError, Options<PauseAssignmentData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await pauseAssignment({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+/**
+ * Resume Assignment
+ */
+export const resumeAssignmentMutation = (options?: Partial<Options<ResumeAssignmentData>>): UseMutationOptions<ResumeAssignmentResponse, ResumeAssignmentError, Options<ResumeAssignmentData>> => {
+    const mutationOptions: UseMutationOptions<ResumeAssignmentResponse, ResumeAssignmentError, Options<ResumeAssignmentData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await resumeAssignment({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+/**
+ * Mark Seen
+ */
+export const markSeenMutation = (options?: Partial<Options<MarkSeenData>>): UseMutationOptions<MarkSeenResponse, MarkSeenError, Options<MarkSeenData>> => {
+    const mutationOptions: UseMutationOptions<MarkSeenResponse, MarkSeenError, Options<MarkSeenData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await markSeen({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+/**
+ * Start Assignment
+ */
+export const startAssignmentMutation = (options?: Partial<Options<StartAssignmentData>>): UseMutationOptions<StartAssignmentResponse, StartAssignmentError, Options<StartAssignmentData>> => {
+    const mutationOptions: UseMutationOptions<StartAssignmentResponse, StartAssignmentError, Options<StartAssignmentData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await startAssignment({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
 
 /**
  * Control
@@ -55,39 +243,6 @@ export const visionSourceMutation = (options?: Partial<Options<VisionSourceData>
         }
     };
     return mutationOptions;
-};
-
-export type QueryKey<TOptions extends Options> = [
-    Pick<TOptions, 'baseUrl' | 'body' | 'headers' | 'path' | 'query'> & {
-        _id: string;
-        _infinite?: boolean;
-        tags?: ReadonlyArray<string>;
-    }
-];
-
-const createQueryKey = <TOptions extends Options>(id: string, options?: TOptions, infinite?: boolean, tags?: ReadonlyArray<string>): [
-    QueryKey<TOptions>[0]
-] => {
-    const params: QueryKey<TOptions>[0] = { _id: id, baseUrl: options?.baseUrl || (options?.client ?? client).getConfig().baseUrl } as QueryKey<TOptions>[0];
-    if (infinite) {
-        params._infinite = infinite;
-    }
-    if (tags) {
-        params.tags = tags;
-    }
-    if (options?.body) {
-        params.body = options.body;
-    }
-    if (options?.headers) {
-        params.headers = options.headers;
-    }
-    if (options?.path) {
-        params.path = options.path;
-    }
-    if (options?.query) {
-        params.query = options.query;
-    }
-    return [params];
 };
 
 export const evaluationQueryKey = (options?: Options<EvaluationData>) => createQueryKey('evaluation', options);
@@ -144,6 +299,42 @@ export const exportOptions = (options?: Options<ExportData>) => queryOptions<unk
         return data;
     },
     queryKey: exportQueryKey(options)
+});
+
+export const getFamilyRulesQueryKey = (options?: Options<GetFamilyRulesData>) => createQueryKey('getFamilyRules', options);
+
+/**
+ * Get Family Rules
+ */
+export const getFamilyRulesOptions = (options?: Options<GetFamilyRulesData>) => queryOptions<GetFamilyRulesResponse, GetFamilyRulesError, GetFamilyRulesResponse, ReturnType<typeof getFamilyRulesQueryKey>>({
+    queryFn: async ({ queryKey, signal }) => {
+        const { data } = await getFamilyRules({
+            ...options,
+            ...queryKey[0],
+            signal,
+            throwOnError: true
+        });
+        return data;
+    },
+    queryKey: getFamilyRulesQueryKey(options)
+});
+
+export const getGuardianViewQueryKey = (options?: Options<GetGuardianViewData>) => createQueryKey('getGuardianView', options);
+
+/**
+ * Get Guardian View
+ */
+export const getGuardianViewOptions = (options?: Options<GetGuardianViewData>) => queryOptions<GetGuardianViewResponse, GetGuardianViewError, GetGuardianViewResponse, ReturnType<typeof getGuardianViewQueryKey>>({
+    queryFn: async ({ queryKey, signal }) => {
+        const { data } = await getGuardianView({
+            ...options,
+            ...queryKey[0],
+            signal,
+            throwOnError: true
+        });
+        return data;
+    },
+    queryKey: getGuardianViewQueryKey(options)
 });
 
 export const healthQueryKey = (options?: Options<HealthData>) => createQueryKey('health', options);
@@ -218,6 +409,24 @@ export const modeChangeMutation = (options?: Partial<Options<ModeChangeData>>): 
     };
     return mutationOptions;
 };
+
+export const getPairingQueryKey = (options?: Options<GetPairingData>) => createQueryKey('getPairing', options);
+
+/**
+ * Get Pairing
+ */
+export const getPairingOptions = (options?: Options<GetPairingData>) => queryOptions<GetPairingResponse, GetPairingError, GetPairingResponse, ReturnType<typeof getPairingQueryKey>>({
+    queryFn: async ({ queryKey, signal }) => {
+        const { data } = await getPairing({
+            ...options,
+            ...queryKey[0],
+            signal,
+            throwOnError: true
+        });
+        return data;
+    },
+    queryKey: getPairingQueryKey(options)
+});
 
 export const sessionsQueryKey = (options?: Options<SessionsData>) => createQueryKey('sessions', options);
 

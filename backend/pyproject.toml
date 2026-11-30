@@ -9,9 +9,11 @@ description = "Local FocusGuard API, sensor rules, and shared posture classifier
 requires-python = ">=3.11"
 dependencies = [
     "anyio>=4,<5",
+    "attrs>=22.2",
     "boto3>=1.35,<2",
     "chair-mqtt",
     "fastapi>=0.115,<1",
+    "httpx>=0.28,<1",
     "numpy>=2.2,<3",
     "paho-mqtt>=2.1,<3",
     "parentsense-contracts",
@@ -41,7 +43,14 @@ hardware = [
 ]
 
 [dependency-groups]
-dev = ["httpx>=0.28,<1", "numpy>=2.2", "pillow>=11,<14", "pyright==1.1.414"]
+# The 0.30 generator switched its runtime to httpx2.
+dev = [
+    "botocore-stubs",
+    "numpy>=2.2",
+    "openapi-python-client>=0.28,<0.30",
+    "pillow>=11,<14",
+    "pyright==1.1.414",
+]
 
 [tool.uv]
 required-environments = ["sys_platform == 'linux' and platform_machine == 'aarch64' and python_version == '3.13'"]
@@ -60,15 +69,14 @@ packages = [
     "backend.hardware.sensors",
     "backend.hardware.actuators",
     "backend.hardware.camera",
+    "backend.parentsense",
+    "backend.parentsense.cloud",
+    "backend.parentsense.cloud.device_client",
+    "backend.parentsense.cloud.device_client.api",
+    "backend.parentsense.cloud.device_client.api.default",
+    "backend.parentsense.cloud.device_client.models",
 ]
 package-dir = { backend = "." }
 
 [tool.setuptools.package-data]
 "backend.vision" = ["LICENSE-MEDIAPIPE.txt", "NOTICE.txt"]
-
-[tool.pyright]
-typeCheckingMode = "strict"
-pythonVersion = "3.11"
-extraPaths = [".."]
-include = ["."]
-exclude = ["**/__pycache__", "**/.venv", ".venv", "data", "**/*.egg-info"]

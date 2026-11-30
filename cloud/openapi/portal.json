@@ -1,0 +1,3334 @@
+{
+  "components": {
+    "schemas": {
+      "AckStatus": {
+        "enum": [
+          "done",
+          "expired",
+          "not_in_assignment",
+          "rate_limited",
+          "rejected"
+        ],
+        "title": "AckStatus",
+        "type": "string"
+      },
+      "ActivityLabel": {
+        "enum": [
+          "WRITING",
+          "READING",
+          "SCREEN_WORK",
+          "PHONE_IN_USE",
+          "HEAD_DOWN",
+          "OTHER",
+          "UNCLEAR"
+        ],
+        "title": "ActivityLabel",
+        "type": "string"
+      },
+      "AgeProfile": {
+        "enum": [
+          "elementary",
+          "lower_secondary",
+          "solo"
+        ],
+        "title": "AgeProfile",
+        "type": "string"
+      },
+      "Assignment": {
+        "additionalProperties": false,
+        "properties": {
+          "allow_late": {
+            "title": "Allow Late",
+            "type": "boolean"
+          },
+          "assignment_id": {
+            "title": "Assignment Id",
+            "type": "string"
+          },
+          "created_by": {
+            "title": "Created By",
+            "type": "string"
+          },
+          "due_by": {
+            "format": "date-time",
+            "title": "Due By",
+            "type": "string"
+          },
+          "expected_minutes": {
+            "maximum": 240.0,
+            "minimum": 5.0,
+            "title": "Expected Minutes",
+            "type": "integer"
+          },
+          "handin_default": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/HandinMethod"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "handin_methods": {
+            "items": {
+              "$ref": "#/components/schemas/HandinMethod"
+            },
+            "title": "Handin Methods",
+            "type": "array"
+          },
+          "household_id": {
+            "title": "Household Id",
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/AssignmentKind"
+          },
+          "redo_count": {
+            "default": 0,
+            "minimum": 0.0,
+            "title": "Redo Count",
+            "type": "integer"
+          },
+          "repeat": {
+            "title": "Repeat",
+            "type": "null"
+          },
+          "seen_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seen At"
+          },
+          "start_after": {
+            "format": "date-time",
+            "title": "Start After",
+            "type": "string"
+          },
+          "state": {
+            "$ref": "#/components/schemas/AssignmentState",
+            "default": "SCHEDULED"
+          },
+          "student_id": {
+            "title": "Student Id",
+            "type": "string"
+          },
+          "subject": {
+            "maxLength": 40,
+            "minLength": 1,
+            "title": "Subject",
+            "type": "string"
+          },
+          "thing_id": {
+            "title": "Thing Id",
+            "type": "string"
+          },
+          "title": {
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Title",
+            "type": "string"
+          },
+          "work_type": {
+            "$ref": "#/components/schemas/WorkType"
+          }
+        },
+        "required": [
+          "assignment_id",
+          "household_id",
+          "thing_id",
+          "student_id",
+          "created_by",
+          "kind",
+          "title",
+          "subject",
+          "work_type",
+          "start_after",
+          "due_by",
+          "expected_minutes",
+          "handin_methods",
+          "handin_default",
+          "allow_late"
+        ],
+        "title": "Assignment",
+        "type": "object"
+      },
+      "AssignmentKind": {
+        "enum": [
+          "study_block",
+          "homework"
+        ],
+        "title": "AssignmentKind",
+        "type": "string"
+      },
+      "AssignmentListItem": {
+        "additionalProperties": false,
+        "properties": {
+          "allow_late": {
+            "title": "Allow Late",
+            "type": "boolean"
+          },
+          "assignment_id": {
+            "title": "Assignment Id",
+            "type": "string"
+          },
+          "created_by": {
+            "title": "Created By",
+            "type": "string"
+          },
+          "due_by": {
+            "format": "date-time",
+            "title": "Due By",
+            "type": "string"
+          },
+          "expected_minutes": {
+            "maximum": 240.0,
+            "minimum": 5.0,
+            "title": "Expected Minutes",
+            "type": "integer"
+          },
+          "handin_default": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/HandinMethod"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "handin_methods": {
+            "items": {
+              "$ref": "#/components/schemas/HandinMethod"
+            },
+            "title": "Handin Methods",
+            "type": "array"
+          },
+          "household_id": {
+            "title": "Household Id",
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/AssignmentKind"
+          },
+          "redo_count": {
+            "default": 0,
+            "minimum": 0.0,
+            "title": "Redo Count",
+            "type": "integer"
+          },
+          "repeat": {
+            "title": "Repeat",
+            "type": "null"
+          },
+          "seen_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seen At"
+          },
+          "start_after": {
+            "format": "date-time",
+            "title": "Start After",
+            "type": "string"
+          },
+          "state": {
+            "$ref": "#/components/schemas/AssignmentState",
+            "default": "SCHEDULED"
+          },
+          "student_id": {
+            "title": "Student Id",
+            "type": "string"
+          },
+          "subject": {
+            "maxLength": 40,
+            "minLength": 1,
+            "title": "Subject",
+            "type": "string"
+          },
+          "sync": {
+            "enum": [
+              "waiting_for_desk",
+              "synced"
+            ],
+            "title": "Sync",
+            "type": "string"
+          },
+          "thing_id": {
+            "title": "Thing Id",
+            "type": "string"
+          },
+          "title": {
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Title",
+            "type": "string"
+          },
+          "work_type": {
+            "$ref": "#/components/schemas/WorkType"
+          }
+        },
+        "required": [
+          "assignment_id",
+          "household_id",
+          "thing_id",
+          "student_id",
+          "created_by",
+          "kind",
+          "title",
+          "subject",
+          "work_type",
+          "start_after",
+          "due_by",
+          "expected_minutes",
+          "handin_methods",
+          "handin_default",
+          "allow_late",
+          "sync"
+        ],
+        "title": "AssignmentListItem",
+        "type": "object"
+      },
+      "AssignmentState": {
+        "enum": [
+          "SCHEDULED",
+          "ACTIVE",
+          "PAUSED",
+          "HANDIN_PENDING",
+          "SUBMITTED",
+          "ACCEPTED",
+          "FINISHED",
+          "OVERDUE",
+          "CANCELLED"
+        ],
+        "title": "AssignmentState",
+        "type": "string"
+      },
+      "AssignmentSummary": {
+        "properties": {
+          "assignment_id": {
+            "title": "Assignment Id",
+            "type": "string"
+          },
+          "attempt": {
+            "title": "Attempt",
+            "type": "integer"
+          },
+          "current_label": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ActivityLabel"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "kind": {
+            "$ref": "#/components/schemas/AssignmentKind"
+          },
+          "provisional": {
+            "title": "Provisional",
+            "type": "boolean"
+          },
+          "started_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Started At"
+          },
+          "state": {
+            "$ref": "#/components/schemas/AssignmentState"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "totals": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LedgerTotals"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "assignment_id",
+          "title",
+          "kind",
+          "state",
+          "attempt",
+          "started_at",
+          "totals",
+          "current_label",
+          "provisional"
+        ],
+        "title": "AssignmentSummary",
+        "type": "object"
+      },
+      "ChairMessage": {
+        "additionalProperties": false,
+        "properties": {
+          "accel_dyn_g": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Accel Dyn G"
+          },
+          "assignment_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Assignment Id"
+          },
+          "attempt": {
+            "anyOf": [
+              {
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Attempt"
+          },
+          "clock_synced": {
+            "title": "Clock Synced",
+            "type": "boolean"
+          },
+          "episode_duration_ms": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Episode Duration Ms"
+          },
+          "event_id": {
+            "title": "Event Id",
+            "type": "string"
+          },
+          "gyro_rms_deg_s": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gyro Rms Deg S"
+          },
+          "imu_ok": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Imu Ok"
+          },
+          "occupied": {
+            "anyOf": [
+              {
+                "enum": [
+                  0,
+                  1
+                ],
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Occupied"
+          },
+          "schema_version": {
+            "const": 1,
+            "default": 1,
+            "title": "Schema Version",
+            "type": "integer"
+          },
+          "source": {
+            "enum": [
+              "hardware",
+              "simulator"
+            ],
+            "title": "Source",
+            "type": "string"
+          },
+          "thing_id": {
+            "title": "Thing Id",
+            "type": "string"
+          },
+          "ts": {
+            "format": "date-time",
+            "title": "Ts",
+            "type": "string"
+          }
+        },
+        "required": [
+          "event_id",
+          "thing_id",
+          "ts",
+          "source",
+          "clock_synced",
+          "occupied",
+          "episode_duration_ms",
+          "gyro_rms_deg_s",
+          "accel_dyn_g",
+          "imu_ok"
+        ],
+        "title": "ChairMessage",
+        "type": "object"
+      },
+      "CheckTrigger": {
+        "enum": [
+          "T1",
+          "T2",
+          "T3",
+          "T4",
+          "T5",
+          "T6"
+        ],
+        "title": "CheckTrigger",
+        "type": "string"
+      },
+      "CommandKind": {
+        "enum": [
+          "nudge",
+          "capture_now",
+          "calibrate_posture"
+        ],
+        "title": "CommandKind",
+        "type": "string"
+      },
+      "CommandView": {
+        "properties": {
+          "check_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Check Id"
+          },
+          "cmd_id": {
+            "title": "Cmd Id",
+            "type": "string"
+          },
+          "issued_at": {
+            "format": "date-time",
+            "title": "Issued At",
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/CommandKind"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AckStatus"
+              },
+              {
+                "enum": [
+                  "sent",
+                  "device_offline"
+                ],
+                "type": "string"
+              }
+            ],
+            "title": "Status"
+          },
+          "verdict": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Verdict"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "cmd_id",
+          "kind",
+          "status",
+          "issued_at",
+          "check_id",
+          "verdict"
+        ],
+        "title": "CommandView",
+        "type": "object"
+      },
+      "Completion": {
+        "enum": [
+          "EMPTY",
+          "PARTIAL",
+          "MOSTLY",
+          "COMPLETE",
+          "UNCLEAR",
+          "SELF_REPORTED"
+        ],
+        "title": "Completion",
+        "type": "string"
+      },
+      "ConditionsSummary": {
+        "additionalProperties": false,
+        "properties": {
+          "humidity_percent_avg": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Humidity Percent Avg"
+          },
+          "motion_episodes": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Motion Episodes"
+          },
+          "noise_dbfs_avg": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Noise Dbfs Avg"
+          },
+          "posture_good_ratio": {
+            "anyOf": [
+              {
+                "maximum": 1.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Posture Good Ratio"
+          },
+          "posture_warnings": {
+            "minimum": 0.0,
+            "title": "Posture Warnings",
+            "type": "integer"
+          },
+          "temperature_c_avg": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Temperature C Avg"
+          }
+        },
+        "required": [
+          "temperature_c_avg",
+          "humidity_percent_avg",
+          "noise_dbfs_avg",
+          "posture_good_ratio",
+          "motion_episodes",
+          "posture_warnings"
+        ],
+        "title": "ConditionsSummary",
+        "type": "object"
+      },
+      "CreateAssignmentRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "allow_late": {
+            "title": "Allow Late",
+            "type": "boolean"
+          },
+          "due_by": {
+            "format": "date-time",
+            "title": "Due By",
+            "type": "string"
+          },
+          "expected_minutes": {
+            "maximum": 240.0,
+            "minimum": 5.0,
+            "title": "Expected Minutes",
+            "type": "integer"
+          },
+          "handin_default": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/HandinMethod"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "handin_methods": {
+            "items": {
+              "$ref": "#/components/schemas/HandinMethod"
+            },
+            "title": "Handin Methods",
+            "type": "array"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/AssignmentKind"
+          },
+          "repeat": {
+            "title": "Repeat",
+            "type": "null"
+          },
+          "start_after": {
+            "format": "date-time",
+            "title": "Start After",
+            "type": "string"
+          },
+          "subject": {
+            "maxLength": 40,
+            "minLength": 1,
+            "title": "Subject",
+            "type": "string"
+          },
+          "thing_id": {
+            "title": "Thing Id",
+            "type": "string"
+          },
+          "title": {
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Title",
+            "type": "string"
+          },
+          "work_type": {
+            "$ref": "#/components/schemas/WorkType"
+          }
+        },
+        "required": [
+          "thing_id",
+          "kind",
+          "title",
+          "subject",
+          "work_type",
+          "start_after",
+          "due_by",
+          "expected_minutes",
+          "handin_methods",
+          "allow_late"
+        ],
+        "title": "CreateAssignmentRequest",
+        "type": "object"
+      },
+      "CreateHouseholdRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "timezone": {
+            "default": "Asia/Bangkok",
+            "title": "Timezone",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "CreateHouseholdRequest",
+        "type": "object"
+      },
+      "CreateStudentRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "display_name": {
+            "minLength": 1,
+            "title": "Display Name",
+            "type": "string"
+          },
+          "grade": {
+            "enum": [
+              "P1",
+              "P2",
+              "P3",
+              "P4",
+              "P5",
+              "P6",
+              "M1",
+              "M2",
+              "M3"
+            ],
+            "title": "Grade",
+            "type": "string"
+          }
+        },
+        "required": [
+          "display_name",
+          "grade"
+        ],
+        "title": "CreateStudentRequest",
+        "type": "object"
+      },
+      "DeviceRef": {
+        "properties": {
+          "student_id": {
+            "title": "Student Id",
+            "type": "string"
+          },
+          "thing_id": {
+            "title": "Thing Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "thing_id",
+          "student_id"
+        ],
+        "title": "DeviceRef",
+        "type": "object"
+      },
+      "DeviceStatus": {
+        "properties": {
+          "current": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AssignmentSummary"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "health": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/HealthMessage"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "last_seen": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Seen"
+          },
+          "live": {
+            "$ref": "#/components/schemas/LiveSnapshot"
+          },
+          "online": {
+            "title": "Online",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "online",
+          "last_seen",
+          "health",
+          "current",
+          "live"
+        ],
+        "title": "DeviceStatus",
+        "type": "object"
+      },
+      "EnvironmentMessage": {
+        "additionalProperties": false,
+        "properties": {
+          "assignment_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Assignment Id"
+          },
+          "attempt": {
+            "anyOf": [
+              {
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Attempt"
+          },
+          "clock_synced": {
+            "title": "Clock Synced",
+            "type": "boolean"
+          },
+          "event_id": {
+            "title": "Event Id",
+            "type": "string"
+          },
+          "humidity_percent": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Humidity Percent"
+          },
+          "noise_dbfs": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Noise Dbfs"
+          },
+          "schema_version": {
+            "const": 1,
+            "default": 1,
+            "title": "Schema Version",
+            "type": "integer"
+          },
+          "source": {
+            "enum": [
+              "hardware",
+              "simulator"
+            ],
+            "title": "Source",
+            "type": "string"
+          },
+          "temperature_c": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Temperature C"
+          },
+          "thing_id": {
+            "title": "Thing Id",
+            "type": "string"
+          },
+          "ts": {
+            "format": "date-time",
+            "title": "Ts",
+            "type": "string"
+          }
+        },
+        "required": [
+          "event_id",
+          "thing_id",
+          "ts",
+          "source",
+          "clock_synced",
+          "temperature_c",
+          "humidity_percent",
+          "noise_dbfs"
+        ],
+        "title": "EnvironmentMessage",
+        "type": "object"
+      },
+      "EvidenceKind": {
+        "enum": [
+          "off_task",
+          "posture"
+        ],
+        "title": "EvidenceKind",
+        "type": "string"
+      },
+      "EvidencePhotoRules": {
+        "additionalProperties": false,
+        "properties": {
+          "off_task": {
+            "default": false,
+            "title": "Off Task",
+            "type": "boolean"
+          },
+          "posture": {
+            "default": false,
+            "title": "Posture",
+            "type": "boolean"
+          }
+        },
+        "title": "EvidencePhotoRules",
+        "type": "object"
+      },
+      "EvidencePhotoUpdate": {
+        "additionalProperties": false,
+        "properties": {
+          "off_task": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Off Task"
+          },
+          "posture": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Posture"
+          }
+        },
+        "title": "EvidencePhotoUpdate",
+        "type": "object"
+      },
+      "EvidencePhotoView": {
+        "additionalProperties": false,
+        "properties": {
+          "assignment_id": {
+            "title": "Assignment Id",
+            "type": "string"
+          },
+          "at": {
+            "format": "date-time",
+            "title": "At",
+            "type": "string"
+          },
+          "attempt": {
+            "minimum": 1.0,
+            "title": "Attempt",
+            "type": "integer"
+          },
+          "dispute_note": {
+            "anyOf": [
+              {
+                "maxLength": 140,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dispute Note"
+          },
+          "disputed": {
+            "default": false,
+            "title": "Disputed",
+            "type": "boolean"
+          },
+          "evidence_id": {
+            "title": "Evidence Id",
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/EvidenceKind"
+          },
+          "label": {
+            "minLength": 1,
+            "title": "Label",
+            "type": "string"
+          },
+          "url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Url"
+          }
+        },
+        "required": [
+          "evidence_id",
+          "assignment_id",
+          "attempt",
+          "kind",
+          "label",
+          "at",
+          "url"
+        ],
+        "title": "EvidencePhotoView",
+        "type": "object"
+      },
+      "FamilyRules": {
+        "additionalProperties": false,
+        "properties": {
+          "age_profile": {
+            "$ref": "#/components/schemas/AgeProfile"
+          },
+          "ai_images": {
+            "default": true,
+            "title": "Ai Images",
+            "type": "boolean"
+          },
+          "cousin_name": {
+            "default": "your cousin",
+            "maxLength": 30,
+            "minLength": 1,
+            "title": "Cousin Name",
+            "type": "string"
+          },
+          "enforcement_buzzer": {
+            "title": "Enforcement Buzzer",
+            "type": "boolean"
+          },
+          "evidence_photos": {
+            "$ref": "#/components/schemas/EvidencePhotoRules",
+            "default": {
+              "off_task": false,
+              "posture": false
+            }
+          },
+          "report_persona": {
+            "$ref": "#/components/schemas/ReportPersona",
+            "default": "supportive"
+          },
+          "spot_checks": {
+            "$ref": "#/components/schemas/SpotChecks",
+            "default": "normal"
+          }
+        },
+        "required": [
+          "enforcement_buzzer",
+          "age_profile"
+        ],
+        "title": "FamilyRules",
+        "type": "object"
+      },
+      "HTTPValidationError": {
+        "properties": {
+          "detail": {
+            "items": {
+              "$ref": "#/components/schemas/ValidationError"
+            },
+            "title": "Detail",
+            "type": "array"
+          }
+        },
+        "title": "HTTPValidationError",
+        "type": "object"
+      },
+      "HandinDecisionRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "enum": [
+              "ACCEPT",
+              "REDO"
+            ],
+            "title": "Action",
+            "type": "string"
+          },
+          "due_by": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Due By"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "maxLength": 140,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          }
+        },
+        "required": [
+          "action"
+        ],
+        "title": "HandinDecisionRequest",
+        "type": "object"
+      },
+      "HandinDownload": {
+        "properties": {
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "url": {
+            "title": "Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "url"
+        ],
+        "title": "HandinDownload",
+        "type": "object"
+      },
+      "HandinMethod": {
+        "enum": [
+          "photo",
+          "file",
+          "mark_done"
+        ],
+        "title": "HandinMethod",
+        "type": "string"
+      },
+      "HandinVerdict": {
+        "additionalProperties": false,
+        "properties": {
+          "completion": {
+            "$ref": "#/components/schemas/Completion"
+          },
+          "confidence": {
+            "anyOf": [
+              {
+                "maximum": 1.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confidence"
+          },
+          "evidence": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Evidence"
+          },
+          "handin_id": {
+            "title": "Handin Id",
+            "type": "string"
+          },
+          "late": {
+            "title": "Late",
+            "type": "boolean"
+          },
+          "matches_subject": {
+            "anyOf": [
+              {
+                "enum": [
+                  "YES",
+                  "NO",
+                  "UNCLEAR"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Matches Subject"
+          },
+          "material": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Material"
+          },
+          "method": {
+            "$ref": "#/components/schemas/HandinMethod"
+          },
+          "reuse_suspected": {
+            "title": "Reuse Suspected",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "handin_id",
+          "method",
+          "matches_subject",
+          "material",
+          "completion",
+          "confidence",
+          "evidence",
+          "reuse_suspected",
+          "late"
+        ],
+        "title": "HandinVerdict",
+        "type": "object"
+      },
+      "HandinView": {
+        "properties": {
+          "files": {
+            "items": {
+              "$ref": "#/components/schemas/HandinDownload"
+            },
+            "title": "Files",
+            "type": "array"
+          },
+          "handin_id": {
+            "title": "Handin Id",
+            "type": "string"
+          },
+          "verdict": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/HandinVerdict"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "handin_id",
+          "verdict",
+          "files"
+        ],
+        "title": "HandinView",
+        "type": "object"
+      },
+      "HealthMessage": {
+        "additionalProperties": false,
+        "properties": {
+          "assignment_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Assignment Id"
+          },
+          "attempt": {
+            "anyOf": [
+              {
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Attempt"
+          },
+          "chair_link": {
+            "title": "Chair Link",
+            "type": "string"
+          },
+          "clock_synced": {
+            "title": "Clock Synced",
+            "type": "boolean"
+          },
+          "event_id": {
+            "title": "Event Id",
+            "type": "string"
+          },
+          "locked": {
+            "title": "Locked",
+            "type": "boolean"
+          },
+          "online": {
+            "title": "Online",
+            "type": "boolean"
+          },
+          "outbox_depth": {
+            "minimum": 0.0,
+            "title": "Outbox Depth",
+            "type": "integer"
+          },
+          "pi_temperature_c": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pi Temperature C"
+          },
+          "schema_version": {
+            "const": 1,
+            "default": 1,
+            "title": "Schema Version",
+            "type": "integer"
+          },
+          "source": {
+            "enum": [
+              "hardware",
+              "simulator"
+            ],
+            "title": "Source",
+            "type": "string"
+          },
+          "thing_id": {
+            "title": "Thing Id",
+            "type": "string"
+          },
+          "ts": {
+            "format": "date-time",
+            "title": "Ts",
+            "type": "string"
+          },
+          "versions": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Versions",
+            "type": "object"
+          }
+        },
+        "required": [
+          "event_id",
+          "thing_id",
+          "ts",
+          "source",
+          "clock_synced",
+          "online",
+          "versions",
+          "pi_temperature_c",
+          "outbox_depth",
+          "locked",
+          "chair_link"
+        ],
+        "title": "HealthMessage",
+        "type": "object"
+      },
+      "Household": {
+        "properties": {
+          "devices": {
+            "items": {
+              "$ref": "#/components/schemas/DeviceRef"
+            },
+            "title": "Devices",
+            "type": "array"
+          },
+          "household_id": {
+            "title": "Household Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "role": {
+            "const": "guardian",
+            "default": "guardian",
+            "title": "Role",
+            "type": "string"
+          },
+          "timezone": {
+            "title": "Timezone",
+            "type": "string"
+          }
+        },
+        "required": [
+          "household_id",
+          "name",
+          "timezone"
+        ],
+        "title": "Household",
+        "type": "object"
+      },
+      "LedgerCategory": {
+        "enum": [
+          "on_task",
+          "screen",
+          "off_task",
+          "break",
+          "unverified",
+          "paused",
+          "offline"
+        ],
+        "title": "LedgerCategory",
+        "type": "string"
+      },
+      "LedgerTotals": {
+        "additionalProperties": false,
+        "properties": {
+          "seconds": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "propertyNames": {
+              "$ref": "#/components/schemas/LedgerCategory"
+            },
+            "title": "Seconds",
+            "type": "object"
+          },
+          "unverified_by_reason": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "propertyNames": {
+              "$ref": "#/components/schemas/UnverifiedReason"
+            },
+            "title": "Unverified By Reason",
+            "type": "object"
+          }
+        },
+        "required": [
+          "seconds",
+          "unverified_by_reason"
+        ],
+        "title": "LedgerTotals",
+        "type": "object"
+      },
+      "LiveSnapshot": {
+        "properties": {
+          "chair": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ChairMessage"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "environment": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EnvironmentMessage"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "posture": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PostureMessage"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "title": "LiveSnapshot",
+        "type": "object"
+      },
+      "Me": {
+        "properties": {
+          "households": {
+            "items": {
+              "$ref": "#/components/schemas/Household"
+            },
+            "title": "Households",
+            "type": "array"
+          },
+          "user_id": {
+            "title": "User Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "user_id",
+          "households"
+        ],
+        "title": "Me",
+        "type": "object"
+      },
+      "Narrative": {
+        "properties": {
+          "cousin_line": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cousin Line"
+          },
+          "footnote": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Footnote"
+          },
+          "generated_at": {
+            "format": "date-time",
+            "title": "Generated At",
+            "type": "string"
+          },
+          "persona": {
+            "$ref": "#/components/schemas/ReportPersona"
+          },
+          "source": {
+            "enum": [
+              "model",
+              "template"
+            ],
+            "title": "Source",
+            "type": "string"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "persona",
+          "text",
+          "source",
+          "cousin_line",
+          "footnote",
+          "generated_at"
+        ],
+        "title": "Narrative",
+        "type": "object"
+      },
+      "PairDeviceRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Code",
+            "type": "string"
+          },
+          "student_id": {
+            "title": "Student Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "student_id"
+        ],
+        "title": "PairDeviceRequest",
+        "type": "object"
+      },
+      "PostureMessage": {
+        "additionalProperties": false,
+        "properties": {
+          "assignment_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Assignment Id"
+          },
+          "attempt": {
+            "anyOf": [
+              {
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Attempt"
+          },
+          "clock_synced": {
+            "title": "Clock Synced",
+            "type": "boolean"
+          },
+          "confidence": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confidence"
+          },
+          "event_id": {
+            "title": "Event Id",
+            "type": "string"
+          },
+          "fps": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fps"
+          },
+          "label": {
+            "enum": [
+              "GOOD",
+              "SLOUCH",
+              "LEAN_FORWARD",
+              "LEAN_LEFT_RIGHT",
+              "NO_PERSON",
+              "UNKNOWN"
+            ],
+            "title": "Label",
+            "type": "string"
+          },
+          "model": {
+            "title": "Model",
+            "type": "string"
+          },
+          "schema_version": {
+            "const": 1,
+            "default": 1,
+            "title": "Schema Version",
+            "type": "integer"
+          },
+          "source": {
+            "enum": [
+              "hardware",
+              "simulator"
+            ],
+            "title": "Source",
+            "type": "string"
+          },
+          "thing_id": {
+            "title": "Thing Id",
+            "type": "string"
+          },
+          "tracker_state": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tracker State"
+          },
+          "ts": {
+            "format": "date-time",
+            "title": "Ts",
+            "type": "string"
+          }
+        },
+        "required": [
+          "event_id",
+          "thing_id",
+          "ts",
+          "source",
+          "clock_synced",
+          "label",
+          "confidence",
+          "model",
+          "tracker_state",
+          "fps"
+        ],
+        "title": "PostureMessage",
+        "type": "object"
+      },
+      "Report": {
+        "properties": {
+          "assignment": {
+            "$ref": "#/components/schemas/Assignment"
+          },
+          "evidence": {
+            "items": {
+              "$ref": "#/components/schemas/EvidencePhotoView"
+            },
+            "title": "Evidence",
+            "type": "array"
+          },
+          "handin": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/HandinVerdict"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "narrative": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Narrative"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "timeline": {
+            "items": {
+              "$ref": "#/components/schemas/TimelineItem"
+            },
+            "title": "Timeline",
+            "type": "array"
+          },
+          "windows": {
+            "items": {
+              "$ref": "#/components/schemas/WindowSummary"
+            },
+            "title": "Windows",
+            "type": "array"
+          }
+        },
+        "required": [
+          "assignment",
+          "windows",
+          "timeline",
+          "handin",
+          "narrative",
+          "evidence"
+        ],
+        "title": "Report",
+        "type": "object"
+      },
+      "ReportPersona": {
+        "enum": [
+          "supportive",
+          "asian_parent"
+        ],
+        "title": "ReportPersona",
+        "type": "string"
+      },
+      "SendCommandRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/CommandKind"
+          },
+          "message": {
+            "anyOf": [
+              {
+                "maxLength": 80,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Message"
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "title": "SendCommandRequest",
+        "type": "object"
+      },
+      "SettingsView": {
+        "properties": {
+          "custom": {
+            "title": "Custom",
+            "type": "boolean"
+          },
+          "rules": {
+            "$ref": "#/components/schemas/FamilyRules"
+          },
+          "sync": {
+            "enum": [
+              "waiting_for_desk",
+              "applied"
+            ],
+            "title": "Sync",
+            "type": "string"
+          }
+        },
+        "required": [
+          "rules",
+          "custom",
+          "sync"
+        ],
+        "title": "SettingsView",
+        "type": "object"
+      },
+      "SpotChecks": {
+        "enum": [
+          "off",
+          "normal",
+          "frequent"
+        ],
+        "title": "SpotChecks",
+        "type": "string"
+      },
+      "Student": {
+        "properties": {
+          "age_profile": {
+            "$ref": "#/components/schemas/AgeProfile"
+          },
+          "display_name": {
+            "title": "Display Name",
+            "type": "string"
+          },
+          "grade": {
+            "enum": [
+              "P1",
+              "P2",
+              "P3",
+              "P4",
+              "P5",
+              "P6",
+              "M1",
+              "M2",
+              "M3"
+            ],
+            "title": "Grade",
+            "type": "string"
+          },
+          "household_id": {
+            "title": "Household Id",
+            "type": "string"
+          },
+          "student_id": {
+            "title": "Student Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "student_id",
+          "household_id",
+          "display_name",
+          "grade",
+          "age_profile"
+        ],
+        "title": "Student",
+        "type": "object"
+      },
+      "TimelineItem": {
+        "properties": {
+          "evidence_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Evidence Id"
+          },
+          "kind": {
+            "enum": [
+              "verdict",
+              "transition",
+              "episode",
+              "evidence"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "state": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AssignmentState"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          },
+          "ts": {
+            "format": "date-time",
+            "title": "Ts",
+            "type": "string"
+          },
+          "verdict": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Verdict"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "ts",
+          "kind",
+          "text"
+        ],
+        "title": "TimelineItem",
+        "type": "object"
+      },
+      "UnverifiedReason": {
+        "enum": [
+          "no_check",
+          "unclear",
+          "budget_exhausted",
+          "ai_unavailable",
+          "camera_dark",
+          "no_person_seen",
+          "camera_moving",
+          "chair_unavailable",
+          "model_unknown",
+          "sensors_stale",
+          "lock_violation"
+        ],
+        "title": "UnverifiedReason",
+        "type": "string"
+      },
+      "UpdateAssignmentRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "allow_late": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Allow Late"
+          },
+          "due_by": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Due By"
+          },
+          "expected_minutes": {
+            "anyOf": [
+              {
+                "maximum": 240.0,
+                "minimum": 5.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Minutes"
+          },
+          "handin_default": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/HandinMethod"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "handin_methods": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/HandinMethod"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Handin Methods"
+          },
+          "start_after": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start After"
+          },
+          "subject": {
+            "anyOf": [
+              {
+                "maxLength": 40,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Subject"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "maxLength": 80,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          }
+        },
+        "title": "UpdateAssignmentRequest",
+        "type": "object"
+      },
+      "UpdateSettingsRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "age_profile": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AgeProfile"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "ai_images": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ai Images"
+          },
+          "cousin_name": {
+            "anyOf": [
+              {
+                "maxLength": 30,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cousin Name"
+          },
+          "enforcement_buzzer": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Enforcement Buzzer"
+          },
+          "evidence_photos": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EvidencePhotoUpdate"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "report_persona": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReportPersona"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "spot_checks": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SpotChecks"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "title": "UpdateSettingsRequest",
+        "type": "object"
+      },
+      "ValidationError": {
+        "properties": {
+          "ctx": {
+            "title": "Context",
+            "type": "object"
+          },
+          "input": {
+            "title": "Input"
+          },
+          "loc": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "title": "Location",
+            "type": "array"
+          },
+          "msg": {
+            "title": "Message",
+            "type": "string"
+          },
+          "type": {
+            "title": "Error Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "loc",
+          "msg",
+          "type"
+        ],
+        "title": "ValidationError",
+        "type": "object"
+      },
+      "Verdict": {
+        "additionalProperties": false,
+        "properties": {
+          "captured_at": {
+            "format": "date-time",
+            "title": "Captured At",
+            "type": "string"
+          },
+          "check_id": {
+            "title": "Check Id",
+            "type": "string"
+          },
+          "cmd_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cmd Id"
+          },
+          "confidence": {
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Confidence",
+            "type": "number"
+          },
+          "evidence": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Evidence"
+          },
+          "label": {
+            "$ref": "#/components/schemas/ActivityLabel"
+          },
+          "material": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Material"
+          },
+          "phone_parked": {
+            "default": false,
+            "title": "Phone Parked",
+            "type": "boolean"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/UnverifiedReason"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "tier": {
+            "enum": [
+              1,
+              2,
+              3
+            ],
+            "title": "Tier",
+            "type": "integer"
+          },
+          "trigger": {
+            "$ref": "#/components/schemas/CheckTrigger"
+          }
+        },
+        "required": [
+          "check_id",
+          "label",
+          "confidence",
+          "tier",
+          "trigger",
+          "captured_at"
+        ],
+        "title": "Verdict",
+        "type": "object"
+      },
+      "WindowSummary": {
+        "additionalProperties": false,
+        "properties": {
+          "assignment_id": {
+            "title": "Assignment Id",
+            "type": "string"
+          },
+          "attempt": {
+            "minimum": 1.0,
+            "title": "Attempt",
+            "type": "integer"
+          },
+          "clock_unsynced": {
+            "title": "Clock Unsynced",
+            "type": "boolean"
+          },
+          "conditions": {
+            "$ref": "#/components/schemas/ConditionsSummary"
+          },
+          "end_state": {
+            "$ref": "#/components/schemas/AssignmentState"
+          },
+          "ended_at": {
+            "format": "date-time",
+            "title": "Ended At",
+            "type": "string"
+          },
+          "handin_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Handin Id"
+          },
+          "lock_violations": {
+            "minimum": 0.0,
+            "title": "Lock Violations",
+            "type": "integer"
+          },
+          "phone_parked_seconds": {
+            "minimum": 0.0,
+            "title": "Phone Parked Seconds",
+            "type": "integer"
+          },
+          "started_at": {
+            "format": "date-time",
+            "title": "Started At",
+            "type": "string"
+          },
+          "totals": {
+            "$ref": "#/components/schemas/LedgerTotals"
+          }
+        },
+        "required": [
+          "assignment_id",
+          "attempt",
+          "started_at",
+          "ended_at",
+          "end_state",
+          "totals",
+          "phone_parked_seconds",
+          "conditions",
+          "handin_id",
+          "clock_unsynced",
+          "lock_violations"
+        ],
+        "title": "WindowSummary",
+        "type": "object"
+      },
+      "WorkType": {
+        "enum": [
+          "paper",
+          "screen",
+          "mixed"
+        ],
+        "title": "WorkType",
+        "type": "string"
+      }
+    }
+  },
+  "info": {
+    "title": "ParentSense Portal API",
+    "version": "1.0.0"
+  },
+  "openapi": "3.1.0",
+  "paths": {
+    "/v1/assignments": {
+      "get": {
+        "operationId": "listAssignments",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "thingId",
+            "required": true,
+            "schema": {
+              "title": "Thingid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "state",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/AssignmentState"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "State"
+            }
+          },
+          {
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "From"
+            }
+          },
+          {
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "To"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/AssignmentListItem"
+                  },
+                  "title": "Response Listassignments",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Assignments"
+      },
+      "post": {
+        "operationId": "createAssignment",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateAssignmentRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssignmentListItem"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Create Assignment"
+      }
+    },
+    "/v1/assignments/{assignmentId}": {
+      "delete": {
+        "operationId": "cancelAssignment",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "assignmentId",
+            "required": true,
+            "schema": {
+              "title": "Assignmentid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Cancel Assignment"
+      },
+      "patch": {
+        "operationId": "updateAssignment",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "assignmentId",
+            "required": true,
+            "schema": {
+              "title": "Assignmentid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateAssignmentRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssignmentListItem"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Update Assignment"
+      }
+    },
+    "/v1/assignments/{assignmentId}/evidence": {
+      "get": {
+        "operationId": "listEvidence",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "assignmentId",
+            "required": true,
+            "schema": {
+              "title": "Assignmentid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/EvidencePhotoView"
+                  },
+                  "title": "Response Listevidence",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Evidence"
+      }
+    },
+    "/v1/assignments/{assignmentId}/report": {
+      "get": {
+        "operationId": "getReport",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "assignmentId",
+            "required": true,
+            "schema": {
+              "title": "Assignmentid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Report"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Report"
+      }
+    },
+    "/v1/cmd/{cmdId}": {
+      "get": {
+        "operationId": "getCommand",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "cmdId",
+            "required": true,
+            "schema": {
+              "title": "Cmdid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommandView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Command"
+      }
+    },
+    "/v1/devices/{thingId}/cmd": {
+      "post": {
+        "operationId": "sendCommand",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "thingId",
+            "required": true,
+            "schema": {
+              "title": "Thingid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SendCommandRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommandView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Send Command"
+      }
+    },
+    "/v1/devices/{thingId}/settings": {
+      "get": {
+        "operationId": "getSettings",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "thingId",
+            "required": true,
+            "schema": {
+              "title": "Thingid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SettingsView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Settings"
+      },
+      "patch": {
+        "operationId": "updateSettings",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "thingId",
+            "required": true,
+            "schema": {
+              "title": "Thingid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateSettingsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SettingsView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Update Settings"
+      }
+    },
+    "/v1/devices/{thingId}/status": {
+      "get": {
+        "operationId": "getDeviceStatus",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "thingId",
+            "required": true,
+            "schema": {
+              "title": "Thingid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeviceStatus"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Device Status"
+      }
+    },
+    "/v1/evidence/{evidenceId}": {
+      "delete": {
+        "operationId": "deleteEvidence",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "evidenceId",
+            "required": true,
+            "schema": {
+              "title": "Evidenceid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Evidence"
+      }
+    },
+    "/v1/handins/{handinId}": {
+      "get": {
+        "operationId": "getHandin",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "handinId",
+            "required": true,
+            "schema": {
+              "title": "Handinid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HandinView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Handin"
+      }
+    },
+    "/v1/handins/{handinId}/decision": {
+      "post": {
+        "operationId": "decideHandin",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "handinId",
+            "required": true,
+            "schema": {
+              "title": "Handinid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HandinDecisionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Decide Handin"
+      }
+    },
+    "/v1/households": {
+      "post": {
+        "operationId": "createHousehold",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateHouseholdRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Household"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Create Household"
+      }
+    },
+    "/v1/households/{householdId}/devices/pair": {
+      "post": {
+        "operationId": "pairDevice",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "householdId",
+            "required": true,
+            "schema": {
+              "title": "Householdid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PairDeviceRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeviceRef"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Pair Device"
+      }
+    },
+    "/v1/households/{householdId}/students": {
+      "get": {
+        "operationId": "listStudents",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "householdId",
+            "required": true,
+            "schema": {
+              "title": "Householdid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/Student"
+                  },
+                  "title": "Response Liststudents",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Students"
+      },
+      "post": {
+        "operationId": "createStudent",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "householdId",
+            "required": true,
+            "schema": {
+              "title": "Householdid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateStudentRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Student"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Create Student"
+      }
+    },
+    "/v1/me": {
+      "get": {
+        "operationId": "getMe",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Me"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Get Me"
+      }
+    },
+    "/v1/students/{studentId}/weekly": {
+      "get": {
+        "operationId": "getWeekly",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "studentId",
+            "required": true,
+            "schema": {
+              "title": "Studentid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "week",
+            "required": true,
+            "schema": {
+              "title": "Week",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Weekly"
+      }
+    }
+  }
+}
