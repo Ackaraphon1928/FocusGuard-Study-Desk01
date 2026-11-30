@@ -31,15 +31,23 @@ function HistoryView({ mode, autoSession }: { mode: DataMode; autoSession: boole
   useQueryErrorToast(history, 'Couldn’t load your readings.');
   useQueryErrorToast(sessionsQuery, 'Couldn’t load your sessions.');
 
-  const points = useMemo(() => (history.data ?? []).filter(isHistoryPoint).filter(point => point.mode === mode), [history.data, mode]);
+  const [points, hasOlderPoints] = useMemo(() => {
+    const rows = history.data ?? [];
+    const valid = rows.filter(isHistoryPoint);
+    return [valid.filter(point => point.mode === mode), valid.length !== rows.length] as const;
+  }, [history.data, mode]);
+  const [validSessions, hasOlderSessions] = useMemo(() => {
+    const rows = sessionsQuery.data ?? [];
+    const valid = rows.filter(isStudySession);
+    return [valid, valid.length !== rows.length] as const;
+  }, [sessionsQuery.data]);
   const newest = points.reduce((latest, point) => Math.max(latest, Date.parse(point.timestamp) || 0), 0);
   const now = Math.max(openedAt, newest);
   const buckets = useMemo(() => makeBuckets(range, now), [range, now]);
   const rangeStart = buckets[0]?.start ?? now;
   const truncated = (history.data?.length ?? 0) >= HISTORY_POINT_LIMIT;
-  const inRange = useMemo(() => (sessionsQuery.data ?? []).filter(isStudySession).filter(session => session.mode === mode && sessionInRange(session, rangeStart, now)), [sessionsQuery.data, mode, rangeStart, now]);
-  const olderRecords = useMemo(() => (history.data ?? []).some(item => !isHistoryPoint(item)) ||
-    (sessionsQuery.data ?? []).some(item => !isStudySession(item)), [history.data, sessionsQuery.data]);
+  const inRange = useMemo(() => validSessions.filter(session => session.mode === mode && sessionInRange(session, rangeStart, now)), [validSessions, mode, rangeStart, now]);
+  const olderRecords = hasOlderPoints || hasOlderSessions;
   const series = useMemo(() => {
     const derived = deriveSeries(points, buckets);
     // The newest 10,000 readings cover under three hours; for longer ranges saved sessions carry time at the desk.
