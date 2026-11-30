@@ -315,6 +315,12 @@ export const zErrorDetail = z.object({
  */
 export const zEventRecord = z.object({
     beep: z.boolean().optional(),
+    beep_pattern: z.enum([
+        'warning',
+        'gentle',
+        'nudge',
+        'enforcement'
+    ]).optional(),
     changed: z.array(z.string()).optional(),
     event_type: z.string(),
     id: z.string(),

@@ -25,7 +25,7 @@ import type {
   UnverifiedReason,
   WorkType,
 } from '../client';
-import { LedgerBar, LockBanner, StateChip } from '../components/assignments';
+import { CheckIndicator, LedgerBar, LockBanner, StateChip } from '../components/assignments';
 import { Badge, Button, buttonClasses, Card, EmptyState, ErrorNotice, LoadingState, Modal } from '../components/console';
 import {
   elapsedSecondsFromTotals,
@@ -40,7 +40,7 @@ import {
 } from '../lib/assignments';
 import { useDeskControl } from '../lib/desk';
 import { formatTime } from '../lib/format';
-import { useAssignmentAction, useAssignments, useDesk, useFamilyRules, useLedger } from '../lib/queries';
+import { useAssignmentAction, useAssignments, useCurrentCheck, useDesk, useFamilyRules, useLedger } from '../lib/queries';
 
 const WORK_TYPE_LABELS: Record<WorkType, string> = {
   paper: 'on paper',
@@ -402,6 +402,7 @@ function RunningAssignmentView({
 }) {
   const desk = useDesk();
   const deskControl = useDeskControl();
+  const check = useCurrentCheck(true);
   const [confirmEarlyOpen, setConfirmEarlyOpen] = useState(false);
 
   const onBreak = desk.data?.session?.state === 'BREAK';
@@ -440,6 +441,7 @@ function RunningAssignmentView({
     return (
       <div className="grid gap-5">
         <LockBanner detail="Your guardian can see how it’s going" />
+        <CheckIndicator status={check.data} />
 
         <Card className="grid justify-items-center gap-5 p-6 text-center sm:p-8">
           <KindIcon aria-hidden className="size-12 text-pine" />
@@ -522,6 +524,7 @@ function RunningAssignmentView({
   return (
     <div className="grid gap-5">
       <LockBanner />
+      <CheckIndicator status={check.data} />
 
       <Card className="grid gap-5 p-6">
         <div className="grid gap-2">

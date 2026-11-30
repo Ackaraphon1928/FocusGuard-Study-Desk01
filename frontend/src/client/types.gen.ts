@@ -796,6 +796,10 @@ export type EventRecord = {
      */
     beep?: boolean;
     /**
+     * Beep Pattern
+     */
+    beep_pattern?: 'warning' | 'gentle' | 'nudge' | 'enforcement';
+    /**
      * Changed
      */
     changed?: Array<string>;

@@ -1585,6 +1585,16 @@
             "title": "Beep",
             "type": "boolean"
           },
+          "beep_pattern": {
+            "enum": [
+              "warning",
+              "gentle",
+              "nudge",
+              "enforcement"
+            ],
+            "title": "Beep Pattern",
+            "type": "string"
+          },
           "changed": {
             "items": {
               "type": "string"

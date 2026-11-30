@@ -27,9 +27,11 @@ from parentsense_contracts.mqtt import Source
 
 from ..config import parentsense_cloud_config, parentsense_fixture
 from ..engine import FocusGuardEngine
+from ..events import EventType
 from ..models import RuntimeState
 from ..storage import Store
-from .activity.router import ActivityRouter, NoEnforcement
+from .activity.enforcement import EnforcementPolicy
+from .activity.router import ActivityRouter
 from .activity.scheduler import CheckScheduler
 from .activity.service import ActivityService
 from .activity.wiring import vision_client_from_env
@@ -124,10 +126,22 @@ class ParentSenseRuntime:
             scheduler=scheduler, vision=vision, desk=self._desk, manager=self._manager, rules=self._family.get,
             now=self.now,
             router=ActivityRouter(
-                engine=engine, manager=self._manager, scheduler=scheduler, enforcement=NoEnforcement(),
+                engine=engine, manager=self._manager, scheduler=scheduler, enforcement=EnforcementPolicy(
+                    rules=self._family.get, active=self._assignment_active, emit=self._enforcement_alert,
+                ),
                 publishers=self.cloud.publishers if self.cloud is not None else None,
                 context=self._publish_context,
             ),
+        )
+
+    def _assignment_active(self) -> bool:
+        running = self._manager.active()
+        return running is not None and running.state is AssignmentState.ACTIVE
+
+    def _enforcement_alert(self, message: str, now: datetime) -> None:
+        """The guardian's alert: a warning event for the Console, and the buzzer's three beeps."""
+        self._engine.event(
+            EventType.ENFORCEMENT_ALERT, message, now.timestamp(), "warning", beep=True, beep_pattern="enforcement",
         )
 
     # -- parts ------------------------------------------------------------------------------

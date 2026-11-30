@@ -113,6 +113,8 @@ class OutputBus:
             data["source"] = metadata["source"]
         if "beep" in metadata:
             data["beep"] = metadata["beep"]
+        if "beep_pattern" in metadata:
+            data["beep_pattern"] = metadata["beep_pattern"]
         self.store.save_event(data, now)
         for sink in self.sinks:
             try:

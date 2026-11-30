@@ -431,6 +431,9 @@ class SessionRecord(TypedDict):
     eye_break_due_in_seconds: NotRequired[float]
 
 
+BeepPattern = Literal["warning", "gentle", "nudge", "enforcement"]
+
+
 class EventMetadata(TypedDict, total=False):
     """Optional keyword metadata accepted by ``FocusGuardEngine.event``."""
 
@@ -440,6 +443,7 @@ class EventMetadata(TypedDict, total=False):
     restorative: bool
     source: str
     beep: bool
+    beep_pattern: BeepPattern
     mode: Mode
     vision_source: VisionSource
     vision_input: VisionInput | None
@@ -461,6 +465,7 @@ class EventRecord(TypedDict):
     restorative: NotRequired[bool]
     source: NotRequired[str]
     beep: NotRequired[bool]
+    beep_pattern: NotRequired[BeepPattern]
 
 
 class SamplePoint(TypedDict):

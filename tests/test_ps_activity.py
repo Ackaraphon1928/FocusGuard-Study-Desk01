@@ -11,6 +11,7 @@ import numpy as np
 from backend.engine import ACTIVITY_SOURCE, FocusGuardEngine
 from backend.events import EventType
 from backend.parentsense.activity.client import unclear
+from backend.parentsense.activity.enforcement import EnforcementPolicy
 from backend.parentsense.activity.router import ActivityRouter, NoEnforcement
 from backend.parentsense.activity.scheduler import CheckRequest, CheckScheduler
 from backend.parentsense.inputs import camera_dark
@@ -424,6 +425,111 @@ class RuntimeChecks(test_ps_runtime.RuntimeCase):
             self.wall += 1
             await ps.tick(test_ps_runtime.utc(self.wall))
         self.assertIsNone(ps.activity.status().last)
+
+    async def test_an_alert_is_a_stored_warning_that_beeps_with_the_enforcement_pattern(self) -> None:
+        ps = self.occupied_desk(120.0)
+        ps._enforcement_alert("Phone away, back to the worksheet.", test_ps_runtime.utc(self.wall))
+        stored = [e for e in self.engine.store.events(limit=10) if e["event_type"] == "ENFORCEMENT_ALERT"]
+        self.assertEqual(len(stored), 1)
+        self.assertEqual(
+            (stored[0]["severity"], stored[0]["beep"], stored[0]["beep_pattern"]), ("warning", True, "enforcement"),
+        )
+
+
+class EnforcementTests(unittest.TestCase):
+    """The policy alone: pairs of tier-3 verdicts, a clock the tests move."""
+
+    T0 = datetime(2026, 12, 1, 10, 0, tzinfo=UTC)
+
+    def setUp(self) -> None:
+        self.rules = default_rules(AgeProfile.lower_secondary)
+        self.active = True
+        self.alerts: list[tuple[str, datetime]] = []
+        self.policy = EnforcementPolicy(
+            rules=lambda: self.rules, active=lambda: self.active, emit=lambda m, n: self.alerts.append((m, n)),
+        )
+
+    def see(self, second: float, label: ActivityLabel = ActivityLabel.PHONE_IN_USE, *, tier: int = 3,
+            confidence: float = 0.9) -> bool:
+        at = self.T0 + timedelta(seconds=second)
+        v = Verdict(
+            check_id=f"c{second}", label=label, confidence=confidence, tier=tier,  # type: ignore[arg-type]
+            trigger=CheckTrigger.T4, captured_at=at,
+            reason=UnverifiedReason.unclear if label is ActivityLabel.UNCLEAR else None,
+        )
+        return self.policy.observe(v, at)
+
+    def test_single_verdict_no_alert(self) -> None:
+        self.assertFalse(self.see(0))
+        self.assertEqual(self.alerts, [])
+
+    def test_pair_too_close(self) -> None:
+        self.see(0)
+        self.assertFalse(self.see(15))
+        self.assertEqual(self.alerts, [])
+
+    def test_pair_in_range_alerts(self) -> None:
+        self.see(0)
+        self.assertTrue(self.see(25))
+        self.assertEqual([m for m, _ in self.alerts], ["Phone away, back to the worksheet."])
+
+    def test_a_pair_too_far_apart_is_a_new_first(self) -> None:
+        self.see(0)
+        self.assertFalse(self.see(130))
+        self.assertTrue(self.see(160))
+
+    def test_head_down_has_its_own_message(self) -> None:
+        self.see(0, ActivityLabel.HEAD_DOWN)
+        self.assertTrue(self.see(25, ActivityLabel.HEAD_DOWN))
+        self.assertEqual(self.alerts[0][0], "Head up, back to work.")
+
+    def test_different_label_between(self) -> None:
+        self.see(0)
+        self.see(25, ActivityLabel.WRITING)
+        self.assertFalse(self.see(50))
+        self.assertEqual(self.alerts, [])
+
+    def test_two_different_off_task_labels_do_not_pair(self) -> None:
+        self.see(0, ActivityLabel.PHONE_IN_USE)
+        self.assertFalse(self.see(25, ActivityLabel.HEAD_DOWN))
+
+    def test_an_unclear_between_breaks_the_pair(self) -> None:
+        self.see(0)
+        self.see(20, ActivityLabel.UNCLEAR, confidence=0.0)
+        self.assertFalse(self.see(40))
+
+    def test_only_confident_tier_three_verdicts_count(self) -> None:
+        self.see(0)
+        self.assertFalse(self.see(25, confidence=0.79))
+        self.see(50)
+        self.assertFalse(self.see(75, tier=2))
+        self.assertEqual(self.alerts, [])
+
+    def test_cooldown(self) -> None:
+        self.see(0)
+        self.assertTrue(self.see(25))
+        self.see(200)
+        self.assertFalse(self.see(225))  # 200 s after the alert
+        self.see(290)
+        self.assertTrue(self.see(335))  # 310 s after the alert
+        self.assertEqual(len(self.alerts), 2)
+
+    def test_rule_off(self) -> None:
+        self.rules = self.rules.model_copy(update={"enforcement_buzzer": False})
+        self.see(0)
+        self.assertFalse(self.see(25))
+        self.assertEqual(self.alerts, [])
+
+    def test_unknown_rules_never_alert(self) -> None:
+        self.rules = None  # type: ignore[assignment]
+        self.see(0)
+        self.assertFalse(self.see(25))
+
+    def test_only_while_the_assignment_is_active(self) -> None:
+        self.active = False
+        self.see(0)
+        self.assertFalse(self.see(25))
+        self.assertEqual(self.alerts, [])
 
 
 if __name__ == "__main__":
