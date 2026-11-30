@@ -48,6 +48,30 @@ wheels = [
 ]
 
 [[package]]
+name = "boto3-stubs-lite"
+version = "1.44.15"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "botocore-stubs" },
+    { name = "types-s3transfer" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/73/0d/f334b47a16b98d1d366e5b28826e082a446c1cd4ec2243afc446a8fefdd2/boto3_stubs_lite-1.44.15.tar.gz", hash = "sha256:e9646dad7502c1b1c781cf50b647ea2abad89f976b07ad14c0207a66a9c5701d", size = 77920, upload-time = "2026-11-30T09:54:34.355Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/2d/16/79c9668b940a179b82f07aa60d3fbf8f9c60896e01081ec444963ccb5d8a/boto3_stubs_lite-1.44.15-py3-none-any.whl", hash = "sha256:ee8d00f0cfc6af413e0258519946a844321e68a8343c0b06b3219a5e39873e4c", size = 44354, upload-time = "2026-11-30T09:54:30.743Z" },
+]
+
+[package.optional-dependencies]
+dynamodb = [
+    { name = "mypy-boto3-dynamodb" },
+]
+iot-data = [
+    { name = "mypy-boto3-iot-data" },
+]
+ssm = [
+    { name = "mypy-boto3-ssm" },
+]
+
+[[package]]
 name = "botocore"
 version = "1.44.15"
 source = { registry = "https://pypi.org/simple" }
@@ -59,6 +83,15 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/0f/3a/bdcfa24510e0928fd9cb154aadb85a113a80e3b66d537efe134ecf1e011e/botocore-1.44.15.tar.gz", hash = "sha256:60a9b482f0a4ba662fb9f33fd5ace3e59ef3ae6046fd6020250837554e3dbafa", size = 17526483, upload-time = "2026-11-30T07:28:18.817Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/8f/bd/54a671d6220b5a1f6b90380b3a5acad88c73ec964a9def72a0f0dae16107/botocore-1.44.15-py3-none-any.whl", hash = "sha256:60fb3d91996cce855ef9c5ae9615151cd4c674f12fae33ccc7cfe72b36abcb3d", size = 17233487, upload-time = "2026-11-30T07:28:14.29Z" },
+]
+
+[[package]]
+name = "botocore-stubs"
+version = "1.43.126"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/8c/7a/717e3dec2e4721f76621ddb397b4035ec1aff0c174b80f5c439512a352e9/botocore_stubs-1.43.126.tar.gz", hash = "sha256:15b14ba9066f6eec50a5861407fede151b4395e986036c8d564f4b908835f820", size = 42882, upload-time = "2026-11-06T22:57:14.723Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/66/23/10b0f6ce12d3d85cfaf24d2e420f76e8e744970289e447d43846e51db32d/botocore_stubs-1.43.126-py3-none-any.whl", hash = "sha256:07f1b96c89d787b95ebf0cc5f22fc2b7f61c179e704c289b377505d8d61d5d49", size = 67248, upload-time = "2026-11-06T22:57:12.732Z" },
 ]
 
 [[package]]
@@ -335,6 +368,33 @@ s3 = [
 ]
 
 [[package]]
+name = "mypy-boto3-dynamodb"
+version = "1.44.0"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/f4/51/6bc879b0859f46d3beffd98e0e98946a305e00b59980a9f844aec592f88e/mypy_boto3_dynamodb-1.44.0.tar.gz", hash = "sha256:3fd6198fa9eb698919c1cb666b3a9f314d2b6f2258c3921a84a2bef3d47f2dd9", size = 52899, upload-time = "2026-11-10T21:52:03.894Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/c3/f9/a139e76e4d5acbceaf9294c40a2f1d39fefc1a8f1a83e0ac5d11a97b7b95/mypy_boto3_dynamodb-1.44.0-py3-none-any.whl", hash = "sha256:a9b2052552e9c9c0c0a1db7306628552d6f289e8772bb4d324e522d19255c4c9", size = 63500, upload-time = "2026-11-10T21:52:00.192Z" },
+]
+
+[[package]]
+name = "mypy-boto3-iot-data"
+version = "1.44.0"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/4c/48/7a75d26ad6b6603104d174755532ed1d7dbb455953a18e393b2bce1eaff5/mypy_boto3_iot_data-1.44.0.tar.gz", hash = "sha256:09c1233096a8bbfa1e4edec2c8b6f8165c093fea9fa5dd4d2ced55b7f6a15efa", size = 17930, upload-time = "2026-11-10T21:53:37.685Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/02/d0/3277eea476dcd3abe71035cba701139d55f9f511c200133c6d092d5fe5de/mypy_boto3_iot_data-1.44.0-py3-none-any.whl", hash = "sha256:8e89a9e50946d223ba79687dc0b6a9fb05430082fa1b2cbf2a6b460171912fdb", size = 23727, upload-time = "2026-11-10T21:53:35.498Z" },
+]
+
+[[package]]
+name = "mypy-boto3-ssm"
+version = "1.44.8"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/91/49/f09970adbc644a29c386d80faeb8f9ad22b86ee789aa092e04c70d88c622/mypy_boto3_ssm-1.44.8.tar.gz", hash = "sha256:ba457ff145015694e53f09e6a13140dd21c134688cb8246e7814ae48b7f83589", size = 99446, upload-time = "2026-11-20T21:39:06.675Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/31/ed/9899d61f420538f9fd9dacb0130498f1d3c7ce113a2f2be68e931ec5fd88/mypy_boto3_ssm-1.44.8-py3-none-any.whl", hash = "sha256:443d1fc3e1f55a7a109d2eb1fe346a0a9fb76b683cc7576406b1836bb55134dd", size = 101082, upload-time = "2026-11-20T21:39:05.181Z" },
+]
+
+[[package]]
 name = "nodeenv"
 version = "1.12.0"
 source = { registry = "https://pypi.org/simple" }
@@ -369,6 +429,7 @@ dependencies = [
 
 [package.dev-dependencies]
 dev = [
+    { name = "boto3-stubs-lite", extra = ["dynamodb", "iot-data", "ssm"] },
     { name = "moto", extra = ["dynamodb", "s3"] },
     { name = "pyright" },
 ]
@@ -384,6 +445,7 @@ requires-dist = [
 
 [package.metadata.requires-dev]
 dev = [
+    { name = "boto3-stubs-lite", extras = ["dynamodb", "iot-data", "ssm"] },
     { name = "moto", extras = ["dynamodb", "s3", "iot", "iotdata"] },
     { name = "pyright", specifier = "==1.1.414" },
 ]
@@ -579,6 +641,15 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/48/bb/3d8757f21e9a53d9035c9eb039a777047139a16bfdbedfc7a58241c3d914/starlette-1.10.0.tar.gz", hash = "sha256:b8399098d4c1e3522734f7235dc79b1fc967f96cf139c81e0fa30479e0685f9b", size = 2734356, upload-time = "2026-10-24T15:04:12.342Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/88/2e/947cfe02def9371c07cd5bf5b6b61c829e9aecb9904db02a66cfafbc1eec/starlette-1.10.0-py3-none-any.whl", hash = "sha256:478c0ab3b4ced6e82719849c118fa406f0278a3499c1a898cd15cd31bdc38ce4", size = 80571, upload-time = "2026-10-24T15:04:10.371Z" },
+]
+
+[[package]]
+name = "types-s3transfer"
+version = "0.19.3"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/89/b2/4f2d72b5d234c81caa07dee688cacee2c8dc5bd793e9ae70a573f00d6425/types_s3transfer-0.19.3.tar.gz", hash = "sha256:99422ef028a5f854cd92d1e72cf4208bd0569f68a87936ca02fb9f91a68cdcd3", size = 13780, upload-time = "2026-10-20T02:24:19.016Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/f5/98/972fa03c9a6e1cc9184a28ea0354af50a6764bb172fe2d0751798a295f07/types_s3transfer-0.19.3-py3-none-any.whl", hash = "sha256:6843143f3b79e3cb73e58b6f45738e28e88d9f681fd32cc5ef7fa16f0c193356", size = 19476, upload-time = "2026-10-20T02:24:17.682Z" },
 ]
 
 [[package]]

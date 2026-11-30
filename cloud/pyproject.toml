@@ -11,7 +11,7 @@ dependencies = [
 ]
 
 [dependency-groups]
-dev = ["moto[dynamodb,s3,iot,iotdata]", "pyright==1.1.414"]
+dev = ["boto3-stubs-lite[dynamodb,iot-data,ssm]", "moto[dynamodb,s3,iot,iotdata]", "pyright==1.1.414"]
 
 [tool.uv.sources]
 parentsense-contracts = { path = "../contracts" }
