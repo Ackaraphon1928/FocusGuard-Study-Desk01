@@ -22,6 +22,8 @@ class RuleContext:
     score: ScoreResult
     chair_motion_available: bool = False
     bout_motion_episodes: int = 0
+    # A still-valid WRITING or READING verdict: bending over the desk is the work, not a posture fault.
+    activity_fresh_on_paper: bool = False
 
 
 DurationSetting = Literal[
@@ -79,7 +81,8 @@ def _slouch_posture(ctx: RuleContext) -> bool:
 
 
 def _lean_posture(ctx: RuleContext) -> bool:
-    return ctx.active and ctx.sensors["posture"] in {"LEAN_FORWARD", "LEAN_LEFT_RIGHT"}
+    return (ctx.active and ctx.sensors["posture"] in {"LEAN_FORWARD", "LEAN_LEFT_RIGHT"}
+            and not ctx.activity_fresh_on_paper)
 
 
 def _noise(ctx: RuleContext) -> bool:

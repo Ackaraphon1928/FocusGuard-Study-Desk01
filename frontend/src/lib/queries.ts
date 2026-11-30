@@ -21,6 +21,7 @@ import {
 import {
   adminUnlockMutation,
   finishAssignmentMutation,
+  getCurrentCheckOptions,
   getFamilyRulesOptions,
   getFamilyRulesQueryKey,
   getGuardianViewOptions,
@@ -185,6 +186,17 @@ export function useAssignments() {
     error: disabled ? null : query.error,
     refetch: query.refetch,
   };
+}
+
+/** The activity check in progress, polled while an assignment runs; an unavailable route reads as no check. */
+export function useCurrentCheck(enabled: boolean) {
+  return useQuery({
+    ...getCurrentCheckOptions(),
+    enabled,
+    retry: false,
+    refetchInterval: 1000,
+    staleTime: 500,
+  });
 }
 
 export function useLedger(id: string | undefined, options?: { active?: boolean; enabled?: boolean }) {

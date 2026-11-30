@@ -14,6 +14,19 @@ export const REMINDER_COPY: Record<string, ReminderCopy> = {
   EYE_BREAK_REMINDER: { kind: 'eye', title: 'Rest your eyes', body: 'Look at something far away for a moment.' },
 };
 
+/** The newest enforcement alert (the guardian’s buzzer rule firing) not in `skip`. */
+export function pickEnforcement(events: DeskEvent[], skip: ReadonlySet<string>): DeskEvent | null {
+  let best: DeskEvent | null = null;
+  let bestTime = -Infinity;
+  for (const event of events) {
+    if (event.event_type !== 'ENFORCEMENT_ALERT' || skip.has(event.id)) continue;
+    const time = Date.parse(event.timestamp);
+    const value = Number.isNaN(time) ? -Infinity : time;
+    if (best === null || value > bestTime) { best = event; bestTime = value; }
+  }
+  return best;
+}
+
 /** The newest event that is a reminder, not in `skip`. */
 export function pickReminder(events: DeskEvent[], skip: ReadonlySet<string>): DeskEvent | null {
   let best: DeskEvent | null = null;

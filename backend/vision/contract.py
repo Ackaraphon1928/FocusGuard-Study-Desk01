@@ -3,18 +3,21 @@
 from dataclasses import dataclass
 import math
 from numbers import Integral, Real
-from typing import Literal, Mapping, Protocol, TypeAlias, get_args
+from typing import Callable, Literal, Mapping, Protocol, TypeAlias, get_args
 
 import numpy as np
 from numpy.typing import NDArray
 
 from ..models import PostureLabel
-from .records import CalibrationStatus
+from .records import CalibrationStatus, Landmarks, PostureResult, Subject
 
 Box: TypeAlias = tuple[float, float, float, float]
 Point: TypeAlias = tuple[float, float]
 BGRImage: TypeAlias = NDArray[np.uint8]
-Capability: TypeAlias = Literal["person_box", "keypoints", "calibration"]
+Capability: TypeAlias = Literal[
+    "person_box", "keypoints", "calibration", "camera_configuration", "frame_observation",
+    "motion_suspension", "frame_context", "preview_landmarks", "local_details",
+]
 
 
 @dataclass(frozen=True)
@@ -48,6 +51,81 @@ class CalibratablePostureModel(PostureModel, Protocol):
 
     def start_calibration(self) -> None: ...
     def calibration_status(self) -> CalibrationStatus: ...
+
+
+class CameraConfiguredPostureModel(PostureModel, Protocol):
+    """Configure the native or browser camera profile before processing frames."""
+
+    def configure_camera(self, *, pan: bool, profile: str) -> None: ...
+
+
+class FrameObservingPostureModel(PostureModel, Protocol):
+    """Observe tracking geometry before deciding whether a capture can be classified."""
+
+    def observe(self, frame: BGRImage, timestamp_ms: int) -> PosturePrediction: ...
+    def predict_still(self, frame: BGRImage, observation: PosturePrediction,
+                      timestamp_ms: int) -> PosturePrediction: ...
+
+
+class MotionSuspendingPostureModel(FrameObservingPostureModel, Protocol):
+    """Discard temporal evidence on motion. The next accepted still frame resumes processing."""
+
+    def suspend(self) -> None: ...
+
+
+class FrameCancelled(Exception):
+    """A camera control invalidated a capture while its inference was running."""
+
+
+class FrameContextPostureModel(PostureModel, Protocol):
+    """Supply capture context and detailed results for single-pass inference."""
+
+    def set_frame_context(self, *, timestamp_ms: int, camera_moving: bool,
+                          accept_frame: Callable[[], bool]) -> None: ...
+
+    @property
+    def last_result(self) -> PostureResult | None: ...
+
+    @property
+    def last_inference_ms(self) -> float: ...
+
+
+class PreviewLandmarksModel(PostureModel, Protocol):
+    """Supply landmarks for in-process rendering of the optional local preview."""
+
+    def preview_landmarks(self) -> list[Landmarks]: ...
+
+
+@dataclass(frozen=True)
+class LocalPostureDetails:
+    subject: Subject
+    candidate: PostureLabel
+    phone_detected: bool | None
+
+
+class LocalPostureDetailsModel(PostureModel, Protocol):
+    """Supply dashboard-only frame details outside the engine prediction."""
+
+    def local_posture_details(self) -> LocalPostureDetails: ...
+
+
+def validate_model_capabilities(model: PostureModel) -> None:
+    """Reject incomplete frame hooks before opening the camera."""
+    hooks: dict[Capability, tuple[str, ...]] = {
+        "camera_configuration": ("configure_camera",),
+        "frame_observation": ("observe", "predict_still"),
+        "motion_suspension": ("suspend",),
+        "frame_context": ("set_frame_context",),
+        "preview_landmarks": ("preview_landmarks",),
+        "local_details": ("local_posture_details",),
+    }
+    for capability, methods in hooks.items():
+        if capability in model.capabilities:
+            for method in methods:
+                if not callable(getattr(model, method, None)):
+                    raise ValueError(f"Posture model {model.name} declares {capability} without {method}()")
+    if "motion_suspension" in model.capabilities and "frame_observation" not in model.capabilities:
+        raise ValueError("motion_suspension requires frame_observation")
 
 
 def _coordinate(value: object) -> bool:

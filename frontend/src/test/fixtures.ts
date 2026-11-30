@@ -36,7 +36,12 @@ export const deskFixture = {
     "confidence": 0.94,
     "fps": 18.4,
     "vision_available": true,
-    "lux_estimate": null
+    "lux_estimate": null,
+    "activity": null,
+    "activity_confidence": null,
+    "activity_tier": null,
+    "activity_check_id": null,
+    "phone_parked": null
   },
   "score": {
     "total": 99.8,

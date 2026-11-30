@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, cast, get_args
 
 from ..models import JsonObject, PostureLabel
-from .contract import BGRImage, Capability, PosturePrediction
+from .contract import BGRImage, Capability, LocalPostureDetails, Point, PosturePrediction
 from .desk_geometry import OMNI_MP_INDICES, CanonicalCalibration
 if TYPE_CHECKING:
     from .desk_runtime import DeskCameraEngine, DeskPose
@@ -39,7 +39,10 @@ def _engine() -> DeskCameraEngine:
 
 class DeskPostureModel:
     name = "desk_camera"
-    capabilities: frozenset[Capability] = frozenset({"keypoints", "calibration"})
+    capabilities: frozenset[Capability] = frozenset({
+        "keypoints", "calibration", "camera_configuration", "frame_observation",
+        "motion_suspension", "preview_landmarks", "local_details",
+    })
 
     def __init__(self, view: str, engine: DeskCameraEngine | None = None) -> None:
         self._engine = engine if engine is not None else _engine()
@@ -52,6 +55,12 @@ class DeskPostureModel:
         self.landmarks: list[Landmarks] = []
         self.candidate: PostureLabel = "UNKNOWN"
         self.phone_detected: bool | None = None
+
+    def preview_landmarks(self) -> list[Landmarks]:
+        return self.landmarks
+
+    def local_posture_details(self) -> LocalPostureDetails:
+        return LocalPostureDetails(self.subject, self.candidate, self.phone_detected)
 
     def configure_camera(self, *, pan: bool, profile: str) -> None:
         self._pan = pan
@@ -80,13 +89,19 @@ class DeskPostureModel:
             self._pose = self._engine.landmarker.detect(frame, timestamp_ms)
         finally:
             self._engine.landmarker.select = None
-        points = None
-        if self._pose is not None and min(self._pose.visibility[7:9]) >= .6:
-            center = self._pose.points[7:9].mean(axis=0)
-            points = {"torso_center": (float(center[0]), float(center[1]))}
+        points: dict[str, Point] = {}
+        if self._pose is not None:
+            for name, index in (("left_shoulder", 7), ("right_shoulder", 8),
+                                ("left_wrist", 11), ("right_wrist", 12)):
+                if self._pose.visibility[index] >= .6:
+                    x, y = map(float, self._pose.points[index])
+                    points[name] = (x, y)
+            if "left_shoulder" in points and "right_shoulder" in points:
+                center = self._pose.points[7:9].mean(axis=0)
+                points["torso_center"] = (float(center[0]), float(center[1]))
         people = self.subject["detected"]
         return PosturePrediction("UNKNOWN" if people else "NO_PERSON", 0.0, people > 0, people, None,
-                                 points, self.calibration_status()["status"] == "collecting", self.name)
+                                 points or None, self.calibration_status()["status"] == "collecting", self.name)
 
     def predict_still(self, frame: BGRImage, observation: PosturePrediction, timestamp_ms: int) -> PosturePrediction:
         if self._pose is None or max(self._pose.visibility[7:9]) < .4:

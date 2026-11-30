@@ -135,6 +135,8 @@ def _snapshot(p: SamplePoint) -> SensorSnapshot:
         "accel_y": p["accel_y"],
         "accel_z": p["accel_z"],
         "accel_dyn_g": p["accel_dyn_g"],
+        "activity": None, "activity_confidence": None, "activity_tier": None,
+        "activity_check_id": None, "phone_parked": None,
     }
 
 

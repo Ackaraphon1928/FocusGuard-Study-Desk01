@@ -589,3 +589,39 @@ class AdaptedDeskTrackingTests(unittest.TestCase):
         self.assertTrue(model.subject["ambiguous"])
         self.assertIsNone(prediction_center_x(pred))
         engine.predict_pose.assert_not_called()
+
+class ModelCapabilityTrackingTests(unittest.TestCase):
+    def test_alternate_model_uses_configuration_observation_and_motion_hooks(self):
+        from backend.vision.tracker import TrackerConfig
+
+        model = Mock(name="alternate", capabilities=frozenset({
+            "camera_configuration", "frame_observation", "motion_suspension", "keypoints",
+        }))
+        model.name = "alternate"
+        model.observe.return_value = PosturePrediction(
+            "UNKNOWN", 0.0, True, 1, None, {"torso_center": (.8, .6)}, False, model.name,
+        )
+        tracker = StubTracker(TrackerOutput("TRACKING", "pulse", .08, .045, True))
+        tracker.config = TrackerConfig()
+        servo = Mock(busy_until=0.0)
+        vision = LocalVisionService(lambda _: None, camera_factory=lambda *_: Source(),
+                                    model_factory=lambda *_: model, tracker=tracker, servo=servo,
+                                    keep_desk=True)
+        self.addCleanup(vision.close)
+        with patch.dict("os.environ", {"VISION_DELEGATE": "cpu", "CALIBRATION_FILE": ""}):
+            vision.start()
+            eventually(lambda: vision.snapshot()["cameraMoving"])
+            self.assertIsNone(vision.latest_desk())
+            model.suspend.assert_called()
+            model.predict_still.assert_not_called()
+            model.predict_still.return_value = PosturePrediction(
+                "GOOD", .9, True, 1, None, None, False, model.name,
+            )
+            tracker.output = TrackerOutput("CENTERED", "none")
+            eventually(lambda: vision.latest_desk() is not None)
+            self.assertEqual(vision.latest_desk().prediction.label, "GOOD")
+            vision.stop()
+        model.configure_camera.assert_called_once()
+        self.assertTrue(model.configure_camera.call_args.kwargs["pan"])
+        self.assertIsInstance(model.observe.call_args.args[1], int)
+        model.predict.assert_not_called()

@@ -21,6 +21,7 @@ from pydantic import ValidationError
 from .._narrow import json_object
 from ..models import (
     ACCEL_FIELDS,
+    ACTIVITY_SOURCE,
     CHAIR_MOVEMENT_SOURCE,
     GYRO_AXES,
     MOVEMENT_FIELDS,
@@ -74,6 +75,16 @@ def _posture(data: Mapping[str, Scalar]) -> PostureLabel:
         if value == label:
             return label
     return "UNKNOWN"
+
+
+def _text(data: Mapping[str, Scalar], key: str) -> str | None:
+    value = data.get(key)
+    return value if isinstance(value, str) else None
+
+
+def _tier(data: Mapping[str, Scalar]) -> int | None:
+    value = data.get("activity_tier")
+    return int(value) if isinstance(value, (int, float)) and not isinstance(value, bool) else None
 
 
 def _occupied(data: Mapping[str, Scalar]) -> Literal[0, 1] | None:
@@ -149,6 +160,8 @@ class SourceRegistry:
             self.metrics["latencies_ms"] = self.metrics["latencies_ms"][-LATENCY_WINDOW:]
         previous = self.observations.get(source)
         if previous and captured < previous.captured:
+            if source == ACTIVITY_SOURCE:  # a slow verdict that a newer one already replaced
+                return {"accepted": False, "source": source, "timestamp": iso(now)}
             raise ValueError("Out-of-order telemetry rejected")
         # Payloads are snapshots. Omitted fields become unknown instead of leaving
         # an old numeric reading artificially fresh after a sensor fails.
@@ -219,6 +232,9 @@ class SourceRegistry:
             "noise_dbfs": _float(merged, "noise_dbfs"), "occupied": _occupied(merged),
             "gyro_x": None, "gyro_y": None, "gyro_z": None,
             "accel_x": None, "accel_y": None, "accel_z": None, "accel_dyn_g": None,
+            "activity": _text(merged, "activity"), "activity_confidence": _float(merged, "activity_confidence"),
+            "activity_tier": _tier(merged), "activity_check_id": _text(merged, "activity_check_id"),
+            "phone_parked": _flag(merged, "phone_parked"),
         }
         # Movement is context only while the chair reports itself occupied; a
         # partial triad is unavailable rather than padded with zeros.

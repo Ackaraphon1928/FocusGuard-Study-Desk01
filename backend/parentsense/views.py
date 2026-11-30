@@ -1,7 +1,10 @@
 """Response and request models of the local ParentSense API (spec v3 section 9)."""
 
+from typing import Literal
+
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
 
+from parentsense_contracts.activity import CheckTrigger, Verdict
 from parentsense_contracts.assignment import Assignment
 from parentsense_contracts.family import FamilyRules
 from parentsense_contracts.ledger import LedgerCategory, LedgerRun, LedgerTotals, UnverifiedReason
@@ -74,3 +77,19 @@ class PinRequest(BaseModel):
 
 class AdminSession(_View):
     expires_at: AwareDatetime
+
+
+class CheckStatus(_View):
+    """The activity check in flight, and the last verdict (spec v3 section 5; Console D12-D14)."""
+
+    check_id: str | None
+    state: Literal["idle", "checking", "sent_to_cloud"]
+    trigger: CheckTrigger | None
+    opened_at: AwareDatetime | None
+    # True for a guardian's Peek (a `cmd`), so the Console says so.
+    by_guardian: bool
+    last: Verdict | None
+    # False when the family rule keeps desk images off: no check opens.
+    ai_images: bool
+    # Checks left in today's cloud budget; None when the desk does not know.
+    budget_left_today: int | None
