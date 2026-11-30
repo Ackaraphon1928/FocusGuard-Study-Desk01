@@ -316,7 +316,7 @@ class ParentSenseRuntime:
                     if cached is None or code != cached[0]:
                         break
                 expires_at = now + _PAIRING_TTL
-                self.cloud.shadows.report_pairing(sha256(code.encode()).hexdigest(), expires_at)
+                self.cloud.shadows.report_pairing(sha256(chars.encode()).hexdigest(), expires_at)
                 self._pairing = (code, expires_at)
             else:
                 code, expires_at = cached

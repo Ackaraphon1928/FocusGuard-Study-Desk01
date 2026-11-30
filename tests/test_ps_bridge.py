@@ -233,8 +233,9 @@ class CloudRuntimeTest(api.ApiCase):
         self.assertRegex(first["code"], r"^[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{4}-[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{4}$")
         self.assertEqual(datetime.fromisoformat(first["expires_at"]).timestamp(), self.now + 600)
         wait_for(lambda: len(self.pairing_reports()) == 1)
+        normalized = first["code"].replace("-", "")
         self.assertEqual(self.pairing_reports()[0], {
-            "code_hash": sha256(first["code"].encode()).hexdigest(), "expires_at": first["expires_at"],
+            "code_hash": sha256(normalized.encode()).hexdigest(), "expires_at": first["expires_at"],
         })
         self.assertEqual(self.client.get("/api/pairing").json(), first)
         rotated = self.client.get("/api/pairing", headers={"X-ParentSense-New-Code": "true"}).json()
