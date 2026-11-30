@@ -206,7 +206,7 @@ class Runtime:
                 session_id = event.get("session_id")
                 session = self.store.get_session(session_id) if session_id else None
                 if session_id and session and not session.get("summary") and session_id not in self.summary_tasks:
-                    allow_cloud = bool(self.engine.settings.cloud_ai_consent and self.summary.model)
+                    allow_cloud = bool(self.engine.settings.cloud_ai_consent and self.summary.project)
                     task = asyncio.create_task(self._automatic_summary(session_id, allow_cloud))
                     self.summary_tasks[session_id] = task
                     task.add_done_callback(lambda finished, key=session_id: self.summary_tasks.pop(key, None))

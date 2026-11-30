@@ -182,7 +182,7 @@ class SinkTests(unittest.TestCase):
 
 class StateTests(unittest.TestCase):
     def test_state_has_no_actuator_ack(self):
-        with patch.dict("os.environ", {"MQTT_ENABLED": "false", "INFLUX_URL": "", "INFLUX_TOKEN": "", "BEDROCK_MODEL_ID": ""}):
+        with patch.dict("os.environ", {"MQTT_ENABLED": "false", "INFLUX_URL": "", "INFLUX_TOKEN": "", "GEMINI_SUMMARY_PROJECT": ""}):
             with TestClient(create_app(db_path=":memory:", mode="hardware", background=False)) as client:
                 self.assertNotIn("actuator_ack", client.get("/api/state").json())
 

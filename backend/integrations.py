@@ -3,22 +3,25 @@
 from collections import deque
 from collections.abc import Mapping
 from datetime import datetime
-import importlib
 import json
 import logging
 import math
 import os
 import threading
-from typing import Any, Protocol, cast
+from typing import cast
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 import uuid
 
 import paho.mqtt.client as mqtt
+from google.auth import default as google_credentials  # pyright: ignore[reportUnknownVariableType]
+from google.auth.credentials import Credentials
+from google.auth.transport.requests import AuthorizedSession
 from paho.mqtt.client import ConnectFlags, DisconnectFlags
 from paho.mqtt.enums import CallbackAPIVersion
 from paho.mqtt.properties import Properties
 from paho.mqtt.reasoncodes import ReasonCode
+from requests import Response
 
 from ._narrow import json_object
 from .engine import GYRO_AXES, FocusGuardEngine, iso
@@ -230,33 +233,33 @@ class InfluxWriter:
 Aggregates = Mapping[str, float | int | None]
 
 
-class BedrockClient(Protocol):
-    """The slice of boto3's bedrock-runtime client used here (boto3 ships no types)."""
-
-    def converse(self, *, modelId: str, system: list[dict[str, str]], messages: list[dict[str, object]],
-                 inferenceConfig: dict[str, float]) -> Mapping[str, object]: ...
-
-
 SYSTEM_PROMPT = "You are FocusGuard's study desk assistant. In at most 120 words, summarize only the supplied aggregate statistics and offer 2 practical ergonomic or environmental suggestions. Never infer mental focus or medical outcomes. Missing values are unknown. Do not invent measurements."
+SUMMARY_MODEL = "gemini-3.1-flash-lite"
 
 
-def bedrock_client(region: str) -> BedrockClient:
-    # The only place boto3's untyped API is touched.
-    boto3: Any = importlib.import_module("boto3")
-    config: Any = importlib.import_module("botocore.config")
-    client: Any = boto3.client("bedrock-runtime", region_name=region, config=config.Config(connect_timeout=3, read_timeout=20, retries={"total_max_attempts": 1}))
-    return cast(BedrockClient, client)
+def summary_client() -> AuthorizedSession:
+    credentials, _ = cast(
+        tuple[Credentials, str | None],
+        google_credentials(scopes=["https://www.googleapis.com/auth/cloud-platform"]),
+    )
+    return AuthorizedSession(credentials, refresh_timeout=8)
 
 
-def response_text(result: Mapping[str, object]) -> str:
-    """Join the text blocks of a Bedrock converse response; empty if the shape is unexpected."""
-    message = json_object((json_object(result.get("output")) or {}).get("message"))
-    content = (message or {}).get("content")
-    blocks = cast(list[object], content) if isinstance(content, list) else []
+def response_text(result: object) -> str:
+    """Join the visible text in the first complete Gemini candidate."""
+    candidates = (json_object(result) or {}).get("candidates")
+    if not isinstance(candidates, list) or not candidates:
+        return ""
+    candidate = json_object(cast(list[object], candidates)[0]) or {}
+    if candidate.get("finishReason") != "STOP":
+        return ""
+    parts = (json_object(candidate.get("content")) or {}).get("parts")
+    blocks = cast(list[object], parts) if isinstance(parts, list) else []
     texts: list[str] = []
     for block in blocks:
-        text = (json_object(block) or {}).get("text")
-        if isinstance(text, str):
+        part = json_object(block) or {}
+        text = part.get("text")
+        if not part.get("thought") and isinstance(text, str):
             texts.append(text)
     return "\n".join(texts).strip()
 
@@ -264,8 +267,8 @@ def response_text(result: Mapping[str, object]) -> str:
 class SummaryService:
     def __init__(self, engine: FocusGuardEngine) -> None:
         self.engine = engine
-        self.model = os.getenv("BEDROCK_MODEL_ID", "")
-        self.last_status = "not_configured" if not self.model else "configured"
+        self.project = os.getenv("GEMINI_SUMMARY_PROJECT", "")
+        self.last_status = "not_configured" if not self.project else "configured"
 
     @staticmethod
     def local_summary(stats: Aggregates) -> str:
@@ -301,31 +304,42 @@ class SummaryService:
         source = "local"
         sent = False
         reason = "Cloud sharing is off. Summary generated locally from aggregate statistics."
-        if consent and not self.model:
-            reason = "AWS Bedrock is not configured. Summary generated locally."
-        elif consent and self.model:
+        if consent and not self.project:
+            reason = "Gemini is not configured. Summary generated locally."
+        elif consent:
             try:
-                client = bedrock_client(os.getenv("AWS_REGION", "us-east-1"))
-                # Consent is checked again immediately before the external call.
-                with self.engine.lock:
-                    if not self.engine.settings.cloud_ai_consent:
-                        raise PermissionError("Consent revoked")
-                sent = True
-                result = client.converse(modelId=self.model, system=[{"text": SYSTEM_PROMPT}], messages=[{"role": "user", "content": [{"text": json.dumps(stats)}]}], inferenceConfig={"maxTokens": 250, "temperature": .2})
-                generated = response_text(result)
+                url = (
+                    f"https://aiplatform.googleapis.com/v1/projects/{self.project}"
+                    f"/locations/global/publishers/google/models/{SUMMARY_MODEL}:generateContent"
+                )
+                with summary_client() as client:
+                    with self.engine.lock:
+                        if not self.engine.settings.cloud_ai_consent:
+                            raise PermissionError("Consent revoked")
+                    sent = True
+                    response = cast(Response, client.request("POST", url, json={  # pyright: ignore[reportUnknownMemberType]
+                        "systemInstruction": {"parts": [{"text": SYSTEM_PROMPT}]},
+                        "contents": [{"role": "user", "parts": [{"text": json.dumps(stats)}]}],
+                        "generationConfig": {
+                            "maxOutputTokens": 512, "temperature": 0.2,
+                            "thinkingConfig": {"thinkingLevel": "MINIMAL"},
+                        },
+                    }, timeout=20, max_allowed_time=30))
+                    response.raise_for_status()
+                    generated = response_text(response.json())
                 if not generated:
-                    raise ValueError("Empty Bedrock response")
+                    raise ValueError("Empty Gemini response")
                 text = generated
-                source = "aws_bedrock"
-                reason = "AWS Bedrock received aggregate statistics only."
+                source = "gemini"
+                reason = "Gemini received aggregate statistics only."
                 self.last_status = "connected"
             except PermissionError:
                 sent = False
                 reason = "Cloud consent was revoked. Summary generated locally."
             except Exception as exc:
                 self.last_status = "offline"
-                reason = "AWS Bedrock was unavailable. Local summary generated; monitoring continues."
-                log.warning("Bedrock fallback: %s", type(exc).__name__)
+                reason = "Gemini was unavailable. Local summary generated; monitoring continues."
+                log.warning("Summary fallback: %s", type(exc).__name__)
         with self.engine.lock:
             # Refresh the latest counters if a current session advanced while the
             # external model was answering; never overwrite them with old totals.
@@ -339,7 +353,8 @@ class SummaryService:
                                        "vision_input": session.get("vision_input")}
             if "vision_source" in session:
                 metadata["vision_source"] = session["vision_source"]
-            self.engine.event(EventType.SUMMARY_CREATED, "Session summary created " + ("with AWS Bedrock." if source == "aws_bedrock" else "locally."), now, **metadata)
+            message = "Session summary created with Gemini." if source == "gemini" else "Session summary created locally."
+            self.engine.event(EventType.SUMMARY_CREATED, message, now, **metadata)
             structured_summary = summary_from_legacy_record(latest, now=now)
         return {
             "session_id": session_id,

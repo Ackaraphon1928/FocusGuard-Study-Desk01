@@ -42,11 +42,11 @@ The one rule that shapes everything: **the edge owns every real-time decision.**
 | Edge program: hardware layer, vision, engine, rules, sessions, storage, API | Built | `backend/` |
 | Student Console (Home, My desk, History, Desk & sensors, Settings, Admin) | Built | `frontend/` |
 | Optional local stack: Mosquitto, InfluxDB, Grafana | Built | `infrastructure/` |
-| Optional AI session summaries (Bedrock, aggregates only) | Built | `backend/` |
+| Optional AI session summaries (Gemini, aggregates only) | Built | `backend/` |
 | Assignments, evidence ledger, window lock | Proposed | `backend/` (new modules) |
 | Activity checks (tier 1–3), Peek, Nudge | Proposed | `backend/` + cloud |
 | Evidence photos, hand-in | Proposed | `backend/` + cloud |
-| AWS cloud (IoT Core, Lambdas, DynamoDB, S3, Bedrock, Cognito) | Proposed | `cloud/` (new) |
+| Cloud (AWS IoT Core, Lambdas, DynamoDB, S3, Cognito, Google Cloud Gemini) | Proposed | `cloud/` (new) |
 | Guardian Portal | Proposed | `frontend/` (second build target) |
 
 ## 3. Components
@@ -78,7 +78,7 @@ One Python process on the Pi (FastAPI + uvicorn). It is the only owner of the ca
 | **Storage** | `backend/storage.py` (SQLite in `backend/data/`) | Settings, sessions, events, one sample per second. Never images, audio or landmarks | Engine, API |
 | **Outputs** | `backend/core/outputs.py` | Event sinks: buzzer pulses (two short beeps for beeping warnings, hardware mode only), outbound MQTT `focusguard/system/event`, optional InfluxDB mirror | Buzzer, Mosquitto, InfluxDB |
 | **API** | `backend/main.py`, [`backend/API.md`](../backend/API.md) | REST under `/api` (state, history, sessions, events, settings, control, vision, export), the `/api/live` WebSocket, and the built Console as static files | Student Console |
-| **AI summaries (optional)** | `backend/` summary code | With consent and credentials, sends **aggregate session numbers only** to Amazon Bedrock for a written summary; otherwise a local template | Bedrock |
+| **AI summaries (optional)** | `backend/` summary code | With consent and credentials, sends **aggregate session numbers only** to Google Cloud Gemini for a written summary; otherwise a local template | Gemini |
 
 Modes: **hardware** (real sensors) and **demo** (simulator, development only). Data is always tagged with its mode, and simulated values are labelled "Simulated data" in the Console.
 
@@ -121,8 +121,8 @@ New modules in the same edge program, so all real-time decisions stay on the des
 | **DynamoDB** | Households, members, students, desks, assignments, ledgers, hand-ins, evidence metadata, reports, commands, audit |
 | **Time-series DB** | InfluxDB v2 on one small EC2 instance, written by the ingest Lambda over HTTPS, for charts; stopped between demos |
 | **S3** | Hand-in photos/files and evidence photos, 30-day lifecycle; uploaded by the desk with presigned URLs |
-| **vision-check Lambda** | Tier-3 activity checks: desk crop → Bedrock vision model → strict JSON verdict; stores nothing |
-| **hand-in Lambda** | Checks submitted work with Bedrock (matches subject? how complete?) and publishes the result to the desk |
+| **vision-check Lambda** | Tier-3 activity checks: desk crop → Gemini vision model → strict JSON verdict; stores nothing |
+| **hand-in Lambda** | Checks submitted work with Gemini (matches subject? how complete?) and publishes the result to the desk |
 | **report Lambda** | Writes the narrative in the household's persona (Supportive or Asian Parent Mode, with the fictional cousin) from numbers computed deterministically |
 | **Cognito** | Guardian sign-in, and browser credentials scoped to the household's live topics |
 | **Portal API** | One Python FastAPI app on Lambda, behind API Gateway and the Cognito authorizer; checks household → desk on every call. Its OpenAPI document generates the Portal's client |
@@ -205,14 +205,14 @@ sequenceDiagram
 
 1. A trigger fires: a random spot check, a posture/motion change, or a guardian **Peek**.
 2. **Tier 1** (posture) and **tier 2** (on-device detector on a desk-area crop) try to decide: phone in hand → off task; pen on paper → on task; a laptop → screen.
-3. If tier 2 is unsure and `ai_images` is on, **tier 3** sends the crop to the vision-check Lambda → Bedrock, which returns a verdict. Nothing is stored.
+3. If tier 2 is unsure and `ai_images` is on, **tier 3** sends the crop to the vision-check Lambda → Gemini, which returns a verdict. Nothing is stored.
 4. The verdict lands in the evidence ledger. Two agreeing off-task checks confirm an episode; with `enforcement_buzzer` on, the desk beeps three times.
 5. If evidence photos are on, the desk saves a photo, shows it to the student, and queues it for upload.
 
 ### 5.6 Hand-in and report (proposed)
 
 1. The student taps **Hand in** and photographs the work at the desk (or uploads a file, or marks it done).
-2. The desk uploads it to S3 with a presigned URL; an S3 event starts the hand-in Lambda, which asks Bedrock how complete it looks and publishes the result back to the desk.
+2. The desk uploads it to S3 with a presigned URL; an S3 event starts the hand-in Lambda, which asks Gemini how complete it looks and publishes the result back to the desk.
 3. When the window closes, the desk publishes the window summary (ledger totals, environment, posture).
 4. The report Lambda writes the narrative in the household's persona; the Portal shows the numbers from data (never from the AI's text), the timeline with evidence photos, the hand-in verdict and **Accept / Redo**.
 
@@ -313,7 +313,7 @@ The score describes the conditions at an occupied desk on a 0–100 scale. Postu
 - **Session timing:** sessions auto-start immediately (`0 s`) on fused presence when `auto_session` is enabled, while micro-sessions with `sitting_seconds < 60` are marked `reportable: false` so brief accidental sit-downs stay excluded from reportable/shared summaries without hiding live UI feedback. Active time, camera-fallback time (`camera_fallback_seconds`), continuous sitting, screen time, confirmed breaks (`confirmed_break_seconds`, combining manual breaks and automatic away-and-return pauses within `occupancy_end_minutes`, counting restorative breaks at `>= break_duration_seconds`), and silent sensor disagreement (`disagreement_seconds`) are tracked separately. When a session closes due to `absence_timeout`, the 15-min empty timeout tail is not counted in sitting or break durations and `window_end` snaps to `last_present_epoch`.
 - **Warnings:** sustained observed conditions and per-rule cooldowns govern reminders. `POSTURE_WARNING` (`beeps=True`, `slouch_events`) fires only on sustained `SLOUCH`. `LEAN_WARNING` (`beeps=False`, `lean_warning_seconds`), `WARM_WARNING` (`beeps=False`, `> warm_warning_c` for `environment_warning_seconds`), and `HUMIDITY_WARNING` (`beeps=False`, `< 30%` or `> 70%` RH for `environment_warning_seconds`) emit silent hints without buzzing or counting slouches. `BREAK_REMINDER` folds in static-sitting context when the chair IMU is healthy and no motion episodes occurred in the current sitting run. Sensor disagreement is recorded silently in `disagreement_seconds` / quality metrics and never pops up an alert. Vision reliability gates posture alerts; camera failure does not disable independent environmental sensing.
 - **Actuation:** the outputs are the bounded buzzer (two 0.12 s beeps for warning events flagged `beep`, hardware mode only) and the pan servo, which only tracks the person and is independent of rules; warnings require presence and fresh inputs. Both run in-process, so there is no command expiry, watchdog or acknowledgement; the software knows it played the beeps, not that they were audible.
-- **Privacy:** No HTTP route accepts sensor metadata, and the JSON APIs reject image/audio/landmark payloads. The dedicated PC-camera WebSocket accepts same-origin, leased binary JPEG input only, capped at 512 KiB and 1280×960 before native decode. Browser capture is at most 640×480/10 FPS with one frame in flight. Python retains frames/points only in memory. Normal status JSON contains labels and derived geometry, with `landmarks: []`. Optional local MJPEG preview transmits images to the dashboard while enabled; no images are persisted, logged or sent to Bedrock.
+- **Privacy:** No HTTP route accepts sensor metadata, and the JSON APIs reject image/audio/landmark payloads. The dedicated PC-camera WebSocket accepts same-origin, leased binary JPEG input only, capped at 512 KiB and 1280×960 before native decode. Browser capture is at most 640×480/10 FPS with one frame in flight. Python retains frames/points only in memory. Normal status JSON contains labels and derived geometry, with `landmarks: []`. Optional local MJPEG preview transmits images to the dashboard while enabled; no images are persisted, logged or sent to Gemini.
 - **Debugging:** terminal INFO logs report camera lifecycle, actual delegate, calibration, posture transitions/reasons and rate-limited FPS/inference timings. DEBUG adds numerical derived geometry without media.
 - **AI:** consent and configured credentials are required for cloud summaries. Only aggregate session statistics enter the prompt. Local fallback is labeled; model output never controls an actuator.
 

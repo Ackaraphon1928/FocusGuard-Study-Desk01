@@ -20,7 +20,7 @@ def main() -> None:
         "MQTT_PASSWORD": "",
         "FOCUSGUARD_MODE": "demo",
         "AWS_REGION": "us-east-1",
-        "BEDROCK_MODEL_ID": "",
+        "GEMINI_SUMMARY_PROJECT": "",
     }
     with target.open("x", encoding="utf-8") as output:
         output.write("# Generated locally. Do not commit. Credentials initialize NEW volumes only.\n")

@@ -208,7 +208,7 @@ flowchart TB
   subgraph AWS["Cloud (AWS)"]
     CBR <-->|"telemetry, shadows, cmd, handin result"| IOT["AWS IoT Core + Device Shadows"]
     VC -->|"crop + context"| VAPI["API GW (IAM) → vision-check Lambda"]
-    VAPI <--> BR["Amazon Bedrock (vision model)"]
+    VAPI <--> GEMINI["Google Cloud Gemini (image understanding)"]
     CBR -->|"hand-in: presigned PUT"| OBJ["S3 (hand-ins; 30-day TTL)"]
     OBJ -->|"object created"| HL["hand-in Lambda"]
     HL <--> BR
@@ -292,7 +292,7 @@ Tier 2 uses the same idea: any COCO-class detector (EfficientDet-Lite, a YOLO va
 |---|---|---|---|---|
 | **1. Body + context** | Pi: posture model, chair, mic | Continuously | No | Posture labels, tamper signals; *whether* to look closer |
 | **2. Desk detector** | Pi: COCO-class detector | ~1 FPS while a check is open | No | Only the cases in §5.3: phone in hand, phone parked, screen in use |
-| **3. Cloud VLM** | Bedrock vision model via the vision-check API | When tier 2 can't decide, within a daily budget | Yes: one desk crop, processed in memory | Writing vs reading vs head down, paper vs screen, subject/material tags |
+| **3. Cloud VLM** | Gemini image understanding via the vision-check API | When tier 2 can't decide, within a daily budget | Yes: one desk crop, processed in memory | Writing vs reading vs head down, paper vs screen, subject/material tags |
 
 Tier-1 and tier-2 FPS, accuracy, and Pi CPU/temperature cost are **unmeasured**; benchmark them in `pi_hub/bench` before relying on them.
 
@@ -785,7 +785,7 @@ POST /v1/devices/{thingId}/evidence/{evidence_id}/dispute
 
 - The vision model runs with a strict JSON schema; output that doesn't match becomes `UNCLEAR`.
 - The vision-check Lambda stores nothing except a metadata log (device, trigger, tier, latency, cost).
-- The provider adapter defaults to Bedrock; another provider can be swapped in behind the same contract.
+- The provider adapter uses Google Cloud Gemini behind the vision-check contract.
 
 ### 9.3 Shadow examples
 
@@ -915,8 +915,8 @@ Nothing that calls an HTTP API hand-writes its types or requests.
 | Time series | InfluxDB v2 on one small EC2 instance (Docker, same image as the local stack), HTTPS via a reverse proxy, token auth | The ingest Lambda writes over HTTPS, so no Lambda runs in a VPC and no NAT gateway is needed. Stopped between development and demos to save credits. Timestream for InfluxDB was rejected: hourly cost even when idle, plus VPC networking for the Lambdas |
 | Records | DynamoDB | Households, Memberships, Students, Devices, Assignments, Ledgers (window summaries), HandIns (+ reuse hashes, 1 year), EvidencePhotos (metadata, disputes), Reports, ConfigRequests, Commands, Audit |
 | Objects | S3 (SSE, 30-day lifecycle) | Hand-ins and evidence photos; presigned PUT (device) and GET (portal) |
-| Vision | API Gateway (IAM) → vision-check Lambda → Bedrock; S3 event → hand-in Lambda → Bedrock | Daily budget per device |
-| Reports | Report Lambda → Bedrock (text); EventBridge Scheduler for weekly reports, repeat expansion and provisional overdue | Template fallback |
+| Vision | API Gateway (IAM) → vision-check Lambda → Gemini; S3 event → hand-in Lambda → Gemini | Daily budget per device |
+| Reports | Report Lambda → Gemini (text); EventBridge Scheduler for weekly reports, repeat expansion and provisional overdue | Template fallback |
 | Identity | Cognito user pool + identity pool | |
 | Portal API | API Gateway HTTP API + Cognito JWT authorizer → one FastAPI app on Lambda (Mangum adapter), `cloud/api/` | Server-side household authorization on every call; publishes its OpenAPI document for the Portal's generated client |
 | Hosting | S3 + CloudFront | Guardian Portal (`portal/`), a static React build |
@@ -999,7 +999,7 @@ The implementation plan is `docs/superpowers/plans/2026-11-30-parentsense-plan.m
 | Actuator | Pan servo (tracking) + buzzer |
 | Camera | CSI camera via Picamera2 |
 | Pretrained CV / keypoints | Chosen posture model (tier 1) + object detector (tier 2) |
-| AI service | Bedrock vision (tier 3 + hand-in check) + Bedrock text reports |
+| AI service | Gemini for tier-3 activity checks, hand-ins, and report narratives |
 | Image output affects behaviour | Pan servo tracking; enforcement buzzer; hint suppression; ledger and portal; time-series logging |
 | Quantitative / qualitative evaluation | E1–E4, E7 + FPS; failure galleries |
 | MQTT ≥ 3 topics from different sources | Topics 1–4 (chair, environment, posture, activity), plus assignment/session/health |
@@ -1033,5 +1033,5 @@ Still open (settled by testing or at implementation):
 - [ ] Spot-check mean interval and bracketing max gap (E3).
 - [ ] Tier-1 posture model (E1), and how a coarse model's "bad" maps onto the six labels.
 - [ ] Tier-2 detector (Pi benchmark) and the tier thresholds (E2).
-- [ ] Bedrock vision model and region (model access on the course account), daily per-device budget.
+- [ ] Gemini project, approved processing locations, and a daily per-device activity-check budget.
 - [ ] Live view transport: IoT Core WSS (current proposal) vs API Gateway WebSocket.
