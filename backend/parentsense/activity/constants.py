@@ -24,6 +24,7 @@ CROP_JPEG_QUALITY: Final = 75
 CROP_RETRY_QUALITY: Final = 60  # once, when the first encoding is over the target
 CROP_TARGET_BYTES: Final = 40_000
 CROP_MARGIN: Final = 0.10  # of the frame, around the hands
+CROP_SHOULDER_MARGIN: Final = 0.03  # of the frame height: the crop starts this far below the shoulder line
 CROP_MIN_SIDE: Final = 32  # pixels; a smaller region falls back to the fixed one
 # Fixed region when nothing better is known: the whole lower half of the home view.
 CROP_FALLBACK_TOP: Final = 0.5

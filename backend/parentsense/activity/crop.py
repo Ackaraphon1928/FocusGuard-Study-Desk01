@@ -12,10 +12,9 @@ from __future__ import annotations
 
 import importlib
 import math
-from typing import Any, cast
+from typing import Any, Protocol, cast
 
 import numpy as np
-from numpy.typing import NDArray
 
 from ...vision.contract import BGRImage, PosturePrediction
 from .constants import (
@@ -25,11 +24,12 @@ from .constants import (
     CROP_LONG_SIDE,
     CROP_MARGIN,
     CROP_MIN_SIDE,
+    CROP_SHOULDER_MARGIN,
     CROP_RETRY_QUALITY,
     CROP_TARGET_BYTES,
 )
 
-__all__ = ["crop_region", "desk_crop"]
+__all__ = ["Cv2Codec", "CropCodec", "crop_region", "desk_crop"]
 
 Region = tuple[int, int, int, int]  # x0, y0, x1, y1 in pixels; x1 and y1 are exclusive
 
@@ -43,7 +43,7 @@ def _fractions(prediction: PosturePrediction) -> tuple[float, float, float, floa
     points = prediction.keypoints or {}
     shoulders = [points[name] for name in ("left_shoulder", "right_shoulder") if name in points]
     if shoulders:
-        top = max(y for _, y in shoulders)  # just below the shoulder line: the lower shoulder
+        top = _clamp(max(y for _, y in shoulders) + CROP_SHOULDER_MARGIN)  # a little below the lower shoulder
         across = [x for x, _ in shoulders] + [points[name][0] for name in ("left_wrist", "right_wrist") if name in points]
         return _clamp(min(across) - CROP_MARGIN), _clamp(top), _clamp(max(across) + CROP_MARGIN), 1.0
     box = prediction.person_box
@@ -69,28 +69,44 @@ def crop_region(shape: tuple[int, ...], prediction: PosturePrediction | None) ->
     return region
 
 
-def _encode(cv2: Any, image: NDArray[np.uint8], quality: int) -> bytes:
-    ok, encoded = cv2.imencode(".jpg", image, [cv2.IMWRITE_JPEG_QUALITY, quality])
-    if not ok:
-        raise ValueError("The desk crop could not be encoded.")
-    return cast(bytes, encoded.tobytes())
+class CropCodec(Protocol):
+    """Resize and JPEG-encode a BGR crop. The default uses OpenCV; tests inject a Pillow-backed fake."""
+
+    def resize(self, image: BGRImage, size: tuple[int, int]) -> BGRImage: ...
+
+    def encode(self, image: BGRImage, quality: int) -> bytes: ...
 
 
-def desk_crop(frame: BGRImage, prediction: PosturePrediction | None) -> bytes | None:
+class Cv2Codec:
+    """The real codec. ``cv2`` is the optional vision extra, imported when the first crop is made."""
+
+    def __init__(self) -> None:
+        # Not installed in every environment, so Any is unavoidable.
+        self._cv2: Any = importlib.import_module("cv2")
+
+    def resize(self, image: BGRImage, size: tuple[int, int]) -> BGRImage:
+        return cast(BGRImage, self._cv2.resize(image, size, interpolation=self._cv2.INTER_AREA))
+
+    def encode(self, image: BGRImage, quality: int) -> bytes:
+        ok, encoded = self._cv2.imencode(".jpg", image, [self._cv2.IMWRITE_JPEG_QUALITY, quality])
+        if not ok:
+            raise ValueError("The desk crop could not be encoded.")
+        return cast(bytes, encoded.tobytes())
+
+
+def desk_crop(frame: BGRImage, prediction: PosturePrediction | None, codec: CropCodec | None = None) -> bytes | None:
     """The desk crop as JPEG bytes (long side at most 640 px, about 40 KB), or ``None`` without a person."""
     region = crop_region(frame.shape, prediction)
     if region is None:
         return None
     x0, y0, x1, y1 = region
-    # cv2 is an optional vision extra: not installed in every environment, so Any is unavoidable.
-    cv2: Any = importlib.import_module("cv2")
+    codec = codec or Cv2Codec()
     image = np.ascontiguousarray(frame[y0:y1, x0:x1])
     long_side = max(image.shape[0], image.shape[1])
     if long_side > CROP_LONG_SIDE:
         scale = CROP_LONG_SIDE / long_side
-        size = (max(1, round(image.shape[1] * scale)), max(1, round(image.shape[0] * scale)))
-        image = cast(NDArray[np.uint8], cv2.resize(image, size, interpolation=cv2.INTER_AREA))
-    jpeg = _encode(cv2, image, CROP_JPEG_QUALITY)
+        image = codec.resize(image, (max(1, round(image.shape[1] * scale)), max(1, round(image.shape[0] * scale))))
+    jpeg = codec.encode(image, CROP_JPEG_QUALITY)
     if len(jpeg) > CROP_TARGET_BYTES:
-        jpeg = _encode(cv2, image, CROP_RETRY_QUALITY)  # once; the Lambda accepts what arrives
+        jpeg = codec.encode(image, CROP_RETRY_QUALITY)  # once; the Lambda accepts what arrives
     return jpeg
