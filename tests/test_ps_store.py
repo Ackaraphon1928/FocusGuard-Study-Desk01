@@ -8,7 +8,6 @@ from backend.parentsense.store import AssignmentStore, load_fixture
 from backend.parentsense.types import (
     LedgerSnapshot,
     Transition,
-    attempt_of,
     snapshot_from_json,
     snapshot_to_json,
 )
@@ -118,10 +117,6 @@ class AssignmentRows(StoreCase):
         self.store.upsert(late)
         self.store.upsert(make_assignment(assignment_id="early"))
         self.assertEqual([a.assignment_id for a in self.store.all()], ["early", "late"])
-
-    def test_attempt_of(self) -> None:
-        self.assertEqual(attempt_of(make_assignment()), 1)
-        self.assertEqual(attempt_of(make_assignment(redo_count=2)), 3)
 
     def test_reopen_keeps_everything(self) -> None:
         a = make_assignment()

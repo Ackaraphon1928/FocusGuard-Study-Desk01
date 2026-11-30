@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import cast
 
-from parentsense_contracts.assignment import Assignment, AssignmentState
+from parentsense_contracts.assignment import AssignmentState
 from parentsense_contracts.ledger import LedgerRun, WindowSummary
 
 
@@ -33,11 +33,6 @@ class LedgerSnapshot:
     pending: Mapping[str, object] | None = None
     lock_violations: int = 0
     clock_unsynced: bool = False
-
-
-def attempt_of(a: Assignment) -> int:
-    """The contract has no attempt field; a redo starts the next attempt."""
-    return a.redo_count + 1
 
 
 def snapshot_to_json(s: LedgerSnapshot) -> str:
