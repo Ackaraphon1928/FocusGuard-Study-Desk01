@@ -6,6 +6,16 @@ name: Deploy cloud
 # is published. This repo is public, so no step may print Terraform plan, apply
 # or output text, or any TF_VAR_* value: Terraform runs through
 # cloud/infra/scripts/tf-quiet.sh and the plan is read only by classify_plan.py.
+#
+# Concurrency is set per job, not per workflow, so runs that `gate` skips never
+# enter a group: GitHub keeps one pending run per group and cancels an older
+# pending one, and a no-op run must not displace a pending real deploy. A real
+# deploy replaced by a newer real one is fine, since the newer commit contains it.
+# plan and apply share one group (state changes are serialized; a run's apply
+# starts only after its own plan has finished, so it never waits on itself).
+# portal has its own group: it rebuilds from its own commit, so a newer Portal
+# job may replace a pending older one, but a plan or apply job must never
+# displace a pending Portal publish.
 
 on:
   workflow_run:
@@ -20,10 +30,6 @@ on:
 
 permissions:
   contents: read
-
-concurrency:
-  group: deploy-cloud-dev
-  cancel-in-progress: false
 
 env:
   TF_IN_AUTOMATION: '1'
@@ -114,6 +120,9 @@ jobs:
     needs: [gate, build]
     if: needs.gate.outputs.deploy == 'true'
     runs-on: ubuntu-latest
+    concurrency:
+      group: deploy-cloud-dev
+      cancel-in-progress: false
     environment: dev-plan
     permissions:
       contents: read
@@ -205,6 +214,9 @@ jobs:
     needs: [gate, plan]
     if: needs.plan.outputs.classification != 'none'
     runs-on: ubuntu-latest
+    concurrency:
+      group: deploy-cloud-dev
+      cancel-in-progress: false
     environment: ${{ needs.plan.outputs.classification == 'auto' && 'dev-auto' || 'dev-approve' }}
     permissions:
       contents: read
@@ -325,6 +337,9 @@ jobs:
       (needs.apply.result == 'success' ||
       (needs.apply.result == 'skipped' && needs.gate.outputs.portal_changed == 'true'))
     runs-on: ubuntu-latest
+    concurrency:
+      group: deploy-cloud-dev-portal
+      cancel-in-progress: false
     environment: dev-auto
     permissions:
       contents: read
@@ -351,6 +366,9 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: '24.15.0'
+      # Dependencies are installed before any AWS credentials exist in this job.
+      - name: Install Portal dependencies
+        run: npm --prefix portal ci --ignore-scripts
       - uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
         with:
           role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
@@ -384,6 +402,10 @@ jobs:
               echo "::error::Stack output $1 is empty."
               return 1
             fi
+            if [[ "$value" == *[$'\r\n']* ]]; then
+              echo "::error::Stack output $1 contains a line break."
+              return 1
+            fi
             echo "::add-mask::$value"
             printf '%s=%s\n' "$2" "$value" >> "$GITHUB_ENV"
           }
@@ -392,11 +414,13 @@ jobs:
           read_output portal_api_url VITE_PORTAL_API_URL
           read_output cognito_user_pool_id VITE_COGNITO_USER_POOL_ID
           read_output cognito_client_id VITE_COGNITO_CLIENT_ID
+      # The build runs dependency code, so it gets no AWS or OIDC credentials.
       - name: Build the Portal
         run: |
           set -euo pipefail
-          npm --prefix portal ci --ignore-scripts
-          npm --prefix portal run build
+          env -u AWS_ACCESS_KEY_ID -u AWS_SECRET_ACCESS_KEY -u AWS_SESSION_TOKEN \
+            -u ACTIONS_ID_TOKEN_REQUEST_URL -u ACTIONS_ID_TOKEN_REQUEST_TOKEN \
+            npm --prefix portal run build
       - name: Publish the Portal
         run: |
           set -euo pipefail
