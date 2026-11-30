@@ -37,6 +37,8 @@ export default defineConfig(({ mode }) => {
       environment: 'jsdom',
       setupFiles: ['./src/test/setup.ts'],
       restoreMocks: true,
+      // Avoid starving lazy imports and ESLint when CI reports many CPUs.
+      maxWorkers: 4,
     },
   }
 })

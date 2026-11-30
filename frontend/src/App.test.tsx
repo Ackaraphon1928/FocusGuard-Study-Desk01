@@ -30,7 +30,7 @@ describe('Student Console shell', () => {
       expect(within(nav).getByRole('link', { name: link })).toHaveAttribute('aria-current', 'page');
     }
     expect(screen.getByRole('link', { name: 'ParentSense home' })).toHaveTextContent('ParentSense');
-  });
+  }, 15000);
 
   it.each([
     ['/overview', 'My desk'],
