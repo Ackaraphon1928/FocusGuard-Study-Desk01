@@ -27,7 +27,7 @@ function mount(route: string, handin = view) {
     if (input === '/api/assignments') return Response.json([assignment]);
     if (input === '/api/handin/draft') return Response.json(handin);
     if (input === '/api/handin/draft/capture') {
-      return Response.json({ detail: 'Move the page into the frame' }, { status: 422 });
+      return Response.json({ detail: 'Keep faces out of the camera view.' }, { status: 422 });
     }
     return new Response(null, { status: 404 });
   });
@@ -48,7 +48,7 @@ it('shows a page rejection inline', async () => {
   const user = userEvent.setup();
   mount('/assignments/a1/handin/capture?draft=draft');
   await user.click(await screen.findByRole('button', { name: 'Capture' }));
-  expect(await screen.findByText('Move the page into the frame')).toBeInTheDocument();
+  expect(await screen.findByText('Keep faces out of the camera view.')).toBeInTheDocument();
 });
 
 it('offers retry and the allowed self-report fallback', async () => {

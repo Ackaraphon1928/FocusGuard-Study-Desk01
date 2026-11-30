@@ -28,8 +28,7 @@ class PageCrop:
 
 
 class PageRejected(ValueError):
-    def __init__(self) -> None:
-        super().__init__("Move the page into the frame")
+    """The captured image cannot be used for hand-in."""
 
 
 def _opencv() -> Any:
@@ -110,5 +109,5 @@ def page_jpeg(image: BGRImage, codec: CropCodec | None = None) -> bytes:
         image = codec.resize(image, dimensions)
     jpeg = codec.encode(image, 85)
     if not jpeg or len(jpeg) > _MAX_BYTES:
-        raise PageRejected()
+        raise PageRejected("Couldn't prepare the photo. Try again.")
     return jpeg

@@ -28,11 +28,10 @@ function LivePreview() {
     image.current.src = url;
     return () => URL.revokeObjectURL(url);
   }, [preview.data]);
-  return <div className="relative grid aspect-[3/2] min-h-52 place-items-center overflow-hidden rounded-xl border border-line bg-neutral-bg sm:aspect-video">
+  return <div className="grid place-items-center overflow-hidden rounded-xl border border-line bg-neutral-bg">
     {preview.data
-      ? <img ref={image} alt="Live preview of the desk area" className="size-full object-contain" />
-      : <p className="m-4 text-center text-sm text-muted-strong">Waiting for the camera preview…</p>}
-    {preview.data && <div aria-hidden className="pointer-events-none absolute inset-y-6 inset-x-1/4 rounded-md border-2 border-dashed border-lime" />}
+      ? <img ref={image} alt="Live preview of the desk area" className="h-auto w-full" />
+      : <p className="my-8 text-center text-sm text-muted-strong">Waiting for the camera preview…</p>}
   </div>;
 }
 
@@ -44,7 +43,7 @@ function Capture({ handin }: { handin: HandinView }) {
   const navigate = useNavigate();
   const [review, setReview] = useState<number | null>(null);
   const [shooting, setShooting] = useState(true);
-  const [frameError, setFrameError] = useState(false);
+  const [frameError, setFrameError] = useState<string | null>(null);
   const capture = useMutation(captureHandinPageMutation());
   const remove = useMutation(deleteHandinPageMutation());
   const submit = useMutation(submitHandinMutation());
@@ -57,13 +56,13 @@ function Capture({ handin }: { handin: HandinView }) {
   }
 
   async function take() {
-    setFrameError(false);
+    setFrameError(null);
     try {
       const captured = await capture.mutateAsync({ path: { handin_id: id } });
       queryClient.setQueryData(key, captured);
       setReview(captured.pages);
     } catch (error) {
-      if (error instanceof ApiError && error.status === 422) setFrameError(true);
+      if (error instanceof ApiError && error.status === 422) setFrameError(error.message);
       else reportError(error);
     }
   }
@@ -89,7 +88,7 @@ function Capture({ handin }: { handin: HandinView }) {
   return <div className="mx-auto grid max-w-3xl gap-4">
     <LockBanner detail="handing in · the timer has stopped" />
     <h1 className="type-display-l">
-      {review !== null ? `Review page ${review}` : canCapture ? `Hold page ${handin.pages + 1} in the box` : 'Review your pages'}
+      {review !== null ? `Review page ${review}` : canCapture ? `Capture page ${handin.pages + 1}` : 'Review your pages'}
     </h1>
     {review !== null || !canCapture
       ? <Card className="grid gap-3 p-3">
@@ -104,7 +103,7 @@ function Capture({ handin }: { handin: HandinView }) {
     {canCapture && review === null && <p className="m-0 text-sm leading-6 text-muted-strong">
       The camera is paused at its current angle. Move the page into view. The preview stays on this desk.
     </p>}
-    {frameError && <ErrorNotice tone="warning">Move the page into the frame</ErrorNotice>}
+    {frameError && <ErrorNotice tone="warning">{frameError}</ErrorNotice>}
     <p className="m-0 text-sm tabular-nums text-muted-strong">{handin.pages} of up to 5 pages</p>
     <div className="flex flex-wrap items-center gap-2">
       {review !== null ? <>

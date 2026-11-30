@@ -51,14 +51,23 @@ class HandinTests(LifecycleCase):
     def test_face_rejected(self) -> None:
         handin_id = self.begin_photo()
         self.has_face = True
-        with self.assertRaisesRegex(PageRejected, "^Move the page into the frame$"):
+        with self.assertRaisesRegex(PageRejected, "^Keep faces out of the camera view"):
             self.handin.capture(handin_id, self.frame, T0)
         self.assertEqual(self.handin.get(handin_id).pages, 0)
 
-    def test_missing_page_rejected(self) -> None:
+    def test_capture_without_page_outline_matches_preview(self) -> None:
         handin_id = self.begin_photo()
         self.page = None
-        with self.assertRaisesRegex(PageRejected, "^Move the page into the frame$"):
+        self.frame[:1000] = 0
+        preview = self.handin.preview(lambda: self.frame)
+        self.assertEqual(self.handin.capture(handin_id, self.frame, T0).pages, 1)
+        self.assertEqual(self.handin.page(handin_id, 1), preview)
+
+    def test_face_rejected_without_page_outline(self) -> None:
+        handin_id = self.begin_photo()
+        self.page = None
+        self.has_face = True
+        with self.assertRaisesRegex(PageRejected, "^Keep faces out of the camera view"):
             self.handin.capture(handin_id, self.frame, T0)
         self.assertEqual(self.handin.get(handin_id).pages, 0)
 

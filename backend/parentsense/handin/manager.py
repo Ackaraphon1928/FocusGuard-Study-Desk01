@@ -140,7 +140,7 @@ class HandinManager:
             self._draft(self._capturing)
             region = preview_region(self._capture_frame(frame()))
             if self._face_detector(region):
-                raise PageRejected()
+                raise PageRejected("Keep faces out of the camera view.")
             return page_jpeg(region, self._codec)
 
     def capture(self, handin_id: str, frame: BGRImage | None, now: datetime) -> HandinView:
@@ -150,10 +150,12 @@ class HandinManager:
                 raise AssignmentConflict("Photo capture isn't open")
             if len(handin.pages) >= 5:
                 raise AssignmentConflict("You can hand in up to five pages")
-            page = self._page_detector(self._capture_frame(frame))
-            if page is None or self._face_detector(page.image):
-                raise PageRejected()
-            handin.pages.append(page_jpeg(page.image, self._codec))
+            full_frame = self._capture_frame(frame)
+            page = self._page_detector(full_frame)
+            image = page.image if page is not None else preview_region(full_frame)
+            if self._face_detector(image):
+                raise PageRejected("Keep faces out of the camera view.")
+            handin.pages.append(page_jpeg(image, self._codec))
             handin.view = handin.view.model_copy(update={"pages": len(handin.pages)})
             return handin.view
 
