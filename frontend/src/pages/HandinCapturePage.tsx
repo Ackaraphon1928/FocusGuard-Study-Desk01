@@ -10,9 +10,13 @@ import {
 import { LockBanner } from '../components/assignments';
 import { Button, buttonClasses, Card, ErrorNotice, LoadingState } from '../components/console';
 import { ApiError } from '../lib/api';
-import { handinClientError, useHandin } from '../lib/queries';
+import { useHandin } from '../lib/queries';
 import { notifyError } from '../lib/toast';
 import { HandinCancel } from './HandinPage';
+
+// A preview is refused (422) while a face is in view and unavailable (503) while the camera warms up.
+// Both pass, so only a missing or closed capture (404, 409) ends the polling.
+const previewEnded = (error: unknown) => error instanceof ApiError && (error.status === 404 || error.status === 409);
 
 function LivePreview() {
   const image = useRef<HTMLImageElement>(null);
@@ -20,18 +24,23 @@ function LivePreview() {
     ...getHandinPreviewOptions({ parseAs: 'blob' }),
     retry: false,
     gcTime: 0,
-    refetchInterval: query => handinClientError(query.state.error) ? false : 500,
+    refetchInterval: query => previewEnded(query.state.error) ? false : 500,
   });
+  // A failed refresh keeps the last good frame in the query; never show it as if it were live.
+  const frame = preview.isError ? undefined : preview.data;
   useEffect(() => {
-    if (!preview.data || !image.current || !URL.createObjectURL) return;
-    const url = URL.createObjectURL(preview.data);
+    if (!frame || !image.current || !URL.createObjectURL) return;
+    const url = URL.createObjectURL(frame);
     image.current.src = url;
     return () => URL.revokeObjectURL(url);
-  }, [preview.data]);
+  }, [frame]);
+  const hint = preview.error instanceof ApiError && preview.error.status === 422
+    ? `Move the page into the frame. ${preview.error.message}`
+    : 'Waiting for the camera preview…';
   return <div className="grid place-items-center overflow-hidden rounded-xl border border-line bg-neutral-bg">
-    {preview.data
+    {frame
       ? <img ref={image} alt="Live preview of the desk area" className="h-auto w-full" />
-      : <p className="my-8 text-center text-sm text-muted-strong">Waiting for the camera preview…</p>}
+      : <p role="status" className="my-8 text-center text-sm text-muted-strong">{hint}</p>}
   </div>;
 }
 
