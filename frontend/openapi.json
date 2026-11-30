@@ -1,6 +1,906 @@
 {
   "components": {
     "schemas": {
+      "ApiCalibrationStatus": {
+        "properties": {
+          "frames": {
+            "title": "Frames",
+            "type": "integer"
+          },
+          "required": {
+            "title": "Required",
+            "type": "integer"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "frames",
+          "required"
+        ],
+        "title": "ApiCalibrationStatus",
+        "type": "object"
+      },
+      "ApiChairFact": {
+        "properties": {
+          "boot_id": {
+            "title": "Boot Id",
+            "type": "string"
+          },
+          "occupied": {
+            "title": "Occupied",
+            "type": "boolean"
+          },
+          "seq": {
+            "title": "Seq",
+            "type": "integer"
+          },
+          "type": {
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "occupied",
+          "boot_id",
+          "seq"
+        ],
+        "title": "ApiChairFact",
+        "type": "object"
+      },
+      "ApiChairSnapshot": {
+        "properties": {
+          "battery_mv": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Battery Mv"
+          },
+          "bridge_online": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bridge Online"
+          },
+          "command_errors": {
+            "title": "Command Errors",
+            "type": "integer"
+          },
+          "connecting_since": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Connecting Since"
+          },
+          "episode_open": {
+            "title": "Episode Open",
+            "type": "boolean"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "facts": {
+            "title": "Facts",
+            "type": "integer"
+          },
+          "health_flags": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Health Flags"
+          },
+          "hint": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hint"
+          },
+          "ignored_facts": {
+            "title": "Ignored Facts",
+            "type": "integer"
+          },
+          "imu_available": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Imu Available"
+          },
+          "last_fact": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ApiChairFact"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "movement_batches": {
+            "title": "Movement Batches",
+            "type": "integer"
+          },
+          "movement_batches_lost": {
+            "title": "Movement Batches Lost",
+            "type": "integer"
+          },
+          "occupancy_valid_until": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Occupancy Valid Until"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "error",
+          "hint",
+          "connecting_since",
+          "bridge_online",
+          "last_fact",
+          "battery_mv",
+          "health_flags",
+          "imu_available",
+          "episode_open",
+          "occupancy_valid_until",
+          "facts",
+          "ignored_facts",
+          "movement_batches",
+          "movement_batches_lost",
+          "command_errors"
+        ],
+        "title": "ApiChairSnapshot",
+        "type": "object"
+      },
+      "ApiHeadBow": {
+        "properties": {
+          "confidence": {
+            "title": "Confidence",
+            "type": "number"
+          },
+          "eyeEarPitchRatio": {
+            "title": "Eyeearpitchratio",
+            "type": "number"
+          },
+          "eyeOffsetRatio": {
+            "title": "Eyeoffsetratio",
+            "type": "number"
+          },
+          "eyeSpanRatio": {
+            "title": "Eyespanratio",
+            "type": "number"
+          },
+          "faceSpanRatio": {
+            "title": "Facespanratio",
+            "type": "number"
+          },
+          "headRollDeg": {
+            "title": "Headrolldeg",
+            "type": "number"
+          },
+          "mouthOffsetRatio": {
+            "title": "Mouthoffsetratio",
+            "type": "number"
+          },
+          "mouthPitchRatio": {
+            "title": "Mouthpitchratio",
+            "type": "number"
+          },
+          "noseEarPitchRatio": {
+            "title": "Noseearpitchratio",
+            "type": "number"
+          },
+          "noseOffsetRatio": {
+            "title": "Noseoffsetratio",
+            "type": "number"
+          }
+        },
+        "required": [
+          "noseEarPitchRatio",
+          "eyeEarPitchRatio",
+          "mouthPitchRatio",
+          "headRollDeg",
+          "noseOffsetRatio",
+          "eyeOffsetRatio",
+          "mouthOffsetRatio",
+          "eyeSpanRatio",
+          "faceSpanRatio",
+          "confidence"
+        ],
+        "title": "ApiHeadBow",
+        "type": "object"
+      },
+      "ApiPoseGeometry": {
+        "properties": {
+          "confidence": {
+            "title": "Confidence",
+            "type": "number"
+          },
+          "forwardRatio": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Forwardratio"
+          },
+          "forwardSource": {
+            "title": "Forwardsource",
+            "type": "string"
+          },
+          "headBow": {
+            "$ref": "#/components/schemas/ApiHeadBow"
+          },
+          "headHeightRatio": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Headheightratio"
+          },
+          "headOffsetRatio": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Headoffsetratio"
+          },
+          "neckForwardRatio": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Neckforwardratio"
+          },
+          "shoulderAngleDeg": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Shoulderangledeg"
+          },
+          "torsoAngleDeg": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Torsoangledeg"
+          },
+          "trackingMode": {
+            "title": "Trackingmode",
+            "type": "string"
+          },
+          "upperBody": {
+            "$ref": "#/components/schemas/ApiUpperBody"
+          }
+        },
+        "required": [
+          "trackingMode",
+          "headHeightRatio",
+          "headOffsetRatio",
+          "torsoAngleDeg",
+          "shoulderAngleDeg",
+          "forwardRatio",
+          "neckForwardRatio",
+          "confidence",
+          "forwardSource"
+        ],
+        "title": "ApiPoseGeometry",
+        "type": "object"
+      },
+      "ApiPoseObservation": {
+        "properties": {
+          "fps": {
+            "title": "Fps",
+            "type": "number"
+          },
+          "height": {
+            "title": "Height",
+            "type": "integer"
+          },
+          "inferenceMs": {
+            "title": "Inferencems",
+            "type": "number"
+          },
+          "landmarks": {
+            "items": {},
+            "title": "Landmarks",
+            "type": "array"
+          },
+          "people": {
+            "title": "People",
+            "type": "integer"
+          },
+          "result": {
+            "$ref": "#/components/schemas/ApiPostureResult"
+          },
+          "type": {
+            "const": "result",
+            "title": "Type",
+            "type": "string"
+          },
+          "width": {
+            "title": "Width",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "type",
+          "result",
+          "landmarks",
+          "people",
+          "fps",
+          "inferenceMs",
+          "width",
+          "height"
+        ],
+        "title": "ApiPoseObservation",
+        "type": "object"
+      },
+      "ApiPostureResult": {
+        "properties": {
+          "calibration": {
+            "$ref": "#/components/schemas/ApiCalibrationStatus"
+          },
+          "candidate": {
+            "enum": [
+              "GOOD",
+              "SLOUCH",
+              "LEAN_FORWARD",
+              "LEAN_LEFT_RIGHT",
+              "NO_PERSON",
+              "UNKNOWN"
+            ],
+            "title": "Candidate",
+            "type": "string"
+          },
+          "confidence": {
+            "title": "Confidence",
+            "type": "number"
+          },
+          "geometry": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ApiPoseGeometry"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "personDetected": {
+            "title": "Persondetected",
+            "type": "boolean"
+          },
+          "posture": {
+            "enum": [
+              "GOOD",
+              "SLOUCH",
+              "LEAN_FORWARD",
+              "LEAN_LEFT_RIGHT",
+              "NO_PERSON",
+              "UNKNOWN"
+            ],
+            "title": "Posture",
+            "type": "string"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "subject": {
+            "$ref": "#/components/schemas/ApiVisionSubject"
+          }
+        },
+        "required": [
+          "posture",
+          "candidate",
+          "personDetected",
+          "confidence",
+          "geometry",
+          "calibration",
+          "reason"
+        ],
+        "title": "ApiPostureResult",
+        "type": "object"
+      },
+      "ApiRuntimeState": {
+        "description": "The complete HTTP response, including runtime-owned sections.",
+        "properties": {
+          "actuators": {
+            "additionalProperties": {
+              "type": "boolean"
+            },
+            "title": "Actuators",
+            "type": "object"
+          },
+          "chair": {
+            "$ref": "#/components/schemas/ApiChairSnapshot"
+          },
+          "devices": {
+            "items": {
+              "$ref": "#/components/schemas/DeviceStatus"
+            },
+            "title": "Devices",
+            "type": "array"
+          },
+          "events": {
+            "items": {
+              "$ref": "#/components/schemas/EventRecord"
+            },
+            "title": "Events",
+            "type": "array"
+          },
+          "hardware": {
+            "$ref": "#/components/schemas/HardwareSnapshot"
+          },
+          "health": {
+            "$ref": "#/components/schemas/RuntimeHealthState"
+          },
+          "mode": {
+            "enum": [
+              "demo",
+              "hardware"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
+          "now": {
+            "title": "Now",
+            "type": "string"
+          },
+          "occupancy": {
+            "title": "Occupancy",
+            "type": "string"
+          },
+          "privacy": {
+            "$ref": "#/components/schemas/PrivacyState"
+          },
+          "rules": {
+            "items": {
+              "$ref": "#/components/schemas/RuleStatus"
+            },
+            "title": "Rules",
+            "type": "array"
+          },
+          "running": {
+            "title": "Running",
+            "type": "boolean"
+          },
+          "scenario": {
+            "title": "Scenario",
+            "type": "string"
+          },
+          "score": {
+            "$ref": "#/components/schemas/ScoreResult"
+          },
+          "sensors": {
+            "$ref": "#/components/schemas/SensorSnapshot"
+          },
+          "session": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SessionRecord"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "settings": {
+            "$ref": "#/components/schemas/Settings"
+          },
+          "vision_input": {
+            "anyOf": [
+              {
+                "enum": [
+                  "python_backend",
+                  "pc_camera"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vision Input"
+          },
+          "vision_last_seen": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vision Last Seen"
+          },
+          "vision_runtime": {
+            "$ref": "#/components/schemas/ApiVisionRuntime"
+          },
+          "vision_source": {
+            "enum": [
+              "simulated",
+              "pc_camera",
+              "hardware_camera"
+            ],
+            "title": "Vision Source",
+            "type": "string"
+          }
+        },
+        "required": [
+          "mode",
+          "vision_source",
+          "vision_input",
+          "vision_last_seen",
+          "now",
+          "running",
+          "scenario",
+          "occupancy",
+          "sensors",
+          "score",
+          "session",
+          "actuators",
+          "devices",
+          "events",
+          "settings",
+          "rules",
+          "privacy",
+          "health",
+          "chair",
+          "hardware",
+          "vision_runtime"
+        ],
+        "title": "ApiRuntimeState",
+        "type": "object"
+      },
+      "ApiUpperBody": {
+        "properties": {
+          "confidence": {
+            "title": "Confidence",
+            "type": "number"
+          },
+          "facePitchRatio": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Facepitchratio"
+          },
+          "faceReference": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Facereference"
+          },
+          "faceSpanRatio": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Facespanratio"
+          },
+          "headHeightRatio": {
+            "title": "Headheightratio",
+            "type": "number"
+          },
+          "headLevelRatio": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Headlevelratio"
+          },
+          "headOffsetRatio": {
+            "title": "Headoffsetratio",
+            "type": "number"
+          },
+          "headPitchRatio": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Headpitchratio"
+          },
+          "headRollDeg": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Headrolldeg"
+          },
+          "neckDepthRatio": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Neckdepthratio"
+          },
+          "neckDepthSource": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Neckdepthsource"
+          },
+          "neckHeightRatio3d": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Neckheightratio3D"
+          },
+          "neckInclinationDeg": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Neckinclinationdeg"
+          },
+          "shoulderAngleDeg": {
+            "title": "Shoulderangledeg",
+            "type": "number"
+          },
+          "shoulderLevelRatio": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Shoulderlevelratio"
+          },
+          "shoulderSpanRatio": {
+            "title": "Shoulderspanratio",
+            "type": "number"
+          }
+        },
+        "required": [
+          "shoulderSpanRatio",
+          "faceSpanRatio",
+          "faceReference",
+          "headHeightRatio",
+          "headOffsetRatio",
+          "headLevelRatio",
+          "shoulderLevelRatio",
+          "shoulderAngleDeg",
+          "headRollDeg",
+          "headPitchRatio",
+          "facePitchRatio",
+          "confidence",
+          "neckDepthRatio",
+          "neckHeightRatio3d",
+          "neckInclinationDeg",
+          "neckDepthSource"
+        ],
+        "title": "ApiUpperBody",
+        "type": "object"
+      },
+      "ApiVisionRuntime": {
+        "properties": {
+          "cameraIndex": {
+            "title": "Cameraindex",
+            "type": "integer"
+          },
+          "cameraMoving": {
+            "title": "Cameramoving",
+            "type": "boolean"
+          },
+          "delegate": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Delegate"
+          },
+          "inputMode": {
+            "enum": [
+              "python_backend",
+              "pc_camera"
+            ],
+            "title": "Inputmode",
+            "type": "string"
+          },
+          "previewEnabled": {
+            "title": "Previewenabled",
+            "type": "boolean"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "trackerState": {
+            "anyOf": [
+              {
+                "enum": [
+                  "IDLE",
+                  "TRACKING",
+                  "SETTLING",
+                  "CENTERED",
+                  "LOST"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Trackerstate"
+          },
+          "view": {
+            "title": "View",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "delegate",
+          "cameraIndex",
+          "view",
+          "previewEnabled",
+          "inputMode",
+          "trackerState",
+          "cameraMoving"
+        ],
+        "title": "ApiVisionRuntime",
+        "type": "object"
+      },
+      "ApiVisionSubject": {
+        "properties": {
+          "ambiguous": {
+            "title": "Ambiguous",
+            "type": "boolean"
+          },
+          "detected": {
+            "title": "Detected",
+            "type": "integer"
+          },
+          "index": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Index"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "index",
+          "ambiguous",
+          "detected",
+          "reason"
+        ],
+        "title": "ApiVisionSubject",
+        "type": "object"
+      },
       "ControlRequest": {
         "additionalProperties": false,
         "properties": {
@@ -999,163 +1899,6 @@
           "chair"
         ],
         "title": "RuntimeHealthState",
-        "type": "object"
-      },
-      "RuntimeState": {
-        "description": "``EngineState`` plus the runtime-owned sections of ``/api/state``.",
-        "properties": {
-          "actuators": {
-            "additionalProperties": {
-              "type": "boolean"
-            },
-            "title": "Actuators",
-            "type": "object"
-          },
-          "chair": {
-            "additionalProperties": true,
-            "title": "Chair",
-            "type": "object"
-          },
-          "devices": {
-            "items": {
-              "$ref": "#/components/schemas/DeviceStatus"
-            },
-            "title": "Devices",
-            "type": "array"
-          },
-          "events": {
-            "items": {
-              "$ref": "#/components/schemas/EventRecord"
-            },
-            "title": "Events",
-            "type": "array"
-          },
-          "hardware": {
-            "$ref": "#/components/schemas/HardwareSnapshot"
-          },
-          "health": {
-            "$ref": "#/components/schemas/RuntimeHealthState"
-          },
-          "mode": {
-            "enum": [
-              "demo",
-              "hardware"
-            ],
-            "title": "Mode",
-            "type": "string"
-          },
-          "now": {
-            "title": "Now",
-            "type": "string"
-          },
-          "occupancy": {
-            "title": "Occupancy",
-            "type": "string"
-          },
-          "privacy": {
-            "$ref": "#/components/schemas/PrivacyState"
-          },
-          "rules": {
-            "items": {
-              "$ref": "#/components/schemas/RuleStatus"
-            },
-            "title": "Rules",
-            "type": "array"
-          },
-          "running": {
-            "title": "Running",
-            "type": "boolean"
-          },
-          "scenario": {
-            "title": "Scenario",
-            "type": "string"
-          },
-          "score": {
-            "$ref": "#/components/schemas/ScoreResult"
-          },
-          "sensors": {
-            "$ref": "#/components/schemas/SensorSnapshot"
-          },
-          "session": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/SessionRecord"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "settings": {
-            "additionalProperties": true,
-            "title": "Settings",
-            "type": "object"
-          },
-          "vision_input": {
-            "anyOf": [
-              {
-                "enum": [
-                  "python_backend",
-                  "pc_camera"
-                ],
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Vision Input"
-          },
-          "vision_last_seen": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Vision Last Seen"
-          },
-          "vision_runtime": {
-            "additionalProperties": true,
-            "title": "Vision Runtime",
-            "type": "object"
-          },
-          "vision_source": {
-            "enum": [
-              "simulated",
-              "pc_camera",
-              "hardware_camera"
-            ],
-            "title": "Vision Source",
-            "type": "string"
-          }
-        },
-        "required": [
-          "mode",
-          "vision_source",
-          "vision_input",
-          "vision_last_seen",
-          "now",
-          "running",
-          "scenario",
-          "occupancy",
-          "sensors",
-          "score",
-          "session",
-          "actuators",
-          "devices",
-          "events",
-          "settings",
-          "rules",
-          "privacy",
-          "health",
-          "chair",
-          "hardware",
-          "vision_runtime"
-        ],
-        "title": "RuntimeState",
         "type": "object"
       },
       "SamplePoint": {
@@ -2417,6 +3160,28 @@
             }
           }
         },
+        "required": [
+          "posture_warning_seconds",
+          "lean_warning_seconds",
+          "noise_warning_seconds",
+          "environment_warning_seconds",
+          "warm_warning_c",
+          "warning_cooldown_seconds",
+          "break_interval_minutes",
+          "eye_break_interval_minutes",
+          "break_duration_seconds",
+          "occupancy_pause_seconds",
+          "occupancy_end_minutes",
+          "sensor_stale_seconds",
+          "noise_warning_dbfs",
+          "quiet_dbfs",
+          "confidence_min",
+          "auto_session",
+          "adaptive_reminders",
+          "buzzer_enabled",
+          "cloud_ai_consent",
+          "weights"
+        ],
         "title": "Settings",
         "type": "object"
       },
@@ -2611,6 +3376,10 @@
           "delegate": {
             "anyOf": [
               {
+                "enum": [
+                  "CPU",
+                  "GPU"
+                ],
                 "type": "string"
               },
               {
@@ -2643,6 +3412,10 @@
             "type": "number"
           },
           "inputMode": {
+            "enum": [
+              "python_backend",
+              "pc_camera"
+            ],
             "title": "Inputmode",
             "type": "string"
           },
@@ -2653,20 +3426,25 @@
           "observation": {
             "anyOf": [
               {
-                "additionalProperties": true,
-                "type": "object"
+                "$ref": "#/components/schemas/ApiPoseObservation"
               },
               {
                 "type": "null"
               }
-            ],
-            "title": "Observation"
+            ]
           },
           "previewEnabled": {
             "title": "Previewenabled",
             "type": "boolean"
           },
           "status": {
+            "enum": [
+              "idle",
+              "loading",
+              "running",
+              "stopped",
+              "error"
+            ],
             "title": "Status",
             "type": "string"
           },
@@ -2700,6 +3478,10 @@
             "title": "Updatedat"
           },
           "view": {
+            "enum": [
+              "front",
+              "side"
+            ],
             "title": "View",
             "type": "string"
           }
@@ -2934,6 +3716,7 @@
     },
     "/api/events": {
       "get": {
+        "description": "Read stored events, including older records with incomplete or additional fields.",
         "operationId": "events",
         "parameters": [
           {
@@ -2975,7 +3758,15 @@
               "application/json": {
                 "schema": {
                   "items": {
-                    "$ref": "#/components/schemas/EventRecord"
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/EventRecord"
+                      },
+                      {
+                        "additionalProperties": true,
+                        "type": "object"
+                      }
+                    ]
                   },
                   "title": "Response Events",
                   "type": "array"
@@ -3093,6 +3884,7 @@
     },
     "/api/history": {
       "get": {
+        "description": "Read stored samples. Older rows may omit or add fields and are returned unchanged.",
         "operationId": "history",
         "parameters": [
           {
@@ -3146,7 +3938,15 @@
               "application/json": {
                 "schema": {
                   "items": {
-                    "$ref": "#/components/schemas/SamplePoint"
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/SamplePoint"
+                      },
+                      {
+                        "additionalProperties": true,
+                        "type": "object"
+                      }
+                    ]
                   },
                   "title": "Response History",
                   "type": "array"
@@ -3227,6 +4027,7 @@
     },
     "/api/sessions": {
       "get": {
+        "description": "Read stored sessions, including older records with incomplete or additional fields.",
         "operationId": "sessions",
         "parameters": [
           {
@@ -3278,7 +4079,15 @@
               "application/json": {
                 "schema": {
                   "items": {
-                    "$ref": "#/components/schemas/SessionRecord"
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/SessionRecord"
+                      },
+                      {
+                        "additionalProperties": true,
+                        "type": "object"
+                      }
+                    ]
                   },
                   "title": "Response Sessions",
                   "type": "array"
@@ -3303,6 +4112,7 @@
     },
     "/api/sessions/{session_id}": {
       "get": {
+        "description": "Read one stored session without changing fields from earlier versions.",
         "operationId": "session_detail",
         "parameters": [
           {
@@ -3320,7 +4130,16 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/SessionRecord"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/SessionRecord"
+                    },
+                    {
+                      "additionalProperties": true,
+                      "type": "object"
+                    }
+                  ],
+                  "title": "Response Session Detail"
                 }
               }
             },
@@ -3443,7 +4262,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/RuntimeState"
+                  "$ref": "#/components/schemas/ApiRuntimeState"
                 }
               }
             },

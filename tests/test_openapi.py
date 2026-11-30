@@ -11,6 +11,7 @@ from unittest.mock import patch
 from fastapi.testclient import TestClient
 
 from backend.main import create_app
+from backend.vision.posture import PostureClassifier
 
 FIXTURES = Path(__file__).parent / "fixtures" / "openapi_golden"
 PATHS = {
@@ -72,6 +73,59 @@ class OpenApiTests(unittest.TestCase):
                     success = responses.get("200", responses.get("201", {}))
                     schema = success.get("content", {}).get("application/json", {}).get("schema")
                     self.assertTrue(schema, f"missing JSON schema for {method.upper()} {path}")
+
+    def test_settings_response_lists_defaulted_fields_as_required(self):
+        schema = create_app(db_path=":memory:", mode="demo", background=False).openapi()
+        settings = schema["components"]["schemas"]["Settings"]
+        self.assertEqual(set(settings["required"]), set(settings["properties"]))
+
+    def test_live_camera_observation_keeps_all_classifier_fields(self):
+        fixture = Path(__file__).parent.parent / "evaluation/fixtures/pc-dataset.landmarks.json"
+        image = next(item for item in json.loads(fixture.read_text())["images"] if item["filename"] == "GOOD.png")
+        classifier = PostureClassifier(view="front")
+        result = classifier.update({**image, "timestampMs": 67})
+        self.assertIsNotNone(result["geometry"])
+        observation = {"type": "result", "result": result, "landmarks": [], "people": 1,
+                       "fps": 15.0, "inferenceMs": 12.5, "width": image["width"], "height": image["height"]}
+        with tempfile.TemporaryDirectory() as frontend, patch.dict(os.environ, ENV):
+            app = create_app(db_path=":memory:", mode="demo", background=False, frontend_dir=frontend)
+            with TestClient(app) as client:
+                vision = app.state.runtime.vision_input
+                snapshot = vision.snapshot()
+                snapshot["status"] = "running"
+                snapshot["observation"] = observation
+                with patch.object(vision, "snapshot", return_value=snapshot):
+                    response = client.get("/api/vision/status")
+                self.assertEqual(response.status_code, 200, response.text)
+                self.assertEqual(response.json()["observation"], observation)
+
+    def test_old_saved_records_remain_readable(self):
+        old_session = {"id": "old-session", "mode": "hardware", "vision_source": "hardware_camera", "end_reason": "backend_restart"}
+        old_event = {"id": "old-event", "mode": "hardware", "vision_source": "hardware_camera"}
+        old_sample = {"mode": "hardware", "vision_source": "hardware_camera"}
+        with tempfile.TemporaryDirectory() as frontend, patch.dict(os.environ, ENV):
+            app = create_app(db_path=":memory:", mode="demo", background=False, frontend_dir=frontend)
+            with TestClient(app) as client:
+                store = app.state.runtime.store
+                with store.connection:
+                    store.connection.execute("INSERT INTO sessions VALUES(?,?,?)", (old_session["id"], 1000, json.dumps(old_session)))
+                    store.connection.execute("INSERT INTO events VALUES(?,?,?)", (old_event["id"], 1000, json.dumps(old_event)))
+                    store.connection.execute("INSERT INTO samples(ts,mode,session_id,data) VALUES(?,?,?,?)", (1000, "hardware", old_session["id"], json.dumps(old_sample)))
+                with patch("backend.main.time.time", return_value=1000):
+                    for path, expected in (("/api/sessions?mode=hardware", [old_session]),
+                                           ("/api/sessions/old-session", old_session),
+                                           ("/api/events?mode=hardware", [old_event]),
+                                           ("/api/history?mode=hardware", [old_sample])):
+                        with self.subTest(path=path):
+                            response = client.get(path)
+                            self.assertEqual(response.status_code, 200, response.text)
+                            self.assertEqual(response.json(), expected)
+                complete = json.loads((FIXTURES / "demo.json").read_text())["state"]["session"]
+                complete["id"] = "extended-session"
+                complete["legacy_extension"] = {"kept": True}
+                with store.connection:
+                    store.connection.execute("INSERT INTO sessions VALUES(?,?,?)", (complete["id"], 1001, json.dumps(complete)))
+                self.assertEqual(client.get("/api/sessions/extended-session").json(), complete)
 
     def test_state_and_lists_unchanged(self):
         for name, chair in (("demo", False), ("chair", True)):

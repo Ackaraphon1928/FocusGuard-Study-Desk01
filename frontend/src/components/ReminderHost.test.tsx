@@ -8,7 +8,7 @@ import { makeDesk } from '../test/fixtures';
 import { renderWorkspace } from '../test/render';
 
 function event(id: string, event_type: string, timestamp = '1970-01-01T00:20:00Z'): DeskEvent {
-  return { id, event_type, severity: 'warning', message: 'backend text', timestamp, mode: 'demo' };
+  return { id, event_type, severity: 'warning', message: 'backend text', timestamp, mode: 'demo', vision_source: 'simulated', vision_input: null };
 }
 
 function setup(initial: DeskState) {

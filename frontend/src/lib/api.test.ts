@@ -1,35 +1,31 @@
 import { describe, expect, it, vi } from 'vitest';
-import { api, ApiError, exportUrl } from './api';
+import { control, state } from '../client';
+import { ApiError, exportUrl } from './api';
 
-describe('typed API boundary', () => {
-  it('preserves AbortSignal and encodes mutation bodies as JSON', async () => {
-    const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({ temperature_c: 25 }), { status: 200 }));
+describe('generated API boundary', () => {
+  it('forwards cancellation and encodes mutation bodies as JSON', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(Response.json({}));
     vi.stubGlobal('fetch', fetchMock);
     const abort = new AbortController();
-    const result = await api<{temperature_c: number}>('/settings', { method: 'POST', signal: abort.signal, body: JSON.stringify({ topic: 'focusguard/system/example', payload: { temperature_c: 25 } }) });
-    expect(result.temperature_c).toBe(25);
+    await control({ body: { action: 'start' }, signal: abort.signal, throwOnError: true });
     const [url, options] = fetchMock.mock.calls[0]!;
-    expect(url).toBe('/api/settings');
-    expect(options.signal).toBe(abort.signal);
+    expect(url).toBe('/api/control');
     expect(options.headers.get('Content-Type')).toBe('application/json');
-    expect(JSON.parse(options.body)).toEqual({ topic: 'focusguard/system/example', payload: { temperature_c: 25 } });
+    expect(JSON.parse(options.body)).toEqual({ action: 'start' });
+    abort.abort();
+    expect(options.signal.aborted).toBe(true);
   });
 
   it('surfaces domain validation instead of swallowing failed controls', async () => {
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({ detail: 'A session is already running' }), { status: 422 })));
-    try {
-      await api('/control', { method: 'POST', body: JSON.stringify({ action: 'start' }) });
-      throw new Error('Expected the control error');
-    } catch (error) {
-      expect(error).toBeInstanceOf(ApiError);
-      expect((error as ApiError).status).toBe(422);
-      expect((error as Error).message).toBe('A session is already running');
-    }
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json({ detail: 'A session is already running' }, { status: 422 })));
+    await expect(control({ body: { action: 'start' }, throwOnError: true })).rejects.toMatchObject({
+      name: new ApiError('', 422).name, status: 422, message: 'A session is already running',
+    });
   });
 
   it('retains HTTP status when an upstream failure is not JSON', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('Unavailable', { status: 503 })));
-    await expect(api('/state')).rejects.toThrow('Request failed (503)');
+    await expect(state({ throwOnError: true })).rejects.toThrow('Request failed (503)');
   });
 
   it('exports the selected workspace and duration explicitly', () => {

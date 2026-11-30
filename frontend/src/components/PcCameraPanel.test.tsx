@@ -136,6 +136,7 @@ describe('Python camera controls and monitoring', () => {
     observed.result.geometry!.upperBody = {
       shoulderSpanRatio: .45, faceSpanRatio: .18, faceReference: 'ears',
       headHeightRatio: .4, headOffsetRatio: 0, shoulderAngleDeg: 0,
+      headLevelRatio: null, shoulderLevelRatio: null,
       headRollDeg: 0, headPitchRatio: .2, facePitchRatio: .5, confidence: .95,
       neckDepthSource: source, neckDepthRatio: .5, neckHeightRatio3d: .35, neckInclinationDeg: 54.64,
     };
@@ -172,7 +173,9 @@ describe('Python camera controls and monitoring', () => {
       geometry: { trackingMode: 'head_only', headHeightRatio: null, headOffsetRatio: null,
         torsoAngleDeg: null, shoulderAngleDeg: null, forwardRatio: null, neckForwardRatio: null,
         forwardSource: 'unavailable', confidence: .96,
-        headBow: { noseEarPitchRatio: .68, eyeEarPitchRatio: .37, headRollDeg: 4, confidence: .96 } } };
+        headBow: { noseEarPitchRatio: .68, eyeEarPitchRatio: .37, mouthPitchRatio: .2,
+          headRollDeg: 4, noseOffsetRatio: 0, eyeOffsetRatio: 0, mouthOffsetRatio: 0,
+          eyeSpanRatio: .2, faceSpanRatio: .3, confidence: .96 } } };
     currentSnapshot = { ...currentSnapshot, status: 'running', delegate: 'CPU', observation: observed };
     renderWorkspace(<Harness />);
     const diagnostics = await screen.findByLabelText('Python tracking diagnostics');

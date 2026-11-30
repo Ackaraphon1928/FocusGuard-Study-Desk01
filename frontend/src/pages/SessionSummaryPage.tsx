@@ -1,8 +1,10 @@
 import { ArrowLeft, PenLine } from 'lucide-react';
 import { Link, useParams } from 'react-router-dom';
 import { Button, Card, EmptyState, LoadingState, buttonClasses } from '../components/console';
-import { api, ApiError } from '../lib/api';
+import { ApiError } from '../lib/api';
+import { writeSessionSummary } from '../lib/actions-api';
 import { durationWords, errorMessage, formatDay, formatNumber, formatTime } from '../lib/format';
+import { isStudySession } from '../lib/history-records';
 import { useDeskMutation, useQueryErrorToast, useSession } from '../lib/queries';
 import { notifyError } from '../lib/toast';
 import type { StudySession } from '../lib/types';
@@ -39,11 +41,14 @@ export function SessionSummaryPage() {
   if (!query.data) {
     return <div className="space-y-6"><BackLink />{query.isError ? <EmptyState title="This session didn’t load" description="Try again in a moment." action={<Button variant="secondary" touch onClick={() => void query.refetch()}>Try again</Button>} /> : <LoadingState />}</div>;
   }
+  if (!isStudySession(query.data)) {
+    return <div className="space-y-6"><BackLink /><EmptyState title="This older session can’t be displayed" description="It is still stored on the desk and can be exported from My history." /></div>;
+  }
   return <SessionSummary session={query.data} />;
 }
 
 function SessionSummary({ session }: { session: StudySession }) {
-  const write = useDeskMutation<string, unknown>(sessionId => api(`/sessions/${encodeURIComponent(sessionId)}/summary`, { method: 'POST', body: '{}' }));
+  const write = useDeskMutation<string, unknown>(writeSessionSummary);
   const end = session.ended_at ?? session.window_end;
   const text = summaryText(session);
   const structured = session.structured_summary;

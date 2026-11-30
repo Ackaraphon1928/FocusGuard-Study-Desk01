@@ -21,7 +21,7 @@ function recentPoints(count = 5): HistoryPoint[] {
   return Array.from({ length: count }, (_, index) => ({ ...historyFixture[0]!, timestamp: new Date(start + index * 1000).toISOString() }));
 }
 
-function mountPage({ state = makeDesk(), sessions = [session()], points = recentPoints(), route = '/history' }: { state?: DeskState; sessions?: StudySession[]; points?: HistoryPoint[]; route?: string } = {}) {
+function mountPage({ state = makeDesk(), sessions = [session()], points = recentPoints(), route = '/history' }: { state?: DeskState; sessions?: Array<StudySession | Record<string, unknown>>; points?: Array<HistoryPoint | Record<string, unknown>>; route?: string } = {}) {
   const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
     const [path] = String(input).split('?');
     if (path === '/api/state') return Response.json(state);
@@ -36,6 +36,13 @@ function mountPage({ state = makeDesk(), sessions = [session()], points = recent
 }
 
 describe('My history', () => {
+  it('explains when old records cannot be displayed and keeps exports available', async () => {
+    mountPage({ sessions: [{ id: 'old-session', mode: 'demo' }], points: [{ mode: 'demo' }] });
+    expect(await screen.findByText(/Some older records cannot be shown here/)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Export sessions as CSV' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Export readings as CSV' })).toBeInTheDocument();
+  });
+
   it('shows the three charts, the session journal and the exports', async () => {
     mountPage();
     expect(await screen.findByRole('heading', { level: 1, name: 'My history' })).toBeInTheDocument();

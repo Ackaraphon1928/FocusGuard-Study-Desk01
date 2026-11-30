@@ -93,6 +93,10 @@ class _SettingsFields(FiniteModel):
 
 
 class Settings(_SettingsFields):
+    # Defaults are accepted as input, but serialized settings always include
+    # every field. Keep the response schema honest for generated clients.
+    model_config: ClassVar[ConfigDict] = ConfigDict(json_schema_serialization_defaults_required=True)
+
     @model_validator(mode="after")
     def _quiet_below_warning(self) -> "Settings":
         if self.quiet_dbfs >= self.noise_warning_dbfs:
@@ -546,22 +550,165 @@ class RuntimeState(_StateBase):
     vision_runtime: JsonObject
 
 
-class VisionSnapshot(TypedDict):
-    """Public camera status; the browser token appears only during activation."""
+class ApiChairFact(TypedDict):
+    type: str
+    occupied: bool
+    boot_id: str
+    seq: int
 
+
+class ApiChairSnapshot(TypedDict):
     status: str
     error: str | None
-    message: str
+    hint: str | None
+    connecting_since: float | None
+    bridge_online: bool | None
+    last_fact: ApiChairFact | None
+    battery_mv: int | None
+    health_flags: int | None
+    imu_available: bool | None
+    episode_open: bool
+    occupancy_valid_until: float | None
+    facts: int
+    ignored_facts: int
+    movement_batches: int
+    movement_batches_lost: int
+    command_errors: int
+
+
+class ApiVisionRuntime(TypedDict):
+    status: str
     delegate: str | None
     cameraIndex: int
     view: str
-    observation: JsonObject | None
+    previewEnabled: bool
+    inputMode: VisionInput
+    trackerState: TrackerState | None
+    cameraMoving: bool
+
+
+class ApiRuntimeState(TypedDict):
+    """The complete HTTP response, including runtime-owned sections."""
+    mode: Mode
+    vision_source: VisionSource
+    vision_input: VisionInput | None
+    vision_last_seen: str | None
+    now: str
+    running: bool
+    scenario: str
+    occupancy: str
+    sensors: SensorSnapshot
+    score: ScoreResult
+    session: SessionRecord | None
+    actuators: dict[str, bool]
+    devices: list[DeviceStatus]
+    events: list[EventRecord]
+    settings: Settings
+    rules: list[RuleStatus]
+    privacy: PrivacyState
+    health: RuntimeHealthState
+    chair: ApiChairSnapshot
+    hardware: HardwareSnapshot
+    vision_runtime: ApiVisionRuntime
+
+
+class ApiCalibrationStatus(TypedDict):
+    status: str
+    frames: int
+    required: int
+
+
+class ApiVisionSubject(TypedDict):
+    index: int | None
+    ambiguous: bool
+    detected: int
+    reason: str
+
+
+class ApiHeadBow(TypedDict):
+    noseEarPitchRatio: float
+    eyeEarPitchRatio: float
+    mouthPitchRatio: float
+    headRollDeg: float
+    noseOffsetRatio: float
+    eyeOffsetRatio: float
+    mouthOffsetRatio: float
+    eyeSpanRatio: float
+    faceSpanRatio: float
+    confidence: float
+
+
+class ApiUpperBody(TypedDict):
+    shoulderSpanRatio: float
+    faceSpanRatio: float | None
+    faceReference: str | None
+    headHeightRatio: float
+    headOffsetRatio: float
+    headLevelRatio: float | None
+    shoulderLevelRatio: float | None
+    shoulderAngleDeg: float
+    headRollDeg: float | None
+    headPitchRatio: float | None
+    facePitchRatio: float | None
+    confidence: float
+    neckDepthRatio: float | None
+    neckHeightRatio3d: float | None
+    neckInclinationDeg: float | None
+    neckDepthSource: str | None
+
+
+class ApiPoseGeometry(TypedDict):
+    trackingMode: str
+    upperBody: NotRequired[ApiUpperBody]
+    headBow: NotRequired[ApiHeadBow]
+    headHeightRatio: float | None
+    headOffsetRatio: float | None
+    torsoAngleDeg: float | None
+    shoulderAngleDeg: float | None
+    forwardRatio: float | None
+    neckForwardRatio: float | None
+    confidence: float
+    forwardSource: str
+
+
+class ApiPostureResult(TypedDict):
+    posture: PostureLabel
+    candidate: PostureLabel
+    personDetected: bool
+    confidence: float
+    geometry: ApiPoseGeometry | None
+    calibration: ApiCalibrationStatus
+    reason: str
+    subject: NotRequired[ApiVisionSubject]
+
+
+class ApiPoseObservation(TypedDict):
+    type: Literal["result"]
+    result: ApiPostureResult
+    landmarks: list[object]
+    people: int
+    fps: float
+    inferenceMs: float
+    width: int
+    height: int
+
+
+class VisionSnapshot(TypedDict):
+    """Public camera status; the browser token appears only during activation."""
+
+    status: Literal["idle", "loading", "running", "stopped", "error"]
+    error: str | None
+    message: str
+    delegate: Literal["CPU", "GPU"] | None
+    cameraIndex: int
+    view: Literal["front", "side"]
+    observation: ApiPoseObservation | None
     fps: float
     inferenceMs: float
     frames: int
     updatedAt: str | None
     previewEnabled: bool
-    inputMode: str
+    inputMode: VisionInput
     trackerState: TrackerState | None
     cameraMoving: bool
     browserToken: NotRequired[str]

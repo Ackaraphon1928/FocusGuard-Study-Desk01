@@ -8,6 +8,7 @@ import { SessionRow } from '../components/history/SessionRow';
 import { HISTORY_POINT_LIMIT, deriveSeries, makeBuckets, parseRange, rangeMinutes, ranges, sessionInRange, sittingFromSessions, totalMinutes, type RangeKey } from '../components/history/derive';
 import { exportUrl } from '../lib/api';
 import { durationWords, formatDay, formatTime } from '../lib/format';
+import { isHistoryPoint, isStudySession } from '../lib/history-records';
 import { useDesk, useHistory, useQueryErrorToast, useSessions } from '../lib/queries';
 import type { DataMode } from '../lib/types';
 
@@ -30,13 +31,15 @@ function HistoryView({ mode, autoSession }: { mode: DataMode; autoSession: boole
   useQueryErrorToast(history, 'Couldn’t load your readings.');
   useQueryErrorToast(sessionsQuery, 'Couldn’t load your sessions.');
 
-  const points = useMemo(() => (history.data ?? []).filter(point => point.mode === mode), [history.data, mode]);
+  const points = useMemo(() => (history.data ?? []).filter(isHistoryPoint).filter(point => point.mode === mode), [history.data, mode]);
   const newest = points.reduce((latest, point) => Math.max(latest, Date.parse(point.timestamp) || 0), 0);
   const now = Math.max(openedAt, newest);
   const buckets = useMemo(() => makeBuckets(range, now), [range, now]);
   const rangeStart = buckets[0]?.start ?? now;
   const truncated = (history.data?.length ?? 0) >= HISTORY_POINT_LIMIT;
-  const inRange = useMemo(() => (sessionsQuery.data ?? []).filter(session => session.mode === mode && sessionInRange(session, rangeStart, now)), [sessionsQuery.data, mode, rangeStart, now]);
+  const inRange = useMemo(() => (sessionsQuery.data ?? []).filter(isStudySession).filter(session => session.mode === mode && sessionInRange(session, rangeStart, now)), [sessionsQuery.data, mode, rangeStart, now]);
+  const olderRecords = useMemo(() => (history.data ?? []).some(item => !isHistoryPoint(item)) ||
+    (sessionsQuery.data ?? []).some(item => !isStudySession(item)), [history.data, sessionsQuery.data]);
   const series = useMemo(() => {
     const derived = deriveSeries(points, buckets);
     // The newest 10,000 readings cover under three hours; for longer ranges saved sessions carry time at the desk.
@@ -54,6 +57,7 @@ function HistoryView({ mode, autoSession }: { mode: DataMode; autoSession: boole
     </div>
 
     {truncated && <ErrorNotice tone="info">The desk keeps a reading every second and this page loads the newest {HISTORY_POINT_LIMIT.toLocaleString('en')}, from {formatDay(loadedFrom)} {formatTime(loadedFrom)}. Posture and temperature are blank before that. Time at the desk comes from your saved sessions.</ErrorNotice>}
+    {olderRecords && <ErrorNotice tone="info">Some older records cannot be shown here because they lack fields this view needs. They remain stored and can be exported below.</ErrorNotice>}
 
     <div className="grid gap-4 lg:grid-cols-2">
       <Card className="min-w-0 p-5 lg:col-span-2">

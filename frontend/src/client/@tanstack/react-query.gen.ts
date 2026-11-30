@@ -112,6 +112,8 @@ export const eventsQueryKey = (options?: Options<EventsData>) => createQueryKey(
 
 /**
  * Events
+ *
+ * Read stored events, including older records with incomplete or additional fields.
  */
 export const eventsOptions = (options?: Options<EventsData>) => queryOptions<EventsResponse, EventsError, EventsResponse, ReturnType<typeof eventsQueryKey>>({
     queryFn: async ({ queryKey, signal }) => {
@@ -166,6 +168,8 @@ export const historyQueryKey = (options?: Options<HistoryData>) => createQueryKe
 
 /**
  * History
+ *
+ * Read stored samples. Older rows may omit or add fields and are returned unchanged.
  */
 export const historyOptions = (options?: Options<HistoryData>) => queryOptions<HistoryResponse, HistoryError, HistoryResponse, ReturnType<typeof historyQueryKey>>({
     queryFn: async ({ queryKey, signal }) => {
@@ -219,6 +223,8 @@ export const sessionsQueryKey = (options?: Options<SessionsData>) => createQuery
 
 /**
  * Sessions
+ *
+ * Read stored sessions, including older records with incomplete or additional fields.
  */
 export const sessionsOptions = (options?: Options<SessionsData>) => queryOptions<SessionsResponse, SessionsError, SessionsResponse, ReturnType<typeof sessionsQueryKey>>({
     queryFn: async ({ queryKey, signal }) => {
@@ -237,6 +243,8 @@ export const sessionDetailQueryKey = (options: Options<SessionDetailData>) => cr
 
 /**
  * Session Detail
+ *
+ * Read one stored session without changing fields from earlier versions.
  */
 export const sessionDetailOptions = (options: Options<SessionDetailData>) => queryOptions<SessionDetailResponse, SessionDetailError, SessionDetailResponse, ReturnType<typeof sessionDetailQueryKey>>({
     queryFn: async ({ queryKey, signal }) => {

@@ -61,6 +61,8 @@ export const evaluation = <ThrowOnError extends boolean = false>(options?: Optio
 
 /**
  * Events
+ *
+ * Read stored events, including older records with incomplete or additional fields.
  */
 export const events = <ThrowOnError extends boolean = false>(options?: Options<EventsData, ThrowOnError>): RequestResult<EventsResponses, EventsErrors, ThrowOnError> => (options?.client ?? client).get<EventsResponses, EventsErrors, ThrowOnError>({ url: '/api/events', ...options });
 
@@ -76,6 +78,8 @@ export const health = <ThrowOnError extends boolean = false>(options?: Options<H
 
 /**
  * History
+ *
+ * Read stored samples. Older rows may omit or add fields and are returned unchanged.
  */
 export const history_ = <ThrowOnError extends boolean = false>(options?: Options<HistoryData, ThrowOnError>): RequestResult<HistoryResponses, HistoryErrors, ThrowOnError> => (options?.client ?? client).get<HistoryResponses, HistoryErrors, ThrowOnError>({ url: '/api/history', ...options });
 
@@ -98,11 +102,15 @@ export const modeChange = <ThrowOnError extends boolean = false>(options: Option
 
 /**
  * Sessions
+ *
+ * Read stored sessions, including older records with incomplete or additional fields.
  */
 export const sessions = <ThrowOnError extends boolean = false>(options?: Options<SessionsData, ThrowOnError>): RequestResult<SessionsResponses, SessionsErrors, ThrowOnError> => (options?.client ?? client).get<SessionsResponses, SessionsErrors, ThrowOnError>({ url: '/api/sessions', ...options });
 
 /**
  * Session Detail
+ *
+ * Read one stored session without changing fields from earlier versions.
  */
 export const sessionDetail = <ThrowOnError extends boolean = false>(options: Options<SessionDetailData, ThrowOnError>): RequestResult<SessionDetailResponses, SessionDetailErrors, ThrowOnError> => (options.client ?? client).get<SessionDetailResponses, SessionDetailErrors, ThrowOnError>({ url: '/api/sessions/{session_id}', ...options });
 

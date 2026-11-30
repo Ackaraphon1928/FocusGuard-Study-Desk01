@@ -1,9 +1,11 @@
 import { useEffect, useRef } from 'react';
 import { useMutation, useQuery, useQueryClient, type UseQueryResult } from '@tanstack/react-query';
-import { api, ApiError } from './api';
+import { ApiError } from './api';
+import { getVisionStatus } from './vision-api';
+import { events as eventsRequest, history_ as historyRequest, metrics as metricsRequest,
+  sessionDetail, sessions as sessionsRequest, state as stateRequest } from '../client';
 import { notifyError } from './toast';
-import type { VisionSnapshot } from './vision/protocol';
-import type { DataMode, DeskEvent, DeskState, HistoryPoint, Metrics, StudySession } from './types';
+import type { DataMode, DeskState } from './types';
 
 export const deskKeys = {
   all: ['focusguard'] as const,
@@ -21,7 +23,7 @@ export const visionStatusKey = ['focusguard', 'vision', 'status'] as const;
 export function useDesk() {
   return useQuery({
     queryKey: deskKeys.state,
-    queryFn: ({ signal }) => api<DeskState>('/state', { signal }),
+    queryFn: async ({ signal }) => (await stateRequest({ signal, throwOnError: true })).data,
     refetchInterval: 1000,
     staleTime: 500,
     retry: 1,
@@ -31,7 +33,7 @@ export function useDesk() {
 export function useHistory(mode: DataMode, minutes = 60) {
   return useQuery({
     queryKey: deskKeys.history(mode, minutes),
-    queryFn: ({ signal }) => api<HistoryPoint[]>(`/history?mode=${mode}&minutes=${minutes}&limit=10000`, { signal }),
+    queryFn: async ({ signal }) => (await historyRequest({ query: { mode, minutes, limit: 10000 }, signal, throwOnError: true })).data,
     refetchInterval: 7000,
     staleTime: 5000,
   });
@@ -40,7 +42,7 @@ export function useHistory(mode: DataMode, minutes = 60) {
 export function useSessions(mode: DataMode) {
   return useQuery({
     queryKey: deskKeys.sessions(mode),
-    queryFn: ({ signal }) => api<StudySession[]>(`/sessions?mode=${mode}`, { signal }),
+    queryFn: async ({ signal }) => (await sessionsRequest({ query: { mode }, signal, throwOnError: true })).data,
     refetchInterval: 7000,
     staleTime: 3000,
   });
@@ -49,7 +51,7 @@ export function useSessions(mode: DataMode) {
 export function useSession(id: string) {
   return useQuery({
     queryKey: deskKeys.session(id),
-    queryFn: ({ signal }) => api<StudySession>(`/sessions/${encodeURIComponent(id)}`, { signal }),
+    queryFn: async ({ signal }) => (await sessionDetail({ path: { session_id: id }, signal, throwOnError: true })).data,
     // A missing session stays missing: don't retry a 404.
     retry: (failures, error) => !(error instanceof ApiError && error.status === 404) && failures < 1,
     refetchInterval: query => query.state.data?.state === 'ENDED' ? false : 5000,
@@ -60,7 +62,7 @@ export function useSession(id: string) {
 export function useVisionStatus() {
   return useQuery({
     queryKey: visionStatusKey,
-    queryFn: ({ signal }) => api<VisionSnapshot>('/vision/status', { signal }),
+    queryFn: ({ signal }) => getVisionStatus(signal),
     refetchInterval: 1000,
     staleTime: 500,
     retry: false,
@@ -85,7 +87,7 @@ export function useQueryErrorToast(query: Pick<UseQueryResult, 'isError' | 'erro
 export function useEvents(mode: DataMode) {
   return useQuery({
     queryKey: deskKeys.events(mode),
-    queryFn: ({ signal }) => api<DeskEvent[]>(`/events?mode=${mode}&limit=1000`, { signal }),
+    queryFn: async ({ signal }) => (await eventsRequest({ query: { mode, limit: 1000 }, signal, throwOnError: true })).data,
     refetchInterval: 5000,
     staleTime: 3000,
   });
@@ -94,7 +96,7 @@ export function useEvents(mode: DataMode) {
 export function useMetrics() {
   return useQuery({
     queryKey: deskKeys.metrics,
-    queryFn: ({ signal }) => api<Metrics>('/metrics', { signal }),
+    queryFn: async ({ signal }) => (await metricsRequest({ signal, throwOnError: true })).data,
     refetchInterval: 7000,
     staleTime: 5000,
   });
@@ -105,7 +107,10 @@ export function useDeskMutation<TVariables, TData = DeskState>(mutationFn: (vari
   return useMutation({
     mutationFn,
     onSuccess: async (data) => {
-      if (data && typeof data === 'object' && 'sensors' in data && 'mode' in data) {
+      // Engine mutations return a partial state without runtime-owned sections.
+      // Only a complete runtime response may replace the /state cache.
+      if (data && typeof data === 'object' && 'sensors' in data && 'mode' in data
+          && 'hardware' in data && 'chair' in data && 'vision_runtime' in data) {
         queryClient.setQueryData(deskKeys.state, data);
       }
       await queryClient.invalidateQueries({ queryKey: deskKeys.all });

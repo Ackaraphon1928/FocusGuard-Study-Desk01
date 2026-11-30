@@ -51,7 +51,7 @@ describe('chair readings', () => {
 });
 
 describe('reminders', () => {
-  const event = (id: string, event_type: string, timestamp: string): DeskEvent => ({ id, event_type, severity: 'warning', message: id, timestamp, mode: 'demo' });
+  const event = (id: string, event_type: string, timestamp: string): DeskEvent => ({ id, event_type, severity: 'warning', message: id, timestamp, mode: 'demo', vision_source: 'simulated', vision_input: null });
   it('keeps only reminder events, newest first, at most the limit', () => {
     const events = [event('a', 'POSTURE_WARNING', '2026-01-01T00:01:00Z'), event('b', 'SESSION_STARTED', '2026-01-01T00:09:00Z'), event('c', 'BREAK_REMINDER', '2026-01-01T00:05:00Z')];
     expect(recentReminders(events, 5).map(item => item.id)).toEqual(['c', 'a']);

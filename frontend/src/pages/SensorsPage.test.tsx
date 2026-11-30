@@ -69,7 +69,7 @@ describe('Desk & sensors', () => {
       ...base,
       sensors: { ...base.sensors, temperature_c: 25, humidity_percent: null, noise_dbfs: null, vision_available: false, fps: null, posture: 'UNKNOWN' },
       hardware: { ...base.hardware, parts: { ...base.hardware.parts, servo: { status: 'unavailable', error: 'PWM overlay missing' } } },
-      vision_runtime: { status: 'idle' },
+      vision_runtime: { ...base.vision_runtime, status: 'idle' },
     });
     renderWorkspace(<SensorsPage />, '/sensors');
     expect((await row('Temperature and humidity (DHT11)')).getByText(/25\.0 °C · Humidity: no reading/)).toBeInTheDocument();
@@ -82,7 +82,7 @@ describe('Desk & sensors', () => {
 
   it('shows calibration from the camera status and the camera view', async () => {
     const base = hardware();
-    serve({ ...base, sensors: { ...base.sensors, fps: 14.7 }, vision_runtime: { status: 'running', view: 'front', cameraMoving: false, trackerState: 'CENTERED' } }, { status: 'running', observation: { result: { calibration: { status: 'ready' } } } });
+    serve({ ...base, sensors: { ...base.sensors, fps: 14.7 }, vision_runtime: { ...base.vision_runtime, status: 'running', view: 'front', cameraMoving: false, trackerState: 'CENTERED' } }, { status: 'running', observation: { result: { calibration: { status: 'ready' } } } });
     renderWorkspace(<SensorsPage />, '/sensors');
     const camera = await row('Camera and posture model');
     expect(await camera.findByText(/Front view · 14\.7 FPS · Calibrated/)).toBeInTheDocument();

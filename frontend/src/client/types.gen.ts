@@ -5,6 +5,464 @@ export type ClientOptions = {
 };
 
 /**
+ * ApiCalibrationStatus
+ */
+export type ApiCalibrationStatus = {
+    /**
+     * Frames
+     */
+    frames: number;
+    /**
+     * Required
+     */
+    required: number;
+    /**
+     * Status
+     */
+    status: string;
+};
+
+/**
+ * ApiChairFact
+ */
+export type ApiChairFact = {
+    /**
+     * Boot Id
+     */
+    boot_id: string;
+    /**
+     * Occupied
+     */
+    occupied: boolean;
+    /**
+     * Seq
+     */
+    seq: number;
+    /**
+     * Type
+     */
+    type: string;
+};
+
+/**
+ * ApiChairSnapshot
+ */
+export type ApiChairSnapshot = {
+    /**
+     * Battery Mv
+     */
+    battery_mv: number | null;
+    /**
+     * Bridge Online
+     */
+    bridge_online: boolean | null;
+    /**
+     * Command Errors
+     */
+    command_errors: number;
+    /**
+     * Connecting Since
+     */
+    connecting_since: number | null;
+    /**
+     * Episode Open
+     */
+    episode_open: boolean;
+    /**
+     * Error
+     */
+    error: string | null;
+    /**
+     * Facts
+     */
+    facts: number;
+    /**
+     * Health Flags
+     */
+    health_flags: number | null;
+    /**
+     * Hint
+     */
+    hint: string | null;
+    /**
+     * Ignored Facts
+     */
+    ignored_facts: number;
+    /**
+     * Imu Available
+     */
+    imu_available: boolean | null;
+    last_fact: ApiChairFact | null;
+    /**
+     * Movement Batches
+     */
+    movement_batches: number;
+    /**
+     * Movement Batches Lost
+     */
+    movement_batches_lost: number;
+    /**
+     * Occupancy Valid Until
+     */
+    occupancy_valid_until: number | null;
+    /**
+     * Status
+     */
+    status: string;
+};
+
+/**
+ * ApiHeadBow
+ */
+export type ApiHeadBow = {
+    /**
+     * Confidence
+     */
+    confidence: number;
+    /**
+     * Eyeearpitchratio
+     */
+    eyeEarPitchRatio: number;
+    /**
+     * Eyeoffsetratio
+     */
+    eyeOffsetRatio: number;
+    /**
+     * Eyespanratio
+     */
+    eyeSpanRatio: number;
+    /**
+     * Facespanratio
+     */
+    faceSpanRatio: number;
+    /**
+     * Headrolldeg
+     */
+    headRollDeg: number;
+    /**
+     * Mouthoffsetratio
+     */
+    mouthOffsetRatio: number;
+    /**
+     * Mouthpitchratio
+     */
+    mouthPitchRatio: number;
+    /**
+     * Noseearpitchratio
+     */
+    noseEarPitchRatio: number;
+    /**
+     * Noseoffsetratio
+     */
+    noseOffsetRatio: number;
+};
+
+/**
+ * ApiPoseGeometry
+ */
+export type ApiPoseGeometry = {
+    /**
+     * Confidence
+     */
+    confidence: number;
+    /**
+     * Forwardratio
+     */
+    forwardRatio: number | null;
+    /**
+     * Forwardsource
+     */
+    forwardSource: string;
+    headBow?: ApiHeadBow;
+    /**
+     * Headheightratio
+     */
+    headHeightRatio: number | null;
+    /**
+     * Headoffsetratio
+     */
+    headOffsetRatio: number | null;
+    /**
+     * Neckforwardratio
+     */
+    neckForwardRatio: number | null;
+    /**
+     * Shoulderangledeg
+     */
+    shoulderAngleDeg: number | null;
+    /**
+     * Torsoangledeg
+     */
+    torsoAngleDeg: number | null;
+    /**
+     * Trackingmode
+     */
+    trackingMode: string;
+    upperBody?: ApiUpperBody;
+};
+
+/**
+ * ApiPoseObservation
+ */
+export type ApiPoseObservation = {
+    /**
+     * Fps
+     */
+    fps: number;
+    /**
+     * Height
+     */
+    height: number;
+    /**
+     * Inferencems
+     */
+    inferenceMs: number;
+    /**
+     * Landmarks
+     */
+    landmarks: Array<unknown>;
+    /**
+     * People
+     */
+    people: number;
+    result: ApiPostureResult;
+    /**
+     * Type
+     */
+    type: 'result';
+    /**
+     * Width
+     */
+    width: number;
+};
+
+/**
+ * ApiPostureResult
+ */
+export type ApiPostureResult = {
+    calibration: ApiCalibrationStatus;
+    /**
+     * Candidate
+     */
+    candidate: 'GOOD' | 'SLOUCH' | 'LEAN_FORWARD' | 'LEAN_LEFT_RIGHT' | 'NO_PERSON' | 'UNKNOWN';
+    /**
+     * Confidence
+     */
+    confidence: number;
+    geometry: ApiPoseGeometry | null;
+    /**
+     * Persondetected
+     */
+    personDetected: boolean;
+    /**
+     * Posture
+     */
+    posture: 'GOOD' | 'SLOUCH' | 'LEAN_FORWARD' | 'LEAN_LEFT_RIGHT' | 'NO_PERSON' | 'UNKNOWN';
+    /**
+     * Reason
+     */
+    reason: string;
+    subject?: ApiVisionSubject;
+};
+
+/**
+ * ApiRuntimeState
+ *
+ * The complete HTTP response, including runtime-owned sections.
+ */
+export type ApiRuntimeState = {
+    /**
+     * Actuators
+     */
+    actuators: {
+        [key: string]: boolean;
+    };
+    chair: ApiChairSnapshot;
+    /**
+     * Devices
+     */
+    devices: Array<DeviceStatus>;
+    /**
+     * Events
+     */
+    events: Array<EventRecord>;
+    hardware: HardwareSnapshot;
+    health: RuntimeHealthState;
+    /**
+     * Mode
+     */
+    mode: 'demo' | 'hardware';
+    /**
+     * Now
+     */
+    now: string;
+    /**
+     * Occupancy
+     */
+    occupancy: string;
+    privacy: PrivacyState;
+    /**
+     * Rules
+     */
+    rules: Array<RuleStatus>;
+    /**
+     * Running
+     */
+    running: boolean;
+    /**
+     * Scenario
+     */
+    scenario: string;
+    score: ScoreResult;
+    sensors: SensorSnapshot;
+    session: SessionRecord | null;
+    settings: Settings;
+    /**
+     * Vision Input
+     */
+    vision_input: 'python_backend' | 'pc_camera' | null;
+    /**
+     * Vision Last Seen
+     */
+    vision_last_seen: string | null;
+    vision_runtime: ApiVisionRuntime;
+    /**
+     * Vision Source
+     */
+    vision_source: 'simulated' | 'pc_camera' | 'hardware_camera';
+};
+
+/**
+ * ApiUpperBody
+ */
+export type ApiUpperBody = {
+    /**
+     * Confidence
+     */
+    confidence: number;
+    /**
+     * Facepitchratio
+     */
+    facePitchRatio: number | null;
+    /**
+     * Facereference
+     */
+    faceReference: string | null;
+    /**
+     * Facespanratio
+     */
+    faceSpanRatio: number | null;
+    /**
+     * Headheightratio
+     */
+    headHeightRatio: number;
+    /**
+     * Headlevelratio
+     */
+    headLevelRatio: number | null;
+    /**
+     * Headoffsetratio
+     */
+    headOffsetRatio: number;
+    /**
+     * Headpitchratio
+     */
+    headPitchRatio: number | null;
+    /**
+     * Headrolldeg
+     */
+    headRollDeg: number | null;
+    /**
+     * Neckdepthratio
+     */
+    neckDepthRatio: number | null;
+    /**
+     * Neckdepthsource
+     */
+    neckDepthSource: string | null;
+    /**
+     * Neckheightratio3D
+     */
+    neckHeightRatio3d: number | null;
+    /**
+     * Neckinclinationdeg
+     */
+    neckInclinationDeg: number | null;
+    /**
+     * Shoulderangledeg
+     */
+    shoulderAngleDeg: number;
+    /**
+     * Shoulderlevelratio
+     */
+    shoulderLevelRatio: number | null;
+    /**
+     * Shoulderspanratio
+     */
+    shoulderSpanRatio: number;
+};
+
+/**
+ * ApiVisionRuntime
+ */
+export type ApiVisionRuntime = {
+    /**
+     * Cameraindex
+     */
+    cameraIndex: number;
+    /**
+     * Cameramoving
+     */
+    cameraMoving: boolean;
+    /**
+     * Delegate
+     */
+    delegate: string | null;
+    /**
+     * Inputmode
+     */
+    inputMode: 'python_backend' | 'pc_camera';
+    /**
+     * Previewenabled
+     */
+    previewEnabled: boolean;
+    /**
+     * Status
+     */
+    status: string;
+    /**
+     * Trackerstate
+     */
+    trackerState: 'IDLE' | 'TRACKING' | 'SETTLING' | 'CENTERED' | 'LOST' | null;
+    /**
+     * View
+     */
+    view: string;
+};
+
+/**
+ * ApiVisionSubject
+ */
+export type ApiVisionSubject = {
+    /**
+     * Ambiguous
+     */
+    ambiguous: boolean;
+    /**
+     * Detected
+     */
+    detected: number;
+    /**
+     * Index
+     */
+    index: number | null;
+    /**
+     * Reason
+     */
+    reason: string;
+};
+
+/**
  * ControlRequest
  */
 export type ControlRequest = {
@@ -558,88 +1016,6 @@ export type RuntimeHealthState = {
      * Vision
      */
     vision: string;
-};
-
-/**
- * RuntimeState
- *
- * ``EngineState`` plus the runtime-owned sections of ``/api/state``.
- */
-export type RuntimeState = {
-    /**
-     * Actuators
-     */
-    actuators: {
-        [key: string]: boolean;
-    };
-    /**
-     * Chair
-     */
-    chair: {
-        [key: string]: unknown;
-    };
-    /**
-     * Devices
-     */
-    devices: Array<DeviceStatus>;
-    /**
-     * Events
-     */
-    events: Array<EventRecord>;
-    hardware: HardwareSnapshot;
-    health: RuntimeHealthState;
-    /**
-     * Mode
-     */
-    mode: 'demo' | 'hardware';
-    /**
-     * Now
-     */
-    now: string;
-    /**
-     * Occupancy
-     */
-    occupancy: string;
-    privacy: PrivacyState;
-    /**
-     * Rules
-     */
-    rules: Array<RuleStatus>;
-    /**
-     * Running
-     */
-    running: boolean;
-    /**
-     * Scenario
-     */
-    scenario: string;
-    score: ScoreResult;
-    sensors: SensorSnapshot;
-    session: SessionRecord | null;
-    /**
-     * Settings
-     */
-    settings: {
-        [key: string]: unknown;
-    };
-    /**
-     * Vision Input
-     */
-    vision_input: 'python_backend' | 'pc_camera' | null;
-    /**
-     * Vision Last Seen
-     */
-    vision_last_seen: string | null;
-    /**
-     * Vision Runtime
-     */
-    vision_runtime: {
-        [key: string]: unknown;
-    };
-    /**
-     * Vision Source
-     */
-    vision_source: 'simulated' | 'pc_camera' | 'hardware_camera';
 };
 
 /**
@@ -1198,80 +1574,80 @@ export type Settings = {
     /**
      * Adaptive Reminders
      */
-    adaptive_reminders?: boolean;
+    adaptive_reminders: boolean;
     /**
      * Auto Session
      */
-    auto_session?: boolean;
+    auto_session: boolean;
     /**
      * Break Duration Seconds
      */
-    break_duration_seconds?: number;
+    break_duration_seconds: number;
     /**
      * Break Interval Minutes
      */
-    break_interval_minutes?: number;
+    break_interval_minutes: number;
     /**
      * Buzzer Enabled
      */
-    buzzer_enabled?: boolean;
+    buzzer_enabled: boolean;
     /**
      * Cloud Ai Consent
      */
-    cloud_ai_consent?: boolean;
+    cloud_ai_consent: boolean;
     /**
      * Confidence Min
      */
-    confidence_min?: number;
+    confidence_min: number;
     /**
      * Environment Warning Seconds
      */
-    environment_warning_seconds?: number;
+    environment_warning_seconds: number;
     /**
      * Eye Break Interval Minutes
      */
-    eye_break_interval_minutes?: number;
+    eye_break_interval_minutes: number;
     /**
      * Lean Warning Seconds
      */
-    lean_warning_seconds?: number;
+    lean_warning_seconds: number;
     /**
      * Noise Warning Dbfs
      */
-    noise_warning_dbfs?: number;
+    noise_warning_dbfs: number;
     /**
      * Noise Warning Seconds
      */
-    noise_warning_seconds?: number;
+    noise_warning_seconds: number;
     /**
      * Occupancy End Minutes
      */
-    occupancy_end_minutes?: number;
+    occupancy_end_minutes: number;
     /**
      * Occupancy Pause Seconds
      */
-    occupancy_pause_seconds?: number;
+    occupancy_pause_seconds: number;
     /**
      * Posture Warning Seconds
      */
-    posture_warning_seconds?: number;
+    posture_warning_seconds: number;
     /**
      * Quiet Dbfs
      */
-    quiet_dbfs?: number;
+    quiet_dbfs: number;
     /**
      * Sensor Stale Seconds
      */
-    sensor_stale_seconds?: number;
+    sensor_stale_seconds: number;
     /**
      * Warm Warning C
      */
-    warm_warning_c?: number;
+    warm_warning_c: number;
     /**
      * Warning Cooldown Seconds
      */
-    warning_cooldown_seconds?: number;
-    weights?: ScoreWeights;
+    warning_cooldown_seconds: number;
+    weights: ScoreWeights;
 };
 
 /**
@@ -1398,7 +1774,7 @@ export type VisionSnapshot = {
     /**
      * Delegate
      */
-    delegate: string | null;
+    delegate: 'CPU' | 'GPU' | null;
     /**
      * Error
      */
@@ -1418,17 +1794,12 @@ export type VisionSnapshot = {
     /**
      * Inputmode
      */
-    inputMode: string;
+    inputMode: 'python_backend' | 'pc_camera';
     /**
      * Message
      */
     message: string;
-    /**
-     * Observation
-     */
-    observation: {
-        [key: string]: unknown;
-    } | null;
+    observation: ApiPoseObservation | null;
     /**
      * Previewenabled
      */
@@ -1436,7 +1807,7 @@ export type VisionSnapshot = {
     /**
      * Status
      */
-    status: string;
+    status: 'idle' | 'loading' | 'running' | 'stopped' | 'error';
     /**
      * Trackerstate
      */
@@ -1448,7 +1819,7 @@ export type VisionSnapshot = {
     /**
      * View
      */
-    view: string;
+    view: 'front' | 'side';
 };
 
 /**
@@ -1609,7 +1980,9 @@ export type EventsResponses = {
      *
      * Successful Response
      */
-    200: Array<EventRecord>;
+    200: Array<EventRecord | {
+        [key: string]: unknown;
+    }>;
 };
 
 export type EventsResponse = EventsResponses[keyof EventsResponses];
@@ -1701,7 +2074,9 @@ export type HistoryResponses = {
      *
      * Successful Response
      */
-    200: Array<SamplePoint>;
+    200: Array<SamplePoint | {
+        [key: string]: unknown;
+    }>;
 };
 
 export type HistoryResponse = HistoryResponses[keyof HistoryResponses];
@@ -1782,7 +2157,9 @@ export type SessionsResponses = {
      *
      * Successful Response
      */
-    200: Array<SessionRecord>;
+    200: Array<SessionRecord | {
+        [key: string]: unknown;
+    }>;
 };
 
 export type SessionsResponse = SessionsResponses[keyof SessionsResponses];
@@ -1810,9 +2187,13 @@ export type SessionDetailError = SessionDetailErrors[keyof SessionDetailErrors];
 
 export type SessionDetailResponses = {
     /**
+     * Response Session Detail
+     *
      * Successful Response
      */
-    200: SessionRecord;
+    200: SessionRecord | {
+        [key: string]: unknown;
+    };
 };
 
 export type SessionDetailResponse = SessionDetailResponses[keyof SessionDetailResponses];
@@ -1904,7 +2285,7 @@ export type StateResponses = {
     /**
      * Successful Response
      */
-    200: RuntimeState;
+    200: ApiRuntimeState;
 };
 
 export type StateResponse = StateResponses[keyof StateResponses];

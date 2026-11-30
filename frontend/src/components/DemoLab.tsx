@@ -1,9 +1,10 @@
 import { useState } from 'react';
 import { Activity, Check, PersonStanding, MoveHorizontal, Volume2, Thermometer, Coffee, CameraOff, ScanEye, WifiOff, Info, FlaskConical } from 'lucide-react';
-import { api } from '../lib/api';
+import { setScenario } from '../lib/actions-api';
+import { saveSettings } from '../lib/settings-api';
 import { errorMessage, formatNumber, humanize } from '../lib/format';
 import { useDesk, useDeskMutation } from '../lib/queries';
-import type { DeskState, Scenario, Settings } from '../lib/types';
+import type { Scenario, Settings } from '../lib/types';
 import { Button, ErrorNotice, Modal } from './console';
 import { notify, notifyError } from '../lib/toast';
 
@@ -25,8 +26,8 @@ const pcCameraScenarios = new Set<Scenario>(['normal', 'noisy', 'hot', 'movement
 export function DemoLab({ open, onClose }: {open: boolean; onClose: () => void}) {
   const { data: state } = useDesk();
   const [fast, setFast] = useState(false);
-  const scenarioMutation = useDeskMutation<Scenario>(scenario => api<DeskState>('/demo', { method: 'POST', body: JSON.stringify({ scenario }) }));
-  const timingMutation = useDeskMutation<Partial<Settings>, Settings>(settings => api<Settings>('/settings', { method: 'PATCH', body: JSON.stringify(settings) }));
+  const scenarioMutation = useDeskMutation<Scenario, unknown>(setScenario);
+  const timingMutation = useDeskMutation<Partial<Settings>, Settings>(saveSettings);
   const rules = state?.rules.filter(r => r.active || r.cooldown_remaining_seconds > 0) ?? [];
   const pcCamera = state?.vision_source === 'pc_camera';
   async function choose(scenario: Scenario) {

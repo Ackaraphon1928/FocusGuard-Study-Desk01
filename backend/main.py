@@ -27,7 +27,7 @@ from .sinks import BuzzerSink, MqttEventSink
 from .storage import Store
 from .logging_config import configure_logging
 from .models import (
-    EngineState, EventRecord, JsonObject, ObservedMetrics, RuntimeHealthState,
+    ApiRuntimeState, EngineState, EventRecord, JsonObject, ObservedMetrics, RuntimeHealthState,
     RuntimeState, SamplePoint, SessionEndedResponse, SessionRecord, Settings,
     SummaryResponse, TrackerState, VisionSnapshot,
 )
@@ -395,7 +395,7 @@ def create_app(db_path: str | Path | None = None, mode: str | None = None, backg
         return StreamingResponse(frames(), media_type="multipart/x-mixed-replace; boundary=frame",
                                  headers={"Cache-Control": "no-store", "Cross-Origin-Resource-Policy": "same-origin", "X-Accel-Buffering": "no"})
 
-    @application.get("/api/state", response_model=RuntimeState)
+    @application.get("/api/state", response_model=ApiRuntimeState)
     async def state():
         return runtime().state()
 
@@ -403,25 +403,31 @@ def create_app(db_path: str | Path | None = None, mode: str | None = None, backg
     async def health():
         return runtime().state()["health"]
 
-    @application.get("/api/history", response_model=list[SamplePoint])
+    @application.get("/api/history", response_model=list[SamplePoint | JsonObject])
     async def history(minutes: float = Query(60, ge=1, le=43200), limit: int = Query(3600, ge=1, le=10000), mode: Literal["demo", "hardware"] | None = None):
-        return runtime().store.history(time.time() - minutes * 60, limit, mode=mode)
+        """Read stored samples. Older rows may omit or add fields and are returned unchanged."""
+        # Old databases can contain partial or extended records. Return the
+        # stored JSON unchanged instead of filtering it through today's model.
+        return JSONResponse(runtime().store.history(time.time() - minutes * 60, limit, mode=mode))
 
-    @application.get("/api/sessions", response_model=list[SessionRecord])
+    @application.get("/api/sessions", response_model=list[SessionRecord | JsonObject])
     async def sessions(limit: int = Query(200, ge=1, le=1000), mode: Literal["demo", "hardware"] | None = None, reportable_only: bool = False):
+        """Read stored sessions, including older records with incomplete or additional fields."""
         rows = runtime().store.sessions(limit, mode=mode)
-        return filter_reportable_sessions(rows) if reportable_only else rows
+        return JSONResponse(filter_reportable_sessions(rows) if reportable_only else rows)
 
-    @application.get("/api/sessions/{session_id}", response_model=SessionRecord)
+    @application.get("/api/sessions/{session_id}", response_model=SessionRecord | JsonObject)
     async def session_detail(session_id: str):
+        """Read one stored session without changing fields from earlier versions."""
         result = runtime().store.get_session(session_id)
         if not result:
             raise HTTPException(404, "Session not found")
-        return result
+        return JSONResponse(result)
 
-    @application.get("/api/events", response_model=list[EventRecord])
+    @application.get("/api/events", response_model=list[EventRecord | JsonObject])
     async def events(limit: int = Query(200, ge=1, le=5000), mode: Literal["demo", "hardware"] | None = None):
-        return runtime().store.events(limit, mode=mode)
+        """Read stored events, including older records with incomplete or additional fields."""
+        return JSONResponse(runtime().store.events(limit, mode=mode))
 
     @application.get("/api/settings", response_model=Settings)
     async def settings():

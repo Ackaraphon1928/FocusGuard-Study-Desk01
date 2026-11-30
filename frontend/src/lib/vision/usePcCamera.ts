@@ -1,6 +1,7 @@
 ﻿import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { api } from '../api';
+import { setVisionSource } from '../actions-api';
+import { calibrateVision, getVisionStatus, setVisionInput, setVisionPreview, setVisionView, startVision, stopVision } from '../vision-api';
 import { deskKeys } from '../queries';
 import type { DeskState } from '../types';
 import type { CameraView } from './posture';
@@ -19,8 +20,6 @@ type BrowserLease = {
   acknowledged: boolean;
   closed: boolean;
 };
-
-type PcActivation = VisionSnapshot & { browserToken: string };
 
 function releaseBrowser(lease: BrowserLease, video: HTMLVideoElement | null, closeSocket = true) {
   lease.closed = true;
@@ -56,7 +55,7 @@ export function usePcCamera(state: DeskState, videoRef: RefObject<HTMLVideoEleme
   const queryClient = useQueryClient();
   const status = useQuery({
     queryKey: visionStatusKey,
-    queryFn: ({ signal }) => api<VisionSnapshot>('/vision/status', { signal }),
+    queryFn: ({ signal }) => getVisionStatus(signal),
     refetchInterval: 500, staleTime: 0, retry: false,
   });
   const snapshot = status.data ?? initialVisionSnapshot;
@@ -102,7 +101,7 @@ export function usePcCamera(state: DeskState, videoRef: RefObject<HTMLVideoEleme
     // permission denial, page navigation and a lease that has not connected yet.
     if (lease.token) {
       try {
-        const next = await api<VisionSnapshot>('/vision/input', { method: 'POST', body: JSON.stringify({ mode: 'python_backend', token: lease.token }), keepalive: true });
+        const next = await setVisionInput({ mode: 'python_backend', token: lease.token }, true);
         if (mounted.current && wasCurrent && !browser.current) saveSnapshot(next);
       } catch (restoreError) {
         if (mounted.current && wasCurrent && !browser.current) setControlError(error ?? cameraError(restoreError));
@@ -117,7 +116,7 @@ export function usePcCamera(state: DeskState, videoRef: RefObject<HTMLVideoEleme
     setPending(false);
     setControlError(null);
     try {
-      const next = await api<VisionSnapshot>('/vision/stop', { method: 'POST', body: '{}', keepalive: true });
+      const next = await stopVision(true);
       owned.current = false;
       if (mounted.current) saveSnapshot(next);
       void queryClient.invalidateQueries({ queryKey: deskKeys.state });
@@ -149,7 +148,7 @@ export function usePcCamera(state: DeskState, videoRef: RefObject<HTMLVideoEleme
       if (!owned.current) return;
       owned.current = false;
       active.current = false;
-      void api('/vision/stop', { method: 'POST', body: '{}', keepalive: true }).catch(() => {});
+      void stopVision(true).catch(() => {});
     };
     const hide = () => { if (document.hidden) leave(); };
     document.addEventListener('visibilitychange', hide);
@@ -170,10 +169,10 @@ export function usePcCamera(state: DeskState, videoRef: RefObject<HTMLVideoEleme
     if ((owned.current || browser.current) && (switchedMode || switchedAway)) void stop();
   }, [state.mode, state.vision_source, stop]);
 
-  const command = useCallback(async (path: string, body: object) => {
+  const command = useCallback(async (request: () => Promise<VisionSnapshot>) => {
     setControlError(null);
     try {
-      const next = await api<VisionSnapshot>(path, { method: 'POST', body: JSON.stringify(body) });
+      const next = await request();
       if (mounted.current) saveSnapshot(next);
       return next;
     } catch (error) {
@@ -191,11 +190,11 @@ export function usePcCamera(state: DeskState, videoRef: RefObject<HTMLVideoEleme
     setPending(true);
     setControlError(null);
     try {
-      const next = await api<VisionSnapshot>('/vision/start', { method: 'POST', body: JSON.stringify({ camera_index: cameraIndex, view: selectedView }) });
+      const next = await startVision({ camera_index: cameraIndex, view: selectedView });
       if (!mounted.current || requestEpoch.current !== epoch) {
         // A cancelled old Start may finish after a new PC/native session began.
         // Its compensation must never stop that replacement pipeline.
-        if (captureGeneration.current === generation) void api('/vision/stop', { method: 'POST', body: '{}', keepalive: true }).catch(() => {});
+        if (captureGeneration.current === generation) void stopVision(true).catch(() => {});
         return;
       }
       saveSnapshot(next);
@@ -227,7 +226,8 @@ export function usePcCamera(state: DeskState, videoRef: RefObject<HTMLVideoEleme
     const fail = (error: unknown) => { if (current()) void restoreBrowser(lease, cameraError(error)); };
     try {
       // Suspend native capture before asking the browser to open the same device.
-      const activated = await api<PcActivation>('/vision/input', { method: 'POST', body: JSON.stringify({ mode: 'pc_camera', view: selectedView }) });
+      const activated = await setVisionInput({ mode: 'pc_camera', view: selectedView });
+      if (!activated.browserToken) throw new Error('The camera service did not return a browser lease token.');
       lease.token = activated.browserToken;
       if (!current()) { await restoreBrowser(lease); return; }
       const publicSnapshot: VisionSnapshot & { browserToken?: string } = { ...activated };
@@ -299,7 +299,7 @@ export function usePcCamera(state: DeskState, videoRef: RefObject<HTMLVideoEleme
 
   const setView = useCallback((view: CameraView) => {
     setViewOverride({ base: snapshot.view, value: view });
-    void command('/vision/view', { view });
+    void command(() => setVisionView(view));
   }, [command, snapshot.view]);
 
   const setCameraIndex = useCallback((index: number) => {
@@ -320,8 +320,7 @@ export function usePcCamera(state: DeskState, videoRef: RefObject<HTMLVideoEleme
     setPending(true);
     setControlError(null);
     try {
-      const next = await api<DeskState>('/demo/vision-source', { method: 'POST', body: JSON.stringify({ source: 'simulated' }) });
-      if (mounted.current) queryClient.setQueryData(deskKeys.state, next);
+      await setVisionSource('simulated');
       void queryClient.invalidateQueries({ queryKey: deskKeys.all });
     } catch (error) { if (mounted.current) setControlError(error instanceof Error ? error.message : 'Could not select simulated vision.'); }
     finally {
@@ -339,7 +338,7 @@ export function usePcCamera(state: DeskState, videoRef: RefObject<HTMLVideoEleme
     message: pending ? browserRequested ? 'Opening PC camera and connecting to Python…' : 'Starting the camera attached to the Python backend…' : snapshot.message,
     width: snapshot.observation?.width ?? 640, height: snapshot.observation?.height ?? 480,
     view: selectedView, setView, cameraIndex, setCameraIndex, mirrored, setMirrored,
-    start, stop, startPc, stopPc, calibrate: () => void command('/vision/calibrate', {}),
-    setPreview: (enabled: boolean) => void command('/vision/preview', { enabled }), useSimulated,
+    start, stop, startPc, stopPc, calibrate: () => void command(calibrateVision),
+    setPreview: (enabled: boolean) => void command(() => setVisionPreview(enabled)), useSimulated,
   };
 }
