@@ -9,13 +9,15 @@ from __future__ import annotations
 
 import logging
 import math
+import random
 import secrets
 import time
 from collections.abc import Awaitable, Callable
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from hashlib import sha256
 from pathlib import Path
-from typing import Final, cast
+from typing import TYPE_CHECKING, Final, cast
 
 from fastapi import APIRouter
 from parentsense_contracts.assignment import Assignment, AssignmentKind, AssignmentState
@@ -27,20 +29,27 @@ from ..config import parentsense_cloud_config, parentsense_fixture
 from ..engine import FocusGuardEngine
 from ..models import RuntimeState
 from ..storage import Store
+from .activity.router import ActivityRouter, NoEnforcement
+from .activity.scheduler import CheckScheduler
+from .activity.service import ActivityService
+from .activity.wiring import vision_client_from_env
 from .api import build_router
 from .clock import ClockStatus
 from .cloud.publishers import PublishContext
 from .cloud.runtime import CloudRuntime
 from .cloud.sharing import SharingFilter
 from .family import FamilyRulesStore
-from .inputs import ledger_input_from_state
+from .inputs import LedgerInput, camera_dark, ledger_input_from_state
 from .ledger import EvidenceLedger
 from .lifecycle import AssignmentManager, AssignmentNotFound
 from .lock import WindowLock
 from .pin import AdminSessions, PinStore
 from .store import AssignmentStore, bangkok_today, load_fixture
 from .summary import conditions_from_store
-from .views import AssignmentView, GuardianView, LedgerView, LiveStatus, PairingView
+from .views import AssignmentView, CheckStatus, GuardianView, LedgerView, LiveStatus, PairingView
+
+if TYPE_CHECKING:
+    from ..vision.service import DeskFrame
 
 __all__ = ["ParentSenseRuntime"]
 
@@ -64,12 +73,15 @@ class ParentSenseRuntime:
         state: Callable[[], RuntimeState] | None = None,
         switch_mode: Callable[[str], Awaitable[object]] | None = None,
         preview_off: Callable[[], Awaitable[object]] | None = None,
+        desk: Callable[[], DeskFrame | None] | None = None,
+        rng: random.Random | None = None,
     ) -> None:
         self._engine = engine
         self._clock = clock
         self._dev = dev
         self._switch_mode = switch_mode
         self._preview_off = preview_off
+        self._desk: Callable[[], DeskFrame | None] = desk or (lambda: None)
         # Without the backend's runtime the engine's own state is used; it has no chair or camera
         # sections, which the ledger input reads as "no usable reading".
         self._state = state or (lambda: cast(RuntimeState, engine.state(time.time())))
@@ -94,6 +106,7 @@ class ParentSenseRuntime:
             loaded = load_fixture(self._store, fixture, today=bangkok_today(self.now()))
             _log.info("loaded %d new demo assignments from %s", loaded, fixture)
         self.cloud: CloudRuntime | None = None
+        vision = None
         try:
             cloud_config = parentsense_cloud_config()
         except ValueError as exc:
@@ -104,6 +117,18 @@ class ParentSenseRuntime:
                     cloud_config, Path(db_path), self._manager, self._family,
                     now=self.now, source=self._source, dev=dev,
                 )
+                vision = vision_client_from_env(cloud_config, self.now)
+        # Activity checks work without the cloud bridge: tier 3 is then unavailable (spec 5.6).
+        scheduler = CheckScheduler(rules=self._family.get, rng=rng or random.Random())
+        self.activity = ActivityService(
+            scheduler=scheduler, vision=vision, desk=self._desk, manager=self._manager, rules=self._family.get,
+            now=self.now,
+            router=ActivityRouter(
+                engine=engine, manager=self._manager, scheduler=scheduler, enforcement=NoEnforcement(),
+                publishers=self.cloud.publishers if self.cloud is not None else None,
+                context=self._publish_context,
+            ),
+        )
 
     # -- parts ------------------------------------------------------------------------------
 
@@ -142,6 +167,7 @@ class ParentSenseRuntime:
         if self._closed:
             return
         self._closed = True
+        self.activity.close()
         if self.cloud is not None:
             self.cloud.close()
         try:
@@ -171,7 +197,7 @@ class ParentSenseRuntime:
             _log.warning("wall clock jumped by %d s; feeding one second", gap)
             seconds = [wall]
         state = self._state()
-        inp = ledger_input_from_state(state)
+        inp = self._ledger_input(state)
         for second in seconds:
             at = datetime.fromtimestamp(second, UTC)
             if self._last_at is not None and at <= self._last_at:
@@ -183,20 +209,42 @@ class ParentSenseRuntime:
                 await self._try_hardware(now)
                 self._preview_pending = True
                 await self._try_preview_off()
+        try:
+            self.activity.tick(now, state)
+        except Exception:
+            _log.exception("activity check scheduling failed; retrying next tick")
         if self.cloud is not None:
             if state["mode"] != self._engine.mode:
                 state = self._state()
-            assignment = self._manager.locking()
-            paused, shares = self._family.sharing()
-            source = self._source()
-            self.cloud.publishers.on_tick(now, state, PublishContext(
-                assignment_id=assignment.assignment_id if assignment else None,
-                attempt=assignment.attempt if assignment else None,
-                in_assignment=assignment is not None,
-                paused=assignment is not None and assignment.state is not AssignmentState.ACTIVE,
-                clock_synced=self._clock.synced(), self_sharing=shares,
-                sharing_paused=paused or (source == "simulator" and not self._dev), source=source,
-            ))
+            self.cloud.publishers.on_tick(now, state, self._publish_context())
+
+    def _publish_context(self) -> PublishContext:
+        assignment = self._manager.locking()
+        paused, shares = self._family.sharing()
+        source = self._source()
+        return PublishContext(
+            assignment_id=assignment.assignment_id if assignment else None,
+            attempt=assignment.attempt if assignment else None,
+            in_assignment=assignment is not None,
+            paused=assignment is not None and assignment.state is not AssignmentState.ACTIVE,
+            clock_synced=self._clock.synced(), self_sharing=shares,
+            sharing_paused=paused or (source == "simulator" and not self._dev), source=source,
+        )
+
+    def _ledger_input(self, state: RuntimeState) -> LedgerInput:
+        """The ledger's per-second input; a dark frame while the chair is occupied is ``camera_dark``."""
+        inp = ledger_input_from_state(state)
+        desk = self._desk()
+        return replace(inp, camera_dark=camera_dark(None if desk is None else desk.luma, inp.chair_occupied))
+
+    # -- checks -----------------------------------------------------------------------------
+
+    def check_now(self) -> CheckStatus:
+        """``POST /api/checks/now``: the student's "Check now" (T5)."""
+        return self.activity.request_now(self.now(), self._state())
+
+    def current_check(self) -> CheckStatus:
+        return self.activity.status()
 
     async def ensure_hardware(self) -> None:
         """Outside a development build an assignment runs on hardware data, never the simulator

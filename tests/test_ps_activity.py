@@ -1,12 +1,29 @@
 """Activity verdicts in the engine, the router and the enforcement policy (spec v3 section 5)."""
 
+import random
+import threading
 import unittest
+from datetime import UTC, datetime, timedelta
+from unittest.mock import MagicMock, patch
+
+import numpy as np
 
 from backend.engine import ACTIVITY_SOURCE, FocusGuardEngine
 from backend.events import EventType
+from backend.parentsense.activity.client import unclear
+from backend.parentsense.activity.router import ActivityRouter, NoEnforcement
+from backend.parentsense.activity.scheduler import CheckRequest, CheckScheduler
+from backend.parentsense.inputs import camera_dark
 from backend.storage import Store
+from backend.vision.contract import PosturePrediction
+from backend.vision.service import DeskFrame
+from parentsense_contracts.activity import ActivityLabel, CheckTrigger, Verdict
+from parentsense_contracts.family import AgeProfile, SpotChecks, default_rules
+from parentsense_contracts.ledger import LedgerCategory, UnverifiedReason
 
+from tests import test_ps_api, test_ps_lifecycle, test_ps_runtime
 from tests.test_engine import observed_desk
+from tests.test_ps_ledger import make_input
 
 WRITING = {
     "activity": "WRITING", "activity_confidence": 0.9, "activity_tier": 3, "activity_check_id": "check-1",
@@ -116,6 +133,297 @@ class EngineActivityTests(unittest.TestCase):
         self.verdict("SCREEN_WORK")
         self.observe(60, posture="LEAN_FORWARD")
         self.assertEqual(self.lean_events(), 1)
+
+
+def verdict(
+    label: ActivityLabel = ActivityLabel.WRITING, captured: datetime = test_ps_lifecycle.T0, *,
+    check_id: str = "c1", trigger: CheckTrigger = CheckTrigger.T4, reason: UnverifiedReason | None = None,
+) -> Verdict:
+    return Verdict(
+        check_id=check_id, label=label, confidence=0.9, tier=3, trigger=trigger, captured_at=captured,
+        reason=reason,
+    )
+
+
+class RouterCase(test_ps_lifecycle.LifecycleCase):
+    """A real manager, ledger and engine under one router; ``T0`` is the assignment's start."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.t0 = test_ps_lifecycle.T0
+        store = Store(":memory:")
+        self.addCleanup(store.close)
+        self.engine = FocusGuardEngine(store, mode="hardware", now=self.t0.timestamp())
+        self.add(test_ps_lifecycle.make())
+        self.manager.start("a1", self.t0)
+        self.scheduler = CheckScheduler(
+            rules=lambda: default_rules(AgeProfile.lower_secondary).model_copy(update={"spot_checks": SpotChecks.off}),
+            rng=random.Random(3),
+        )
+        self.publishers = MagicMock()
+        self.enforcement = MagicMock()
+        self.enforcement.observe.return_value = False
+        self.router = ActivityRouter(
+            engine=self.engine, manager=self.manager, publishers=self.publishers, scheduler=self.scheduler,
+            enforcement=self.enforcement, context=lambda: MagicMock(),
+        )
+
+    def at(self, second: float) -> datetime:
+        return self.t0 + timedelta(seconds=second)
+
+    def second(self, second: int, *, present: bool = True, occupied: int = 1) -> None:
+        """One second of the desk: the engine step and the ledger tick."""
+        self.engine.step(self.at(second).timestamp(), observed_desk(occupied=occupied))
+        self.manager.tick(self.at(second), make_input(present=present))
+
+    def sensors(self):
+        return self.engine.state(self.engine.last_step)["sensors"]
+
+
+class RouterTests(RouterCase):
+    def test_older_verdict_dropped(self) -> None:
+        for second in range(1, 31):
+            self.second(second)
+        newer, older = verdict(captured=self.at(30), check_id="newer"), verdict(captured=self.at(5), check_id="older")
+        with patch.object(self.manager, "record_verdict", wraps=self.manager.record_verdict) as recorded:
+            self.router.on_verdict(newer, self.at(31))
+            self.router.on_verdict(older, self.at(32))
+        self.second(32)
+        self.assertEqual([call.args[0].check_id for call in recorded.call_args_list], ["newer"])
+        self.assertEqual(self.sensors()["activity_check_id"], "newer")
+        self.assertEqual(self.publishers.on_verdict.call_count, 1)
+        self.assertEqual(self.enforcement.observe.call_count, 1)
+
+    def test_a_verdict_lands_everywhere(self) -> None:
+        for second in range(1, 11):
+            self.second(second)
+        v = verdict(ActivityLabel.READING, self.at(10))
+        with patch.object(self.manager, "record_verdict", wraps=self.manager.record_verdict) as recorded:
+            self.router.on_verdict(v, self.at(11))
+        self.second(11)
+        recorded.assert_called_once_with(v)
+        self.publishers.on_verdict.assert_called_once()
+        self.enforcement.observe.assert_called_once_with(v, self.at(11))
+        sensors = self.sensors()
+        self.assertEqual((sensors["activity"], sensors["activity_tier"], sensors["activity_check_id"]), ("READING", 3, "c1"))
+
+    def test_presence_change_mid_check(self) -> None:
+        for second in range(1, 11):
+            self.second(second)
+        crop_at = self.at(10)
+        self.second(11)
+        self.second(12, present=False, occupied=0)  # the student left two seconds after the crop
+        self.second(13, present=False, occupied=0)
+        self.router.on_verdict(verdict(captured=crop_at), self.at(15))  # the reply arrives later
+        self.second(14, present=False, occupied=0)
+        self.assertIsNone(self.sensors()["activity"])  # the engine source is cleared
+        self.publishers.on_verdict.assert_called_once()  # but the timeline has the verdict
+        ledger = self.manager.ledger("a1")
+        assert ledger is not None
+        self.assertEqual(ledger.provisional_seconds(), 0)  # no span can reach past the presence change
+        after = [r for r in ledger.runs() if r.start >= self.at(12)]
+        self.assertTrue(after)
+        self.assertTrue(all(r.category is LedgerCategory.break_ for r in after))
+
+    def test_off_task_schedules_confirmation(self) -> None:
+        self.router.on_verdict(verdict(ActivityLabel.PHONE_IN_USE, self.at(0)), self.at(0))
+        opened = []
+        for second in range(60):
+            request = self.scheduler.tick(self.at(second), True, "GOOD", True)
+            if request is not None:
+                opened.append((second, request.trigger))
+                self.scheduler.closed(request.check_id)
+        self.assertEqual(len(opened), 1)
+        self.assertIs(opened[0][1], CheckTrigger.T6)
+        self.assertTrue(20 <= opened[0][0] <= 30)
+
+    def test_head_down_also_schedules_one(self) -> None:
+        self.router.on_verdict(verdict(ActivityLabel.HEAD_DOWN, self.at(0)), self.at(0))
+        self.assertIsNotNone(self.scheduler._t6_at)  # pyright: ignore[reportPrivateUsage]
+
+    def test_a_confirmation_verdict_schedules_nothing(self) -> None:
+        self.router.on_verdict(verdict(ActivityLabel.PHONE_IN_USE, self.at(0), trigger=CheckTrigger.T6), self.at(0))
+        self.assertIsNone(self.scheduler._t6_at)  # pyright: ignore[reportPrivateUsage]
+
+    def test_other_labels_schedule_nothing(self) -> None:
+        for label in (ActivityLabel.WRITING, ActivityLabel.OTHER, ActivityLabel.SCREEN_WORK):
+            self.router.on_verdict(verdict(label, self.at(0) + timedelta(seconds=label.value.__len__())), self.at(1))
+        unknown = unclear(CheckRequest("c9", CheckTrigger.T4, self.at(0)), UnverifiedReason.unclear, self.at(60))
+        self.router.on_verdict(unknown, self.at(61))
+        self.assertIsNone(self.scheduler._t6_at)  # pyright: ignore[reportPrivateUsage]
+
+    def test_a_failing_part_does_not_stop_the_rest(self) -> None:
+        self.publishers.on_verdict.side_effect = RuntimeError("outbox down")
+        self.second(1)
+        with self.assertLogs("backend.parentsense.activity.router", level="ERROR"):
+            self.router.on_verdict(verdict(ActivityLabel.PHONE_IN_USE, self.at(1)), self.at(2))
+        self.enforcement.observe.assert_called_once()
+        self.assertIsNotNone(self.scheduler._t6_at)  # pyright: ignore[reportPrivateUsage]
+
+
+class CameraDarkTests(unittest.TestCase):
+    def test_dark_only_with_an_occupied_chair_and_a_frame(self) -> None:
+        self.assertTrue(camera_dark(10.0, True))
+        self.assertFalse(camera_dark(10.0, False))  # an empty dark room is just a room
+        self.assertFalse(camera_dark(10.0, None))
+        self.assertFalse(camera_dark(None, True))  # no frame is not a dark frame
+        self.assertFalse(camera_dark(20.0, True))
+        self.assertFalse(camera_dark(120.0, True))
+
+
+def desk_frame(luma: float) -> DeskFrame:
+    prediction = PosturePrediction(
+        label="GOOD", confidence=0.9, person_detected=True, person_count=1, person_box=None, keypoints=None,
+        calibrating=False, model="test",
+    )
+    return DeskFrame(np.zeros((8, 8, 3), dtype=np.uint8), prediction, 0.0, luma)
+
+
+class CheckApiTests(test_ps_api.ApiCase):
+    """``POST /api/checks/now`` and ``GET /api/checks/current`` against the real app."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.release = threading.Event()
+        self.addCleanup(self.release.set)
+        self.sent = threading.Event()
+        activity = self.ps.activity
+        activity._scheduler._rules = lambda: default_rules(AgeProfile.lower_secondary).model_copy(  # pyright: ignore[reportPrivateUsage]
+            update={"spot_checks": SpotChecks.off},
+        )
+        activity._desk = lambda: desk_frame(120.0)  # pyright: ignore[reportPrivateUsage]
+        vision = MagicMock()
+
+        def slow_check(crop: bytes, req: CheckRequest, context: object, assignment_id: str, *, captured_at: datetime):
+            self.sent.set()
+            self.release.wait(5)
+            return verdict(ActivityLabel.WRITING, captured_at, check_id=req.check_id, trigger=req.trigger)
+
+        vision.check.side_effect = slow_check
+        activity._vision = vision  # pyright: ignore[reportPrivateUsage]
+        patcher = patch("backend.parentsense.activity.service.desk_crop", return_value=b"crop")
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def settle(self) -> None:
+        self.release.set()
+        for _ in range(200):
+            if self.client.get("/api/checks/current").json()["state"] == "idle":
+                return
+            threading.Event().wait(0.01)
+        self.fail("the check did not finish")
+
+    def test_check_now_api(self) -> None:
+        self.assertEqual(self.client.post("/api/checks/now").status_code, 409)  # nothing is running yet
+        self.start()
+        self.tick(3, desk=True)
+        first = self.client.post("/api/checks/now")
+        self.assertEqual(first.status_code, 202, first.text)
+        self.assertEqual((first.json()["state"], first.json()["trigger"]), ("checking", "T5"))
+        self.assertTrue(self.sent.wait(5))
+        current = self.client.get("/api/checks/current").json()
+        self.assertEqual((current["state"], current["check_id"], current["by_guardian"]), ("sent_to_cloud", first.json()["check_id"], False))
+        self.assertTrue(current["ai_images"])
+        self.assertEqual(self.client.post("/api/checks/now").status_code, 409)  # one is open
+        self.settle()
+        done = self.client.get("/api/checks/current").json()
+        self.assertEqual((done["state"], done["last"]["label"], done["last"]["tier"]), ("idle", "WRITING", 3))
+        self.tick(5, desk=True)
+        limited = self.client.post("/api/checks/now")
+        self.assertEqual((limited.status_code, limited.json()["detail"]), (429, "Wait a minute before the next check"))
+        self.tick(61, desk=True)
+        self.assertEqual(self.client.post("/api/checks/now").status_code, 202)
+
+    def test_the_verdict_reaches_the_engine_and_the_ledger(self) -> None:
+        self.start()
+        self.tick(3, desk=True)
+        self.client.post("/api/checks/now")
+        self.settle()
+        self.tick(2, desk=True)
+        sensors = self.client.get("/api/state").json()["sensors"]
+        self.assertEqual((sensors["activity"], sensors["activity_tier"]), ("WRITING", 3))
+
+    def test_no_checks_outside_an_active_assignment(self) -> None:
+        self.tick(3, desk=True)
+        self.assertEqual(self.client.post("/api/checks/now").status_code, 409)
+        self.start()
+        self.tick(3, desk=True)
+        self.client.post(f"/api/assignments/{test_ps_api.READ}/pause")
+        paused = self.client.post("/api/checks/now")
+        self.assertEqual((paused.status_code, paused.json()["detail"]), (409, "Checks run only while an assignment is running"))
+        self.client.post(f"/api/assignments/{test_ps_api.READ}/finish")
+        self.assertEqual(self.client.post("/api/checks/now").status_code, 409)
+        self.assertFalse(self.sent.is_set())
+
+    def test_no_checks_when_ai_images_is_off(self) -> None:
+        self.start()
+        self.tick(3, desk=True)
+        self.ps.activity._scheduler._rules = lambda: default_rules(AgeProfile.lower_secondary).model_copy(  # pyright: ignore[reportPrivateUsage]
+            update={"ai_images": False},
+        )
+        off = self.client.post("/api/checks/now")
+        self.assertEqual((off.status_code, off.json()["detail"]), (409, "AI checks are off for this desk"))
+        self.assertFalse(self.sent.is_set())
+
+    def test_nobody_at_the_desk(self) -> None:
+        self.start()
+        self.tick(3)  # no desk telemetry: nobody is seen
+        refused = self.client.post("/api/checks/now")
+        self.assertEqual((refused.status_code, refused.json()["detail"]), (409, "Nobody is at the desk"))
+
+    def test_status_when_idle(self) -> None:
+        status = self.client.get("/api/checks/current").json()
+        self.assertEqual(
+            status, {"check_id": None, "state": "idle", "trigger": None, "opened_at": None, "by_guardian": False,
+                     "last": None, "ai_images": True, "budget_left_today": None},
+        )
+
+
+class RuntimeChecks(test_ps_runtime.RuntimeCase):
+    def occupied_desk(self, luma: float | None):
+        """A runtime whose chair is occupied and whose camera frame has the given brightness."""
+
+        def state():
+            base = dict(self.engine.state(self.wall))
+            base["sensors"] = {
+                **base["sensors"], "occupied": 1, "person_detected": True, "posture": "GOOD",
+                "vision_available": True,
+            }
+            base["chair"] = {"status": "connected", "last_fact": {"occupied": True}}
+            return base
+
+        desk = None if luma is None else (lambda: desk_frame(luma))
+        ps = self.runtime(None, state=state, desk=desk, rng=random.Random(1))
+        ps.store.upsert(test_ps_lifecycle.make())
+        ps.manager.start("a1", test_ps_runtime.utc(self.wall))
+        return ps
+
+    async def feed(self, ps, seconds: int = 4) -> dict:
+        for _ in range(seconds):
+            self.wall += 1
+            await ps.tick(test_ps_runtime.utc(self.wall))
+        ledger = ps.manager.ledger("a1")
+        assert ledger is not None
+        return {reason.value: n for reason, n in ledger.totals().unverified_by_reason.items() if n}
+
+    async def test_camera_dark(self) -> None:
+        reasons = await self.feed(self.occupied_desk(10.0))
+        self.assertEqual(reasons, {"camera_dark": 4})
+
+    async def test_a_bright_frame_is_not_dark(self) -> None:
+        self.assertEqual(await self.feed(self.occupied_desk(120.0)), {"no_check": 4})
+
+    async def test_no_frame_is_not_dark(self) -> None:
+        self.assertNotIn("camera_dark", await self.feed(self.occupied_desk(None)))
+
+    async def test_no_scheduled_check_opens_without_the_cloud(self) -> None:
+        ps = self.occupied_desk(120.0)
+        await self.feed(ps, 3)
+        self.assertIsNone(ps.current_check().check_id)
+        for _ in range(600):
+            self.wall += 1
+            await ps.tick(test_ps_runtime.utc(self.wall))
+        self.assertIsNone(ps.activity.status().last)
 
 
 if __name__ == "__main__":

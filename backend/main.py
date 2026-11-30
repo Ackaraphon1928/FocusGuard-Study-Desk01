@@ -129,7 +129,7 @@ class Runtime:
         self.parentsense = ParentSenseRuntime(
             db_path=db_path, engine=self.engine, store=self.store, clock=clock_from_env(),
             dev=parentsense_dev(), state=self.state, switch_mode=self.switch_mode,
-            preview_off=self.disable_preview,
+            preview_off=self.disable_preview, desk=self.vision.latest_desk,
         ) if parentsense else None
 
     def _record_sample(self, point: SamplePoint) -> None:

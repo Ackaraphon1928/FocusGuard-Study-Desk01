@@ -4,11 +4,13 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import dataclass
-from typing import cast
+from typing import Final, cast
 
 from ..models import RuntimeState
 
-__all__ = ["LedgerInput", "ledger_input_from_state"]
+__all__ = ["DARK_LUMA", "LedgerInput", "camera_dark", "ledger_input_from_state"]
+
+DARK_LUMA: Final = 20.0  # mean brightness (0 to 255) below which the camera sees nothing useful
 
 
 @dataclass(frozen=True)
@@ -53,11 +55,20 @@ def _chair_occupied(state: RuntimeState, occupied: object) -> bool | None:
     return seat if isinstance(seat, bool) else None
 
 
+def camera_dark(luma: float | None, chair_occupied: bool | None) -> bool:
+    """A dark frame while the chair says someone sits there: the camera is covered or the room is dark.
+
+    Brightness is only a reason when the chair is occupied (an empty dark room is just a room), and
+    "no frame" (``None``) is never dark.
+    """
+    return chair_occupied is True and luma is not None and luma < DARK_LUMA
+
+
 def ledger_input_from_state(state: RuntimeState, *, camera_dark: bool = False) -> LedgerInput:
     """Reduce an engine ``RuntimeState`` to the ledger's per-second input.
 
     ``present`` is ``sensors.occupied == 1``, or, when occupancy is unknown, a detected person.
-    ``camera_dark`` is supplied by the caller (wired by WP09; ``False`` until then).
+    ``camera_dark`` is supplied by the caller (see ``camera_dark``).
     """
     sensors = _section(state, "sensors")
     occupied = sensors.get("occupied")

@@ -19,6 +19,8 @@ from pydantic import ValidationError
 from parentsense_contracts.assignment import Assignment
 
 from ..models import Settings
+from .activity.scheduler import CheckBusy, CheckRateLimited, ChecksOff
+from .activity.service import CheckNotAllowed
 from .lifecycle import AssignmentConflict, AssignmentManager, AssignmentNotFound
 from .lock import COMFORT_FIELDS, Locked
 from .pin import ADMIN_COOKIE, ADMIN_SESSION_TTL, TooManyTries
@@ -72,6 +74,14 @@ def _http_errors() -> Generator[None]:
         raise HTTPException(status_code=423, detail=LOCKED_DETAIL) from exc
     except TooManyTries as exc:
         raise HTTPException(status_code=429, detail=str(exc)) from exc
+    except CheckBusy as exc:
+        raise HTTPException(status_code=409, detail="A check is already running") from exc
+    except CheckRateLimited as exc:
+        raise HTTPException(status_code=429, detail="Wait a minute before the next check") from exc
+    except ChecksOff as exc:
+        raise HTTPException(status_code=409, detail="AI checks are off for this desk") from exc
+    except CheckNotAllowed as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
 
 
 def check_lock(request: Request, route: str) -> None:
@@ -189,13 +199,13 @@ def build_router() -> APIRouter:
 
     @router.post("/api/checks/now", status_code=202, response_model=CheckStatus, operation_id="checkNow")
     async def check_now(request: Request):
-        _required(request)
-        raise HTTPException(status_code=501, detail="Checks are not available yet")
+        runtime = _required(request)
+        with _http_errors():
+            return runtime.check_now()
 
     @router.get("/api/checks/current", response_model=CheckStatus, operation_id="getCurrentCheck")
     async def get_current_check(request: Request):
-        _required(request)
-        raise HTTPException(status_code=501, detail="Checks are not available yet")
+        return _required(request).current_check()
 
     @router.post("/api/admin/pin", status_code=204, response_class=Response, operation_id="setPin")
     async def set_pin(body: PinRequest, request: Request):
