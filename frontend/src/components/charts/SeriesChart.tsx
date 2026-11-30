@@ -1,3 +1,4 @@
+import { barTicks } from './ticks';
 import { Bar, BarChart, CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 
 export interface SeriesPoint {
@@ -40,10 +41,11 @@ export function SeriesChart({ title, points, kind, unit, digits = 0, domain, emp
   if (!points.some(point => point.value != null)) {
     return <p className="flex items-center justify-center px-4 text-center text-sm text-muted-strong" style={{ height }}>{emptyText}</p>;
   }
+  const ticks = kind === 'bar' && !domain ? barTicks(Math.max(...points.map(point => point.value ?? 0)), digits === 0 ? 1 : 0) : undefined;
   const axis = <>
     <CartesianGrid stroke="var(--line)" vertical={false} />
-    <XAxis dataKey="label" tick={tick} axisLine={{ stroke: 'var(--line)' }} tickLine={false} interval="preserveStartEnd" minTickGap={16} />
-    <YAxis tick={tick} axisLine={false} tickLine={false} width={44} domain={domain ?? (kind === 'bar' ? [0, (dataMax: number) => Math.max(1, Math.ceil(dataMax))] : ['auto', 'auto'])} allowDecimals={false}
+    <XAxis dataKey="label" tick={tick} axisLine={{ stroke: 'var(--line)' }} tickLine={false} interval="equidistantPreserveStart" minTickGap={12} />
+    <YAxis tick={tick} axisLine={false} tickLine={false} width={44} domain={domain ?? (ticks ? [0, ticks[ticks.length - 1]!] : ['auto', 'auto'])} ticks={ticks} allowDecimals={false}
       tickFormatter={(value: number) => value.toLocaleString('en', { maximumFractionDigits: digits })} />
     <Tooltip cursor={{ stroke: 'var(--line)', fill: 'var(--sage-light)' }} content={({ active, payload }) => {
       const point = payload?.[0]?.payload as SeriesPoint | undefined;
@@ -63,10 +65,11 @@ export function SeriesChart({ title, points, kind, unit, digits = 0, domain, emp
           : <LineChart data={points} margin={margin} accessibilityLayer={false}>{axis}<Line type="linear" dataKey="value" stroke="var(--pine)" strokeWidth={2} connectNulls={false} dot={{ r: 2.5, fill: 'var(--pine)', stroke: 'var(--pine)' }} activeDot={{ r: 4, fill: 'var(--pine)', stroke: 'var(--surface)', strokeWidth: 2 }} isAnimationActive={false} /></LineChart>}
       </ResponsiveContainer>
     </div>
-    <table className="sr-only">
+    {/* sr-only on a wrapper: on the table itself Chrome still paints the caption below the chart. */}
+    <div className="sr-only"><table>
       <caption>{title}</caption>
       <thead><tr><th scope="col">When</th><th scope="col">Value</th></tr></thead>
       <tbody>{points.map(point => <tr key={point.key}><th scope="row">{point.fullLabel}</th><td>{formatValue(point.value, unit, digits)}</td></tr>)}</tbody>
-    </table>
+    </table></div>
   </div>;
 }

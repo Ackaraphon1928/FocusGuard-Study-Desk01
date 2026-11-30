@@ -100,17 +100,38 @@ describe('Admin', () => {
     expect(within(toast).queryByRole('button', { name: 'Try again' })).not.toBeInTheDocument();
   });
 
-  it('shows the local preview only after opt-in and turns it off when leaving', async () => {
-    const user = userEvent.setup();
+  it('turns the local preview on by itself while the camera runs and off when leaving', async () => {
     snapshot = { ...snapshot, status: 'running' };
     const { calls, unmount } = mountPage();
-    expect(screen.queryByAltText(/Local camera preview/)).not.toBeInTheDocument();
-    await user.click(await screen.findByRole('switch', { name: /Show a local preview/ }));
     expect(await screen.findByAltText('Local camera preview with posture outline')).toHaveAttribute('src', '/api/vision/preview.mjpeg');
-    expect(screen.getByText(/It is never saved or sent, and it turns off when you leave/)).toBeInTheDocument();
+    expect(JSON.parse(String(calls('/api/vision/preview')[0]![1]!.body))).toEqual({ enabled: true });
+    expect(screen.getByText(/never saved or sent, and it turns off when you leave this page/)).toBeInTheDocument();
     unmount();
     await waitFor(() => expect(calls('/api/vision/preview')).toHaveLength(2));
     expect(JSON.parse(String(calls('/api/vision/preview')[1]![1]!.body))).toEqual({ enabled: false });
+  });
+
+  it('turns the preview off when the tab is closed', async () => {
+    snapshot = { ...snapshot, status: 'running' };
+    const { calls } = mountPage();
+    await screen.findByAltText('Local camera preview with posture outline');
+    window.dispatchEvent(new Event('pagehide'));
+    await waitFor(() => expect(calls('/api/vision/preview')).toHaveLength(2));
+    expect(JSON.parse(String(calls('/api/vision/preview')[1]![1]!.body))).toEqual({ enabled: false });
+  });
+
+  it('keeps the preview off while the camera is off and lets you hide it', async () => {
+    const user = userEvent.setup();
+    const first = mountPage();
+    expect(await screen.findByText('The preview appears once the camera is on.')).toBeInTheDocument();
+    expect(first.calls('/api/vision/preview')).toHaveLength(0);
+    first.unmount();
+    snapshot = { ...snapshot, status: 'running', previewEnabled: false };
+    const { calls } = mountPage();
+    await user.click(await screen.findByRole('button', { name: 'Hide preview' }));
+    await waitFor(() => expect(screen.queryByAltText(/Local camera preview/)).not.toBeInTheDocument());
+    expect(JSON.parse(String(calls('/api/vision/preview').at(-1)![1]!.body))).toEqual({ enabled: false });
+    expect(await screen.findByRole('button', { name: 'Show preview' })).toBeInTheDocument();
   });
 
   it('scrolls to the camera section for the #camera link', async () => {
