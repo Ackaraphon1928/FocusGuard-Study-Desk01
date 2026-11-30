@@ -1,10 +1,15 @@
+locals {
+  # Methods the Portal API serves (cloud/openapi/portal.json).
+  portal_methods = ["GET", "POST", "PATCH", "DELETE"]
+}
+
 resource "aws_apigatewayv2_api" "portal" {
   name          = "${local.name_prefix}-portal"
   protocol_type = "HTTP"
 
   cors_configuration {
     allow_origins = var.portal_origin != "" ? [var.portal_origin] : ["http://localhost:5173"]
-    allow_methods = ["GET", "POST", "PATCH", "DELETE", "OPTIONS"]
+    allow_methods = concat(local.portal_methods, ["OPTIONS"])
     allow_headers = ["authorization", "content-type"]
     max_age       = 3600
   }
@@ -29,9 +34,13 @@ resource "aws_apigatewayv2_integration" "portal_api" {
   payload_format_version = "2.0"
 }
 
+# One route per method, not ANY: an ANY route also matches the browser's CORS preflight (OPTIONS),
+# which then hits the JWT authorizer without a token and gets 401. With no OPTIONS route,
+# API Gateway answers preflights itself from cors_configuration.
 resource "aws_apigatewayv2_route" "portal_v1" {
+  for_each           = toset(local.portal_methods)
   api_id             = aws_apigatewayv2_api.portal.id
-  route_key          = "ANY /v1/{proxy+}"
+  route_key          = "${each.value} /v1/{proxy+}"
   target             = "integrations/${aws_apigatewayv2_integration.portal_api.id}"
   authorization_type = "JWT"
   authorizer_id      = aws_apigatewayv2_authorizer.portal_jwt.id
