@@ -12,7 +12,7 @@ terraform {
 variable "region" {
   description = "AWS region for the Terraform state bucket."
   type        = string
-  default     = "us-east-1"
+  default     = "ap-southeast-1"
 }
 
 provider "aws" {

@@ -1,7 +1,7 @@
 variable "region" {
-  description = "AWS region for the ParentSense stack (default us-east-1 for Bedrock model availability)."
+  description = "AWS region for the ParentSense stack (default ap-southeast-1)."
   type        = string
-  default     = "us-east-1"
+  default     = "ap-southeast-1"
 }
 
 variable "stage" {

@@ -51,7 +51,7 @@ From `cloud/infra/`, connect Terraform to the state bucket you just created (set
 cd cloud/infra
 ACCOUNT_ID=$(aws sts get-caller-identity --query Account --output text)
 STAGE=dev
-REGION=us-east-1
+REGION=ap-southeast-1
 
 terraform init \
   -backend-config="bucket=ps-tfstate-${ACCOUNT_ID}" \
@@ -70,7 +70,7 @@ terraform apply -var="alert_email=you@example.com"
 
 Optional overrides:
 - `-var="stage=dev"` (`dev` or `prod`, default `dev`)
-- `-var="region=us-east-1"` (default `us-east-1`)
+- `-var="region=ap-southeast-1"` (default `ap-southeast-1`)
 - `-var="monthly_budget_usd=20"` (default `20`)
 - `-var="desks=[\"desk001\"]"` (default `["desk001"]`)
 - `-var="lambda_zip=../dist/lambda.zip"` (once WP06's package is built via `make -C cloud package`)
@@ -78,7 +78,15 @@ Optional overrides:
 
 After applying:
 1. Check your email (`alert_email`) and confirm any AWS Budgets notification if prompted.
-2. View outputs (without secrets):
+2. Download the AWS IoT Root CA and copy each desk's certificate bundle onto the Pi (`/etc/parentsense/`):
+
+```sh
+curl -fsSL https://www.amazontrust.com/repository/AmazonRootCA1.pem -o out/desk001/AmazonRootCA1.pem
+# Then copy cloud/infra/out/desk001/{AmazonRootCA1.pem,certificate.pem.crt,private.pem.key} to /etc/parentsense/ on the Pi
+# and set AWS_REGION=ap-southeast-1 (plus the terraform outputs) in backend/.env.
+```
+
+3. View outputs (without secrets):
 
 ```sh
 terraform output

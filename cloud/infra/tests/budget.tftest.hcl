@@ -1,4 +1,5 @@
 mock_provider "aws" {}
+mock_provider "local" {}
 
 variables {
   alert_email = "guardian@example.com"
