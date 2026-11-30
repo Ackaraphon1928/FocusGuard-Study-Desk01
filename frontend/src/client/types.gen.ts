@@ -947,6 +947,10 @@ export type EvidenceView = {
      */
     label: string;
     /**
+     * Notice Seconds Left
+     */
+    notice_seconds_left?: number;
+    /**
      * Uploaded
      */
     uploaded: boolean;

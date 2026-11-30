@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from base64 import urlsafe_b64encode
+from math import ceil
 from collections.abc import Callable
 from datetime import datetime, timedelta
 from threading import Lock
@@ -11,12 +12,10 @@ from uuid import uuid4
 import numpy as np
 
 from parentsense_contracts.activity import ActivityLabel
-from parentsense_contracts.assignment import Assignment, AssignmentState
+from parentsense_contracts.assignment import Assignment
 from parentsense_contracts.evidence import EvidenceKind, EvidencePhoto
-from parentsense_contracts.family import EvidencePhotoRules
 
 from ...events import EventType
-from ...models import EventRecord
 from ...vision.contract import BGRImage
 from ..activity.crop import CropCodec, Cv2Codec
 from ..uploads.queue import EvidenceUpload, UploadQueue
@@ -37,42 +36,13 @@ class EvidenceGone(LookupError):
 
 
 class EvidenceCapture:
-    def __init__(
-        self, *, rules_at_start: Callable[[], EvidencePhotoRules], frames: Callable[[], BGRImage | None],
-        queue: UploadQueue, notify: Callable[[EvidencePhoto], None] | None = None,
-        codec: CropCodec | None = None, capturing: Callable[[], bool] | None = None,
-    ) -> None:
-        self._rules_at_start = rules_at_start
-        self._frames = frames
+    """Save an evidence photo to the upload queue. The observer decides whether one may be taken."""
+
+    def __init__(self, *, queue: UploadQueue, now: Callable[[], datetime], codec: CropCodec | None = None) -> None:
         self._queue = queue
-        self._notify = notify
+        self._now = now
         self._codec = codec
-        self._capturing = capturing or (lambda: False)
         self._lock = Lock()
-        self._rules: dict[tuple[str, int], EvidencePhotoRules] = {}
-
-    def begin(self, assignment: Assignment) -> EvidencePhotoRules:
-        return self._rules.setdefault((assignment.assignment_id, assignment.attempt), self._rules_at_start())
-
-    def on_episode(self, assignment: Assignment, label: ActivityLabel, now: datetime) -> EvidencePhoto | None:
-        if label not in OFF_TASK or assignment.state is not AssignmentState.ACTIVE or self._capturing():
-            return None
-        return self._from_input(assignment, EvidenceKind.off_task, label.value, now)
-
-    def on_warning(self, assignment: Assignment, event: EventRecord, now: datetime) -> EvidencePhoto | None:
-        label = event["event_type"]
-        if label not in POSTURE or assignment.state is not AssignmentState.ACTIVE or self._capturing():
-            return None
-        return self._from_input(assignment, EvidenceKind.posture, label, now)
-
-    def _from_input(self, assignment: Assignment, kind: EvidenceKind, label: str, now: datetime) -> EvidencePhoto | None:
-        rules = self.begin(assignment)
-        if not getattr(rules, kind.value):
-            return None
-        frame = self._frames()
-        if frame is None:
-            return None
-        return self.capture(assignment.assignment_id, assignment.attempt, kind, label, now, frame)
 
     def capture(
         self, assignment_id: str, attempt: int, kind: EvidenceKind, label: str,
@@ -96,11 +66,12 @@ class EvidenceCapture:
                 evidence_id=f"ev-{uuid4().hex}--{attempt}--{encoded}", assignment_id=assignment_id,
                 attempt=attempt, kind=kind, label=label, at=now,
             )
+            # The student's window starts when the photo exists on the desk, by the desk's clock.
+            queued_at = self._now()
             self._queue.put_evidence(EvidenceUpload(
-                photo=photo, size=len(jpeg), episode=episode, next_try=now + timedelta(seconds=NOTICE_SECONDS),
+                photo=photo, size=len(jpeg), episode=episode, queued_at=queued_at,
+                next_try=queued_at + timedelta(seconds=NOTICE_SECONDS),
             ), jpeg)
-        if self._notify is not None:
-            self._notify(photo)
         return photo
 
     def _jpeg(self, frame: BGRImage) -> bytes | None:
@@ -119,12 +90,24 @@ class EvidenceCapture:
             scale *= 0.75
         return None
 
+    @staticmethod
+    def _notice_left(row: EvidenceUpload, now: datetime) -> int:
+        """Whole seconds of the student's dispute window left, by the desk's own clock."""
+        if row.queued_at is None or row.uploaded or row.photo.disputed:
+            return 0
+        left = (row.queued_at + timedelta(seconds=NOTICE_SECONDS) - now).total_seconds()
+        return max(0, ceil(left))
+
     def list(self, assignment: Assignment | None) -> list[EvidenceView]:
         if assignment is None:
             return []
+        now = self._now()
         return sorted(
             (
-                EvidenceView(**row.photo.model_dump(), uploaded=row.uploaded)
+                EvidenceView(
+                    **row.photo.model_dump(), uploaded=row.uploaded,
+                    notice_seconds_left=self._notice_left(row, now),
+                )
                 for row in self._queue.evidence_items()
                 if not row.rejected and row.photo.assignment_id == assignment.assignment_id
                 and row.photo.attempt == assignment.attempt

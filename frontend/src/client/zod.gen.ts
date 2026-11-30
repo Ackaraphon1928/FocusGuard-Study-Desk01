@@ -393,6 +393,7 @@ export const zEvidenceView = z.object({
     evidence_id: z.string(),
     kind: zEvidenceKind,
     label: z.string().min(1),
+    notice_seconds_left: z.int().gte(0).optional().default(0),
     uploaded: z.boolean()
 });
 

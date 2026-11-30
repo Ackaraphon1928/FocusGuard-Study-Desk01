@@ -135,7 +135,7 @@ class ApiContractTests(unittest.TestCase):
             "HandinView": {"handin_id", "assignment_id", "method", "pages", "status", "error", "verdict", "decision"},
             "EvidenceView": {
                 "evidence_id", "assignment_id", "attempt", "kind", "label", "at",
-                "disputed", "dispute_note", "uploaded",
+                "disputed", "dispute_note", "uploaded", "notice_seconds_left",
             },
         }
         for name, fields in expected.items():

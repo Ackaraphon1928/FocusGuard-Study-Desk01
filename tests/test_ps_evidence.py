@@ -12,8 +12,7 @@ from PIL import Image
 from backend.parentsense.cloud.device_client import AuthenticatedClient
 from backend.parentsense.evidence.capture import EvidenceCapture
 from backend.parentsense.uploads.queue import UploadQueue
-from parentsense_contracts.activity import ActivityLabel
-from parentsense_contracts.family import EvidencePhotoRules
+from parentsense_contracts.evidence import EvidenceKind
 from tests.test_ps_crop import PillowCodec
 from tests.test_ps_lifecycle import S, T0, homework
 
@@ -28,14 +27,10 @@ class EvidenceTests(TestCase):
         client.set_httpx_client(httpx.Client(base_url="https://device.example", transport=transport))
         self.queue = UploadQueue(Path(self.tmp.name) / "queue", client, "desk", s3=httpx.Client(transport=transport))
         self.addCleanup(self.queue.close)
-        self.rules = EvidencePhotoRules(off_task=True, posture=False)
-        self.capturing = False
         self.forbidden = False
         self.active = homework().model_copy(update={"state": S.ACTIVE})
-        self.evidence = EvidenceCapture(
-            rules_at_start=lambda: self.rules, frames=lambda: np.full((1500, 1600, 3), 200, np.uint8),
-            queue=self.queue, codec=PillowCodec(), capturing=lambda: self.capturing,
-        )
+        self.clock = T0
+        self.evidence = EvidenceCapture(queue=self.queue, now=lambda: self.clock, codec=PillowCodec())
 
     def respond(self, request: httpx.Request) -> httpx.Response:
         self.events.append(request)
@@ -47,13 +42,33 @@ class EvidenceTests(TestCase):
             return httpx.Response(403)
         return httpx.Response(200, json={"put_url": "https://media.example/photo.jpg", "max_bytes": 524_288})
 
-    def episode(self, at=T0):
-        return self.evidence.on_episode(self.active, ActivityLabel.PHONE_IN_USE, at)
+    def episode(self, at=T0, kind=EvidenceKind.off_task):
+        self.clock = at
+        return self.evidence.capture(
+            "a1", 1, kind, "PHONE_IN_USE", at, np.full((1500, 1600, 3), 200, np.uint8),
+        )
 
-    def test_kind_off_no_photo(self):
-        self.rules = EvidencePhotoRules()
-        self.assertIsNone(self.episode())
-        self.assertEqual(list(self.queue.root.rglob("*.jpg")), [])
+    def test_notice_and_upload_delay_count_from_when_the_photo_is_saved(self):
+        # The frame was captured 5 s before the photo existed (the vision round trip).
+        self.clock = T0 + timedelta(seconds=5)
+        photo = self.evidence.capture(
+            "a1", 1, EvidenceKind.off_task, "PHONE_IN_USE", T0, np.full((1500, 1600, 3), 200, np.uint8),
+        )
+        self.assertEqual(self.evidence.list(self.active)[0].notice_seconds_left, 8)
+        self.clock = T0 + timedelta(seconds=12)
+        self.assertEqual(self.evidence.list(self.active)[0].notice_seconds_left, 1)
+        self.assertEqual(self.queue.run_once(T0 + timedelta(seconds=12)), 0)
+        self.assertEqual(self.events, [])
+        self.queue.run_once(T0 + timedelta(seconds=13))
+        self.assertEqual(self.events[0].method, "POST")
+        self.clock = T0 + timedelta(seconds=13)
+        self.assertEqual(self.evidence.list(self.active)[0].notice_seconds_left, 0)
+        self.assertIsNotNone(photo)
+
+    def test_notice_ends_when_disputed(self):
+        photo = self.episode()
+        self.evidence.dispute(photo.evidence_id, "A calculator", T0)
+        self.assertEqual(self.evidence.list(self.active)[0].notice_seconds_left, 0)
 
     def test_rate_limits(self):
         self.assertIsNotNone(self.episode())
@@ -62,19 +77,14 @@ class EvidenceTests(TestCase):
             self.assertIsNotNone(self.episode(T0 + timedelta(minutes=6 * index)))
         self.assertIsNone(self.episode(T0 + timedelta(hours=3)))
 
-    def test_rules_fixed_at_start(self):
-        self.evidence.begin(self.active)
-        self.rules = EvidencePhotoRules()
-        self.assertIsNotNone(self.episode())
-        self.active = homework("next").model_copy(update={"state": S.ACTIVE})
-        self.assertIsNone(self.episode())
-
-    def test_never_when_paused_or_capturing(self):
-        self.active = self.active.model_copy(update={"state": S.PAUSED})
-        self.assertIsNone(self.episode())
-        self.active = self.active.model_copy(update={"state": S.ACTIVE})
-        self.capturing = True
-        self.assertIsNone(self.episode())
+    def test_one_photo_per_episode(self):
+        self.assertIsNotNone(self.evidence.capture(
+            "a1", 1, EvidenceKind.posture, "POSTURE_WARNING", T0, np.full((600, 600, 3), 9, np.uint8), episode="e1",
+        ))
+        self.assertIsNone(self.evidence.capture(
+            "a1", 1, EvidenceKind.posture, "POSTURE_WARNING", T0 + timedelta(minutes=9),
+            np.full((600, 600, 3), 9, np.uint8), episode="e1",
+        ))
 
     def test_dispute_before_upload(self):
         photo = self.episode()

@@ -77,6 +77,8 @@ class EvidenceUpload(BaseModel):
     sent_note: str | None = None
     tries: int = 0
     next_try: AwareDatetime | None = None
+    # When the photo was saved on the desk (the desk's clock): the notice and the delay count from here.
+    queued_at: AwareDatetime | None = None
 
     @property
     def ref(self) -> str:

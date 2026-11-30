@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Camera } from 'lucide-react';
-import { useEffect, useState, type FormEvent } from 'react';
+import { useState, type FormEvent } from 'react';
 import type { EvidenceView } from '../../client';
 import { disputeEvidenceMutation, listEvidenceQueryKey } from '../../client/@tanstack/react-query.gen';
 import { ApiError } from '../../lib/api';
@@ -49,16 +49,11 @@ function DisputeDialog({ photo, onClose }: { photo: EvidenceView; onClose: () =>
 
 export function EvidenceNotice({ enabled }: { enabled: boolean }) {
   const evidence = useEvidencePhotos(enabled);
-  const [now, setNow] = useState(() => Date.now());
   const [chosen, setChosen] = useState<EvidenceView | null>(null);
   const [dismissed, setDismissed] = useState<string | null>(null);
-  useEffect(() => {
-    if (!enabled) return;
-    const timer = window.setInterval(() => setNow(Date.now()), 500);
-    return () => window.clearInterval(timer);
-  }, [enabled]);
+  // The desk says how long the notice still has, by its own clock. This browser's clock is never consulted.
   const photo = enabled ? evidence.data?.find(item => !item.uploaded && !item.disputed
-    && item.evidence_id !== dismissed && now - Date.parse(item.at) < 8000) : undefined;
+    && item.evidence_id !== dismissed && (item.notice_seconds_left ?? 0) > 0) : undefined;
   return <>
     {photo && !chosen && <aside aria-label="Evidence photo" className="fixed inset-x-3 bottom-[calc(var(--tabbar-h)+.75rem)] z-40 mx-auto max-w-md rounded-xl border border-line bg-surface p-4 shadow-dialog sm:inset-x-auto sm:right-5 sm:bottom-5">
       <div className="flex items-center gap-3">

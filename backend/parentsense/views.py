@@ -114,6 +114,8 @@ class HandinView(_View):
 
 class EvidenceView(EvidencePhoto):
     uploaded: bool
+    # Seconds the student can still see the "photo saved" notice, by the desk's clock (0 once it has gone).
+    notice_seconds_left: int = Field(default=0, ge=0)
 
 
 class CheckStatus(_View):

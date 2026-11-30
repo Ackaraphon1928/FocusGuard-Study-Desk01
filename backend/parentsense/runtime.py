@@ -145,10 +145,7 @@ class ParentSenseRuntime:
         )
         if self.cloud is not None:
             self.cloud.bridge.subscribe(device_topic(thing_id, "handin/result"), self.handin_sync.accept_wire)
-        self.evidence = EvidenceCapture(
-            rules_at_start=self._evidence_rules, frames=self._evidence_frame, queue=queue,
-            capturing=self.handin.capturing,
-        )
+        self.evidence = EvidenceCapture(queue=queue, now=self.now)
         self._evidence_observer = EvidenceObserver(
             self.evidence, self._manager, self._store, rules=self._evidence_rules, desk=self._desk,
             capturing=self.handin.capturing, hardware=lambda: self._engine.mode == "hardware",
@@ -174,10 +171,6 @@ class ParentSenseRuntime:
     def _evidence_rules(self) -> EvidencePhotoRules:
         family = self._family.get()
         return family.evidence_photos if family is not None else EvidencePhotoRules()
-
-    def _evidence_frame(self) -> BGRImage | None:
-        desk = self._desk()
-        return desk.image if desk is not None else None
 
     def _assignment_active(self) -> bool:
         running = self._manager.active()
