@@ -145,6 +145,8 @@ class ActivityService:
 
     def _decide(self, request: CheckRequest, assignment_id: str, sensors: SensorSnapshot) -> Verdict:
         captured_at = self._now()
+        if self._budget_out == captured_at.date():  # the cloud said "used up" today: send nothing, crop nothing
+            return unclear(request, UnverifiedReason.budget_exhausted, captured_at, tier=1)
         if self._vision is None:  # no cloud bridge: tier 3 is unavailable, and nothing is cropped
             return unclear(request, UnverifiedReason.ai_unavailable, captured_at, tier=1)
         desk = self._desk()

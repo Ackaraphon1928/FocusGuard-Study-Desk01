@@ -140,7 +140,7 @@ class ParentSenseRuntime:
 
     def _enforcement_alert(self, message: str, now: datetime) -> None:
         """The guardian's alert: a warning event for the Console, and the buzzer's three beeps."""
-        self._engine.event(
+        self._engine.emit_event(
             EventType.ENFORCEMENT_ALERT, message, now.timestamp(), "warning", beep=True, beep_pattern="enforcement",
         )
 

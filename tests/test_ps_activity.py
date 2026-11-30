@@ -344,6 +344,28 @@ class CheckApiTests(test_ps_api.ApiCase):
         sensors = self.client.get("/api/state").json()["sensors"]
         self.assertEqual((sensors["activity"], sensors["activity_tier"]), ("WRITING", 3))
 
+    def test_once_the_budget_is_out_no_crop_is_cut_or_sent_that_day(self) -> None:
+        self.start()
+        self.tick(3, desk=True)
+        vision = self.ps.activity._vision  # pyright: ignore[reportPrivateUsage]
+        assert vision is not None
+        vision.check.side_effect = lambda crop, req, context, assignment_id, *, captured_at: unclear(
+            req, UnverifiedReason.budget_exhausted, captured_at,
+        )
+        self.assertEqual(self.client.post("/api/checks/now").status_code, 202)
+        self.settle()
+        status = self.client.get("/api/checks/current").json()
+        self.assertEqual((status["last"]["reason"], status["budget_left_today"]), ("budget_exhausted", 0))
+        sent = vision.check.call_count
+        self.tick(61, desk=True)
+        with patch("backend.parentsense.activity.service.desk_crop") as crop:
+            self.assertEqual(self.client.post("/api/checks/now").status_code, 202)
+            self.settle()
+        crop.assert_not_called()
+        self.assertEqual(vision.check.call_count, sent)
+        again = self.client.get("/api/checks/current").json()["last"]
+        self.assertEqual((again["label"], again["reason"], again["tier"]), ("UNCLEAR", "budget_exhausted", 1))
+
     def test_no_checks_outside_an_active_assignment(self) -> None:
         self.tick(3, desk=True)
         self.assertEqual(self.client.post("/api/checks/now").status_code, 409)
@@ -425,6 +447,18 @@ class RuntimeChecks(test_ps_runtime.RuntimeCase):
             self.wall += 1
             await ps.tick(test_ps_runtime.utc(self.wall))
         self.assertIsNone(ps.activity.status().last)
+
+    async def test_an_alert_is_emitted_under_the_engine_lock(self) -> None:
+        ps = self.occupied_desk(120.0)
+        owned: list[bool] = []
+
+        class Probe:
+            def handle(_, event: object) -> None:  # noqa: N805
+                owned.append(self.engine.lock._is_owned())  # type: ignore[attr-defined]  # pyright: ignore
+
+        self.engine.add_sink(Probe())
+        ps._enforcement_alert("Head up, back to work.", test_ps_runtime.utc(self.wall))  # pyright: ignore[reportPrivateUsage]
+        self.assertEqual(owned, [True])
 
     async def test_an_alert_is_a_stored_warning_that_beeps_with_the_enforcement_pattern(self) -> None:
         ps = self.occupied_desk(120.0)

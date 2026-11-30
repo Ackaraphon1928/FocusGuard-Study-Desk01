@@ -202,6 +202,12 @@ class FocusGuardEngine:
               **metadata: Unpack[EventMetadata]) -> EventRecord:
         return self.outputs.emit(event_type, message, now, severity, **metadata)
 
+    def emit_event(self, event_type: EventType, message: str, now: float, severity: str = "info",
+                   **metadata: Unpack[EventMetadata]) -> EventRecord:
+        """``event`` for callers outside the engine's own methods (worker threads): under the engine lock."""
+        with self.lock:
+            return self.event(event_type, message, now, severity, **metadata)
+
     def ingest_internal(self, source: str, payload: Mapping[str, object], now: float, *,
                         captured: float | None = None, valid_until: float | None = None) -> IngestAck:
         """Feed one desk source (vision, Pi sensors or the chair adapter) with its own expiry.
