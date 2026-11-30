@@ -13,7 +13,7 @@ import numpy as np
 from numpy.typing import NDArray
 
 from ..models import JsonObject, PostureLabel
-from .contract import BGRImage, Box, Capability, Point, PosturePrediction, validate_prediction
+from .contract import BGRImage, Box, Capability, FrameCancelled, Point, PosturePrediction, validate_prediction
 from .pan_subject import TORSO, choose_subject, subject_center
 from .posture import PostureClassifier
 from .records import CalibrationExport, CalibrationStatus, ClassifierLike, Landmarks, PostureResult
@@ -81,10 +81,6 @@ class MediaPipeInference:
 _KEYPOINTS = {0: "nose", 11: "left_shoulder", 12: "right_shoulder", 15: "left_wrist", 16: "right_wrist"}
 
 
-class FrameCancelled(Exception):
-    """A camera control changed while detection was running."""
-
-
 def _point(raw: dict[str, float]) -> Point | None:
     x, y = raw.get("x"), raw.get("y")
     visibility, presence = raw.get("visibility", 0.0), raw.get("presence", 1.0)
@@ -114,7 +110,7 @@ class MediaPipePostureModel:
     """Keep classification, calibration, and local preview data inside the process."""
 
     name = "mediapipe"
-    capabilities: frozenset[Capability] = frozenset({"person_box", "keypoints", "calibration"})
+    capabilities: frozenset[Capability] = frozenset({"person_box", "keypoints", "calibration", "frame_context", "preview_landmarks"})
 
     def __init__(self, *, view: str, inference: PoseInference, classifier: ClassifierLike | None = None):
         self._inference = inference
@@ -174,6 +170,14 @@ class MediaPipePostureModel:
             person_detected=result["personDetected"], person_count=people, person_box=box,
             keypoints=keypoints or None, calibrating=self._progress["status"] == "collecting", model=self.name)
         return validate_prediction(prediction, self)
+
+    def preview_landmarks(self) -> list[Landmarks]:
+        return cast(list[Landmarks], self.landmarks)
+
+    @property
+    def calibration_persistence_available(self) -> bool:
+        return all(callable(getattr(self.classifier, method, None))
+                   for method in ("load_calibration", "export_calibration"))
 
     def start_calibration(self) -> None:
         self.classifier.start_calibration()

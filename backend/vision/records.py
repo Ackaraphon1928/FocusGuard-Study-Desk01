@@ -1,7 +1,7 @@
 """Record types shared by the posture classifier modules and the vision service."""
 from __future__ import annotations
 
-from typing import Protocol, Required, TypeAlias, TypedDict, TypeGuard
+from typing import NotRequired, Protocol, Required, TypeAlias, TypedDict, TypeGuard
 
 from ..models import JsonObject
 
@@ -169,6 +169,7 @@ class PostureResult(TypedDict):
     calibration: CalibrationStatus
     reason: str
     subject: Subject
+    phoneDetected: NotRequired[bool | None]
 
 
 def is_landmark(value: object) -> TypeGuard[Landmark]:

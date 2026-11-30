@@ -303,6 +303,7 @@ A check opens only when the **gates** hold: fused `present = true`, the pan trac
 | Check | When (initial values) | Mode |
 |---|---|---|
 | T1 Ambiguous lean | `LEAN_FORWARD` sustained ≥ 8 s; cooldown 30 s | Assignment; self time if `self_checks` |
+| T1 (phone hint) | The camera's tier-1 phone-in-hand signal holds over a full window of samples (§5.3: uncalibrated, so a hint, never a verdict); cooldown 120 s (unmeasured). A source of T1, not a new trigger: T2 stays the hands-up hold. `CheckScheduler.tick(..., phone_hint=…)`; the check goes to tier 3 | Assignment only, with a cloud client |
 | T2 Hands-up hold | Both wrist keypoints raised and close together ≥ 5 s; cooldown 30 s (keypoint models only) | Assignment; self time if `self_checks` |
 | T3 Restless + noisy | Chair motion episode overlapping `noise_dbfs` above the room baseline; cooldown 60 s | Assignment; self time if `self_checks` |
 | **T4 Random spot check** | Random interval (exponential; mean ~90 s for `spot_checks: normal`, ~45 s for `frequent`; none for `off`), **no minimum gap**, so a check that just happened says nothing about when the next one comes | Assignment only |
@@ -310,6 +311,8 @@ A check opens only when the **gates** hold: fused `present = true`, the pan trac
 | T6 Confirmation | 20–30 s after a first off-task verdict (§5.6) | Assignment |
 
 The cloud budget is capped separately (daily per device). Spot checks run tier 2 locally and escalate only when it can't decide.
+
+**Phone hint.** Until tier-2 rules are calibrated (E2), the local phone-in-hand signal cannot decide a check (§5.3). It only opens a T1 check, and that check is decided by tier 3 like any other. No ledger entry, evidence photo (§6.7) or alert comes from the hint alone. Without a cloud client, or with today's budget used up, the check ends `UNCLEAR` with that reason.
 
 ### 5.3 What tier 2 may decide
 

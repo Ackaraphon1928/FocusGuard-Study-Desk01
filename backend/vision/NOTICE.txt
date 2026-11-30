@@ -13,8 +13,61 @@ https://github.com/google-ai-edge/mediapipe
 The model is prepared explicitly with python -m backend.vision.model --download.
 Images are processed on the camera device. Optional preview is transient and
 enabled explicitly; it is not a recording or cloud inference service.
-The geometric posture rules are FocusGuard prototype heuristics and do not
-establish clinical accuracy or an assessment of attention.
+Adapted posture weights
+
+omni_geolifter.onnx is the FocusGuard OmniGeoLifter Round 4 v3 checkpoint.
+Its SHA256 matches both the training workspace model and the archived output
+under artifacts/round4_v3_models from the Kaggle run
+okumans/posture-round4-cpu-20261130-141012.
+SHA256: a42dc1100d470c5d30edee58217c3333214b213cb17e942373e4c03d391b7be2
+
+License for this checkpoint: unverified. The available training handoff and
+artifact records contain no explicit license or redistribution grant for the
+weights. The licenses listed for the other components cover those components.
+Verify the checkpoint owner's distribution terms and the applicable training
+dataset terms before approving this checkpoint for release.
+
+Round 4 v3 trained on pose features from synthetic DeskSynth projections,
+Human3.6M seated motion-capture poses, and MultiPosture 3D joint coordinates.
+The FocusGuard Real-16 images were used for a separate evaluation of that
+checkpoint.
+
+desk_posture_adapter.npz was trained by scripts/train_desk_camera.py in the
+prototype_deep_learning/posture_model training workspace. The posture head used
+landmarks extracted from all 16 labeled PNGs in label_img_dataset/ (seven at the
+root, four in edge case/, and five in edge case2/). These files are byte-for-byte
+matches for the corresponding FocusGuard IMG_dataset/ screenshots. The five
+matching PHONE/phone1.jpg through PHONE/phone5.jpg images were used with the
+posture images to tune the phone detection threshold. The YOLOX weights stayed
+frozen. The residual head also used 39,412 replay examples: 9,840 Human3.6M
+poses, 13,572 MultiPosture projections, and 16,000 synthetic DeskSynth poses,
+with the frozen Round 4 v3 checkpoint as its prior.
+
+FocusGuard requires training images from consented adult volunteers. The
+available records establish the image sources but do not document participant
+ages or consent covering this training use. Compliance is unverified for the
+posture and phone images, including any identifiable people in the background.
+Confirm the consent records before release, or rebuild the affected weights and
+threshold using inputs that meet the requirement.
+
+Training data references
+
+- Human3.6M: the dataset's standard grant is limited to academic use and
+  restricts dataset transfer. The grant does not establish the checkpoint's
+  redistribution terms. https://vision.imar.ro/human3.6m/eula.php
+  Cite C. Ionescu, D. Papava, V. Olaru, and C. Sminchisescu, Human3.6M: Large
+  Scale Datasets and Predictive Methods for 3D Human Sensing in Natural
+  Environments, IEEE TPAMI (2014), and C. Ionescu, F. Li, and C. Sminchisescu,
+  Latent Structured Models for Human Pose Estimation, ICCV (2011).
+- MultiPosture, Carneros-Prado et al., Zenodo v1 (2024), CC BY 4.0. The input
+  was the published keypoint CSV, projected into additional camera views.
+  https://doi.org/10.5281/zenodo.14230872
+- DeskSynth: synthetic 3D-to-2D pose generator in
+  prototype_deep_learning/posture_model/src/posture_model/synthetic_3d2d.py.
+
+Phone detections use the official Apache-2.0 YOLOX-Nano COCO ONNX export:
+https://github.com/Megvii-BaseDetection/YOLOX/tree/main/demo/ONNXRuntime
+https://github.com/Megvii-BaseDetection/YOLOX/blob/main/LICENSE
 
 See LICENSE-MEDIAPIPE.txt for the Apache License 2.0 text. Python package
 distributions retain their own license and third-party notices.

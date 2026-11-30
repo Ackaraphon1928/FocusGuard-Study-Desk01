@@ -53,15 +53,12 @@ startup posture automatically. Without `CALIBRATION_FILE`, calibration remains
 in memory and no baseline file is written. Recalibrate after changing the person,
 camera, zoom or seating position.
 
-MediaPipe supplies landmarks, not FocusGuard labels. Python combines personal upright calibration, reliable image geometry and optional 3D evidence. Front view can use a reliable nose and both shoulders when the desk hides the hips. Additional face points help distinguish head pitch and roll. SLOUCH can also be a lowered/reclined upper body whose face still looks upright.
-
-The new `headLevelRatio` and `shoulderLevelRatio` measure vertical position relative to the image centre, divided by apparent shoulder width. Their changes from baseline catch that whole-body lowering. Uniform near/far projection about the image centre cancels in these ratios; image size alone does not imply poor posture. The image centre approximates the camera principal point. Changing camera angle, crop, chair height or the person's seating setup requires recalibration: one camera cannot conclusively separate those changes from body lowering.
-
-Upper-body Z no longer requires visible hips. `neckDepthRatio` is shoulder-midpoint Z minus nose Z, divided by 3D shoulder span; `neckInclinationDeg` uses the relative Z/Y neck vector. Reliable world XYZ is preferred; normalized XYZ is a fallback with aspect-corrected Y. Source is recorded as `world|normalized`; different sources are never compared as one baseline. These are estimated relative geometry, not camera distance in metres. [MediaPipe's coordinate definitions](https://developers.google.com/edge/mediapipe/solutions/vision/pose_landmarker/python#handle_and_display_results) place both coordinate origins at the hips. Z changes had mixed signs in the supplied SLOUCH samples, so Z corroborates 2D evidence rather than acting as a standalone threshold. Forward lean retains approach/torso evidence and can use a large world neck-inclination change with raised shoulder level when apparent size changes with camera distance.
+Pose Lite extracts head and upper-body landmarks. The trained GeoLifter and
+residual adapter produce the posture candidate, and FocusGuard stabilizes it
+against the selected camera's upright calibration. The front camera can track the
+upper body when the desk hides the hips.
 
 With background people, Python selects a desk subject only when its reliable head/shoulders clearly dominate (at least 1.5× the next valid shoulder span), or all other detections are small/cropped fragments. Similar-size competitors or a large in-frame person with unreliable core points stay `UNKNOWN`. This blocks handoff to a smaller background pose while the unreliable foreground body is still detected. Status keeps the raw detected-person count and a derived `subject` selection diagnostic. This is geometric foreground selection, not identity tracking: it cannot guarantee the same person if detections disappear or people exchange positions. Recalibrate for a different user.
-
-For a pronounced head bow with unusable shoulders, a separate **Head only** fallback can report SLOUCH after personal calibration. It requires all seven nose/ear/eye/mouth points in frame with visibility and presence at least 0.75, plausible face shape, modest roll change and corroborating increases in nose/ear, eye/ear and mouth pitch. Measurements are projected relative to the ear line to remove in-plane roll. Normal body geometry takes precedence; the fallback never reports GOOD or LEAN_FORWARD or estimates a hidden torso. Its reason is `tracking_head_bow`, confidence is face reliability, and body/shoulder measurements are null. Uncertain face points, no face baseline, or ordinary upright/forward facial evidence remain UNKNOWN. This identifies a strongly bowed-head component rather than proving spinal curvature; faces alone cannot distinguish every possible forward posture.
 
 | Label | Meaning |
 |---|---|
@@ -72,25 +69,38 @@ For a pronounced head bow with unusable shoulders, a separate **Head only** fall
 | `NO_PERSON` | No person detected in a frame; distinct from unavailable camera input. |
 | `UNKNOWN` | Calibration incomplete, insufficient body/head-bow evidence, ambiguous competing people, or unusable geometry. Cropped hips alone do not block Front upper-body tracking. |
 
-Upper-body points require visibility at least 0.6, presence at least 0.5 and combined reliability `sqrt(visibility × presence)` at least 0.6. MediaPipe detection/presence/tracking thresholds are 0.5. The classifier uses the frame's aspect ratio, a personal neutral baseline and short temporal stabilization. Reliability is not a measured classification accuracy percentage.
-
-New labels need 600 ms of stable evidence. A bad frame always reports UNKNOWN. If a previously settled pose is interrupted by exactly one uncertain crop/tracking frame, two subsequent reliable matching observations may recover that same label within a 300–800 ms deadline, adapted to the observed frame interval and measured from the last confirmed frame. Further uncertainty, conflicting posture, absence, ambiguous people, reset/calibration or timestamp discontinuity clears recovery. A new posture never uses this shortcut.
-
-Forward lean is relative geometry, not calibrated centimeters, absolute depth or spine curvature. Moving the camera/chair or changing zoom can resemble posture changes. One front camera cannot conclusively distinguish reclining from moving farther away. These labels do not identify a person, infer attention or diagnose health.
-
-The current set contains **16 screenshots**, including `IMG_dataset/edge case/` and `edge case2/`. Filenames supply the labels; the GOOD overlays inside old screenshots are previous predictions. GOOD1/SLOUCH1 and GOOD2/SLOUCH2 show different people, so each uses its matched personal GOOD reference. Replay all current cases with:
-
-```sh
-uv run --project backend --locked python -m evaluation.evaluate_pc_posture --input evaluation/fixtures/pc-dataset-edges.landmarks.json
-```
-
-Fresh native CPU extraction and replay now match **16/16** for original pixels and a 640×480/quality-70 JPEG approximation of browser input, versus 9/16 before the fix. The original `pc-dataset.landmarks.json` fixture remains unchanged and still matches 7/7; omitting `--input` replays that older fixture. See [the tuning report](../evaluation/pc_dataset.md) and [evaluation protocol](../evaluation/README.md). These are tuning/regression samples, not held-out accuracy or actual near/far video trials. A historical pre-update native-service probe matched 6/7 due to unreliable/cropped SLOUCH1 shoulders; that earlier result is retained separately in the tuning report. No rule bypasses required core-point reliability to force a supplied label.
+The service requires 600 ms of stable posture evidence. The classifier reports
+UNKNOWN when the pose is unreliable or calibration is incomplete. Earlier
+geometric-classifier landmark fixtures remain available for historical comparison.
 
 ## Terminal debugging
 
 The `focusguard.vision` logger reports startup, requested/actual delegate, camera backend/index, calibration, posture/candidate/reason changes, FPS, inference milliseconds, selected subject/raw person count, Z source/neck angle, errors and resource release. INFO output includes periodic reports about every two seconds and rate-limited transitions; DEBUG adds numerical geometry, including the new level/depth ratios, without frames or landmark arrays.
 
 Set `FOCUSGUARD_LOG_LEVEL=DEBUG` in `backend/.env` and restart the backend. Return to `INFO` for normal use. Check the terminal when the panel reports a camera, missing dependency, model, or GPU initialization failure. An unavailable GPU falls back to CPU and reports that actual delegate.
+
+## Adapted posture and phone model
+
+The backend uses the adapted desk model for native and browser cameras. Pose Lite
+provides landmarks to the neural posture classifier, and YOLOX-Nano provides a
+local phone indicator. An existing POSTURE_MODEL=mediapipe setting selects the
+adapted model on upgrade. Calibrate upright again for the selected camera profile.
+
+A phone held in hand also feeds ParentSense activity checks, but only as a hint: after
+about 3 s of agreement it opens a cloud check, and only the cloud verdict reaches the
+ledger, an evidence photo or the buzzer. The thresholds are settings
+(`DESK_PHONE_*`, see `backend/API.md`) and their defaults are unmeasured; no false-positive
+rate exists yet. Without a cloud bridge the check ends as unverified, and scheduled checks stay off.
+
+The default window is 6 samples taken at least 0.5 s apart, and the samples are dropped when two are
+more than 1.5 s apart (or a person is lost or the camera moves). A Pi that completes pose plus phone
+detection slower than about 0.7 samples per second therefore never fills the window and never
+fires the hint. That fails safe (checks fall back to the usual schedule) but is silent, so read a
+missing hint as "unknown", not "no phone". Posture accuracy and Pi frame rate are also unmeasured.
+
+Pan tracking uses the selected subject's shoulder midpoint. Camera-relative
+height and zoom features are disabled with pan tracking. Classification and
+calibration pause during movement and settling.
 
 ## Raspberry Pi 5 deployment
 

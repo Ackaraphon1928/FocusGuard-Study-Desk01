@@ -1,8 +1,7 @@
-"""Tier 2, the on-device desk detector, is Later (spec v3 section 13.1).
+"""Reserved for local desk detectors that may decide a check alone (spec v3 5.3).
 
-Its slot in the cascade (spec 5.6) is this function: it never decides, so every check that reaches it
-escalates to tier 3 (or becomes UNCLEAR without ai_images or budget). A real detector replaces the
-body and returns a tier-2 verdict only for the cases spec 5.3 allows.
+Nothing may yet: tier-2 rules must be calibrated first (spec 5.3, E2). The camera's phone-in-hand
+signal is only a hint that opens a check (``ActivityService.tick``); every check falls through to tier 3.
 """
 
 from __future__ import annotations

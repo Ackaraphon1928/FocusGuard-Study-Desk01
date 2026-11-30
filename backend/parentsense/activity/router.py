@@ -69,7 +69,9 @@ class ActivityRouter:
             context = self._context
             publishers = self._publishers
             self._step("publish", lambda: publishers.on_verdict(v, context()))
-        if v.label in _OFF_TASK_EPISODE and v.trigger is not CheckTrigger.T6:
+        # The buzzer needs two tier-3 verdicts (spec v3 5.6), so only a cloud verdict schedules the
+        # confirmation; a local phone hint has already opened a cloud check (``ActivityService.tick``).
+        if v.tier == 3 and v.label in _OFF_TASK_EPISODE and v.trigger is not CheckTrigger.T6:
             self._scheduler.schedule_confirmation(now)
         self._step("enforcement", lambda: self._enforcement.observe(v, now))
 

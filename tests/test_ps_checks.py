@@ -71,6 +71,34 @@ class SchedulerTests(unittest.TestCase):
         self.assertEqual(seconds[1] - seconds[0], 30)  # a second 8 s lean inside the cooldown does not open one
         self.assertTrue(all(r.trigger is CheckTrigger.T1 for _, r in opened))
 
+    def test_a_phone_hint_opens_a_check_at_most_once_per_cooldown(self) -> None:
+        sched = scheduler(SpotChecks.off)
+        opened: list[int] = []
+        for second in range(300):
+            request = sched.tick(START + timedelta(seconds=second), True, "GOOD", True, phone_hint=True)
+            if request is not None:
+                self.assertIs(request.trigger, CheckTrigger.T1)
+                opened.append(second)
+                sched.closed(request.check_id)
+        self.assertEqual(opened, [0, 120, 240])
+
+    def test_a_phone_hint_needs_the_gates_and_images(self) -> None:
+        for name, kwargs, sched in (
+            ("gate closed", {"gate": False}, scheduler(SpotChecks.off)),
+            ("not active", {"active": False}, scheduler(SpotChecks.off)),
+            ("ai_images off", {}, scheduler(SpotChecks.off, ai_images=False)),
+        ):
+            with self.subTest(name):
+                gate, active = kwargs.get("gate", True), kwargs.get("active", True)
+                self.assertIsNone(sched.tick(START, gate, "GOOD", active, phone_hint=True))
+
+    def test_a_pending_confirmation_goes_before_a_hint(self) -> None:
+        sched = scheduler(SpotChecks.off)
+        sched.schedule_confirmation(START - timedelta(seconds=60))
+        request = sched.tick(START, True, "GOOD", True, phone_hint=True)
+        assert request is not None
+        self.assertIs(request.trigger, CheckTrigger.T6)
+
     def test_other_postures_never_open_t1(self) -> None:
         for posture in ("GOOD", "SLOUCH", "LEAN_LEFT_RIGHT", "UNKNOWN"):
             with self.subTest(posture=posture):

@@ -237,3 +237,67 @@ class RulesFixedAtStartTests(ObserverCase):
         restarted.handle(posture_event("POSTURE_WARNING", T0))
         restarted.close()
         self.assertEqual(self.queue.evidence_items(), [])
+
+
+class PhoneHintTests(ObserverCase):
+    """A local phone-in-hand hint never makes an evidence photo; only a cloud (tier 3) verdict can."""
+
+    def service(self, vision, *, now_second: int = 60):
+        import random
+        from dataclasses import replace
+        from unittest.mock import MagicMock
+
+        from backend.engine import FocusGuardEngine
+        from backend.parentsense.activity.router import ActivityRouter, NoEnforcement
+        from backend.parentsense.activity.scheduler import CheckScheduler
+        from backend.parentsense.activity.service import ActivityService
+        from backend.parentsense.evidence.observer import EvidenceActivityRouter
+        from backend.storage import Store
+
+        store = Store(":memory:")
+        self.addCleanup(store.close)
+        engine = FocusGuardEngine(store, mode="hardware", now=T0.timestamp())
+        scheduler = CheckScheduler(rules=lambda: None, rng=random.Random(1))
+        router = EvidenceActivityRouter(
+            self.observer, engine=engine, manager=self.manager, publishers=None, scheduler=scheduler,
+            enforcement=NoEnforcement(), context=lambda: MagicMock(),
+        )
+        assert isinstance(router, ActivityRouter)
+        at = T0 + timedelta(seconds=now_second)
+        hinted = lambda: replace(desk(), phone_in_hand_agreement=1.0)  # noqa: E731
+        self.observer._desk = hinted  # pyright: ignore[reportPrivateUsage]
+        return ActivityService(
+            scheduler=scheduler, router=router, vision=vision, desk=self.observer.check_frame,
+            manager=self.manager, rules=lambda: None, now=lambda: at, hint_desk=hinted,
+        ), scheduler, at, MagicMock()
+
+    def run_check(self, service, scheduler, at, sensors) -> None:
+        from unittest.mock import patch
+
+        request = scheduler.request_now(at, cmd_id="peek")
+        with patch("backend.parentsense.activity.service.desk_crop", return_value=b"crop"), \
+                patch("backend.parentsense.activity.service.vision_context"):
+            service._run(request, "a1", sensors)  # pyright: ignore[reportPrivateUsage]
+
+    def test_a_hint_without_the_cloud_leaves_no_photo(self) -> None:
+        self.manager.start("a1", T0)
+        self.run_seconds(0, 120)
+        service, scheduler, at, sensors = self.service(None, now_second=60)
+        self.run_check(service, scheduler, at, sensors)
+        self.assertEqual(self.photos(), [])
+
+    def test_the_same_check_with_a_cloud_verdict_does_leave_one(self) -> None:
+        from unittest.mock import MagicMock
+
+        self.manager.start("a1", T0)
+        self.run_seconds(0, 60)
+        vision = MagicMock()
+        vision.check.side_effect = lambda crop, request, *a, **k: verdict(ActivityLabel.PHONE_IN_USE, 0)
+        service, scheduler, at, sensors = self.service(vision, now_second=0)
+        self.run_check(service, scheduler, at, sensors)
+        scheduler.closed(scheduler.open_check or "")
+        self.run_seconds(60, 1)
+        vision.check.side_effect = lambda crop, request, *a, **k: verdict(ActivityLabel.PHONE_IN_USE, 60)
+        service, scheduler, at, sensors = self.service(vision, now_second=60)
+        self.run_check(service, scheduler, at, sensors)
+        self.assertEqual(len(self.photos()), 1)

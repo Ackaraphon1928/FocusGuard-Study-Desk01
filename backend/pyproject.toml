@@ -26,6 +26,7 @@ dependencies = [
 
 [project.optional-dependencies]
 vision = [
+    "onnxruntime==1.32.0",
     "mediapipe==1.2.3; sys_platform == 'linux' and platform_machine == 'aarch64'",
     "numpy>=2.2; sys_platform == 'linux' and platform_machine == 'aarch64'",
     "opencv-contrib-python>=4.12,<5; sys_platform == 'linux' and platform_machine == 'aarch64'",
@@ -80,4 +81,4 @@ packages = [
 package-dir = { backend = "." }
 
 [tool.setuptools.package-data]
-"backend.vision" = ["LICENSE-MEDIAPIPE.txt", "NOTICE.txt"]
+"backend.vision" = ["LICENSE-MEDIAPIPE.txt", "NOTICE.txt", "desk_weights/*.onnx", "desk_weights/*.npz"]

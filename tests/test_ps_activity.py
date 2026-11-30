@@ -3,6 +3,7 @@
 import random
 import threading
 import unittest
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from unittest.mock import MagicMock, patch
 
@@ -14,6 +15,7 @@ from backend.parentsense.activity.client import unclear
 from backend.parentsense.activity.enforcement import EnforcementPolicy
 from backend.parentsense.activity.router import ActivityRouter, NoEnforcement
 from backend.parentsense.activity.scheduler import CheckRequest, CheckScheduler
+from backend.parentsense.activity.service import ActivityService
 from backend.parentsense.inputs import camera_dark
 from backend.storage import Store
 from backend.vision.contract import PosturePrediction
@@ -278,6 +280,149 @@ def desk_frame(luma: float) -> DeskFrame:
         calibrating=False, model="test",
     )
     return DeskFrame(np.zeros((8, 8, 3), dtype=np.uint8), prediction, 0.0, luma)
+
+
+class LocalPhoneCheckTests(RouterCase):
+    """A local phone-in-hand hint is tier 2 (spec v3 5.3): it never decides alone, it escalates to tier 3.
+
+    Spec 5.3: tier-2 confidence "is a rule-level score calibrated in E2", and ours is uncalibrated;
+    "Everything else escalates to tier 3 (or becomes UNCLEAR without ai_images/budget)". So no
+    off-task ledger entry, evidence photo or alert can come from the hint alone.
+    """
+
+    def service(self, now: datetime, vision: MagicMock | None, *, hint: bool = True) -> ActivityService:
+        frame = replace(desk_frame(120.0), phone_in_hand_agreement=1.0 if hint else None)
+        return ActivityService(
+            scheduler=self.scheduler, router=self.router, vision=vision, desk=lambda: frame,
+            manager=self.manager, rules=lambda: None, now=lambda: now,
+        )
+
+    def run_check(self, service: ActivityService, request: CheckRequest) -> Verdict:
+        with patch("backend.parentsense.activity.service.desk_crop", return_value=b"crop") as crop:
+            service._run(request, "a1", self.sensors())  # pyright: ignore[reportPrivateUsage]
+        self.crop = crop
+        result = service.status().last
+        assert result is not None
+        return result
+
+    def test_the_hint_escalates_every_trigger_to_the_cloud(self) -> None:
+        self.second(1)
+        now = self.at(1)
+        for trigger in (CheckTrigger.T4, CheckTrigger.T5, CheckTrigger.T6, CheckTrigger.T1):
+            with self.subTest(trigger=trigger):
+                vision = MagicMock()
+                vision.check.return_value = verdict(ActivityLabel.WRITING, now, trigger=trigger, check_id=f"c-{trigger}")
+                service = self.service(now, vision)
+                result = self.run_check(service, CheckRequest(f"c-{trigger}", trigger, now))
+                vision.check.assert_called_once()
+                self.crop.assert_called_once()
+                self.assertEqual((result.label, result.tier), (ActivityLabel.WRITING, 3))
+                self.scheduler.closed(f"c-{trigger}")
+
+    def test_a_cloud_phone_verdict_after_a_hint_schedules_the_confirmation(self) -> None:
+        self.second(1)
+        now = self.at(1)
+        vision = MagicMock()
+        vision.check.return_value = verdict(ActivityLabel.PHONE_IN_USE, now, trigger=CheckTrigger.T1)
+        self.run_check(self.service(now, vision), CheckRequest("c1", CheckTrigger.T1, now))
+        self.assertIsNotNone(self.scheduler._t6_at)  # pyright: ignore[reportPrivateUsage]
+
+    def test_the_hint_alone_never_makes_an_off_task_verdict(self) -> None:
+        self.second(1)
+        now = self.at(1)
+        for name, vision in (("no cloud bridge", None), ("budget used up", MagicMock())):
+            with self.subTest(name):
+                service = self.service(now, vision)
+                if vision is not None:
+                    service._budget_out = now.date()  # pyright: ignore[reportPrivateUsage]
+                request = CheckRequest(f"c-{name}", CheckTrigger.T5, now, cmd_id="peek")
+                with patch("backend.parentsense.activity.service.desk_crop") as crop:
+                    service._run(request, "a1", self.sensors())  # pyright: ignore[reportPrivateUsage]
+                crop.assert_not_called()
+                result = service.status().last
+                assert result is not None
+                self.assertIs(result.label, ActivityLabel.UNCLEAR)
+                self.assertIs(result.reason, UnverifiedReason.ai_unavailable if vision is None
+                              else UnverifiedReason.budget_exhausted)
+        self.second(2)
+        self.assertNotEqual(self.sensors()["activity"], "PHONE_IN_USE")
+        self.assertIsNone(self.scheduler._t6_at)  # pyright: ignore[reportPrivateUsage]
+        ledger = self.manager.ledger("a1")
+        assert ledger is not None
+        self.assertNotIn(LedgerCategory.off_task, {run.category for run in ledger.runs()})
+
+    def test_a_hint_then_a_cloud_confirmation_sounds_the_buzzer(self) -> None:
+        """T1 (opened by the hint) and its T6 confirmation, both tier 3 and 20 to 30 s apart."""
+        alerts: list[str] = []
+        rules = default_rules(AgeProfile.lower_secondary).model_copy(
+            update={"spot_checks": SpotChecks.off, "enforcement_buzzer": True},
+        )
+        router = ActivityRouter(
+            engine=self.engine, manager=self.manager, publishers=None, scheduler=self.scheduler,
+            enforcement=EnforcementPolicy(rules=lambda: rules, active=lambda: True,
+                                          emit=lambda message, _now: alerts.append(message)),
+        )
+        for second in range(1, 3):
+            self.second(second)
+        first_at = self.at(2)
+        vision = MagicMock()
+        vision.check.return_value = verdict(ActivityLabel.PHONE_IN_USE, first_at, trigger=CheckTrigger.T1)
+        service = ActivityService(
+            scheduler=self.scheduler, router=router, vision=vision,
+            desk=lambda: replace(desk_frame(120.0), phone_in_hand_agreement=1.0),
+            manager=self.manager, rules=lambda: rules, now=lambda: first_at,
+        )
+        self.run_check(service, CheckRequest("c1", CheckTrigger.T1, first_at))
+        self.scheduler.closed("c1")
+        self.assertEqual(alerts, [])  # one verdict never alerts
+        confirmation = None
+        for offset in range(0, 40):
+            confirmation = self.scheduler.tick(first_at + timedelta(seconds=offset), True, "GOOD", True)
+            if confirmation is not None:
+                break
+        assert confirmation is not None
+        self.assertIs(confirmation.trigger, CheckTrigger.T6)
+        second_at = first_at + timedelta(seconds=offset)
+        vision.check.return_value = verdict(
+            ActivityLabel.PHONE_IN_USE, second_at, trigger=CheckTrigger.T6, check_id=confirmation.check_id,
+        )
+        service = ActivityService(
+            scheduler=self.scheduler, router=router, vision=vision,
+            desk=lambda: replace(desk_frame(120.0), phone_in_hand_agreement=1.0),
+            manager=self.manager, rules=lambda: rules, now=lambda: second_at,
+        )
+        self.run_check(service, confirmation)
+        self.assertEqual(alerts, ["Phone away, back to the worksheet."])
+
+    def test_missing_local_agreement_falls_through_to_cloud_vision(self) -> None:
+        self.second(1)
+        now = self.at(1)
+        vision = MagicMock()
+        vision.check.return_value = verdict(captured=now)
+        service = self.service(now, vision, hint=False)
+        self.run_check(service, self.scheduler.request_now(now))
+        vision.check.assert_called_once()
+        self.assertEqual(service.status().last, vision.check.return_value)
+
+    def test_the_hint_opens_one_check_and_only_with_a_cloud_client(self) -> None:
+        self.second(1)
+        now = self.at(1)
+        for client, expected in ((MagicMock(), 1), (None, 0)):
+            with self.subTest(cloud_configured=client is not None):
+                self.scheduler = CheckScheduler(rules=lambda: default_rules(AgeProfile.lower_secondary).model_copy(
+                    update={"spot_checks": SpotChecks.off}), rng=random.Random(3))
+                service = self.service(now, client)
+                service._scheduler = self.scheduler  # pyright: ignore[reportPrivateUsage]
+                opened: list[CheckRequest] = []
+                with patch.object(ActivityService, "_open", side_effect=lambda r, *_: opened.append(r)):
+                    for second in range(3):
+                        service.tick(now + timedelta(seconds=second), self.runtime_state())
+                self.assertEqual(len(opened), expected)
+                if opened:
+                    self.assertIs(opened[0].trigger, CheckTrigger.T1)
+
+    def runtime_state(self):
+        return self.engine.state(self.engine.last_step)
 
 
 class CheckApiTests(test_ps_api.ApiCase):

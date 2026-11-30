@@ -156,7 +156,7 @@ class ParentSenseRuntime:
         scheduler = CheckScheduler(rules=self._family.get, rng=rng or random.Random())
         self.activity = ActivityService(
             scheduler=scheduler, vision=vision, desk=self._evidence_observer.check_frame,
-            manager=self._manager, rules=self._family.get,
+            hint_desk=self._desk, manager=self._manager, rules=self._family.get,
             now=self.now,
             router=EvidenceActivityRouter(
                 self._evidence_observer,

@@ -27,7 +27,9 @@ def configured_path(name: str, default: Path | None = None) -> Path | None:
 
 def posture_model_name() -> str:
     """The local posture model to construct; unknown names are rejected by the registry."""
-    return (os.getenv("POSTURE_MODEL") or "mediapipe").strip().lower() or "mediapipe"
+    name = (os.getenv("POSTURE_MODEL") or "desk_camera").strip().lower()
+    # Upgrade existing Pi configuration to the adapted classifier.
+    return "desk_camera" if name in ("", "mediapipe") else name
 
 
 def database_path() -> str | Path:

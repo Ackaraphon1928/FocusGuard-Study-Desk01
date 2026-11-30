@@ -92,18 +92,12 @@ class MediaPipeModelTests(unittest.TestCase):
         self.assertEqual(model.calibration_status()["frames"], 0)
         model.close()
 
-    def test_registry_rejects_unknown_model_without_opening_assets(self):
-        with patch("backend.vision.models_registry.ensure_model") as ensure:
-            with self.assertRaisesRegex(ValueError, "unknown posture model"):
-                build_posture_model("missing", view="front", delegate="CPU")
-            ensure.assert_not_called()
-
-    def test_registry_constructs_default_model_with_injected_inference(self):
-        inference = Inference([])
-        with patch("backend.vision.models_registry.ensure_model", return_value=Path("verified.task")), \
-                patch("backend.vision.models_registry.MediaPipeInference", return_value=inference) as factory:
-            model = build_posture_model("mediapipe", view="front", delegate="CPU")
-            self.assertEqual(model.name, "mediapipe")
-            factory.assert_called_once_with(Path("verified.task"), "CPU")
-            model.close()
-            self.assertTrue(inference.closed)
+    def test_registry_selects_only_the_adapted_desk_model(self):
+        with patch("backend.vision.models_registry.DeskPostureModel") as factory:
+            self.assertIs(build_posture_model("desk_camera", view="front", delegate="CPU"),
+                          factory.return_value)
+            factory.assert_called_once_with("front")
+            for name in ("missing", "mediapipe"):
+                with self.assertRaisesRegex(ValueError, "unknown posture model"):
+                    build_posture_model(name, view="front", delegate="CPU")
+            factory.assert_called_once()

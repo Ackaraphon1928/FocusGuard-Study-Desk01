@@ -2,8 +2,13 @@
 
 ``ActivityService.tick`` is called once a second from the ParentSense runtime tick and only asks the
 scheduler (cheap); a check itself runs on its own thread: take the newest frame and prediction, cut
-the desk crop, call the vision API, hand the verdict to the router, close the check. The crop is a
-local variable of that thread: it is never stored, logged, cached or put in an exception.
+a desk crop and call the vision API, hand the verdict to the router and close the check. The crop is
+a local variable of that thread: it is never stored, logged, cached or put in an exception.
+
+The camera's phone-in-hand signal is a tier-2 hint, not a verdict (spec v3 5.3 and 5.6): its rule is
+uncalibrated, so it never becomes a ledger entry, an evidence photo or an alert by itself. It opens a
+check (``tick``), and the check goes to the cloud (tier 3) like any other; only that verdict counts.
+Without a cloud bridge, or with the day's budget used up, the check ends UNCLEAR with that reason.
 """
 
 from __future__ import annotations
@@ -48,11 +53,15 @@ class ActivityService:
         self, *, scheduler: CheckScheduler, router: ActivityRouter, vision: VisionClient | None,
         desk: Callable[[], DeskFrame | None], manager: AssignmentManager,
         rules: Callable[[], FamilyRules | None], now: Callable[[], datetime],
+        hint_desk: Callable[[], DeskFrame | None] | None = None,
     ) -> None:
+        """``desk`` is read by a check's worker (it may latch the frame for evidence); ``hint_desk`` is the
+        side-effect-free read the once-a-second tick uses to look for a phone hint (default: ``desk``)."""
         self._scheduler = scheduler
         self._router = router
         self._vision = vision
         self._desk = desk
+        self._hint_desk = hint_desk if hint_desk is not None else desk
         self._manager = manager
         self._rules = rules
         self._now = now
@@ -80,18 +89,26 @@ class ActivityService:
     def tick(self, now: datetime, state: RuntimeState) -> None:
         """Once per second: open the check the scheduler asks for, if any. Cheap.
 
-        Without a vision client (no cloud bridge) tier 3 is unavailable and tier 2 is Later, so no
-        scheduled check could decide anything: none opens and the ledger keeps ``no_check``. A
-        student's "Check now" still runs and ends ``UNCLEAR/ai_unavailable``.
+        Without a vision client (no cloud bridge), scheduled checks stay off: there is no tier 3 to
+        ask, and an "Check now" then ends UNCLEAR/ai_unavailable.
         """
         if self._closed:
             return
         running = self._manager.active()
         active = running is not None and running.state is AssignmentState.ACTIVE and self._vision is not None
         gate_open, _ = self._gate(state)
-        request = self._scheduler.tick(now, gate_open, state["sensors"]["posture"], active)
+        request = self._scheduler.tick(
+            now, gate_open, state["sensors"]["posture"], active, phone_hint=active and self._phone_hint(now),
+        )
         if request is not None and running is not None:
             self._open(request, running.assignment_id, state["sensors"], now)
+
+    def _phone_hint(self, now: datetime) -> bool:
+        """Whether the camera sees a phone in hand and the cloud could still be asked about it."""
+        if self._budget_out == now.date():
+            return False
+        desk = self._hint_desk()
+        return desk is not None and desk.phone_in_hand_agreement is not None
 
     def request_now(self, now: datetime, state: RuntimeState, *, cmd_id: str | None = None) -> CheckStatus:
         """T5: the student's "Check now" or a guardian's Peek (``cmd_id``).
@@ -145,11 +162,11 @@ class ActivityService:
 
     def _decide(self, request: CheckRequest, assignment_id: str, sensors: SensorSnapshot) -> Verdict:
         captured_at = self._now()
+        desk = self._desk()
         if self._budget_out == captured_at.date():  # the cloud said "used up" today: send nothing, crop nothing
             return unclear(request, UnverifiedReason.budget_exhausted, captured_at, tier=1)
         if self._vision is None:  # no cloud bridge: tier 3 is unavailable, and nothing is cropped
             return unclear(request, UnverifiedReason.ai_unavailable, captured_at, tier=1)
-        desk = self._desk()
         if desk is None:
             return unclear(request, UnverifiedReason.sensors_stale, captured_at, tier=1)
         try:

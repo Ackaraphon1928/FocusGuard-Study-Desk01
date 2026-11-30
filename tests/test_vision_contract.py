@@ -8,7 +8,7 @@ from unittest.mock import patch
 import numpy as np
 
 from backend.config import posture_model_name
-from backend.vision.contract import PosturePrediction, validate_prediction
+from backend.vision.contract import PosturePrediction, validate_model_capabilities, validate_prediction
 from backend.vision.pan_subject import prediction_center_x
 
 
@@ -36,7 +36,7 @@ class PredictionContractTests(unittest.TestCase):
     def test_empty_model_name_uses_default(self):
         for value in ("", "   "):
             with self.subTest(value=value), patch.dict("os.environ", {"POSTURE_MODEL": value}):
-                self.assertEqual(posture_model_name(), "mediapipe")
+                self.assertEqual(posture_model_name(), "desk_camera")
 
     def test_rejects_unknown_label(self):
         with self.assertRaises(ValueError):
@@ -72,6 +72,26 @@ class PredictionContractTests(unittest.TestCase):
             validate_prediction(self.prediction(calibrating=True), self.model())
         prediction = self.prediction(calibrating=True)
         self.assertIs(validate_prediction(prediction, self.model("calibration")), prediction)
+
+    def test_frame_capabilities_accept_a_model_with_the_declared_hooks(self):
+        model = self.model("camera_configuration", "frame_observation", "motion_suspension")
+        model.configure_camera = lambda **_: None
+        model.observe = lambda *_: self.prediction()
+        model.predict_still = lambda *_: self.prediction()
+        model.suspend = lambda: None
+        validate_model_capabilities(model)
+        for method in ("configure_camera", "observe", "predict_still", "suspend"):
+            original = getattr(model, method)
+            setattr(model, method, None)
+            with self.subTest(method=method), self.assertRaisesRegex(ValueError, method):
+                validate_model_capabilities(model)
+            setattr(model, method, original)
+
+    def test_motion_suspension_requires_two_phase_observation(self):
+        model = self.model("motion_suspension")
+        model.suspend = lambda: None
+        with self.assertRaisesRegex(ValueError, "requires frame_observation"):
+            validate_model_capabilities(model)
 
     def test_tracking_uses_box_before_shoulders(self):
         prediction = self.prediction(person_box=(0.2, 0.0, 0.6, 1.0),

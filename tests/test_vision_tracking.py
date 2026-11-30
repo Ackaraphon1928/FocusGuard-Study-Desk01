@@ -17,7 +17,7 @@ from backend.vision import service
 from backend.vision.pan_subject import tracking_error
 from backend.vision.service import LocalVisionService
 from backend.vision.tracker import PanTracker, TrackerOutput
-from backend.vision.contract import PosturePrediction
+from backend.vision.contract import LocalPostureDetails, PosturePrediction
 
 
 def eventually(predicate, timeout=3):
@@ -536,3 +536,157 @@ class CameraFactoryTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+class AdaptedDeskTrackingTests(unittest.TestCase):
+    def test_pulse_frame_skips_classification_and_calibration(self):
+        from backend.vision.desk_camera import DeskPostureModel
+
+        engine = Mock()
+        engine.calibration_progress = ("collecting", 0, 18)
+        model = DeskPostureModel("front", engine=engine)
+        points = np.zeros((15, 2), dtype=np.float32)
+        points[0], points[7], points[8] = (.82, .35), (.72, .58), (.92, .58)
+        pose = Mock(points=points, visibility=np.ones(15))
+
+        def detect(_frame, _timestamp):
+            return engine.landmarker.select([pose])
+
+        engine.landmarker.detect.side_effect = detect
+        servo = Mock(busy_until=0.0)
+        vision = LocalVisionService(lambda _: None, camera_factory=lambda *_: Source(),
+                                    model_factory=lambda *_: model, tracker=PanTracker(), servo=servo)
+        self.addCleanup(vision.close)
+        with patch.dict("os.environ", {"VISION_DELEGATE": "cpu", "CALIBRATION_FILE": ""}):
+            vision.start()
+            eventually(lambda: vision.snapshot()["observation"] is not None)
+            self.assertEqual(vision.snapshot()["observation"]["result"]["posture"], "UNKNOWN")
+            self.assertTrue(vision.snapshot()["cameraMoving"])
+            vision.stop()
+        self.assertGreater(servo.pulse.call_args.args[0], 0)
+        engine.predict_pose.assert_not_called()
+        servo.release.assert_called()
+
+    def test_a_single_unreliable_frame_keeps_the_calibration_samples(self):
+        from backend.vision.desk_camera import DeskPostureModel
+
+        engine = Mock()
+        engine.calibration_progress = ("collecting", 9, 18)
+        model = DeskPostureModel("front", engine=engine)
+        model._pose = Mock(visibility=np.array([.0] * 7 + [.2, .2] + [.0] * 6))  # pyright: ignore[reportPrivateUsage]
+        observation = PosturePrediction("UNKNOWN", 0.0, True, 1, None, None, True, "desk_camera")
+        model.predict_still(np.zeros((4, 4, 3), np.uint8), observation, 0)
+        engine.reset_calibration.assert_not_called()  # only camera motion restarts the collection
+        engine.reset_temporal.assert_called()  # but the temporal evidence is dropped
+        model.suspend()
+        engine.reset_calibration.assert_called_once()
+
+    def test_a_calibration_saved_by_the_old_model_is_rejected_not_loaded(self):
+        from backend.vision.desk_camera import DeskPostureModel
+
+        engine = Mock()
+        engine.calibration_progress = ("needed", 0, 18)
+        model = DeskPostureModel("front", engine=engine)
+        for payload in ({"schema": "focusguard.calibration.v1", "view": "front", "baseline": {}}, {}):
+            with self.subTest(payload=payload), self.assertRaises(ValueError):
+                model.load_calibration(payload)
+        engine.clear_calibration.assert_not_called()
+
+    def test_competing_subjects_yield_no_tracking_center(self):
+        from backend.vision.desk_camera import DeskPostureModel
+        from backend.vision.pan_subject import prediction_center_x
+
+        engine = Mock()
+        engine.calibration_progress = ("needed", 0, 18)
+        model = DeskPostureModel("front", engine=engine)
+
+        def person(x):
+            points = np.zeros((15, 2), dtype=np.float32)
+            points[0], points[7], points[8] = (x, .34), (x - .11, .58), (x + .11, .58)
+            return Mock(points=points, visibility=np.ones(15))
+
+        def detect(_frame, _timestamp):
+            return engine.landmarker.select([person(.27), person(.72)])
+
+        engine.landmarker.detect.side_effect = detect
+        frame = np.zeros((480, 640, 3), dtype=np.uint8)
+        pred = model.predict(frame)
+        self.assertEqual((pred.label, pred.person_count), ("UNKNOWN", 2))
+        self.assertTrue(model.subject["ambiguous"])
+        self.assertIsNone(prediction_center_x(pred))
+        engine.predict_pose.assert_not_called()
+
+class ModelCapabilityTrackingTests(unittest.TestCase):
+    def test_observer_path_honours_the_photo_hand_in_pan_hold(self):
+        from backend.vision.tracker import TrackerConfig
+
+        model = Mock(name="alternate", capabilities=frozenset({
+            "camera_configuration", "frame_observation", "motion_suspension", "keypoints",
+        }))
+        model.name = "alternate"
+        model.observe.return_value = PosturePrediction(
+            "UNKNOWN", 0.0, True, 1, None, {"torso_center": (.8, .6)}, False, model.name,
+        )
+        model.predict_still.return_value = PosturePrediction("GOOD", .9, True, 1, None, None, False, model.name)
+        tracker = StubTracker(TrackerOutput("TRACKING", "pulse", .08, .045, False))
+        tracker.config = TrackerConfig()
+        servo = Mock(busy_until=0.0)
+        vision = LocalVisionService(lambda _: None, camera_factory=lambda *_: Source(),
+                                    model_factory=lambda *_: model, tracker=tracker, servo=servo,
+                                    keep_desk=True)
+        self.addCleanup(vision.close)
+        with patch.dict("os.environ", {"VISION_DELEGATE": "cpu", "CALIBRATION_FILE": ""}):
+            vision.start()
+            eventually(lambda: len(tracker.errors) > 0)
+            vision.hold_pan()
+            servo.brake.assert_called()
+            updates, pulses = len(tracker.errors), servo.pulse.call_count
+            self.assertIsNone(vision.held_pan_frame())  # no settled frame captured after the hold yet
+            eventually(lambda: vision.held_pan_frame() is not None, timeout=5)  # a fresh frame, camera still
+            frames = model.observe.call_count
+            eventually(lambda: model.observe.call_count > frames + 3)
+            self.assertEqual(len(tracker.errors), updates)  # the tracker was never asked again
+            self.assertEqual(servo.pulse.call_count, pulses)  # and the servo never pulsed
+            vision.release_pan()
+            eventually(lambda: len(tracker.errors) > updates)  # tracking resumes after the release
+            vision.stop()
+
+    def test_alternate_model_uses_configuration_observation_and_motion_hooks(self):
+        from backend.vision.tracker import TrackerConfig
+
+        model = Mock(name="alternate", capabilities=frozenset({
+            "camera_configuration", "frame_observation", "motion_suspension", "keypoints", "local_details",
+        }))
+        model.name = "alternate"
+        model.local_posture_details.return_value = LocalPostureDetails(
+            {"index": 0, "ambiguous": False, "detected": 1, "reason": "single_person"}, "GOOD", True, 2 / 3,
+        )
+        model.observe.return_value = PosturePrediction(
+            "UNKNOWN", 0.0, True, 1, None, {"torso_center": (.8, .6)}, False, model.name,
+        )
+        tracker = StubTracker(TrackerOutput("TRACKING", "pulse", .08, .045, True))
+        tracker.config = TrackerConfig()
+        servo = Mock(busy_until=0.0)
+        vision = LocalVisionService(lambda _: None, camera_factory=lambda *_: Source(),
+                                    model_factory=lambda *_: model, tracker=tracker, servo=servo,
+                                    keep_desk=True)
+        self.addCleanup(vision.close)
+        with patch.dict("os.environ", {"VISION_DELEGATE": "cpu", "CALIBRATION_FILE": ""}):
+            vision.start()
+            eventually(lambda: vision.snapshot()["cameraMoving"])
+            self.assertIsNone(vision.latest_desk())
+            model.suspend.assert_called()
+            model.predict_still.assert_not_called()
+            model.predict_still.return_value = PosturePrediction(
+                "GOOD", .9, True, 1, None, None, False, model.name,
+            )
+            tracker.output = TrackerOutput("CENTERED", "none")
+            eventually(lambda: vision.latest_desk() is not None)
+            desk = vision.latest_desk()
+            assert desk is not None
+            self.assertEqual(desk.prediction.label, "GOOD")
+            self.assertEqual(desk.phone_in_hand_agreement, 2 / 3)
+            vision.stop()
+        model.configure_camera.assert_called_once()
+        self.assertTrue(model.configure_camera.call_args.kwargs["pan"])
+        self.assertIsInstance(model.observe.call_args.args[1], int)
+        model.predict.assert_not_called()
