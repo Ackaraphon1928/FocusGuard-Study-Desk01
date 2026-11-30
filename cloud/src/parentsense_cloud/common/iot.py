@@ -1,7 +1,8 @@
 import json
-from typing import TYPE_CHECKING, Literal, cast
+from typing import TYPE_CHECKING, Annotated, Literal, cast
 
 import boto3
+from fastapi import Depends
 from pydantic import BaseModel
 
 from parentsense_cloud.common.config import CloudConfig, load_config
@@ -102,3 +103,6 @@ def _parse[M: BaseModel](model: type[M], raw: dict[str, object] | None) -> M | N
 
 def get_shadows() -> Shadows:
     return Shadows(load_config())
+
+
+ShadowStore = Annotated[Shadows, Depends(get_shadows)]

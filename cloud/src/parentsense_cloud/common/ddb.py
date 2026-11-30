@@ -66,10 +66,15 @@ class AssignmentRow(Assignment):
     model_config = ConfigDict(extra="ignore")
 
     included_version: int | None = None
+    edit_version: int | None = None
+    redo_due_by: AwareDatetime | None = None
     event_ts: AwareDatetime | None = None
     started_at: AwareDatetime | None = None
     totals: LedgerTotals | None = None
     handin_id: str | None = None
+
+    def as_assignment(self) -> Assignment:
+        return Assignment.model_validate(self.model_dump(include=set(Assignment.model_fields)))
 
 
 class WindowRow(WindowSummary):

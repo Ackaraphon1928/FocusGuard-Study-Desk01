@@ -2,20 +2,20 @@ from __future__ import annotations
 
 import hashlib
 from datetime import UTC, datetime, timedelta
-from typing import TYPE_CHECKING, Annotated, cast
+from typing import TYPE_CHECKING, cast
 from uuid import uuid4
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import boto3
 from boto3.dynamodb.conditions import Attr
 from boto3.dynamodb.types import TypeSerializer
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
 from parentsense_cloud.common.auth import CurrentUser, Database, HouseholdAccess
 from parentsense_cloud.common.ddb import Repository, model_item
 from parentsense_cloud.common.errors import NotFoundError
-from parentsense_cloud.common.iot import ShadowConflict, Shadows, get_shadows
+from parentsense_cloud.common.iot import ShadowConflict, ShadowStore
 from parentsense_cloud.portal.views import (
     CreateHouseholdRequest,
     CreateStudentRequest,
@@ -33,7 +33,6 @@ if TYPE_CHECKING:
     from mypy_boto3_dynamodb.type_defs import AttributeValueTypeDef, TableAttributeValueTypeDef
 
 router = APIRouter()
-ShadowStore = Annotated[Shadows, Depends(get_shadows)]
 
 
 @router.get("/v1/me", operation_id="getMe")

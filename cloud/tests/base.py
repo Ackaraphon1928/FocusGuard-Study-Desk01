@@ -53,3 +53,18 @@ class CloudTestCase(unittest.TestCase):
         app.dependency_overrides[get_shadows] = lambda: self.shadows
         self.portal = self.enterContext(TestClient(app))
         self.guardian = {"X-Test-User": "guardian"}
+
+    def seed_paired_desk(self):
+        from parentsense_cloud.common.ddb import DeviceRow, MembershipRow
+        from parentsense_cloud.portal.views import Household
+        from parentsense_contracts.family import AgeProfile, default_rules
+
+        self.thing = "desk1"
+        self.iot.create_thing(thingName=self.thing)
+        self.tables.households.put(Household(household_id="h1", name="Home", timezone="Asia/Bangkok"), "h1")
+        self.tables.memberships.put(MembershipRow(), "guardian", "h1")
+        self.device = DeviceRow(
+            thing_id=self.thing, household_id="h1", student_id="s1",
+            family=default_rules(AgeProfile.lower_secondary),
+        )
+        self.tables.devices.put(self.device, self.thing)
