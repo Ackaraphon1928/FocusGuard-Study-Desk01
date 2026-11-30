@@ -4,6 +4,7 @@ from __future__ import annotations
 from collections import deque
 from collections.abc import Callable, Mapping
 from copy import deepcopy
+from dataclasses import dataclass, field
 from datetime import datetime, timezone
 import importlib
 import logging
@@ -26,7 +27,9 @@ from ..hardware.camera.picamera import PiCameraSource
 from ..hardware.factory import camera_settings
 from ..hardware.interfaces import FrameSource, PanServo
 from .model import ensure_model
-from .contract import CalibratablePostureModel, Capability, PostureModel, PosturePrediction, validate_prediction
+from .contract import (
+    BGRImage, CalibratablePostureModel, Capability, PostureModel, PosturePrediction, validate_prediction,
+)
 from .mediapipe_model import FrameCancelled, MediaPipePostureModel, MediaPipeInference as _MediaPipeInference
 from .models_registry import build_posture_model
 from .calibration import CalibrationPersistence, load_calibration, save_calibration
@@ -46,6 +49,29 @@ _MAX_READ_MISSES = 10  # consecutive empty reads before the camera counts as dis
 
 Landmarks: TypeAlias = list[list[dict[str, float]]]
 RGBFrame: TypeAlias = NDArray[np.uint8]
+
+
+_DESK_FRAME_MAX_AGE_S = 3.0  # a frame older than this is not "the desk right now"
+_LUMA_WEIGHTS = np.array((0.299, 0.587, 0.114))
+
+
+@dataclass(frozen=True)
+class DeskFrame:
+    """The newest camera frame with its posture prediction, for a ParentSense desk check.
+
+    RAM only and replaced every frame: nothing here is stored, logged or sent. ``image`` is
+    excluded from ``repr`` so a stray log line cannot dump pixels.
+    """
+
+    image: BGRImage = field(repr=False)
+    prediction: PosturePrediction
+    captured: float  # time.monotonic() seconds
+    luma: float  # mean brightness, 0 (black) to 255
+
+
+def _mean_luma(rgb: RGBFrame) -> float:
+    sample = rgb[::8, ::8].reshape(-1, 3)
+    return float(sample.mean(axis=0) @ _LUMA_WEIGHTS) if sample.size else 0.0
 
 
 class PoseLandmarks(TypedDict):
@@ -203,7 +229,8 @@ class LocalVisionService:
     def __init__(self, on_metadata: Callable[[JsonObject], None], on_unavailable: Callable[[], None] | None = None,
                  *, camera_factory: CameraFactory | None = None, inference_factory: InferenceFactory | None = None,
                  profile: str = "laptop", tracker: PanTracker | None = None, servo: PanServo | None = None,
-                 model_factory: ModelFactory | None = None):
+                 model_factory: ModelFactory | None = None, keep_desk: bool = False):
+        self._keep_desk = keep_desk  # hold the newest frame for ParentSense desk checks; off otherwise
         self._on_metadata = on_metadata
         self._on_unavailable = on_unavailable
         self._camera_factory: CameraFactory = camera_factory or _camera_factory
@@ -222,6 +249,7 @@ class LocalVisionService:
         self._thread: Thread | None = None
         self._preview = False
         self._jpeg: bytes | None = None
+        self._desk: DeskFrame | None = None
         # A restoration payload (JsonObject) or the classifier's own export.
         self._calibration: JsonObject | CalibrationExport | None = None
         self._browser_sequence = 0
@@ -249,6 +277,19 @@ class LocalVisionService:
             return {key: deepcopy(self._state[key]) for key in (
                 "cameraIndex", "view", "previewEnabled", "status", "inputMode")
             } | {"calibration": deepcopy(self._calibration)}
+
+    def latest_desk(self) -> DeskFrame | None:
+        """The newest frame and prediction, or ``None`` when the camera is not delivering."""
+        with self._lock:
+            desk = self._desk
+        if desk is None or time.monotonic() - desk.captured > _DESK_FRAME_MAX_AGE_S:
+            return None
+        return desk
+
+    def latest_luma(self) -> float | None:
+        """Mean brightness of the newest frame; ``None`` when there is none (never 0 for "no reading")."""
+        desk = self.latest_desk()
+        return None if desk is None else desk.luma
 
     def session_identity(self) -> int:
         """Private worker identity for binding a queued transport call to its lease."""
@@ -311,6 +352,7 @@ class LocalVisionService:
             self._capabilities = None
             self._session_identity += 1
             self._jpeg = None
+            self._desk = None
             self._calibration = deepcopy(calibration)
             self._browser_pending = self._browser_active = self._browser_completed = None
             if input_mode == "pc_camera":
@@ -329,6 +371,7 @@ class LocalVisionService:
             worker = self._thread
             self._stop.set()
             self._jpeg = None
+            self._desk = None
             self._browser_pending = None
             self._frame_condition.notify_all()
         if worker is not None and worker is not current_thread():
@@ -693,6 +736,9 @@ class LocalVisionService:
                         if sequence is not None:
                             self._complete_browser_frame(sequence)
                         continue
+                if self._keep_desk:
+                    with self._lock:
+                        self._desk = DeskFrame(bgr, prediction, captured, _mean_luma(rgb))
                 landmarks = posture_model.landmarks if isinstance(posture_model, MediaPipePostureModel) else []
                 height, width = rgb.shape[:2]
                 if isinstance(posture_model, MediaPipePostureModel):
@@ -807,6 +853,7 @@ class LocalVisionService:
                     logger.exception("Could not release local vision resource")
             with self._lock:
                 self._jpeg = None
+                self._desk = None
                 self._browser_pending = None
                 self._browser_active = None
                 if not failed and self._state["status"] != "error":

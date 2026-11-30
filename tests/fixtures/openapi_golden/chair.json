@@ -402,6 +402,10 @@
       "accel_x": 0.01,
       "accel_y": 0.0049,
       "accel_z": 0.01,
+      "activity": null,
+      "activity_check_id": null,
+      "activity_confidence": null,
+      "activity_tier": null,
       "confidence": 0.94,
       "fps": 18.4,
       "gyro_x": 1.2,
@@ -412,6 +416,7 @@
       "noise_dbfs": -54.0,
       "occupied": 1,
       "person_detected": true,
+      "phone_parked": null,
       "posture": "GOOD",
       "temperature_c": 25.2,
       "vision_available": true

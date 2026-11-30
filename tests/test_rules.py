@@ -22,6 +22,8 @@ LEGACY = {
     "VISION_OFFLINE", "VISION_ONLINE", "SUMMARY_CREATED", "POSTURE_WARNING", "LEAN_WARNING", "NOISE_WARNING",
     "WARM_WARNING", "HUMIDITY_WARNING", "BREAK_REMINDER", "EYE_BREAK_REMINDER",
 }
+# Event types added after the legacy names; the rule table does not own them.
+ADDED = {"ENFORCEMENT_ALERT"}
 
 
 def score(total: float | None) -> ScoreResult:
@@ -137,7 +139,7 @@ class RuleTableTests(unittest.TestCase):
             self.engine.step(self.now, observed_desk(**changes))
 
     def test_event_type_values_match_legacy_strings(self):
-        self.assertEqual({e.value for e in EventType}, LEGACY)
+        self.assertEqual({e.value for e in EventType}, LEGACY | ADDED)
 
     def test_rule_table_contains_current_warnings(self):
         self.assertEqual(

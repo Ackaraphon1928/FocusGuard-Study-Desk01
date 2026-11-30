@@ -5,6 +5,11 @@ export type ClientOptions = {
 };
 
 /**
+ * ActivityLabel
+ */
+export type ActivityLabel = 'WRITING' | 'READING' | 'SCREEN_WORK' | 'PHONE_IN_USE' | 'HEAD_DOWN' | 'OTHER' | 'UNCLEAR';
+
+/**
  * AdminSession
  */
 export type AdminSession = {
@@ -565,6 +570,45 @@ export type AssignmentView = {
 };
 
 /**
+ * CheckStatus
+ *
+ * The activity check in flight, and the last verdict (spec v3 section 5; Console D12-D14).
+ */
+export type CheckStatus = {
+    /**
+     * Ai Images
+     */
+    ai_images: boolean;
+    /**
+     * Budget Left Today
+     */
+    budget_left_today: number | null;
+    /**
+     * By Guardian
+     */
+    by_guardian: boolean;
+    /**
+     * Check Id
+     */
+    check_id: string | null;
+    last: Verdict | null;
+    /**
+     * Opened At
+     */
+    opened_at: string | null;
+    /**
+     * State
+     */
+    state: 'idle' | 'checking' | 'sent_to_cloud';
+    trigger: CheckTrigger | null;
+};
+
+/**
+ * CheckTrigger
+ */
+export type CheckTrigger = 'T1' | 'T2' | 'T3' | 'T4' | 'T5' | 'T6';
+
+/**
  * ControlRequest
  */
 export type ControlRequest = {
@@ -751,6 +795,10 @@ export type EventRecord = {
      * Beep
      */
     beep?: boolean;
+    /**
+     * Beep Pattern
+     */
+    beep_pattern?: 'warning' | 'gentle' | 'nudge' | 'enforcement';
     /**
      * Changed
      */
@@ -1567,6 +1615,22 @@ export type SensorSnapshot = {
      */
     accel_z: number | null;
     /**
+     * Activity
+     */
+    activity: string | null;
+    /**
+     * Activity Check Id
+     */
+    activity_check_id: string | null;
+    /**
+     * Activity Confidence
+     */
+    activity_confidence: number | null;
+    /**
+     * Activity Tier
+     */
+    activity_tier: number | null;
+    /**
      * Confidence
      */
     confidence: number | null;
@@ -1606,6 +1670,10 @@ export type SensorSnapshot = {
      * Person Detected
      */
     person_detected: boolean | null;
+    /**
+     * Phone Parked
+     */
+    phone_parked: boolean | null;
     /**
      * Posture
      */
@@ -2051,6 +2119,47 @@ export type ValidationError = {
      * Error Type
      */
     type: string;
+};
+
+/**
+ * Verdict
+ */
+export type Verdict = {
+    /**
+     * Captured At
+     */
+    captured_at: string;
+    /**
+     * Check Id
+     */
+    check_id: string;
+    /**
+     * Cmd Id
+     */
+    cmd_id?: string | null;
+    /**
+     * Confidence
+     */
+    confidence: number;
+    /**
+     * Evidence
+     */
+    evidence?: string | null;
+    label: ActivityLabel;
+    /**
+     * Material
+     */
+    material?: string | null;
+    /**
+     * Phone Parked
+     */
+    phone_parked?: boolean;
+    reason?: UnverifiedReason | null;
+    /**
+     * Tier
+     */
+    tier: 1 | 2 | 3;
+    trigger: CheckTrigger;
 };
 
 /**
@@ -2589,6 +2698,80 @@ export type StartAssignmentResponses = {
 };
 
 export type StartAssignmentResponse = StartAssignmentResponses[keyof StartAssignmentResponses];
+
+export type GetCurrentCheckData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/checks/current';
+};
+
+export type GetCurrentCheckErrors = {
+    /**
+     * Unknown assignment
+     */
+    404: ErrorDetail;
+    /**
+     * Not allowed in the assignment's current state
+     */
+    409: ErrorDetail;
+    /**
+     * Locked while an assignment is running
+     */
+    423: ErrorDetail;
+    /**
+     * Too many wrong PIN tries
+     */
+    429: ErrorDetail;
+};
+
+export type GetCurrentCheckError = GetCurrentCheckErrors[keyof GetCurrentCheckErrors];
+
+export type GetCurrentCheckResponses = {
+    /**
+     * Successful Response
+     */
+    200: CheckStatus;
+};
+
+export type GetCurrentCheckResponse = GetCurrentCheckResponses[keyof GetCurrentCheckResponses];
+
+export type CheckNowData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/checks/now';
+};
+
+export type CheckNowErrors = {
+    /**
+     * Unknown assignment
+     */
+    404: ErrorDetail;
+    /**
+     * Not allowed in the assignment's current state
+     */
+    409: ErrorDetail;
+    /**
+     * Locked while an assignment is running
+     */
+    423: ErrorDetail;
+    /**
+     * Too many wrong PIN tries
+     */
+    429: ErrorDetail;
+};
+
+export type CheckNowError = CheckNowErrors[keyof CheckNowErrors];
+
+export type CheckNowResponses = {
+    /**
+     * Successful Response
+     */
+    202: CheckStatus;
+};
+
+export type CheckNowResponse = CheckNowResponses[keyof CheckNowResponses];
 
 export type ControlData = {
     body: ControlRequest;

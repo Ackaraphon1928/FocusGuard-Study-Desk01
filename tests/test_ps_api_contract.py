@@ -30,6 +30,8 @@ ROUTES = (
     ("get", "/api/family-rules", "getFamilyRules", "200", "FamilyRulesView"),
     ("get", "/api/guardian-view", "getGuardianView", "200", "GuardianView"),
     ("get", "/api/pairing", "getPairing", "200", "PairingView"),
+    ("post", "/api/checks/now", "checkNow", "202", "CheckStatus"),
+    ("get", "/api/checks/current", "getCurrentCheck", "200", "CheckStatus"),
     ("post", "/api/admin/pin", "setPin", "204", None),
     ("post", "/api/admin/unlock", "adminUnlock", "200", "AdminSession"),
 )
@@ -108,6 +110,9 @@ class ApiContractTests(unittest.TestCase):
             "GuardianView": {"rules", "active", "sharing_paused", "shares"},
             "PairingView": {"paired", "pin_set", "code", "expires_at", "household_name", "student_name"},
             "AdminSession": {"expires_at"},
+            "CheckStatus": {
+                "check_id", "state", "trigger", "opened_at", "by_guardian", "last", "ai_images", "budget_left_today",
+            },
             "PinRequest": {"pin"},
         }
         for name, fields in expected.items():
@@ -115,6 +120,29 @@ class ApiContractTests(unittest.TestCase):
                 self.assertEqual(set(schemas[name]["properties"]), fields)
         view = schemas["AssignmentView"]["properties"]
         self.assertLessEqual({"assignment_id", "state", "ledger", "current"}, set(view))
+
+    def test_check_status_states(self):
+        state = self.document["components"]["schemas"]["CheckStatus"]["properties"]["state"]
+        self.assertEqual(state["enum"], ["idle", "checking", "sent_to_cloud"])
+
+    def test_sensors_carry_the_activity_fields(self):
+        sensors = self.document["components"]["schemas"]["SensorSnapshot"]["properties"]
+        self.assertLessEqual(
+            {"activity", "activity_confidence", "activity_tier", "activity_check_id", "phone_parked"}, set(sensors),
+        )
+
+    def test_activity_is_an_engine_source_and_a_snapshot_field(self):
+        from backend.engine import FocusGuardEngine
+        from backend.models import ACTIVITY_SOURCE, SOURCES
+        from backend.storage import Store
+
+        self.assertIn(ACTIVITY_SOURCE, SOURCES)
+        self.assertEqual(ACTIVITY_SOURCE, "activity")
+        sensors = FocusGuardEngine(Store(":memory:"), mode="hardware", now=1000.0).state(1000.0)["sensors"]
+        for key in ("activity", "activity_confidence", "activity_tier", "activity_check_id", "phone_parked"):
+            self.assertIsNone(sensors[key])
+        devices = FocusGuardEngine(Store(":memory:"), mode="hardware", now=1000.0).state(1000.0)["devices"]
+        self.assertNotIn("activity", [device["id"] for device in devices])
 
     def test_pin_request_is_six_digits(self):
         pin = self.document["components"]["schemas"]["PinRequest"]["properties"]["pin"]

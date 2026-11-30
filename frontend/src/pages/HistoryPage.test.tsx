@@ -1,6 +1,6 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { DeskState, HistoryPoint, StudySession } from '../lib/types';
 import { historyFixture, makeDesk } from '../test/fixtures';
 import { renderWorkspace } from '../test/render';
@@ -36,6 +36,15 @@ function mountPage({ state = makeDesk(), sessions = [session()], points = recent
 }
 
 describe('My history', () => {
+  // Fixtures start two hours before "now": pin the clock to local midday so they stay on today's date at any hour.
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    const midday = new Date();
+    midday.setHours(12, 0, 0, 0);
+    vi.setSystemTime(midday);
+  });
+  afterEach(() => { vi.useRealTimers(); });
+
   it('explains when old records cannot be displayed and keeps exports available', async () => {
     mountPage({ sessions: [{ id: 'old-session', mode: 'demo' }], points: [{ mode: 'demo' }] });
     expect(await screen.findByText(/Some older records cannot be shown here/)).toBeInTheDocument();

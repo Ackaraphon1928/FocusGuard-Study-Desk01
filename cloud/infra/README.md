@@ -102,7 +102,7 @@ terraform output
 
 ### Deploy WP06 to the existing dev stack
 
-Terraform uses the same archive for all seven functions. WP06 implements Portal, Device, Ingest, and Pairing. Include the existing Vision, Hand-in, and Report stubs so those functions still have handlers.
+Terraform uses the same archive for all seven functions. WP06 implements Portal, Device, Ingest, and Pairing, and WP09 implements Vision (the real `parentsense_cloud.vision` handler is already in `lambda.zip`). Include only the existing Hand-in and Report stubs so those functions still have handlers; they are the only placeholders left.
 
 To build the archive again, run this from the repository root with WP05 and WP06 merged.
 
@@ -114,7 +114,7 @@ unzip -qn cloud/infra/placeholder.zip -d cloud/build/placeholder
 (
   cd cloud/build/placeholder &&
   zip -qr ../../infra/out/wp06-lambda.zip \
-    parentsense_cloud/vision parentsense_cloud/handin parentsense_cloud/report
+    parentsense_cloud/handin parentsense_cloud/report
 )
 unzip -tq cloud/infra/out/wp06-lambda.zip
 ```

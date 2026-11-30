@@ -4,6 +4,7 @@ import { Cpu, History, House, Settings, Sofa, type LucideIcon } from 'lucide-rea
 import { useAssignments, useDesk, usePairing } from './lib/queries';
 import { LockBanner } from './components/assignments';
 import { Badge, Button, Card, ErrorNotice, LoadingState } from './components/console';
+import { EnforcementAlert } from './components/EnforcementAlert';
 import { ReminderHost } from './components/ReminderHost';
 
 const HomePage = lazy(() => import('./pages/HomePage').then(module => ({ default: module.HomePage })));
@@ -124,5 +125,6 @@ export function App() {
       </PageErrorBoundary>
     </main>
     <ReminderHost />
+    <EnforcementAlert />
   </>;
 }

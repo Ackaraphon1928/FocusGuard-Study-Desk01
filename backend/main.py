@@ -17,6 +17,7 @@ from anyio import CancelScope
 from fastapi import Depends, FastAPI, HTTPException, Query, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import HTMLResponse, JSONResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
+from parentsense_contracts.family import AgeProfile
 from pydantic import BaseModel, ConfigDict, Field
 
 from .chair import ChairAdapter
@@ -112,7 +113,11 @@ class Runtime:
         self.engine.add_sample_listener(self._record_sample)
         self.engine.add_sink(MqttEventSink(self.mqtt))
         if self.hardware.buzzer is not None:
-            self.engine.add_sink(BuzzerSink(self.hardware.buzzer))
+            self.buzzer_sink = BuzzerSink(
+                self.hardware.buzzer, enabled=lambda: self.engine.settings.buzzer_enabled,
+                gentle=self._elementary_desk,
+            )
+            self.engine.add_sink(self.buzzer_sink)
         self.tick_count = 0
         self.last_error: str | None = None
         self.event_cursor = self.store.latest_event_cursor()
@@ -121,7 +126,8 @@ class Runtime:
         self.vision_controls = asyncio.Lock()
         if vision_factory is None:
             self.vision = LocalVisionService(self._receive_vision_metadata, profile=self.hardware.profile,
-                                             tracker=self.hardware.tracker, servo=self.hardware.servo)
+                                             tracker=self.hardware.tracker, servo=self.hardware.servo,
+                                             keep_desk=parentsense)
         else:
             self.vision = vision_factory(self._receive_vision_metadata)
         self.vision_input = InputModeCoordinator(self)
@@ -129,8 +135,13 @@ class Runtime:
         self.parentsense = ParentSenseRuntime(
             db_path=db_path, engine=self.engine, store=self.store, clock=clock_from_env(),
             dev=parentsense_dev(), state=self.state, switch_mode=self.switch_mode,
-            preview_off=self.disable_preview,
+            preview_off=self.disable_preview, desk=self.vision.latest_desk,
         ) if parentsense else None
+
+    def _elementary_desk(self) -> bool:
+        """Whether the guardian's rules make this an elementary-age desk (gentler beeps)."""
+        rules = None if self.parentsense is None else self.parentsense.family_rules()
+        return rules is not None and rules.age_profile is AgeProfile.elementary
 
     def _record_sample(self, point: SamplePoint) -> None:
         self.influx.enqueue(point)
