@@ -3,6 +3,7 @@
 import random
 import threading
 import unittest
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from unittest.mock import MagicMock, patch
 
@@ -14,6 +15,7 @@ from backend.parentsense.activity.client import unclear
 from backend.parentsense.activity.enforcement import EnforcementPolicy
 from backend.parentsense.activity.router import ActivityRouter, NoEnforcement
 from backend.parentsense.activity.scheduler import CheckRequest, CheckScheduler
+from backend.parentsense.activity.service import ActivityService
 from backend.parentsense.inputs import camera_dark
 from backend.storage import Store
 from backend.vision.contract import PosturePrediction
@@ -278,6 +280,49 @@ def desk_frame(luma: float) -> DeskFrame:
         calibrating=False, model="test",
     )
     return DeskFrame(np.zeros((8, 8, 3), dtype=np.uint8), prediction, 0.0, luma)
+
+
+class LocalPhoneCheckTests(RouterCase):
+    def test_phone_in_hand_reaches_the_engine_without_cropping_or_cloud_vision(self) -> None:
+        self.second(1)
+        self.second(2)
+        now = self.at(2)
+        frame = replace(desk_frame(120.0), phone_in_hand_agreement=2 / 3)
+        vision = MagicMock()
+        for client in (vision, None):
+            with self.subTest(cloud_configured=client is not None):
+                service = ActivityService(
+                    scheduler=self.scheduler, router=self.router, vision=client, desk=lambda: frame,
+                    manager=self.manager, rules=lambda: None, now=lambda: now,
+                )
+                request = self.scheduler.request_now(now, cmd_id="peek")
+                with patch("backend.parentsense.activity.service.desk_crop") as crop:
+                    service._run(request, "a1", self.sensors())  # pyright: ignore[reportPrivateUsage]
+                crop.assert_not_called()
+                vision.check.assert_not_called()
+                result = service.status().last
+                assert result is not None
+                self.assertEqual((result.label, result.tier, result.cmd_id),
+                                 (ActivityLabel.PHONE_IN_USE, 2, "peek"))
+        self.second(3)
+        self.assertEqual((self.sensors()["activity"], self.sensors()["activity_tier"]),
+                         ("PHONE_IN_USE", 2))
+        self.assertIsNone(self.scheduler.tick(self.at(33), True, "GOOD", True))
+
+    def test_missing_local_agreement_falls_through_to_cloud_vision(self) -> None:
+        self.second(1)
+        now = self.at(1)
+        vision = MagicMock()
+        vision.check.return_value = verdict(captured=now)
+        service = ActivityService(
+            scheduler=self.scheduler, router=self.router, vision=vision, desk=lambda: desk_frame(120.0),
+            manager=self.manager, rules=lambda: None, now=lambda: now,
+        )
+        request = self.scheduler.request_now(now)
+        with patch("backend.parentsense.activity.service.desk_crop", return_value=b"crop"):
+            service._run(request, "a1", self.sensors())  # pyright: ignore[reportPrivateUsage]
+        vision.check.assert_called_once()
+        self.assertEqual(service.status().last, vision.check.return_value)
 
 
 class CheckApiTests(test_ps_api.ApiCase):

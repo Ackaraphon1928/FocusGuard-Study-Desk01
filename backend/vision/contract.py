@@ -101,10 +101,11 @@ class LocalPostureDetails:
     subject: Subject
     candidate: PostureLabel
     phone_detected: bool | None
+    phone_in_hand_agreement: float | None = None
 
 
 class LocalPostureDetailsModel(PostureModel, Protocol):
-    """Supply dashboard-only frame details outside the engine prediction."""
+    """Supply local frame details outside the engine posture prediction."""
 
     def local_posture_details(self) -> LocalPostureDetails: ...
 

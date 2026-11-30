@@ -69,6 +69,7 @@ class DeskFrame:
     prediction: PosturePrediction
     captured: float  # time.monotonic() seconds
     luma: float  # mean brightness, 0 (black) to 255
+    phone_in_hand_agreement: float | None = None
 
 
 def _mean_luma(rgb: RGBFrame) -> float:
@@ -802,6 +803,7 @@ class LocalVisionService:
                         else {"status": "ready", "frames": 0, "required": 0})
                     result = (_moving_result(model_progress, prediction.person_count, person_detected=prediction.person_detected)
                               if already_moving else _model_result(prediction, model_progress))
+                phone_in_hand_agreement = None
                 if "local_details" in capabilities and result is not None and not (
                     already_moving or (tracker is not None and last_output.camera_moving)
                 ):
@@ -810,6 +812,8 @@ class LocalVisionService:
                     result["reason"] = details.subject["reason"] if details.subject["ambiguous"] else "model_prediction"
                     result["candidate"] = details.candidate
                     result["phoneDetected"] = details.phone_detected
+                    if prediction.person_detected and prediction.person_count == 1 and not details.subject["ambiguous"]:
+                        phone_in_hand_agreement = details.phone_in_hand_agreement
                 if result is None:
                     raise RuntimeError("The posture model did not produce a result.")
                 if not already_moving:
@@ -846,7 +850,9 @@ class LocalVisionService:
                             self._complete_browser_frame(sequence)
                         continue
                     if self._keep_desk:
-                        self._desk = None if moving else DeskFrame(bgr, prediction, captured, _mean_luma(rgb))
+                        self._desk = None if moving else DeskFrame(
+                            bgr, prediction, captured, _mean_luma(rgb), phone_in_hand_agreement,
+                        )
                     frames = self._state["frames"]
                     self._state.update(observation=observation, fps=observation["fps"], inferenceMs=observation["inferenceMs"],
                                        frames=(frames if isinstance(frames, int) else 0) + 1, updatedAt=datetime.now(timezone.utc).isoformat())

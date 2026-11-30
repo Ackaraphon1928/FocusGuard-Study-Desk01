@@ -1,8 +1,7 @@
-"""Tier 2, the on-device desk detector, is Later (spec v3 section 13.1).
+"""Reserved for additional local desk detectors.
 
-Its slot in the cascade (spec 5.6) is this function: it never decides, so every check that reaches it
-escalates to tier 3 (or becomes UNCLEAR without ai_images or budget). A real detector replaces the
-body and returns a tier-2 verdict only for the cases spec 5.3 allows.
+The camera worker already supplies phone-in-hand evidence before a crop is made.
+Other checks currently fall through to tier 3.
 """
 
 from __future__ import annotations

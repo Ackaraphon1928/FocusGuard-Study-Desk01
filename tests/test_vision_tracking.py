@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from pathlib import Path
 import json
+import sys
 from tempfile import TemporaryDirectory
 from threading import Event
 import time
@@ -17,7 +18,7 @@ from backend.vision import service
 from backend.vision.pan_subject import tracking_error
 from backend.vision.service import LocalVisionService
 from backend.vision.tracker import PanTracker, TrackerOutput
-from backend.vision.contract import PosturePrediction
+from backend.vision.contract import LocalPostureDetails, PosturePrediction
 
 
 def eventually(predicate, timeout=3):
@@ -538,6 +539,40 @@ if __name__ == "__main__":
     unittest.main()
 
 class AdaptedDeskTrackingTests(unittest.TestCase):
+    def test_phone_verdict_evidence_requires_recent_wrist_matches(self):
+        with patch.dict(sys.modules, {"cv2": Mock()}):
+            from backend.vision import desk_runtime
+
+        frame = np.zeros((48, 48, 3), np.uint8)
+        points = np.zeros((15, 2), np.float32)
+        points[0], points[7], points[8], points[11], points[12] = (
+            (.5, .25), (.35, .5), (.65, .5), (.1, .8), (.9, .8),
+        )
+        pose = desk_runtime.DeskPose(points, np.ones(15), np.zeros((15, 3)))
+        detector = desk_runtime.PhoneDetector.__new__(desk_runtime.PhoneDetector)
+        boxes = np.array([[.45, .52, .5, .62]])
+        with patch.object(detector, "candidate_boxes", return_value=(boxes, np.array([.9]))):
+            self.assertGreater(detector.scores(frame, pose)[0], .09)
+            self.assertEqual(detector.scores(frame, pose)[1], 0)
+            points[11] = (.48, .64)
+            self.assertGreater(detector.scores(frame, pose)[1], .09)
+
+        base = Mock()
+        base.predict.return_value = (np.array([1., 0., 0., 0.]), np.zeros(4), 0.)
+        adapter = Mock(phone_threshold=.09)
+        adapter.predict.return_value = np.array([1., 0., 0., 0.])
+        detector = Mock()
+        detector.scores.side_effect = [(.9, .8), (.9, 0.), (.9, .8), (.9, .8)]
+        with patch.multiple(desk_runtime, OmniGeoLifterONNX=Mock(return_value=base),
+                            DeskPostureAdapter=Mock(return_value=adapter),
+                            PhoneDetector=Mock(return_value=detector), DeskLandmarker=Mock()), \
+                patch.object(desk_runtime, "desk_features", return_value=(
+                    np.zeros(76), {"has_face": True, "is_side_view": False},
+                )), patch.object(desk_runtime, "time", Mock(monotonic=Mock(side_effect=[0., .5, 1., 3.]))):
+            engine = desk_runtime.DeskCameraEngine(Path("."), Path("."), video=True)
+            results = [engine.predict_pose(frame, pose) for _ in range(4)]
+        self.assertEqual([result.phone_in_hand_agreement for result in results], [None, None, 2 / 3, None])
+
     def test_pulse_frame_skips_classification_and_calibration(self):
         from backend.vision.desk_camera import DeskPostureModel
 
@@ -595,9 +630,12 @@ class ModelCapabilityTrackingTests(unittest.TestCase):
         from backend.vision.tracker import TrackerConfig
 
         model = Mock(name="alternate", capabilities=frozenset({
-            "camera_configuration", "frame_observation", "motion_suspension", "keypoints",
+            "camera_configuration", "frame_observation", "motion_suspension", "keypoints", "local_details",
         }))
         model.name = "alternate"
+        model.local_posture_details.return_value = LocalPostureDetails(
+            {"index": 0, "ambiguous": False, "detected": 1, "reason": "single_person"}, "GOOD", True, 2 / 3,
+        )
         model.observe.return_value = PosturePrediction(
             "UNKNOWN", 0.0, True, 1, None, {"torso_center": (.8, .6)}, False, model.name,
         )
@@ -619,7 +657,10 @@ class ModelCapabilityTrackingTests(unittest.TestCase):
             )
             tracker.output = TrackerOutput("CENTERED", "none")
             eventually(lambda: vision.latest_desk() is not None)
-            self.assertEqual(vision.latest_desk().prediction.label, "GOOD")
+            desk = vision.latest_desk()
+            assert desk is not None
+            self.assertEqual(desk.prediction.label, "GOOD")
+            self.assertEqual(desk.phone_in_hand_agreement, 2 / 3)
             vision.stop()
         model.configure_camera.assert_called_once()
         self.assertTrue(model.configure_camera.call_args.kwargs["pan"])

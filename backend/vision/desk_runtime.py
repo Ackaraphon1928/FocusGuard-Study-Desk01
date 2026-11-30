@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+from collections import deque
 from collections.abc import Callable
 from dataclasses import dataclass
 import importlib
@@ -175,10 +176,10 @@ class PhoneDetector:
         boxes /= np.array([width, height, width, height], dtype=np.float32)
         return boxes.clip(0.0, 1.0), scores[candidates]
 
-    def score(self, frame: np.ndarray, pose: DeskPose) -> float:
+    def scores(self, frame: np.ndarray, pose: DeskPose) -> tuple[float, float]:
         boxes, scores = self.candidate_boxes(frame)
         if not len(boxes):
-            return 0.0
+            return 0.0, 0.0
         points, visibility = pose.points, pose.visibility
         height, width = frame.shape[:2]
         aspect = width / height
@@ -207,7 +208,10 @@ class PhoneDetector:
         extent = (boxes[:, 2:] - boxes[:, :2]) * (aspect, 1.0)
         elongation = extent.max(axis=1) / np.maximum(extent.min(axis=1), 1e-4)
         scores = scores * np.clip(0.55 + 0.9 * (elongation - 1.0), 0.55, 1.0)
-        return float(np.max(scores[near_upper_body], initial=0.0))
+        return (
+            float(np.max(scores[near_upper_body], initial=0.0)),
+            float(np.max(scores[near_upper_body & near_wrist], initial=0.0)),
+        )
 
 
 def desk_features(
@@ -260,6 +264,7 @@ class DeskPrediction(OmniPrediction):
     posture: str = "NO_PERSON"
     phone_score: float = 0.0
     calibration_state: str = "zero-cal"
+    phone_in_hand_agreement: float | None = None
 
 
 class DeskCameraEngine:
@@ -285,6 +290,7 @@ class DeskCameraEngine:
         self._phone_score = 0.0
         self._confirmed_phone_score = 0.0
         self._phone_streak = 0
+        self._phone_in_hand_hits: deque[bool] = deque(maxlen=3)
 
     def reset_calibration(self) -> None:
         self.clear_calibration()
@@ -302,6 +308,7 @@ class DeskCameraEngine:
             self._probs = None
             self._phone_at = self._phone_score = 0.0
             self._phone_streak = 0
+            self._phone_in_hand_hits.clear()
             return DeskPrediction("NO_PERSON", 0.0, {}, {}, 1.0, False, False, "Show your face and shoulders", calibration_state=status)
 
         height, width = frame.shape[:2]
@@ -329,19 +336,26 @@ class DeskCameraEngine:
 
         now = time.monotonic()
         if not self._video:
-            self._phone_score = self._phone.score(frame, pose)
+            self._phone_score, _ = self._phone.scores(frame, pose)
             phone = self._phone_score >= self._adapter.phone_threshold
             phone_confidence = self._phone_score
         elif now >= self._phone_at:
-            self._phone_score = self._phone.score(frame, pose)
+            if now - self._phone_at > 1.0:  # drop samples after an interruption in capture
+                self._phone_in_hand_hits.clear()
+            self._phone_score, phone_in_hand_score = self._phone.scores(frame, pose)
+            self._phone_in_hand_hits.append(phone_in_hand_score >= self._adapter.phone_threshold)
             self._phone_at = now + 0.50
             if self._phone_score >= self._adapter.phone_threshold:
                 self._phone_streak = min(self._phone_streak + 1, 3)
                 self._confirmed_phone_score = self._phone_score
             else:
                 self._phone_streak = max(self._phone_streak - 1, 0)
+        in_hand_hits = sum(self._phone_in_hand_hits)
+        phone_in_hand_agreement = (
+            in_hand_hits / 3 if in_hand_hits >= 2 and self._phone_in_hand_hits[-1] else None
+        )
         if self._video:
-            phone = self._phone_streak >= 2
+            phone = self._phone_streak >= 2 or phone_in_hand_agreement is not None
             phone_confidence = self._confirmed_phone_score
         label = "PHONE" if phone else posture
         return DeskPrediction(
@@ -352,6 +366,7 @@ class DeskCameraEngine:
             detail=f"Posture: {posture}  |  Phone: {'detected' if phone else 'clear'}  |  {status}",
             pts_2d=pose.points, vis_2d=pose.visibility, posture=posture,
             phone_score=self._phone_score, calibration_state=status,
+            phone_in_hand_agreement=phone_in_hand_agreement,
         )
 
     def close(self) -> None:

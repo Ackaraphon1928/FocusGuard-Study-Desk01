@@ -55,12 +55,15 @@ class DeskPostureModel:
         self.landmarks: list[Landmarks] = []
         self.candidate: PostureLabel = "UNKNOWN"
         self.phone_detected: bool | None = None
+        self._phone_in_hand_agreement: float | None = None
 
     def preview_landmarks(self) -> list[Landmarks]:
         return self.landmarks
 
     def local_posture_details(self) -> LocalPostureDetails:
-        return LocalPostureDetails(self.subject, self.candidate, self.phone_detected)
+        return LocalPostureDetails(
+            self.subject, self.candidate, self.phone_detected, self._phone_in_hand_agreement,
+        )
 
     def configure_camera(self, *, pan: bool, profile: str) -> None:
         self._pan = pan
@@ -115,6 +118,7 @@ class DeskPostureModel:
             candidate = "UNKNOWN"
         self.candidate = cast(PostureLabel, candidate)
         self.phone_detected = output.label == "PHONE"
+        self._phone_in_hand_agreement = output.phone_in_hand_agreement
         progress = self.calibration_status()
         label = cast(PostureLabel, self._temporal.update(candidate, timestamp_ms))
         if progress["status"] != "ready":
@@ -135,6 +139,7 @@ class DeskPostureModel:
         self._engine.reset_temporal()
         self.candidate = "UNKNOWN"
         self.phone_detected = None
+        self._phone_in_hand_agreement = None
 
     def set_view(self, view: str) -> None:
         self._view = view

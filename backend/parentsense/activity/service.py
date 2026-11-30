@@ -1,8 +1,9 @@
 """Run activity checks: one at a time, on a worker thread, with the desk crop living only in RAM.
 
 ``ActivityService.tick`` is called once a second from the ParentSense runtime tick and only asks the
-scheduler (cheap); a check itself runs on its own thread: take the newest frame and prediction, cut
-the desk crop, call the vision API, hand the verdict to the router, close the check. The crop is a
+scheduler (cheap); a check itself runs on its own thread: take the newest frame and prediction,
+decide locally if the phone evidence supports it, or cut a desk crop and call the vision API.
+Hand the verdict to the router and close the check. The crop is a
 local variable of that thread: it is never stored, logged, cached or put in an exception.
 """
 
@@ -14,7 +15,7 @@ from collections.abc import Callable
 from datetime import date, datetime
 from typing import TYPE_CHECKING, Final, Literal
 
-from parentsense_contracts.activity import Verdict
+from parentsense_contracts.activity import ActivityLabel, Verdict
 from parentsense_contracts.assignment import AssignmentState
 from parentsense_contracts.family import FamilyRules
 from parentsense_contracts.ledger import UnverifiedReason
@@ -80,9 +81,8 @@ class ActivityService:
     def tick(self, now: datetime, state: RuntimeState) -> None:
         """Once per second: open the check the scheduler asks for, if any. Cheap.
 
-        Without a vision client (no cloud bridge) tier 3 is unavailable and tier 2 is Later, so no
-        scheduled check could decide anything: none opens and the ledger keeps ``no_check``. A
-        student's "Check now" still runs and ends ``UNCLEAR/ai_unavailable``.
+        Without a vision client (no cloud bridge), scheduled checks stay off. On-demand
+        checks can still decide locally when there is evidence of a phone in hand.
         """
         if self._closed:
             return
@@ -145,11 +145,17 @@ class ActivityService:
 
     def _decide(self, request: CheckRequest, assignment_id: str, sensors: SensorSnapshot) -> Verdict:
         captured_at = self._now()
+        desk = self._desk()
+        if desk is not None and desk.phone_in_hand_agreement is not None:
+            return Verdict(
+                check_id=request.check_id, label=ActivityLabel.PHONE_IN_USE,
+                confidence=desk.phone_in_hand_agreement, tier=2, trigger=request.trigger,
+                captured_at=captured_at, cmd_id=request.cmd_id,
+            )
         if self._budget_out == captured_at.date():  # the cloud said "used up" today: send nothing, crop nothing
             return unclear(request, UnverifiedReason.budget_exhausted, captured_at, tier=1)
         if self._vision is None:  # no cloud bridge: tier 3 is unavailable, and nothing is cropped
             return unclear(request, UnverifiedReason.ai_unavailable, captured_at, tier=1)
-        desk = self._desk()
         if desk is None:
             return unclear(request, UnverifiedReason.sensors_stale, captured_at, tier=1)
         try:
