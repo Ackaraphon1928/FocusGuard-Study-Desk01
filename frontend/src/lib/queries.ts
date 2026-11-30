@@ -26,12 +26,14 @@ import {
   getFamilyRulesQueryKey,
   getGuardianViewOptions,
   getGuardianViewQueryKey,
+  getHandinOptions,
   getLedgerOptions,
   getLedgerQueryKey,
   getPairingOptions,
   getPairingQueryKey,
   listAssignmentsOptions,
   listAssignmentsQueryKey,
+  listEvidenceOptions,
   markSeenMutation,
   pauseAssignmentMutation,
   resumeAssignmentMutation,
@@ -154,6 +156,28 @@ export function useDeskMutation<TVariables, TData = DeskState>(mutationFn: (vari
 
 function retryUnlessNotFound(failures: number, error: unknown): boolean {
   return !isNotFoundError(error) && failures < 1;
+}
+
+export function handinClientError(error: unknown): boolean {
+  return error instanceof ApiError && error.status >= 400 && error.status < 500;
+}
+
+export function useHandin(id: string | null) {
+  return useQuery({
+    ...getHandinOptions({ path: { handin_id: id ?? '' } }),
+    enabled: Boolean(id),
+    retry: (failures, error) => failures < 1 && !handinClientError(error),
+    refetchInterval: query => handinClientError(query.state.error) || query.state.data?.decision ? false : 1000,
+  });
+}
+
+export function useEvidencePhotos(enabled: boolean) {
+  return useQuery({
+    ...listEvidenceOptions(),
+    enabled,
+    retry: (failures, error) => failures < 1 && !handinClientError(error),
+    refetchInterval: query => enabled && !handinClientError(query.state.error) ? 1000 : false,
+  });
 }
 
 export function useAssignments() {

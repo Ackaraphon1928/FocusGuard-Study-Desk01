@@ -288,7 +288,7 @@ class AssignmentManager:
         with self._lock:
             a = self._get(assignment_id)
             if decision.action == "ACCEPT":
-                self._transition(a, _S.ACCEPTED, now, "guardian_accept")
+                self._transition(a, _S.ACCEPTED, now, "guardian_accept", decision=decision)
             else:
                 if decision.due_by is None:
                     raise AssignmentConflict("a REDO decision needs a new due_by")
@@ -300,8 +300,12 @@ class AssignmentManager:
                     now,
                     "guardian_redo",
                     {"redo_count": a.redo_count + 1, "due_by": decision.due_by},
+                    decision=decision,
                 )
             return self._get(assignment_id)
+
+    def handin_decision(self, assignment_id: str, attempt: int) -> Decision | None:
+        return self._store.handin_decision(assignment_id, attempt)
 
     def cancel(self, assignment_id: str, now: datetime) -> Assignment:
         with self._lock:
@@ -399,12 +403,13 @@ class AssignmentManager:
         reason: str,
         update: Mapping[str, object] | None = None,
         unsynced: bool | None = None,
+        *, decision: Decision | None = None,
     ) -> Transition:
         if not can_transition(a.state, to):
             raise AssignmentConflict(f"cannot go from {a.state} to {to}")
         new = a.model_copy(update={**(update or {}), "state": to})
         t = Transition(a.assignment_id, new.attempt, a.state, to, now, reason, self._close_summary(a, to, now))
-        self._store.save_with_transition(new, t)
+        self._store.save_with_transition(new, t, decision=(a.attempt, decision) if decision is not None else None)
         # Settle the per-attempt flag before listeners run: a REDO ends the attempt (flag
         # dropped), a start sets it from the clock; listeners then read the new attempt's value.
         if to is _S.SCHEDULED:

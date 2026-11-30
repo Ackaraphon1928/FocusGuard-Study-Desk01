@@ -631,6 +631,24 @@ export type ControlRequest = {
 };
 
 /**
+ * Decision
+ */
+export type Decision = {
+    /**
+     * Action
+     */
+    action: 'ACCEPT' | 'REDO';
+    /**
+     * Due By
+     */
+    due_by?: string | null;
+    /**
+     * Note
+     */
+    note?: string | null;
+};
+
+/**
  * DemoRequest
  */
 export type DemoRequest = {
@@ -1046,6 +1064,7 @@ export type HandinView = {
      * Assignment Id
      */
     assignment_id: string;
+    decision?: Decision | null;
     /**
      * Error
      */

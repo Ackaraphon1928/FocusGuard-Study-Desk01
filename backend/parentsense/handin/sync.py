@@ -12,7 +12,7 @@ from threading import Event, RLock, Thread
 
 from pydantic import ValidationError
 
-from parentsense_contracts.assignment import AssignmentState
+from parentsense_contracts.assignment import AssignmentState, HandinMethod
 from parentsense_contracts.mqtt import HandinResultMessage
 
 from ...config import ParentSenseCloudConfig
@@ -77,7 +77,22 @@ class HandinSync:
             item = self.queue.get(ref)
         except ValueError:
             return None
-        return item.view if item is not None else None
+        if item is None:
+            return None
+        decision = self._assignments.handin_decision(item.view.assignment_id, item.attempt)
+        return item.view.model_copy(update={"decision": decision})
+
+    def replace_failed_photo(self, assignment_id: str, attempt: int) -> bool:
+        with self._lock:
+            for item in self.queue.items():
+                if (
+                    item.view.assignment_id == assignment_id and item.attempt == attempt
+                    and item.view.method is HandinMethod.photo and item.view.status == "failed"
+                    and self._waiting(item)
+                ):
+                    self.queue.discard(item.ref)
+                    return True
+        return False
 
     def retry(self, ref: str) -> HandinView | None:
         with self._lock:

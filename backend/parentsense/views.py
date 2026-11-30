@@ -9,6 +9,7 @@ from parentsense_contracts.assignment import Assignment, HandinMethod
 from parentsense_contracts.evidence import EvidencePhoto
 from parentsense_contracts.family import FamilyRules
 from parentsense_contracts.handin import HandinVerdict
+from parentsense_contracts.shadow import Decision
 from parentsense_contracts.ledger import LedgerCategory, LedgerRun, LedgerTotals, UnverifiedReason
 
 
@@ -108,6 +109,7 @@ class HandinView(_View):
     status: Literal["capturing", "queued", "uploading", "checking", "failed", "done"]
     error: str | None
     verdict: HandinVerdict | None
+    decision: Decision | None = None
 
 
 class EvidenceView(EvidencePhoto):

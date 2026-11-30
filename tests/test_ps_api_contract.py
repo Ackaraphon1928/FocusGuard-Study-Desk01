@@ -132,7 +132,7 @@ class ApiContractTests(unittest.TestCase):
                 "check_id", "state", "trigger", "opened_at", "by_guardian", "last", "ai_images", "budget_left_today",
             },
             "PinRequest": {"pin"},
-            "HandinView": {"handin_id", "assignment_id", "method", "pages", "status", "error", "verdict"},
+            "HandinView": {"handin_id", "assignment_id", "method", "pages", "status", "error", "verdict", "decision"},
             "EvidenceView": {
                 "evidence_id", "assignment_id", "attempt", "kind", "label", "at",
                 "disputed", "dispute_note", "uploaded",

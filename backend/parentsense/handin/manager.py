@@ -64,7 +64,8 @@ class HandinManager:
             assignment = next((a for a in self._assignments.list() if a.assignment_id == assignment_id), None)
             if assignment is None:
                 raise AssignmentNotFound(assignment_id)
-            if not can_transition(assignment.state, AssignmentState.HANDIN_PENDING):
+            replacing = assignment.state is AssignmentState.HANDIN_PENDING and method is HandinMethod.mark_done
+            if not replacing and not can_transition(assignment.state, AssignmentState.HANDIN_PENDING):
                 raise AssignmentConflict("This assignment isn't ready for hand-in")
             if assignment.state is AssignmentState.OVERDUE and (
                 not assignment.allow_late or now > assignment.due_by + LATE_WINDOW
@@ -72,6 +73,8 @@ class HandinManager:
                 raise AssignmentConflict("The late window has closed.")
             if method not in assignment.handin_methods:
                 raise MethodUnavailable("This hand-in method isn't available for this assignment")
+            if replacing and not self._sync.replace_failed_photo(assignment_id, assignment.attempt):
+                raise AssignmentConflict("This assignment already has a hand-in in progress")
             photo = method is HandinMethod.photo
             if photo:
                 if self._capturing is not None:
@@ -81,7 +84,8 @@ class HandinManager:
                 except OSError as exc:
                     raise CaptureUnavailable("The camera couldn't stop tracking") from exc
             try:
-                self._assignments.begin_handin(assignment_id, now)
+                if not replacing:
+                    self._assignments.begin_handin(assignment_id, now)
             except Exception:
                 if photo:
                     self._release()

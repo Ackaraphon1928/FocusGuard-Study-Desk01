@@ -283,8 +283,8 @@ describe('Assignment detail (C-02)', () => {
     });
 
     expect(await screen.findByText('Overdue · hand in late is allowed.')).toBeInTheDocument();
-    expect(screen.getByText('Hand-in arrives in a later update')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Hand in' })).toBeDisabled();
+    expect(screen.getByText('You can hand in up to 24 hours after the due time.')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Hand in' })).toHaveAttribute('href', '/assignments/ov-1/handin?new=1');
     unmountLate();
 
     const overdueStrict = makeAssignment({
@@ -501,7 +501,7 @@ describe('Assignment running, paused and finished (C-03, C-04, C-13)', () => {
     });
   });
 
-  it('shows disabled Hand in with placeholder note for a running homework assignment', async () => {
+  it('opens the hand-in flow for a running homework assignment', async () => {
     const homework = makeAssignment({
       assignment_id: 'a-hw',
       kind: 'homework',
@@ -525,9 +525,8 @@ describe('Assignment running, paused and finished (C-03, C-04, C-13)', () => {
       return Response.json({});
     });
 
-    const handInButton = await screen.findByRole('button', { name: 'Hand in' });
-    expect(handInButton).toBeDisabled();
-    expect(screen.getByText('Hand-in arrives in a later update')).toBeInTheDocument();
+    const handIn = await screen.findByRole('link', { name: 'Hand in' });
+    expect(handIn).toHaveAttribute('href', '/assignments/a-hw/handin?new=1');
     expect(screen.queryByRole('button', { name: 'Finish' })).not.toBeInTheDocument();
   });
 
@@ -798,7 +797,7 @@ describe('Assignment running, paused and finished (C-03, C-04, C-13)', () => {
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Math worksheet 4.2' })).toBeInTheDocument();
     expect(screen.getByRole('status')).toHaveTextContent('Assignment running · hand-in in progress · settings locked');
-    expect(screen.getByText('Hand-in arrives in a later update')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'View hand-in' })).toHaveAttribute('href', '/assignments/a-hp/handin');
     expect(screen.getByRole('link', { name: 'Back to Home' })).toHaveAttribute('href', '/home');
     unmount();
 

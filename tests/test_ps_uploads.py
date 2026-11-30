@@ -7,12 +7,15 @@ from uuid import uuid4
 import httpx
 
 from backend.parentsense.cloud.device_client import AuthenticatedClient
+from backend.parentsense.handin.manager import HandinManager
 from backend.parentsense.handin.sync import HandinSync
+from backend.parentsense.lifecycle import AssignmentConflict
 from backend.parentsense.uploads.queue import UploadQueue
 from backend.parentsense.views import HandinView
 from parentsense_contracts.assignment import HandinMethod
 from parentsense_contracts.handin import Completion, HandinVerdict
 from parentsense_contracts.mqtt import HandinResultMessage
+from parentsense_contracts.shadow import Decision
 from tests.test_ps_lifecycle import LifecycleCase, S, T0, homework
 
 
@@ -129,6 +132,29 @@ class UploadTests(LifecycleCase):
         self.assertEqual(self.state(), S.SUBMITTED)
         self.assertEqual(self.sync.get("local-id").verdict, result.verdict)
         self.assertEqual(sum(t.to_state == S.SUBMITTED for t in self.seen), 1)
+
+    def test_redo_note_remains_on_the_decided_attempt(self) -> None:
+        self.submit()
+        self.queue.run_once(T0)
+        self.sync.on_result(self.result(), T0)
+        decision = Decision(action="REDO", due_by=T0 + timedelta(hours=3), note="Show the working for Q5")
+        self.manager.apply_decision("a1", decision, T0)
+        self.assertEqual(self.state(), S.SCHEDULED)
+        self.assertEqual(self.sync.get("local-id").decision, decision)
+        self.assertIsNone(self.manager.handin_decision("a1", 2))
+
+    def test_mark_done_replaces_failed_photo_without_reopening_the_window(self) -> None:
+        handin = HandinManager(self.manager, sync=self.sync, hold_pan=lambda: None, release=lambda: None)
+        self.submit()
+        self.offline = True
+        self.queue.run_once(T0)
+        draft = handin.begin("a1", HandinMethod.mark_done, T0)
+        self.assertIsNone(self.sync.get("local-id"))
+        self.assertEqual(list(self.root.rglob("*.jpg")), [])
+        self.assertEqual(self.state(), S.HANDIN_PENDING)
+        with self.assertRaises(AssignmentConflict):
+            handin.begin("a1", HandinMethod.mark_done, T0)
+        self.assertEqual(handin.submit(draft.handin_id, None, None, T0).status, "queued")
 
     def test_mark_done(self) -> None:
         self.submit(HandinMethod.mark_done)

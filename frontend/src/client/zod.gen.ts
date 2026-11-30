@@ -258,6 +258,15 @@ export const zControlRequest = z.object({
 });
 
 /**
+ * Decision
+ */
+export const zDecision = z.object({
+    action: z.enum(['ACCEPT', 'REDO']),
+    due_by: z.iso.datetime().nullish(),
+    note: z.string().max(140).nullish()
+});
+
+/**
  * DemoRequest
  */
 export const zDemoRequest = z.object({
@@ -427,6 +436,7 @@ export const zHandinVerdict = z.object({
  */
 export const zHandinView = z.object({
     assignment_id: z.string(),
+    decision: zDecision.nullish(),
     error: z.string().nullable(),
     handin_id: z.string(),
     method: zHandinMethod,
