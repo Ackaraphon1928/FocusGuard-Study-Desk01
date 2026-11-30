@@ -10,6 +10,7 @@ from pathlib import Path
 from threading import Lock
 from typing import Literal, cast
 
+from parentsense_contracts.cmd import CommandAck
 from parentsense_contracts.mqtt import Envelope
 
 Qos = Literal[0, 1]
@@ -51,10 +52,16 @@ class Outbox:
             self._db.close()
 
     def enqueue(self, topic: str, message: Envelope, *, qos: Qos) -> None:
+        self._enqueue_json(topic, message.model_dump_json(), message.ts, qos)
+
+    def enqueue_ack(self, topic: str, ack: CommandAck) -> None:
+        self._enqueue_json(topic, ack.model_dump_json(), ack.at, 1)
+
+    def _enqueue_json(self, topic: str, payload: str, at: datetime, qos: Qos) -> None:
         with self._lock, self._db:
             self._db.execute(
                 "INSERT INTO ps_outbox(topic, payload_json, qos, enqueued_at) VALUES (?, ?, ?, ?)",
-                (topic, message.model_dump_json(), qos, message.ts.astimezone(UTC).isoformat()),
+                (topic, payload, qos, at.astimezone(UTC).isoformat()),
             )
             excess = self._count() - self._max_rows
             if excess > 0:
