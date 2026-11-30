@@ -1,0 +1,142 @@
+{
+  "$defs": {
+    "ActivityLabel": {
+      "enum": [
+        "WRITING",
+        "READING",
+        "SCREEN_WORK",
+        "PHONE_IN_USE",
+        "HEAD_DOWN",
+        "OTHER",
+        "UNCLEAR"
+      ],
+      "title": "ActivityLabel",
+      "type": "string"
+    },
+    "CheckTrigger": {
+      "enum": [
+        "T1",
+        "T2",
+        "T3",
+        "T4",
+        "T5",
+        "T6"
+      ],
+      "title": "CheckTrigger",
+      "type": "string"
+    },
+    "UnverifiedReason": {
+      "enum": [
+        "no_check",
+        "unclear",
+        "budget_exhausted",
+        "ai_unavailable",
+        "camera_dark",
+        "no_person_seen",
+        "camera_moving",
+        "chair_unavailable",
+        "model_unknown",
+        "sensors_stale",
+        "lock_violation"
+      ],
+      "title": "UnverifiedReason",
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "captured_at": {
+      "format": "date-time",
+      "title": "Captured At",
+      "type": "string"
+    },
+    "check_id": {
+      "title": "Check Id",
+      "type": "string"
+    },
+    "cmd_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Cmd Id"
+    },
+    "confidence": {
+      "maximum": 1,
+      "minimum": 0,
+      "title": "Confidence",
+      "type": "number"
+    },
+    "evidence": {
+      "anyOf": [
+        {
+          "maxLength": 200,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Evidence"
+    },
+    "label": {
+      "$ref": "#/$defs/ActivityLabel"
+    },
+    "material": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Material"
+    },
+    "phone_parked": {
+      "default": false,
+      "title": "Phone Parked",
+      "type": "boolean"
+    },
+    "reason": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/UnverifiedReason"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "tier": {
+      "enum": [
+        1,
+        2,
+        3
+      ],
+      "title": "Tier",
+      "type": "integer"
+    },
+    "trigger": {
+      "$ref": "#/$defs/CheckTrigger"
+    }
+  },
+  "required": [
+    "check_id",
+    "label",
+    "confidence",
+    "tier",
+    "trigger",
+    "captured_at"
+  ],
+  "title": "Verdict",
+  "type": "object"
+}

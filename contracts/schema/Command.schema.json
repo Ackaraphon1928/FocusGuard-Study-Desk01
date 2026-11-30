@@ -1,0 +1,55 @@
+{
+  "$defs": {
+    "CommandKind": {
+      "enum": [
+        "nudge",
+        "capture_now",
+        "calibrate_posture"
+      ],
+      "title": "CommandKind",
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "cmd_id": {
+      "title": "Cmd Id",
+      "type": "string"
+    },
+    "expires_at": {
+      "format": "date-time",
+      "title": "Expires At",
+      "type": "string"
+    },
+    "issued_at": {
+      "format": "date-time",
+      "title": "Issued At",
+      "type": "string"
+    },
+    "kind": {
+      "$ref": "#/$defs/CommandKind"
+    },
+    "message": {
+      "anyOf": [
+        {
+          "maxLength": 80,
+          "minLength": 1,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Message"
+    }
+  },
+  "required": [
+    "cmd_id",
+    "kind",
+    "issued_at",
+    "expires_at",
+    "message"
+  ],
+  "title": "Command",
+  "type": "object"
+}

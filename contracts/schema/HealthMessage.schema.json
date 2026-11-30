@@ -1,0 +1,111 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "assignment_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Assignment Id"
+    },
+    "attempt": {
+      "anyOf": [
+        {
+          "minimum": 1,
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Attempt"
+    },
+    "chair_link": {
+      "title": "Chair Link",
+      "type": "string"
+    },
+    "clock_synced": {
+      "title": "Clock Synced",
+      "type": "boolean"
+    },
+    "event_id": {
+      "title": "Event Id",
+      "type": "string"
+    },
+    "locked": {
+      "title": "Locked",
+      "type": "boolean"
+    },
+    "online": {
+      "title": "Online",
+      "type": "boolean"
+    },
+    "outbox_depth": {
+      "minimum": 0,
+      "title": "Outbox Depth",
+      "type": "integer"
+    },
+    "pi_temperature_c": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Pi Temperature C"
+    },
+    "schema_version": {
+      "const": 1,
+      "default": 1,
+      "title": "Schema Version",
+      "type": "integer"
+    },
+    "source": {
+      "enum": [
+        "hardware",
+        "simulator"
+      ],
+      "title": "Source",
+      "type": "string"
+    },
+    "thing_id": {
+      "title": "Thing Id",
+      "type": "string"
+    },
+    "ts": {
+      "format": "date-time",
+      "title": "Ts",
+      "type": "string"
+    },
+    "versions": {
+      "additionalProperties": {
+        "type": "string"
+      },
+      "title": "Versions",
+      "type": "object"
+    }
+  },
+  "required": [
+    "event_id",
+    "thing_id",
+    "ts",
+    "source",
+    "clock_synced",
+    "online",
+    "versions",
+    "pi_temperature_c",
+    "outbox_depth",
+    "locked",
+    "chair_link"
+  ],
+  "title": "HealthMessage",
+  "type": "object"
+}
