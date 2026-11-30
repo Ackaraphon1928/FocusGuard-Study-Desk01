@@ -39,7 +39,7 @@ def require_household(householdId: str, user: CurrentUser, tables: Database) -> 
 
 def require_device(thingId: str, user: CurrentUser, tables: Database) -> DeviceRow:
     device = tables.devices.get(thingId)
-    if device is None or device.household_id is None:
+    if device is None or device.household_id is None or device.pairing_pending:
         raise NotFoundError()
     require_household(device.household_id, user, tables)
     return device

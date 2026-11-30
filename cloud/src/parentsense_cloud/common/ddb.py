@@ -50,6 +50,7 @@ class DeviceRow(BaseModel):
     thing_id: str
     household_id: str | None = None
     student_id: str | None = None
+    pairing_pending: bool = False
     last_seen: AwareDatetime | None = None
     health: HealthMessage | None = None
     family: FamilyRules | None = None

@@ -4,26 +4,20 @@ from fastapi import Depends, FastAPI, HTTPException, Query, Response
 from pydantic import AwareDatetime
 
 from parentsense_cloud.common.auth import (
-    AssignmentAccess, Database, DeviceAccess, HouseholdAccess, current_user,
+    AssignmentAccess, DeviceAccess, current_user,
 )
+from parentsense_cloud.portal import routes_household
 from parentsense_cloud.portal.views import (
     AssignmentListItem,
     CommandView,
     CreateAssignmentRequest,
-    CreateHouseholdRequest,
-    CreateStudentRequest,
-    DeviceRef,
     DeviceStatus,
     EvidencePhotoView,
     HandinDecisionRequest,
     HandinView,
-    Household,
-    Me,
-    PairDeviceRequest,
     Report,
     SendCommandRequest,
     SettingsView,
-    Student,
     UpdateAssignmentRequest,
     UpdateSettingsRequest,
 )
@@ -36,25 +30,7 @@ def create_portal_app() -> FastAPI:
         dependencies=[Depends(current_user)],
     )
 
-    @app.get("/v1/me", operation_id="getMe")
-    def get_me() -> Me:
-        raise HTTPException(501)
-
-    @app.post("/v1/households", operation_id="createHousehold")
-    def create_household(body: CreateHouseholdRequest) -> Household:
-        raise HTTPException(501)
-
-    @app.get("/v1/households/{householdId}/students", operation_id="listStudents")
-    def list_students(householdId: str, household: HouseholdAccess, tables: Database) -> list[Student]:
-        return tables.students.query(household.household_id)
-
-    @app.post("/v1/households/{householdId}/students", operation_id="createStudent")
-    def create_student(householdId: str, household: HouseholdAccess, body: CreateStudentRequest) -> Student:
-        raise HTTPException(501)
-
-    @app.post("/v1/households/{householdId}/devices/pair", operation_id="pairDevice")
-    def pair_device(householdId: str, household: HouseholdAccess, body: PairDeviceRequest) -> DeviceRef:
-        raise HTTPException(501)
+    app.include_router(routes_household.router)
 
     @app.get("/v1/devices/{thingId}/status", operation_id="getDeviceStatus")
     def get_device_status(thingId: str, device: DeviceAccess) -> DeviceStatus:

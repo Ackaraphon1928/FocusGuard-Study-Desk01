@@ -9,11 +9,19 @@ from parentsense_cloud.portal.app import create_portal_app
 OPENAPI = Path(__file__).resolve().parents[1] / "openapi"
 
 
+def operation_ids(schema):
+    return {
+        operation["operationId"]
+        for path in schema["paths"].values()
+        for operation in path.values()
+    }
+
+
 class OpenAPITests(unittest.TestCase):
     def test_portal_contract(self):
-        app = create_portal_app()
+        schema = json.loads(render_openapi(create_portal_app()))
         self.assertEqual(
-            {route.operation_id for route in app.routes if hasattr(route, "operation_id")},
+            operation_ids(schema),
             {
                 "getMe", "createHousehold", "listStudents", "createStudent", "pairDevice",
                 "getDeviceStatus", "listAssignments", "createAssignment", "updateAssignment",
@@ -22,18 +30,17 @@ class OpenAPITests(unittest.TestCase):
                 "getWeekly",
             },
         )
-        schema = json.loads(render_openapi(app))
         self.assertIn("Report", schema["components"]["schemas"])
         self.assertIn("DeviceStatus", schema["components"]["schemas"])
 
     def test_device_contract(self):
-        app = create_device_app()
+        schema = json.loads(render_openapi(create_device_app()))
         self.assertEqual(
-            {route.operation_id for route in app.routes if hasattr(route, "operation_id")},
+            operation_ids(schema),
             {"visionCheck", "createHandin", "submitHandin", "createEvidence", "disputeEvidence"},
         )
         self.assertEqual(
-            json.loads(render_openapi(app))["paths"]["/v1/devices/{thingId}/handins/{handin_id}/submit"]
+            schema["paths"]["/v1/devices/{thingId}/handins/{handin_id}/submit"]
             ["post"]["responses"].keys(),
             {"202", "422"},
         )
