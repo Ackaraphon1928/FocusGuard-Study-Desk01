@@ -1,7 +1,8 @@
 import { Component, Suspense, lazy, useEffect, type ReactNode } from 'react';
 import { Link, NavLink, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { Cpu, History, House, Settings, Sofa, type LucideIcon } from 'lucide-react';
-import { useDesk } from './lib/queries';
+import { useAssignments, useDesk } from './lib/queries';
+import { LockBanner } from './components/assignments';
 import { Badge, Button, Card, ErrorNotice, LoadingState } from './components/console';
 import { ReminderHost } from './components/ReminderHost';
 
@@ -42,10 +43,14 @@ class PageErrorBoundary extends Component<{ children: ReactNode }, { failed: boo
 export function App() {
   const location = useLocation();
   const desk = useDesk();
+  const assignments = useAssignments();
   const state = desk.data;
   const title = pageTitle(location.pathname);
   const unreachable = desk.isError;
   const status = unreachable ? 'Reconnecting…' : state ? 'Desk online' : 'Connecting…';
+  const shellLocking = assignments.locking && location.pathname !== `/assignments/${assignments.locking.assignment_id}`
+    ? assignments.locking
+    : null;
 
   useEffect(() => {
     document.title = `${title} · ParentSense`;
@@ -66,6 +71,21 @@ export function App() {
     </header>
     <main id="main-content" tabIndex={-1} className="mx-auto max-w-4xl px-4 pt-6 pb-28 outline-none sm:px-6 sm:pt-8 sm:pb-12">
       {unreachable && <ErrorNotice className="mb-6">{state ? 'Can’t reach the desk service. Showing the last readings.' : 'Can’t reach the desk service. It reconnects by itself once it’s running.'}</ErrorNotice>}
+      {shellLocking && (
+        <LockBanner
+          className="mb-6"
+          paused={shellLocking.state === 'PAUSED'}
+          detail={shellLocking.state === 'HANDIN_PENDING' ? 'hand-in in progress · settings locked' : undefined}
+          action={
+            <Link
+              to={`/assignments/${shellLocking.assignment_id}`}
+              className="text-sm font-semibold text-pine no-underline hover:underline"
+            >
+              Open assignment
+            </Link>
+          }
+        />
+      )}
       <PageErrorBoundary key={location.pathname}>
         <Suspense fallback={<LoadingState />}>
           <Routes>

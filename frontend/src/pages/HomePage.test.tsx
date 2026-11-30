@@ -120,4 +120,56 @@ describe('Home', () => {
     expect(screen.getByText('No assignments right now. This time is yours.')).toBeInTheDocument();
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
+
+  it('prominently links to an ACTIVE assignment above Up next', async () => {
+    const running = makeAssignment({
+      assignment_id: 'a-run',
+      title: 'Math worksheet 4.2',
+      state: 'ACTIVE',
+      expected_minutes: 45,
+      current: {
+        category: 'on_task',
+        reason: null,
+        elapsed_seconds: 600,
+        remaining_seconds: 2100,
+        since: '2026-11-30T10:10:00Z',
+      },
+    });
+    mockHomeFetch({
+      desk: makeDesk(),
+      assignments: [running],
+    });
+
+    renderWorkspace(<HomePage />);
+    expect(await screen.findByText('Math worksheet 4.2')).toBeInTheDocument();
+    expect(screen.getByText('Running')).toBeInTheDocument();
+    expect(screen.getByText(/10:00 of 45:00/)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Open assignment' })).toHaveAttribute('href', '/assignments/a-run');
+  });
+
+  it('prominently links to a PAUSED assignment', async () => {
+    const paused = makeAssignment({
+      assignment_id: 'a-paused',
+      title: 'Read chapter 4',
+      kind: 'study_block',
+      state: 'PAUSED',
+      expected_minutes: 30,
+      current: {
+        category: 'paused',
+        reason: null,
+        elapsed_seconds: 900,
+        remaining_seconds: 900,
+        since: '2026-11-30T10:15:00Z',
+      },
+    });
+    mockHomeFetch({
+      desk: makeDesk(),
+      assignments: [paused],
+    });
+
+    renderWorkspace(<HomePage />);
+    expect(await screen.findByText('Read chapter 4')).toBeInTheDocument();
+    expect(screen.getByText('Paused')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Open assignment' })).toHaveAttribute('href', '/assignments/a-paused');
+  });
 });

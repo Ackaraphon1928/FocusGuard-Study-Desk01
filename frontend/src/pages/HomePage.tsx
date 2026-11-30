@@ -1,8 +1,9 @@
 import { Link } from 'react-router-dom';
 import { History, Play, Sofa } from 'lucide-react';
+import { elapsedSecondsFromTotals, formatTimer, kindLabel } from '../lib/assignments';
 import { useAssignments, useDesk } from '../lib/queries';
 import { breakLine, liveSession, sessionHeadline, useDeskControl } from '../lib/desk';
-import { AssignmentCard } from '../components/assignments';
+import { AssignmentCard, StateChip } from '../components/assignments';
 import { Button, buttonClasses, Card, EmptyState } from '../components/console';
 
 export function HomePage() {
@@ -12,10 +13,33 @@ export function HomePage() {
   const state = desk.data;
   const session = liveSession(state?.session);
   const line = breakLine(session);
+  const activeAssignment = !assignments.disabled ? assignments.active : null;
+  const activeElapsed = activeAssignment
+    ? (activeAssignment.current?.elapsed_seconds ?? (activeAssignment.ledger ? elapsedSecondsFromTotals(activeAssignment.ledger) : null))
+    : null;
+  const activeSummary = activeAssignment
+    ? (activeElapsed !== null
+        ? `${formatTimer(activeElapsed)} of ${formatTimer(activeAssignment.expected_minutes * 60)} · ${kindLabel(activeAssignment.kind)}`
+        : `${kindLabel(activeAssignment.kind)} · ${activeAssignment.expected_minutes} min goal`)
+    : null;
   const showUpcoming = !assignments.disabled && assignments.upcoming.length > 0;
 
   return <div className="grid gap-8">
     <h1 className="type-display-l">Hi. This time is yours.</h1>
+    {activeAssignment && (
+      <Card className="flex flex-wrap items-center justify-between gap-x-6 gap-y-4 p-5 sm:p-6">
+        <div className="grid gap-1.5">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <h2 className="type-display-m">{activeAssignment.title}</h2>
+            <StateChip state={activeAssignment.state} />
+          </div>
+          {activeSummary && <p className="m-0 text-sm tabular-nums text-muted-strong">{activeSummary}</p>}
+        </div>
+        <Link to={`/assignments/${activeAssignment.assignment_id}`} className={buttonClasses({ touch: true })}>
+          Open assignment
+        </Link>
+      </Card>
+    )}
     <Card className="flex flex-wrap items-center justify-between gap-x-6 gap-y-4 p-5 sm:p-6">
       <div className="grid gap-1">
         <h2 className="type-display-m tabular-nums">{state ? sessionHeadline(state.session) : 'Connecting to your desk…'}</h2>

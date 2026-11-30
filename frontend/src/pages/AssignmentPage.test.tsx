@@ -1,9 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
 import { QueryClientProvider } from '@tanstack/react-query';
-import { screen, waitFor } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
-import type { AssignmentView, FamilyRulesView } from '../client';
+import type { AssignmentView, FamilyRulesView, LedgerTotals, LedgerView } from '../client';
 import { App } from '../App';
 import { ToastProvider } from '../components/console';
 import { formatTime } from '../lib/format';
@@ -13,6 +13,37 @@ import { AssignmentPage } from './AssignmentPage';
 
 const startAfterIso = new Date(2026, 10, 30, 17, 0).toISOString();
 const dueByIso = new Date(2026, 10, 30, 20, 0).toISOString();
+const pausedAtIso = new Date(2026, 10, 30, 17, 42).toISOString();
+const checkSinceIso = new Date(2026, 10, 30, 17, 30).toISOString();
+
+function makeLedgerTotals(
+  seconds: LedgerTotals['seconds'] = {},
+  unverifiedByReason: LedgerTotals['unverified_by_reason'] = {},
+): LedgerTotals {
+  return {
+    seconds: {
+      on_task: 0,
+      screen: 0,
+      off_task: 0,
+      break: 0,
+      unverified: 0,
+      paused: 0,
+      offline: 0,
+      ...seconds,
+    },
+    unverified_by_reason: unverifiedByReason,
+  };
+}
+
+function makeLedgerView(assignmentId: string, totals: LedgerTotals): LedgerView {
+  return {
+    assignment_id: assignmentId,
+    attempt: 1,
+    provisional_seconds: 0,
+    runs: [],
+    totals,
+  };
+}
 
 function makeAssignment(overrides: Partial<AssignmentView> = {}): AssignmentView {
   return {
@@ -286,5 +317,505 @@ describe('Assignment detail (C-02)', () => {
     renderWorkspace(<App />, '/assignments/a-1');
     expect(await screen.findByRole('heading', { level: 1, name: 'Math worksheet 4.2' }, { timeout: 5000 })).toBeInTheDocument();
     expect(document.title).toBe('Assignment · ParentSense');
+  });
+});
+
+describe('Assignment running, paused and finished (C-03, C-04, C-13)', () => {
+  it('shows server elapsed time 10:00, lock banner, LedgerBar, and plain unverified reason for ACTIVE assignment', async () => {
+    const totals = makeLedgerTotals(
+      { on_task: 480, unverified: 120 },
+      { camera_moving: 120 },
+    );
+    const active = makeAssignment({
+      assignment_id: 'a-run',
+      state: 'ACTIVE',
+      seen_at: '2026-11-30T10:05:00Z',
+      expected_minutes: 45,
+      current: {
+        category: 'unverified',
+        reason: 'camera_moving',
+        elapsed_seconds: 600,
+        remaining_seconds: 2100,
+        since: checkSinceIso,
+      },
+      ledger: totals,
+    });
+
+    mountAssignment('/assignments/a-run', (path) => {
+      if (path === '/api/assignments') return Response.json([active]);
+      if (path === '/api/assignments/a-run/ledger') return Response.json(makeLedgerView('a-run', totals));
+      if (path === '/api/family-rules') return Response.json(makeFamilyRulesView());
+      if (path === '/api/state') return Response.json(makeDesk());
+      return Response.json({});
+    });
+
+    expect(await screen.findByRole('heading', { level: 1, name: 'Math worksheet 4.2' })).toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent('Assignment running · checks on · settings locked');
+    expect(screen.getByText('10:00')).toBeInTheDocument();
+    expect(screen.getByText('of 45:00')).toBeInTheDocument();
+    expect(screen.getByText('35 min left')).toBeInTheDocument();
+    expect(screen.getByRole('img', { name: '8 min on task, 2 min unverified' })).toBeInTheDocument();
+    expect(screen.getByText('Camera was turning')).toBeInTheDocument();
+    expect(screen.getByText(`Since ${formatTime(checkSinceIso)}`)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'What my guardian sees' })).toHaveAttribute('href', '/guardian-view');
+  });
+
+  it('POSTs /pause, switches to paused view with paused time, and POSTs /resume', async () => {
+    const runningTotals = makeLedgerTotals({ on_task: 600 });
+    const pausedTotals = makeLedgerTotals({ on_task: 600, paused: 252 });
+    const running = makeAssignment({
+      assignment_id: 'a-pause',
+      state: 'ACTIVE',
+      seen_at: '2026-11-30T10:05:00Z',
+      expected_minutes: 45,
+      current: {
+        category: 'on_task',
+        reason: null,
+        elapsed_seconds: 600,
+        remaining_seconds: 2100,
+        since: checkSinceIso,
+      },
+      ledger: runningTotals,
+    });
+    const paused = makeAssignment({
+      assignment_id: 'a-pause',
+      state: 'PAUSED',
+      seen_at: '2026-11-30T10:05:00Z',
+      expected_minutes: 45,
+      current: {
+        category: 'paused',
+        reason: null,
+        elapsed_seconds: 600,
+        remaining_seconds: 2100,
+        since: pausedAtIso,
+      },
+      ledger: pausedTotals,
+    });
+
+    let current = running;
+    let currentTotals = runningTotals;
+    const { fetchMock } = mountAssignment('/assignments/a-pause', (path, init) => {
+      if (path === '/api/assignments') return Response.json([current]);
+      if (path === '/api/assignments/a-pause/ledger') return Response.json(makeLedgerView('a-pause', currentTotals));
+      if (path === '/api/family-rules') return Response.json(makeFamilyRulesView());
+      if (path === '/api/state') return Response.json(makeDesk());
+      if (path === '/api/assignments/a-pause/pause' && init?.method === 'POST') {
+        current = paused;
+        currentTotals = pausedTotals;
+        return Response.json(paused);
+      }
+      if (path === '/api/assignments/a-pause/resume' && init?.method === 'POST') {
+        current = running;
+        currentTotals = runningTotals;
+        return Response.json(running);
+      }
+      return Response.json({});
+    });
+
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Pause sharing' }));
+
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledWith(
+        '/api/assignments/a-pause/pause',
+        expect.objectContaining({ method: 'POST' }),
+      );
+    });
+
+    expect(await screen.findByText('Sharing paused at 17:42. Your guardian sees that you paused.')).toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent('Sharing paused · since 17:42 · your guardian sees the pause');
+    expect(screen.getByText('04:12')).toBeInTheDocument();
+    expect(screen.getByText('paused · 10:00 of 45:00 so far')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 2, name: 'While sharing is paused' })).toBeInTheDocument();
+    expect(screen.getByText('No checks run, and nothing about you is sent.')).toBeInTheDocument();
+    expect(screen.getByText('Your own posture and break reminders keep going.')).toBeInTheDocument();
+    expect(screen.getByText('Your guardian sees when you paused and the paused minutes in the report.')).toBeInTheDocument();
+    expect(screen.getByText('You can still hand in from here.')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Resume' }));
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledWith(
+        '/api/assignments/a-pause/resume',
+        expect.objectContaining({ method: 'POST' }),
+      );
+    });
+    expect(await screen.findByRole('button', { name: 'Pause sharing' })).toBeInTheDocument();
+  });
+
+  it('POSTs /api/control with break when Take a break is clicked, and finish_break during a break', async () => {
+    const active = makeAssignment({
+      assignment_id: 'a-brk',
+      state: 'ACTIVE',
+      seen_at: '2026-11-30T10:05:00Z',
+      current: {
+        category: 'on_task',
+        reason: null,
+        elapsed_seconds: 300,
+        remaining_seconds: 2400,
+        since: checkSinceIso,
+      },
+      ledger: makeLedgerTotals({ on_task: 300 }),
+    });
+    let deskState = makeDesk();
+
+    const { fetchMock } = mountAssignment('/assignments/a-brk', (path, init) => {
+      if (path === '/api/assignments') return Response.json([active]);
+      if (path === '/api/assignments/a-brk/ledger') return Response.json(makeLedgerView('a-brk', makeLedgerTotals({ on_task: 300 })));
+      if (path === '/api/family-rules') return Response.json(makeFamilyRulesView());
+      if (path === '/api/state') return Response.json(deskState);
+      if (path === '/api/control' && init?.method === 'POST') {
+        const parsed = JSON.parse(String(init.body)) as { action: string };
+        if (parsed.action === 'break') {
+          deskState = makeDesk({ session: { ...deskState.session!, state: 'BREAK' } });
+        } else if (parsed.action === 'finish_break') {
+          deskState = makeDesk({ session: { ...deskState.session!, state: 'ACTIVE' } });
+        }
+        return Response.json(deskState);
+      }
+      return Response.json({});
+    });
+
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Take a break' }));
+
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledWith(
+        '/api/control',
+        expect.objectContaining({
+          method: 'POST',
+          body: JSON.stringify({ action: 'break' }),
+        }),
+      );
+    });
+
+    const backButton = await screen.findByRole('button', { name: 'Back to desk' });
+    await user.click(backButton);
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledWith(
+        '/api/control',
+        expect.objectContaining({
+          method: 'POST',
+          body: JSON.stringify({ action: 'finish_break' }),
+        }),
+      );
+    });
+  });
+
+  it('shows disabled Hand in with placeholder note for a running homework assignment', async () => {
+    const homework = makeAssignment({
+      assignment_id: 'a-hw',
+      kind: 'homework',
+      state: 'ACTIVE',
+      seen_at: '2026-11-30T10:05:00Z',
+      current: {
+        category: 'on_task',
+        reason: null,
+        elapsed_seconds: 600,
+        remaining_seconds: 2100,
+        since: checkSinceIso,
+      },
+      ledger: makeLedgerTotals({ on_task: 600 }),
+    });
+
+    mountAssignment('/assignments/a-hw', (path) => {
+      if (path === '/api/assignments') return Response.json([homework]);
+      if (path === '/api/assignments/a-hw/ledger') return Response.json(makeLedgerView('a-hw', makeLedgerTotals({ on_task: 600 })));
+      if (path === '/api/family-rules') return Response.json(makeFamilyRulesView());
+      if (path === '/api/state') return Response.json(makeDesk());
+      return Response.json({});
+    });
+
+    const handInButton = await screen.findByRole('button', { name: 'Hand in' });
+    expect(handInButton).toBeDisabled();
+    expect(screen.getByText('Hand-in arrives in a later update')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Finish' })).not.toBeInTheDocument();
+  });
+
+  it('opens Finish early confirmation modal for an early study block and POSTs /finish on confirm', async () => {
+    const totals = makeLedgerTotals({ on_task: 600 });
+    const studyBlock = makeAssignment({
+      assignment_id: 'sb-run',
+      kind: 'study_block',
+      title: 'Read for 30 min',
+      subject: 'Reading',
+      expected_minutes: 30,
+      handin_methods: [],
+      handin_default: null,
+      state: 'ACTIVE',
+      seen_at: '2026-11-30T10:05:00Z',
+      current: {
+        category: 'on_task',
+        reason: null,
+        elapsed_seconds: 600,
+        remaining_seconds: 1200,
+        since: checkSinceIso,
+      },
+      ledger: totals,
+    });
+    const finished = makeAssignment({
+      ...studyBlock,
+      state: 'FINISHED',
+      current: null,
+    });
+    let current = studyBlock;
+
+    const { fetchMock } = mountAssignment('/assignments/sb-run', (path, init) => {
+      if (path === '/api/assignments') return Response.json([current]);
+      if (path === '/api/assignments/sb-run/ledger') return Response.json(makeLedgerView('sb-run', totals));
+      if (path === '/api/family-rules') return Response.json(makeFamilyRulesView());
+      if (path === '/api/state') return Response.json(makeDesk());
+      if (path === '/api/assignments/sb-run/finish' && init?.method === 'POST') {
+        current = finished;
+        return Response.json(finished);
+      }
+      return Response.json({});
+    });
+
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Finish' }));
+
+    const dialog = screen.getByRole('dialog');
+    expect(within(dialog).getByRole('heading', { name: 'Finish early?' })).toBeInTheDocument();
+    expect(within(dialog).getByText('10 of 30 minutes so far. Your guardian sees that you finished early.')).toBeInTheDocument();
+    expect(within(dialog).getByRole('button', { name: 'Keep going' })).toBeInTheDocument();
+    expect(fetchMock).not.toHaveBeenCalledWith('/api/assignments/sb-run/finish', expect.anything());
+
+    await user.click(within(dialog).getByRole('button', { name: 'Finish early' }));
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledWith(
+        '/api/assignments/sb-run/finish',
+        expect.objectContaining({ method: 'POST' }),
+      );
+    });
+  });
+
+  it('finishes directly without a modal when study block goal is reached', async () => {
+    const totals = makeLedgerTotals({ on_task: 1800 });
+    const studyBlock = makeAssignment({
+      assignment_id: 'sb-goal',
+      kind: 'study_block',
+      title: 'Read for 30 min',
+      subject: 'Reading',
+      expected_minutes: 30,
+      handin_methods: [],
+      handin_default: null,
+      state: 'ACTIVE',
+      seen_at: '2026-11-30T10:05:00Z',
+      current: {
+        category: 'on_task',
+        reason: null,
+        elapsed_seconds: 1800,
+        remaining_seconds: 0,
+        since: checkSinceIso,
+      },
+      ledger: totals,
+    });
+    const finished = makeAssignment({ ...studyBlock, state: 'FINISHED', current: null });
+    let current = studyBlock;
+
+    const { fetchMock } = mountAssignment('/assignments/sb-goal', (path, init) => {
+      if (path === '/api/assignments') return Response.json([current]);
+      if (path === '/api/assignments/sb-goal/ledger') return Response.json(makeLedgerView('sb-goal', totals));
+      if (path === '/api/family-rules') return Response.json(makeFamilyRulesView());
+      if (path === '/api/state') return Response.json(makeDesk());
+      if (path === '/api/assignments/sb-goal/finish' && init?.method === 'POST') {
+        current = finished;
+        return Response.json(finished);
+      }
+      return Response.json({});
+    });
+
+    const user = userEvent.setup();
+    expect(await screen.findByText('Goal reached · 30 of 30 min')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Finish' }));
+
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledWith(
+        '/api/assignments/sb-goal/finish',
+        expect.objectContaining({ method: 'POST' }),
+      );
+    });
+  });
+
+  it('shows Finished early summary and full ledger table including unverified reasons for FINISHED study block', async () => {
+    const totals = makeLedgerTotals(
+      {
+        on_task: 900,
+        screen: 0,
+        off_task: 60,
+        break: 180,
+        unverified: 180,
+        paused: 0,
+        offline: 0,
+      },
+      {
+        no_check: 120,
+        camera_moving: 60,
+      },
+    );
+    const finished = makeAssignment({
+      assignment_id: 'sb-done',
+      kind: 'study_block',
+      title: 'Read for 30 min',
+      subject: 'Reading',
+      expected_minutes: 30,
+      handin_methods: [],
+      handin_default: null,
+      state: 'FINISHED',
+      seen_at: '2026-11-30T10:05:00Z',
+      current: null,
+      ledger: totals,
+    });
+
+    mountAssignment('/assignments/sb-done', (path) => {
+      if (path === '/api/assignments') return Response.json([finished]);
+      if (path === '/api/assignments/sb-done/ledger') return Response.json(makeLedgerView('sb-done', totals));
+      if (path === '/api/family-rules') return Response.json(makeFamilyRulesView());
+      return Response.json({});
+    });
+
+    expect(await screen.findByRole('heading', { level: 1, name: 'Read for 30 min' })).toBeInTheDocument();
+    expect(screen.getByText('Finished early, 22 of 30 minutes')).toBeInTheDocument();
+    expect(screen.getByRole('img', { name: '15 min on task, 1 min off task, 3 min break, 3 min unverified' })).toBeInTheDocument();
+
+    const table = screen.getByRole('table');
+    const rows = within(table).getAllByRole('row');
+    expect(rows.map(row => row.querySelector('th')?.textContent)).toEqual([
+      'On task',
+      'Screen (content not verified)',
+      'Off task',
+      'Break',
+      'Unverified',
+      'Paused',
+      'Offline',
+    ]);
+    expect(rows[0]!.querySelector('td')).toHaveTextContent('15 min');
+    expect(rows[1]!.querySelector('td')).toHaveTextContent('0 min');
+    expect(rows[2]!.querySelector('td')).toHaveTextContent('1 min');
+    expect(rows[3]!.querySelector('td')).toHaveTextContent('3 min');
+    expect(rows[4]!.querySelector('td')).toHaveTextContent('3 min · 2 min No check yet, 1 min Camera was turning');
+    expect(rows[5]!.querySelector('td')).toHaveTextContent('0 min');
+    expect(rows[6]!.querySelector('td')).toHaveTextContent('0 min');
+
+    expect(screen.getByText('Your guardian sees this same summary.')).toBeInTheDocument();
+    expect(screen.getByText('Checks are off. The desk is yours again.')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Back to Home' })).toHaveAttribute('href', '/home');
+  });
+
+  it('restores exact server elapsed time when reopening the page with a brand-new QueryClient', async () => {
+    const totals = makeLedgerTotals({ on_task: 600 });
+    const active = makeAssignment({
+      assignment_id: 'a-reopen',
+      state: 'ACTIVE',
+      seen_at: '2026-11-30T10:05:00Z',
+      expected_minutes: 45,
+      current: {
+        category: 'on_task',
+        reason: null,
+        elapsed_seconds: 600,
+        remaining_seconds: 2100,
+        since: checkSinceIso,
+      },
+      ledger: totals,
+    });
+    const respond = (path: string) => {
+      if (path === '/api/assignments') return Response.json([active]);
+      if (path === '/api/assignments/a-reopen/ledger') return Response.json(makeLedgerView('a-reopen', totals));
+      if (path === '/api/family-rules') return Response.json(makeFamilyRulesView());
+      if (path === '/api/state') return Response.json(makeDesk());
+      return Response.json({});
+    };
+
+    const first = mountAssignment('/assignments/a-reopen', respond);
+    expect(await screen.findByText('10:00')).toBeInTheDocument();
+    first.unmount();
+
+    mountAssignment('/assignments/a-reopen', respond);
+    expect(await screen.findByText('10:00')).toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent('Assignment running · checks on · settings locked');
+  });
+
+  it('uses elementary wording when age_profile is elementary', async () => {
+    const totals = makeLedgerTotals({ on_task: 665 });
+    const active = makeAssignment({
+      assignment_id: 'sb-elem',
+      kind: 'study_block',
+      title: 'Read for 25 min',
+      subject: 'Reading',
+      expected_minutes: 25,
+      handin_methods: [],
+      handin_default: null,
+      state: 'ACTIVE',
+      seen_at: '2026-11-30T10:05:00Z',
+      current: {
+        category: 'on_task',
+        reason: null,
+        elapsed_seconds: 665,
+        remaining_seconds: 835,
+        since: checkSinceIso,
+      },
+      ledger: totals,
+    });
+
+    mountAssignment('/assignments/sb-elem', (path) => {
+      if (path === '/api/assignments') return Response.json([active]);
+      if (path === '/api/assignments/sb-elem/ledger') return Response.json(makeLedgerView('sb-elem', totals));
+      if (path === '/api/family-rules') {
+        return Response.json(makeFamilyRulesView({
+          rules: {
+            ...makeFamilyRulesView().rules!,
+            age_profile: 'elementary',
+          },
+        }));
+      }
+      if (path === '/api/state') return Response.json(makeDesk());
+      return Response.json({});
+    });
+
+    expect(await screen.findByRole('button', { name: 'Stop for now' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'I’m done' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Take a break' })).toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent('Assignment running · Your guardian can see how it’s going');
+    expect(screen.getByText('Getting up counts as a break.')).toBeInTheDocument();
+    expect(screen.getByText('11:05')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Pause sharing' })).not.toBeInTheDocument();
+  });
+
+  it('handles HANDIN_PENDING and CANCELLED states cleanly', async () => {
+    const handinPending = makeAssignment({
+      assignment_id: 'a-hp',
+      state: 'HANDIN_PENDING',
+      seen_at: '2026-11-30T10:05:00Z',
+      ledger: makeLedgerTotals({ on_task: 900 }),
+    });
+    const { unmount } = mountAssignment('/assignments/a-hp', (path) => {
+      if (path === '/api/assignments') return Response.json([handinPending]);
+      if (path === '/api/assignments/a-hp/ledger') return Response.json(makeLedgerView('a-hp', makeLedgerTotals({ on_task: 900 })));
+      if (path === '/api/family-rules') return Response.json(makeFamilyRulesView());
+      return Response.json({});
+    });
+
+    expect(await screen.findByRole('heading', { level: 1, name: 'Math worksheet 4.2' })).toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent('Assignment running · hand-in in progress · settings locked');
+    expect(screen.getByText('Hand-in arrives in a later update')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Back to Home' })).toHaveAttribute('href', '/home');
+    unmount();
+
+    const cancelled = makeAssignment({
+      assignment_id: 'a-can',
+      title: 'History essay',
+      state: 'CANCELLED',
+      seen_at: '2026-11-30T10:05:00Z',
+    });
+    mountAssignment('/assignments/a-can', (path) => {
+      if (path === '/api/assignments') return Response.json([cancelled]);
+      if (path === '/api/assignments/a-can/ledger') return Response.json({ detail: 'Not found' }, { status: 404 });
+      if (path === '/api/family-rules') return Response.json(makeFamilyRulesView());
+      return Response.json({});
+    });
+
+    expect(await screen.findByText('Your guardian cancelled History essay.')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Back to Home' })).toHaveAttribute('href', '/home');
   });
 });
