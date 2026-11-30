@@ -42,6 +42,7 @@ export type ApiChairFact = {
      * Type
      */
     type: string;
+    [key: string]: unknown;
 };
 
 /**
@@ -109,6 +110,7 @@ export type ApiChairSnapshot = {
      * Status
      */
     status: string;
+    [key: string]: unknown;
 };
 
 /**
@@ -285,7 +287,9 @@ export type ApiRuntimeState = {
     /**
      * Events
      */
-    events: Array<EventRecord>;
+    events: Array<EventRecord | {
+        [key: string]: unknown;
+    }>;
     hardware: HardwareSnapshot;
     health: RuntimeHealthState;
     /**
@@ -438,6 +442,7 @@ export type ApiVisionRuntime = {
      * View
      */
     view: string;
+    [key: string]: unknown;
 };
 
 /**
@@ -536,7 +541,9 @@ export type EngineState = {
     /**
      * Events
      */
-    events: Array<EventRecord>;
+    events: Array<EventRecord | {
+        [key: string]: unknown;
+    }>;
     health: HealthState;
     /**
      * Mode
@@ -687,6 +694,7 @@ export type EventRecord = {
      * Vision Source
      */
     vision_source: 'simulated' | 'pc_camera' | 'hardware_camera';
+    [key: string]: unknown;
 };
 
 /**
@@ -1556,7 +1564,7 @@ export type SessionSummary = {
     /**
      * Vision Source
      */
-    vision_source: 'simulated' | 'pc_camera' | 'hardware_camera';
+    vision_source: 'simulated' | 'pc_camera' | 'hardware_camera' | 'unknown';
     /**
      * Window End
      */

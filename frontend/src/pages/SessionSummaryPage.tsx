@@ -7,11 +7,11 @@ import { durationWords, errorMessage, formatDay, formatNumber, formatTime } from
 import { isStudySession } from '../lib/history-records';
 import { useDeskMutation, useQueryErrorToast, useSession } from '../lib/queries';
 import { notifyError } from '../lib/toast';
-import type { StudySession } from '../lib/types';
+import type { HistorySession } from '../lib/types';
 
 const NO_READING = 'No reading';
 
-function summaryText(session: StudySession): string | null {
+function summaryText(session: HistorySession): string | null {
   const value: unknown = session.summary;
   if (typeof value === 'string' && value.trim()) return value;
   return value && typeof value === 'object' && 'text' in value && typeof value.text === 'string' && value.text.trim() ? value.text : null;
@@ -47,14 +47,14 @@ export function SessionSummaryPage() {
   return <SessionSummary session={query.data} />;
 }
 
-function SessionSummary({ session }: { session: StudySession }) {
+function SessionSummary({ session }: { session: HistorySession }) {
   const write = useDeskMutation<string, unknown>(writeSessionSummary);
   const end = session.ended_at ?? session.window_end;
   const text = summaryText(session);
   const structured = session.structured_summary;
-  const ratio = structured?.posture.ratio;
+  const ratio = structured?.posture?.ratio;
   const movement = structured?.movement;
-  const noise = structured?.environment.noise_avg_dbfs;
+  const noise = structured?.environment?.noise_avg_dbfs;
 
   async function writeSummary() {
     try { await write.mutateAsync(session.id); }
@@ -88,7 +88,7 @@ function SessionSummary({ session }: { session: StudySession }) {
         {([
           ['Posture split', ratio ? `Good ${share(ratio.GOOD)} · slouch ${share(ratio.SLOUCH)} · forward ${share(ratio.LEAN_FORWARD)} · side ${share(ratio.LEAN_LEFT_RIGHT)}` : NO_READING],
           ['Average noise', noise == null ? NO_READING : `${formatNumber(noise, 1)} dBFS · relative`],
-          ['Chair movement', movement && movement.coverage != null ? `${movement.episode_count} episodes · moving ${durationWords(movement.moving_seconds)}` : NO_READING],
+          ['Chair movement', movement && movement.coverage != null && movement.episode_count != null && movement.moving_seconds != null ? `${movement.episode_count} episodes · moving ${durationWords(movement.moving_seconds)}` : NO_READING],
         ] satisfies Array<[string, string]>).map(([label, value]) => <div key={label} className="flex min-h-11 items-baseline justify-between gap-4 border-b border-line py-2 sm:col-span-2"><dt className="text-sm text-muted-strong">{label}</dt><dd className="text-right text-sm font-semibold tabular-nums">{value}</dd></div>)}
       </dl>
     </Card>}

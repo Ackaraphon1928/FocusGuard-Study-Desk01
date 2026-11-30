@@ -1,4 +1,4 @@
-import type { HistoryPoint, StudySession } from '../../lib/types';
+import type { HistoryChartPoint, HistorySession } from '../../lib/types';
 import { formatDay, formatTime } from '../../lib/format';
 import type { SeriesPoint } from '../charts/SeriesChart';
 
@@ -73,10 +73,10 @@ function inSeries(buckets: Bucket[], values: Array<number | null>): SeriesPoint[
   return buckets.map((bucket, index) => ({ key: String(bucket.start), label: bucket.label, fullLabel: bucket.fullLabel, value: values[index] ?? null }));
 }
 
-interface Sorted { time: number; weight: number; point: HistoryPoint }
+interface Sorted { time: number; weight: number; point: HistoryChartPoint }
 
 /** Points in time order with the time each one stands for: until the next reading, up to 5 s; the last one counts 1 s. */
-function weighted(points: HistoryPoint[]): Sorted[] {
+function weighted(points: HistoryChartPoint[]): Sorted[] {
   const sorted = points
     .map(point => ({ time: Date.parse(point.timestamp), point }))
     .filter(entry => Number.isFinite(entry.time))
@@ -98,7 +98,7 @@ export interface RangeSeries {
 }
 
 /** Charts from the history points. A bucket with no reading is null, so the chart leaves a gap. */
-export function deriveSeries(points: HistoryPoint[], buckets: Bucket[]): RangeSeries {
+export function deriveSeries(points: HistoryChartPoint[], buckets: Bucket[]): RangeSeries {
   const covered = buckets.map(() => 0);
   const seated = buckets.map(() => 0);
   const goodMs = buckets.map(() => 0);
@@ -129,8 +129,8 @@ export function deriveSeries(points: HistoryPoint[], buckets: Bucket[]): RangeSe
   };
 }
 
-function sessionWindow(session: StudySession): { start: number; end: number } | null {
-  const start = Number.isFinite(session.started_epoch) ? session.started_epoch * 1000 : Date.parse(session.started_at);
+function sessionWindow(session: HistorySession): { start: number; end: number } | null {
+  const start = session.started_epoch != null && Number.isFinite(session.started_epoch) ? session.started_epoch * 1000 : Date.parse(session.started_at);
   if (!Number.isFinite(start)) return null;
   const endedAt = Date.parse(session.ended_at ?? session.window_end ?? '');
   const end = Number.isFinite(endedAt) ? endedAt : start + (session.elapsed_seconds ?? session.duration_seconds ?? 0) * 1000;
@@ -138,7 +138,7 @@ function sessionWindow(session: StudySession): { start: number; end: number } | 
 }
 
 /** Whether a session overlaps [from, to]. */
-export function sessionInRange(session: StudySession, from: number, to: number): boolean {
+export function sessionInRange(session: HistorySession, from: number, to: number): boolean {
   const window = sessionWindow(session);
   return window != null && window.end >= from && window.start <= to;
 }
@@ -148,7 +148,7 @@ export function sessionInRange(session: StudySession, from: number, to: number):
  * start–end window in proportion to the overlap. Used when the history list was cut off at its point limit.
  * null where no session touched the bucket.
  */
-export function sittingFromSessions(sessions: StudySession[], buckets: Bucket[]): SeriesPoint[] {
+export function sittingFromSessions(sessions: HistorySession[], buckets: Bucket[]): SeriesPoint[] {
   const minutes: Array<number | null> = buckets.map(() => null);
   for (const session of sessions) {
     const window = sessionWindow(session);

@@ -25,6 +25,7 @@
         "type": "object"
       },
       "ApiChairFact": {
+        "additionalProperties": true,
         "properties": {
           "boot_id": {
             "title": "Boot Id",
@@ -53,6 +54,7 @@
         "type": "object"
       },
       "ApiChairSnapshot": {
+        "additionalProperties": true,
         "properties": {
           "battery_mv": {
             "anyOf": [
@@ -499,7 +501,15 @@
           },
           "events": {
             "items": {
-              "$ref": "#/components/schemas/EventRecord"
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/EventRecord"
+                },
+                {
+                  "additionalProperties": true,
+                  "type": "object"
+                }
+              ]
             },
             "title": "Events",
             "type": "array"
@@ -794,6 +804,7 @@
         "type": "object"
       },
       "ApiVisionRuntime": {
+        "additionalProperties": true,
         "properties": {
           "cameraIndex": {
             "title": "Cameraindex",
@@ -1018,7 +1029,15 @@
           },
           "events": {
             "items": {
-              "$ref": "#/components/schemas/EventRecord"
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/EventRecord"
+                },
+                {
+                  "additionalProperties": true,
+                  "type": "object"
+                }
+              ]
             },
             "title": "Events",
             "type": "array"
@@ -1238,6 +1257,7 @@
         "type": "object"
       },
       "EventRecord": {
+        "additionalProperties": true,
         "properties": {
           "beep": {
             "title": "Beep",
@@ -2984,13 +3004,21 @@
             "type": "string"
           },
           "vision_source": {
-            "enum": [
-              "simulated",
-              "pc_camera",
-              "hardware_camera"
+            "anyOf": [
+              {
+                "enum": [
+                  "simulated",
+                  "pc_camera",
+                  "hardware_camera"
+                ],
+                "type": "string"
+              },
+              {
+                "const": "unknown",
+                "type": "string"
+              }
             ],
-            "title": "Vision Source",
-            "type": "string"
+            "title": "Vision Source"
           },
           "window_end": {
             "title": "Window End",

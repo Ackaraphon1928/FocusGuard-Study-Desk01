@@ -532,10 +532,13 @@ export const zSessionSummary = z.object({
     schema_version: z.int(),
     sci: zSciSummary,
     session_id: z.string(),
-    vision_source: z.enum([
-        'simulated',
-        'pc_camera',
-        'hardware_camera'
+    vision_source: z.union([
+        z.enum([
+            'simulated',
+            'pc_camera',
+            'hardware_camera'
+        ]),
+        z.literal('unknown')
     ]),
     window_end: z.string(),
     window_start: z.string()
@@ -607,7 +610,7 @@ export const zSessionRecord = z.object({
 export const zEngineState = z.object({
     actuators: z.record(z.string(), z.boolean()),
     devices: z.array(zDeviceStatus),
-    events: z.array(zEventRecord),
+    events: z.array(z.union([zEventRecord, z.record(z.string(), z.unknown())])),
     health: zHealthState,
     mode: z.enum(['demo', 'hardware']),
     now: z.string(),
@@ -709,7 +712,7 @@ export const zApiRuntimeState = z.object({
     actuators: z.record(z.string(), z.boolean()),
     chair: zApiChairSnapshot,
     devices: z.array(zDeviceStatus),
-    events: z.array(zEventRecord),
+    events: z.array(z.union([zEventRecord, z.record(z.string(), z.unknown())])),
     hardware: zHardwareSnapshot,
     health: zRuntimeHealthState,
     mode: z.enum(['demo', 'hardware']),

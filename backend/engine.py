@@ -640,13 +640,14 @@ class FocusGuardEngine:
                 "mqtt": "demo" if self.mode == "demo" else "not_configured", "influxdb": "not_configured",
                 "ai": "consent_required" if not settings.cloud_ai_consent else "not_configured",
                 "storage": "local_sqlite", "vision": "online" if self.sensors["vision_available"] else "offline"}
+            events: list[EventRecord | JsonObject] = list(self.store.events(30, mode=self.mode))
             return {
                 "mode": self.mode, "vision_source": self.vision_source, "vision_input": self._effective_vision_input(),
                 "vision_last_seen": iso(vision.seen) if vision else None, "now": iso(now),
                 "running": bool(session and session["state"] == "ACTIVE"), "scenario": self.scenario,
                 "occupancy": self.occupancy, "sensors": deepcopy(self.sensors), "score": deepcopy(self.score),
                 "session": session, "actuators": deepcopy(self.actuators), "devices": devices,
-                "events": self.store.events(30, mode=self.mode), "settings": settings.model_dump(),
+                "events": events, "settings": settings.model_dump(),
                 "rules": deepcopy(self.rule_engine.statuses), "privacy": privacy, "health": health}
 
     def session_aggregates(self, session: SessionRecord) -> dict[str, float | int | None]:

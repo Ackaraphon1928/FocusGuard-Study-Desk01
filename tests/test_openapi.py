@@ -127,6 +127,58 @@ class OpenApiTests(unittest.TestCase):
                     store.connection.execute("INSERT INTO sessions VALUES(?,?,?)", (complete["id"], 1001, json.dumps(complete)))
                 self.assertEqual(client.get("/api/sessions/extended-session").json(), complete)
 
+    def test_legacy_current_mode_events_survive_state_and_mutations(self):
+        old_event = {"id": "old-demo-event", "mode": "demo", "event_type": "OLD", "timestamp": "1970-01-01T00:16:40Z", "extra": {"kept": True}}
+        with tempfile.TemporaryDirectory() as frontend, patch.dict(os.environ, ENV):
+            app = create_app(db_path=":memory:", mode="demo", background=False, frontend_dir=frontend)
+            with TestClient(app) as client:
+                store = app.state.runtime.store
+                with store.connection:
+                    store.connection.execute("INSERT INTO events VALUES(?,?,?)", (old_event["id"], 1000, json.dumps(old_event)))
+                for method, path, body in (("get", "/api/state", None),
+                                           ("post", "/api/control", {"action": "pause"}),
+                                           ("post", "/api/demo", {"scenario": "normal"}),
+                                           ("post", "/api/demo/vision-source", {"source": "simulated"}),
+                                           ("post", "/api/mode", {"mode": "demo"})):
+                    with self.subTest(path=path):
+                        response = client.request(method, path, json=body)
+                        self.assertEqual(response.status_code, 200, response.text)
+                        self.assertIn(old_event, response.json()["events"])
+
+    def test_state_preserves_runtime_extensions(self):
+        with tempfile.TemporaryDirectory() as frontend, patch.dict(os.environ, ENV):
+            app = create_app(db_path=":memory:", mode="demo", background=False, frontend_dir=frontend)
+            with TestClient(app) as client:
+                runtime = app.state.runtime
+                state = runtime.state()
+                state["chair"]["future_counter"] = 42
+                state["vision_runtime"]["future_status"] = {"kept": True}
+                with patch.object(runtime, "state", return_value=state):
+                    response = client.get("/api/state")
+                self.assertEqual(response.json()["chair"]["future_counter"], 42)
+                self.assertEqual(response.json()["vision_runtime"]["future_status"], {"kept": True})
+
+    def test_legacy_session_summary_without_vision_source(self):
+        session = json.loads((FIXTURES / "demo.json").read_text())["state"]["session"]
+        session.pop("vision_source")
+        session.pop("structured_summary", None)
+        with tempfile.TemporaryDirectory() as frontend, patch.dict(os.environ, ENV):
+            app = create_app(db_path=":memory:", mode="demo", background=False, frontend_dir=frontend)
+            with TestClient(app) as client:
+                app.state.runtime.store.save_session(session, session["started_epoch"])
+                response = client.post(f"/api/sessions/{session['id']}/summary")
+                self.assertEqual(response.status_code, 200, response.text)
+                self.assertEqual(response.json()["structured_summary"]["vision_source"], "unknown")
+                self.assertTrue(app.state.runtime.store.get_session(session["id"])["summary"])
+
+    def test_summary_does_not_report_unrelated_missing_keys_as_missing_session(self):
+        with tempfile.TemporaryDirectory() as frontend, patch.dict(os.environ, ENV):
+            app = create_app(db_path=":memory:", mode="demo", background=False, frontend_dir=frontend)
+            with TestClient(app, raise_server_exceptions=False) as client:
+                with patch.object(app.state.runtime.summary, "generate", side_effect=KeyError("other field")):
+                    response = client.post("/api/sessions/existing/summary")
+                self.assertEqual(response.status_code, 500)
+
     def test_state_and_lists_unchanged(self):
         for name, chair in (("demo", False), ("chair", True)):
             with self.subTest(mode=name):

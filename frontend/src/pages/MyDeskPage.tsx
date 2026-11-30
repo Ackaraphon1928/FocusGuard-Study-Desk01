@@ -1,3 +1,4 @@
+import { isDeskEvent } from '../lib/events';
 import { useDesk } from '../lib/queries';
 import { useDeskControl } from '../lib/desk';
 import { LoadingState } from '../components/console';
@@ -26,7 +27,7 @@ export function MyDeskPage() {
       </section>
       <div className="grid gap-6 lg:grid-cols-2">
         <ConditionsCard state={state} />
-        <RemindersList events={state.events} />
+        <RemindersList events={state.events.filter(isDeskEvent)} />
       </div>
     </>}
   </div>;

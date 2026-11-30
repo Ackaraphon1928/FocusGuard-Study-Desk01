@@ -22,7 +22,7 @@ from .chair import ChairAdapter
 from .config import BACKEND_DIR, configured_path, database_path, load_backend_env
 from .engine import VISION_SOURCE, FocusGuardEngine
 from .hardware_runtime import HardwareRuntime
-from .integrations import InfluxWriter, MqttBridge, SummaryService
+from .integrations import InfluxWriter, MqttBridge, SessionNotFound, SummaryService
 from .sinks import BuzzerSink, MqttEventSink
 from .storage import Store
 from .logging_config import configure_logging
@@ -484,7 +484,7 @@ def create_app(db_path: str | Path | None = None, mode: str | None = None, backg
             if pending:
                 await pending
             return await asyncio.to_thread(runtime().summary.generate, session_id, time.time())
-        except KeyError:
+        except SessionNotFound:
             raise HTTPException(404, "Session not found")
 
     @application.get("/api/metrics", response_model=ObservedMetrics)

@@ -18,7 +18,7 @@ export function configureClient(): void {
   client.setConfig({ baseUrl: window.location.origin, cache: 'no-store' });
   if (interceptorInstalled) return;
   client.interceptors.error.use((error, response) => {
-    if (!response) return error;
+    if (!response || response.ok) return error;
     let message = `Request failed (${response.status})`;
     if (error && typeof error === 'object' && 'detail' in error) {
       const detail = error.detail;

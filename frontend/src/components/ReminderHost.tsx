@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { sendControl } from '../lib/actions-api';
+import { isDeskEvent } from '../lib/events';
 import { errorMessage } from '../lib/format';
 import { useDesk, useDeskMutation } from '../lib/queries';
 import { notifyError } from '../lib/toast';
@@ -14,7 +15,7 @@ import { REMINDER_COPY, pickReminder } from '../lib/reminders';
  */
 export function ReminderHost() {
   const desk = useDesk();
-  const events = desk.data?.events;
+  const events = desk.data?.events.filter(isDeskEvent);
   const [baseline, setBaseline] = useState<ReadonlySet<string> | null>(null);
   const [dismissed, setDismissed] = useState<ReadonlySet<string>>(() => new Set());
   const breakMutation = useDeskMutation<ControlAction, unknown>(sendControl);

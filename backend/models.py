@@ -5,7 +5,7 @@ from datetime import datetime, timezone
 from typing import ClassVar, Literal, NotRequired
 from typing_extensions import TypedDict
 
-from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator, model_validator, with_config
 
 # A decoded JSON object as it crosses a wire boundary, before validation narrows it.
 JsonObject = dict[str, object]
@@ -344,7 +344,7 @@ class SessionSummary(TypedDict):
     window_start: str
     window_end: str
     mode: Mode
-    vision_source: VisionSource
+    vision_source: VisionSource | Literal["unknown"]
     occupied_seconds: float
     camera_fallback_seconds: float
     confirmed_break_seconds: float
@@ -426,6 +426,7 @@ class EventMetadata(TypedDict, total=False):
     vision_input: VisionInput | None
 
 
+@with_config(ConfigDict(extra="allow"))
 class EventRecord(TypedDict):
     id: str
     event_type: str
@@ -522,7 +523,7 @@ class _StateBase(TypedDict):
     session: SessionRecord | None
     actuators: dict[str, bool]
     devices: list[DeviceStatus]
-    events: list[EventRecord]
+    events: list[EventRecord | JsonObject]
     settings: JsonObject
     rules: list[RuleStatus]
     privacy: PrivacyState
@@ -550,6 +551,7 @@ class RuntimeState(_StateBase):
     vision_runtime: JsonObject
 
 
+@with_config(ConfigDict(extra="allow"))
 class ApiChairFact(TypedDict):
     type: str
     occupied: bool
@@ -557,6 +559,7 @@ class ApiChairFact(TypedDict):
     seq: int
 
 
+@with_config(ConfigDict(extra="allow"))
 class ApiChairSnapshot(TypedDict):
     status: str
     error: str | None
@@ -576,6 +579,7 @@ class ApiChairSnapshot(TypedDict):
     command_errors: int
 
 
+@with_config(ConfigDict(extra="allow"))
 class ApiVisionRuntime(TypedDict):
     status: str
     delegate: str | None
@@ -602,7 +606,7 @@ class ApiRuntimeState(TypedDict):
     session: SessionRecord | None
     actuators: dict[str, bool]
     devices: list[DeviceStatus]
-    events: list[EventRecord]
+    events: list[EventRecord | JsonObject]
     settings: Settings
     rules: list[RuleStatus]
     privacy: PrivacyState

@@ -2,10 +2,10 @@ import { ChevronRight } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { Badge } from '../console';
 import { durationWords, formatDay, formatNumber, formatTime } from '../../lib/format';
-import type { StudySession } from '../../lib/types';
+import type { HistorySession } from '../../lib/types';
 
 /** One line of the session journal. The whole row is the link to the summary. */
-export function SessionRow({ session }: { session: StudySession }) {
+export function SessionRow({ session }: { session: HistorySession }) {
   const seconds = session.elapsed_seconds ?? session.duration_seconds;
   const end = session.ended_at ?? session.window_end;
   const breaks = session.breaks;
