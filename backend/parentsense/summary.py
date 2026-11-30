@@ -12,7 +12,6 @@ never 0; only ``posture_warnings`` is a count.
 from __future__ import annotations
 
 import logging
-import math
 from collections.abc import Callable
 from datetime import UTC, datetime
 
@@ -21,7 +20,7 @@ from parentsense_contracts.ledger import ConditionsSummary, WindowSummary
 
 from ..events import EventType
 from ..models import SamplePoint, SensorSnapshot, Settings
-from ..session_summary import SessionAccumulators
+from ..session_summary import SessionAccumulators, mean_or_none, noise_avg_dbfs, ratio
 from ..storage import Store
 from .ledger import EvidenceLedger
 
@@ -98,15 +97,21 @@ def _epoch(stamp: str) -> float:
 
 def _window_samples(store: Store, start: datetime, end: datetime) -> list[tuple[float, SamplePoint]]:
     lo, hi = start.timestamp(), end.timestamp()
-    stamped = ((_epoch(p["timestamp"]), p) for p in store.history(since=lo, limit=_HISTORY_LIMIT))
+    rows = store.history(since=lo, limit=_HISTORY_LIMIT)
+    if len(rows) >= _HISTORY_LIMIT:
+        _log.warning("window summary read %d samples, the limit; the start of the window is cut off", len(rows))
+    stamped = ((_epoch(p["timestamp"]), p) for p in rows)
     return [(ts, p) for ts, p in stamped if lo <= ts < hi]
 
 
 def _posture_warnings(store: Store, start: datetime, end: datetime) -> int:
     lo, hi = start.timestamp(), end.timestamp()
+    rows = store.events(limit=_EVENT_LIMIT)
+    if len(rows) >= _EVENT_LIMIT:
+        _log.warning("window summary read %d events, the limit; older warnings are not counted", len(rows))
     return sum(
         1
-        for e in store.events(limit=_EVENT_LIMIT)
+        for e in rows
         if e["event_type"] == EventType.POSTURE_WARNING.value and lo <= _epoch(e["timestamp"]) < hi
     )
 
@@ -151,17 +156,11 @@ def _conditions(samples: list[tuple[float, SamplePoint]], end_ts: float, warning
             imu_available=False,
             chair_batch_driven=False,
         )
-    noise: float | None = None
-    if acc.noise_seconds > 0 and acc.noise_energy_integral > 0:
-        noise = round(10.0 * math.log10(acc.noise_energy_integral / acc.noise_seconds), 1)
-    valid_posture = sum(acc.posture_seconds.values())
     return ConditionsSummary(
-        temperature_c_avg=round(acc.temp_integral / acc.temp_seconds, 1) if acc.temp_seconds > 0 else None,
-        humidity_percent_avg=(
-            round(acc.humidity_integral / acc.humidity_seconds, 1) if acc.humidity_seconds > 0 else None
-        ),
-        noise_dbfs_avg=noise,
-        posture_good_ratio=round(acc.posture_seconds["GOOD"] / valid_posture, 4) if valid_posture > 0 else None,
+        temperature_c_avg=mean_or_none(acc.temp_integral, acc.temp_seconds),
+        humidity_percent_avg=mean_or_none(acc.humidity_integral, acc.humidity_seconds),
+        noise_dbfs_avg=noise_avg_dbfs(acc),
+        posture_good_ratio=ratio(acc.posture_seconds["GOOD"], sum(acc.posture_seconds.values())),
         # No gyro reading in the window means motion is unknown, not "no motion".
         motion_episodes=acc.movement_episode_count if acc.gyro_sample_seconds > 0 else None,
         posture_warnings=warnings,

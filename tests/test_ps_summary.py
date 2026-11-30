@@ -3,6 +3,7 @@ import unittest
 import uuid
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from unittest import mock
 
 from backend.events import EventType
 from backend.models import EventRecord, SamplePoint, iso
@@ -114,6 +115,25 @@ class ConditionsFromStore(unittest.TestCase):
         self.sample(3, temperature_c=30.0)  # holds to the window end: 1 s
         got = self.provider(T0, T0 + timedelta(seconds=4))
         self.assertEqual(got.temperature_c_avg, 22.5)
+
+    def test_a_gap_longer_than_the_cap_does_not_extend_the_reading(self) -> None:
+        self.sample(0, temperature_c=20.0)  # counts for 5 s, not the 60 s until the next sample
+        self.sample(60, temperature_c=30.0)  # and for 5 s of the 60 s until the window end
+        got = self.provider(T0, T0 + timedelta(seconds=120))
+        self.assertEqual(got.temperature_c_avg, 25.0)
+
+    def test_hitting_the_read_limit_logs_a_warning(self) -> None:
+        for s in range(3):
+            self.sample(s, temperature_c=28.0)
+        with mock.patch("backend.parentsense.summary._HISTORY_LIMIT", 3), self.assertLogs(
+            "backend.parentsense.summary", "WARNING"
+        ):
+            self.provider(T0, END)
+        self.store.save_event(event(T0, EventType.POSTURE_WARNING), T0.timestamp())
+        with mock.patch("backend.parentsense.summary._EVENT_LIMIT", 1), self.assertLogs(
+            "backend.parentsense.summary", "WARNING"
+        ):
+            self.provider(T0, END)
 
     def test_only_occupied_samples_count(self) -> None:
         for s in range(10):
