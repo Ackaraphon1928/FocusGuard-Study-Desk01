@@ -471,6 +471,17 @@
             "title": "Persondetected",
             "type": "boolean"
           },
+          "phoneDetected": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Phonedetected"
+          },
           "posture": {
             "enum": [
               "GOOD",

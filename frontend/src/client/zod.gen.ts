@@ -160,6 +160,7 @@ export const zApiPostureResult = z.object({
     confidence: z.number(),
     geometry: zApiPoseGeometry.nullable(),
     personDetected: z.boolean(),
+    phoneDetected: z.boolean().nullish(),
     posture: z.enum([
         'GOOD',
         'SLOUCH',

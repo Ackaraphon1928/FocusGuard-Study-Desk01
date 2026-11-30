@@ -36,7 +36,7 @@ class PredictionContractTests(unittest.TestCase):
     def test_empty_model_name_uses_default(self):
         for value in ("", "   "):
             with self.subTest(value=value), patch.dict("os.environ", {"POSTURE_MODEL": value}):
-                self.assertEqual(posture_model_name(), "mediapipe")
+                self.assertEqual(posture_model_name(), "desk_camera")
 
     def test_rejects_unknown_label(self):
         with self.assertRaises(ValueError):

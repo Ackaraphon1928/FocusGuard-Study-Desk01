@@ -272,6 +272,10 @@ export type ApiPostureResult = {
      */
     personDetected: boolean;
     /**
+     * Phonedetected
+     */
+    phoneDetected?: boolean | null;
+    /**
      * Posture
      */
     posture: 'GOOD' | 'SLOUCH' | 'LEAN_FORWARD' | 'LEAN_LEFT_RIGHT' | 'NO_PERSON' | 'UNKNOWN';

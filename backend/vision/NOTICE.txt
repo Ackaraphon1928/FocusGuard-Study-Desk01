@@ -13,8 +13,10 @@ https://github.com/google-ai-edge/mediapipe
 The model is prepared explicitly with python -m backend.vision.model --download.
 Images are processed on the camera device. Optional preview is transient and
 enabled explicitly; it is not a recording or cloud inference service.
-The geometric posture rules are FocusGuard prototype heuristics and do not
-establish clinical accuracy or an assessment of attention.
+The adapted posture model uses GeoLifter and a trained residual adapter.
+Phone detections use the official Apache-2.0 YOLOX-Nano COCO ONNX export:
+https://github.com/Megvii-BaseDetection/YOLOX/tree/main/demo/ONNXRuntime
+https://github.com/Megvii-BaseDetection/YOLOX/blob/main/LICENSE
 
 See LICENSE-MEDIAPIPE.txt for the Apache License 2.0 text. Python package
 distributions retain their own license and third-party notices.

@@ -536,3 +536,56 @@ class CameraFactoryTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+class AdaptedDeskTrackingTests(unittest.TestCase):
+    def test_pulse_frame_skips_classification_and_calibration(self):
+        from backend.vision.desk_camera import DeskPostureModel
+
+        engine = Mock()
+        engine.calibration_progress = ("collecting", 0, 18)
+        model = DeskPostureModel("front", engine=engine)
+        points = np.zeros((15, 2), dtype=np.float32)
+        points[0], points[7], points[8] = (.82, .35), (.72, .58), (.92, .58)
+        pose = Mock(points=points, visibility=np.ones(15))
+
+        def detect(_frame, _timestamp):
+            return engine.landmarker.select([pose])
+
+        engine.landmarker.detect.side_effect = detect
+        servo = Mock(busy_until=0.0)
+        vision = LocalVisionService(lambda _: None, camera_factory=lambda *_: Source(),
+                                    model_factory=lambda *_: model, tracker=PanTracker(), servo=servo)
+        self.addCleanup(vision.close)
+        with patch.dict("os.environ", {"VISION_DELEGATE": "cpu", "CALIBRATION_FILE": ""}):
+            vision.start()
+            eventually(lambda: vision.snapshot()["observation"] is not None)
+            self.assertEqual(vision.snapshot()["observation"]["result"]["posture"], "UNKNOWN")
+            self.assertTrue(vision.snapshot()["cameraMoving"])
+            vision.stop()
+        self.assertGreater(servo.pulse.call_args.args[0], 0)
+        engine.predict_pose.assert_not_called()
+        servo.release.assert_called()
+
+    def test_competing_subjects_yield_no_tracking_center(self):
+        from backend.vision.desk_camera import DeskPostureModel
+        from backend.vision.pan_subject import prediction_center_x
+
+        engine = Mock()
+        engine.calibration_progress = ("needed", 0, 18)
+        model = DeskPostureModel("front", engine=engine)
+
+        def person(x):
+            points = np.zeros((15, 2), dtype=np.float32)
+            points[0], points[7], points[8] = (x, .34), (x - .11, .58), (x + .11, .58)
+            return Mock(points=points, visibility=np.ones(15))
+
+        def detect(_frame, _timestamp):
+            return engine.landmarker.select([person(.27), person(.72)])
+
+        engine.landmarker.detect.side_effect = detect
+        frame = np.zeros((480, 640, 3), dtype=np.uint8)
+        pred = model.predict(frame)
+        self.assertEqual((pred.label, pred.person_count), ("UNKNOWN", 2))
+        self.assertTrue(model.subject["ambiguous"])
+        self.assertIsNone(prediction_center_x(pred))
+        engine.predict_pose.assert_not_called()

@@ -684,6 +684,7 @@ class ApiPostureResult(TypedDict):
     calibration: ApiCalibrationStatus
     reason: str
     subject: NotRequired[ApiVisionSubject]
+    phoneDetected: NotRequired[bool | None]
 
 
 class ApiPoseObservation(TypedDict):
