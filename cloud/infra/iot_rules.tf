@@ -2,7 +2,7 @@ resource "aws_iot_topic_rule" "ingest" {
   name        = "ps_${var.stage}_ingest"
   description = "Route desk MQTT telemetry and lifecycle messages to the ingest Lambda."
   enabled     = true
-  sql         = "SELECT *, topic(3) AS thing_id, topic(4) AS topic_name FROM 'parentsense/v1/+/+' WHERE topic(4) NOT IN ('cmd')"
+  sql         = "SELECT *, topic(3) AS thing_id, topic(4) AS topic_name FROM 'parentsense/v1/+/+' WHERE topic(4) <> 'cmd'"
   sql_version = "2016-03-23"
 
   lambda {
