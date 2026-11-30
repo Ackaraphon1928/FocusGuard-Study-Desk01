@@ -2,69 +2,44 @@ import base64
 import json
 import os
 from datetime import date
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
-import boto3
+import requests
 from base import CloudTestCase
-from botocore.stub import ANY, Stubber
+from parentsense_cloud.common.gemini import MODEL
 from parentsense_cloud.device.views import VisionCheckResponse
 from parentsense_cloud.vision.budget import reserve
 from parentsense_cloud.vision.handler import handler
 from parentsense_contracts.family import AgeProfile, default_rules
 
-MODEL = "test-vision-model"
 JPEG = b"\xff\xd8\xff\xe0 a desk crop, never a real picture \xff\xd9"
 IMAGE = base64.b64encode(JPEG).decode("ascii")
 assert IMAGE.startswith("/9j/")
 CONTEXT = {"posture": "LEAN_FORWARD", "occupied": 1, "accel_dyn_g": 0.04, "noise_dbfs": -34.2, "temperature_c": 29.8}
 
 
-def tool_use(**input: object) -> dict[str, object]:
-    return {
-        "output": {"message": {"role": "assistant", "content": [{"toolUse": {
-            "toolUseId": "t1", "name": "report_activity", "input": input,
-        }}]}},
-        "stopReason": "tool_use", "usage": {"inputTokens": 100, "outputTokens": 20, "totalTokens": 120},
-        "metrics": {"latencyMs": 800},
-    }
-
-
-def prose(text: str) -> dict[str, object]:
-    return {
-        "output": {"message": {"role": "assistant", "content": [{"text": text}]}},
-        "stopReason": "end_turn", "usage": {"inputTokens": 100, "outputTokens": 20, "totalTokens": 120},
-        "metrics": {"latencyMs": 800},
-    }
-
-
 class VisionTests(CloudTestCase):
     def setUp(self):
         super().setUp()
         self.enterContext(patch.dict(os.environ, {
-            "BEDROCK_VISION_MODEL_ID": MODEL, "BEDROCK_REGION": "us-east-1", "VISION_DAILY_BUDGET": "150",
+            "GEMINI_PROJECT_ID": "test-project", "GEMINI_AWS_CREDENTIALS": "{}", "VISION_DAILY_BUDGET": "150",
         }))
         self.seed_paired_desk()
-        self.bedrock = boto3.client("bedrock-runtime", region_name="us-east-1")
-        self.stubber = Stubber(self.bedrock)
-        self.stubber.activate()
-        self.addCleanup(self.stubber.deactivate)
+        self.session = Mock()
+        self.enterContext(patch("parentsense_cloud.common.gemini._session", return_value=self.session))
         self.today = date(2026, 12, 1)
-        for target, value in (
-            ("parentsense_cloud.vision.handler.bedrock_runtime", self.bedrock),
-            ("parentsense_cloud.vision.handler.utc_today", None),
-        ):
-            patcher = patch(target, return_value=value) if value is not None else patch(target, side_effect=lambda: self.today)
-            patcher.start()
-            self.addCleanup(patcher.stop)
+        self.enterContext(patch("parentsense_cloud.vision.handler.utc_today", side_effect=lambda: self.today))
 
-    def answer(self, response: dict[str, object] | None = None):
-        self.stubber.add_response("converse", response or tool_use(
-            activity="WRITING", confidence=0.86, material="math worksheet",
-            evidence="Pencil on a printed worksheet; both hands on the desk.",
-        ), expected_params={
-            "modelId": MODEL, "system": ANY, "messages": ANY, "toolConfig": ANY,
-            "inferenceConfig": {"temperature": 0, "maxTokens": 400},
-        })
+    def answer(self, result: str | dict[str, object] | None = None):
+        if result is None:
+            result = {
+                "activity": "WRITING", "confidence": 0.86, "material": "math worksheet",
+                "evidence": "Pencil on a printed worksheet; both hands on the desk.",
+            }
+        text = result if isinstance(result, str) else json.dumps(result)
+        self.session.request.return_value.json.return_value = {"candidates": [{
+            "finishReason": "STOP", "content": {"parts": [{"text": text}]},
+        }]}
 
     def post(self, *, thing: str | None = None, image: str = IMAGE, body: dict[str, object] | None = None, **extra: object):
         payload = body if body is not None else {
@@ -84,10 +59,9 @@ class VisionTests(CloudTestCase):
             ExpressionAttributeValues={":f": json.loads(family.model_dump_json())},
         )
 
-    def test_valid_tool_use(self):
+    def test_valid_structured_result(self):
         self.answer()
-        with patch.object(self.bedrock, "converse", wraps=self.bedrock.converse) as converse:
-            status, body = self.post()
+        status, body = self.post()
         self.assertEqual(status, 200)
         self.assertEqual(
             (body["activity"], body["confidence"], body["material"], body["model"]),
@@ -95,18 +69,16 @@ class VisionTests(CloudTestCase):
         )
         self.assertIsInstance(body["latency_ms"], int)
         VisionCheckResponse.model_validate(body)
-        sent = converse.call_args.kwargs
-        self.assertEqual(sent["toolConfig"]["toolChoice"], {"tool": {"name": "report_activity"}})
-        self.assertEqual(sent["inferenceConfig"]["temperature"], 0)
-        schema = sent["toolConfig"]["tools"][0]["toolSpec"]["inputSchema"]["json"]
+        sent = self.session.request.call_args.kwargs["json"]
+        self.assertEqual(sent["generationConfig"]["temperature"], 0)
+        schema = sent["generationConfig"]["responseJsonSchema"]
         self.assertEqual(
             schema["properties"]["activity"]["enum"],
             ["WRITING", "READING", "SCREEN_WORK", "PHONE_IN_USE", "HEAD_DOWN", "OTHER", "UNCLEAR"],
         )
-        content = sent["messages"][0]["content"]
-        self.assertEqual(content[1]["image"]["source"]["bytes"], JPEG)
+        content = sent["contents"][0]["parts"]
+        self.assertEqual(content[1]["inlineData"], {"mimeType": "image/jpeg", "data": IMAGE})
         self.assertIn("posture LEAN_FORWARD", content[0]["text"])
-        self.stubber.assert_no_pending_responses()
 
     def test_the_prompt_never_asks_to_identify(self):
         from parentsense_cloud.vision.prompt import SYSTEM_PROMPT
@@ -115,37 +87,38 @@ class VisionTests(CloudTestCase):
         self.assertIn("UNCLEAR", SYSTEM_PROMPT)
 
     def test_prose_answer_is_unclear(self):
-        self.answer(prose("It looks like the student is writing."))
+        self.answer("It looks like the student is writing.")
         status, body = self.post()
         self.assertEqual((status, body["activity"], body["confidence"]), (200, "UNCLEAR", 0))
 
     def test_label_outside_enum_is_unclear(self):
-        self.answer(tool_use(activity="SLEEPING", confidence=0.9))
+        self.answer({"activity": "SLEEPING", "confidence": 0.9})
         status, body = self.post()
         self.assertEqual((status, body["activity"], body["confidence"]), (200, "UNCLEAR", 0))
 
-    def test_malformed_tool_input_is_unclear(self):
+    def test_invalid_structured_result_is_unclear(self):
         for bad in ({"confidence": 0.9}, {"activity": "WRITING"}, {"activity": "WRITING", "confidence": 1.5},
                     {"activity": "WRITING", "confidence": "high"}):
             with self.subTest(bad=bad):
-                self.answer(tool_use(**bad))
+                self.answer(bad)
                 status, body = self.post()
                 self.assertEqual((status, body["activity"]), (200, "UNCLEAR"))
 
     def test_long_text_is_clipped_not_rejected(self):
-        self.answer(tool_use(activity="READING", confidence=0.9, material="m" * 100, evidence="e" * 400))
+        self.answer({"activity": "READING", "confidence": 0.9, "material": "m" * 100, "evidence": "e" * 400})
         status, body = self.post()
         self.assertEqual((status, body["activity"], len(body["material"]), len(body["evidence"])), (200, "READING", 60, 200))
 
-    def test_a_bedrock_error_is_unclear_never_500(self):
-        self.stubber.add_client_error("converse", service_error_code="ThrottlingException", http_status_code=429)
+    def test_a_gemini_error_is_unclear_never_500(self):
+        self.session.request.side_effect = requests.Timeout()
         status, body = self.post()
         self.assertEqual((status, body["activity"], body["confidence"]), (200, "UNCLEAR", 0))
 
-    def test_a_missing_model_id_is_unclear(self):
-        with patch.dict(os.environ, {"BEDROCK_VISION_MODEL_ID": ""}):
-            status, body = self.post()  # Bedrock rejects the empty model id; nothing was stubbed
+    def test_a_missing_project_is_unclear_and_skips_gemini(self):
+        with patch.dict(os.environ, {"GEMINI_PROJECT_ID": ""}):
+            status, body = self.post()
         self.assertEqual((status, body["activity"]), (200, "UNCLEAR"))
+        self.session.request.assert_not_called()
 
     def test_budget(self):
         with patch.dict(os.environ, {"VISION_DAILY_BUDGET": "2"}):
@@ -184,7 +157,7 @@ class VisionTests(CloudTestCase):
         status, _ = self.post()
         self.assertEqual(status, 403)
         self.assertNotIn("vision_count", self.row())  # a refused request takes nothing from the budget
-        self.stubber.assert_no_pending_responses()
+        self.session.request.assert_not_called()
 
     def test_unknown_thing(self):
         self.assertEqual(self.post(thing="nobody")[0], 403)
@@ -231,7 +204,7 @@ class VisionTests(CloudTestCase):
 
     def test_no_image_in_logs(self):
         self.answer()
-        self.stubber.add_client_error("converse", service_error_code="ThrottlingException", http_status_code=429)
+        self.session.request.side_effect = [self.session.request.return_value, requests.Timeout()]
         with self.assertLogs(level="DEBUG") as logs:
             self.post()
             self.post()

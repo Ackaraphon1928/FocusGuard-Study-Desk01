@@ -68,8 +68,8 @@ describe('Session summary', () => {
     expect(screen.queryByRole('button', { name: 'Write a summary' })).not.toBeInTheDocument();
   });
 
-  it('says cloud AI wrote it when the source is aws_bedrock', async () => {
-    mountPage(() => Response.json(stored({ summary: 'Written elsewhere.', summary_source: 'aws_bedrock' })));
+  it.each(['gemini', 'previous_cloud_provider'])('says cloud AI wrote it when the source is %s', async (source) => {
+    mountPage(() => Response.json(stored({ summary: 'Written elsewhere.', summary_source: source })));
     expect(await screen.findByText('Summary written with cloud AI from session totals')).toBeInTheDocument();
   });
 

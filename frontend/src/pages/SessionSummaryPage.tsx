@@ -98,7 +98,7 @@ function SessionSummary({ session }: { session: HistorySession }) {
       {text
         ? <>
           <p className="mt-3 max-w-prose whitespace-pre-line text-sm leading-7">{text}</p>
-          <p className="mt-3 text-xs text-muted-strong">{session.summary_source === 'aws_bedrock' ? 'Summary written with cloud AI from session totals' : 'Summary written on this desk'}</p>
+          <p className="mt-3 text-xs text-muted-strong">{session.summary_source && session.summary_source !== 'local' ? 'Summary written with cloud AI from session totals' : 'Summary written on this desk'}</p>
         </>
         : <>
           <p className="mt-3 max-w-prose text-sm leading-7 text-muted-strong">There’s no summary for this session yet.</p>

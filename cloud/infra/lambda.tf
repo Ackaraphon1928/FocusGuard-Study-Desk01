@@ -1,23 +1,24 @@
 locals {
-  bedrock_region = var.bedrock_region != "" ? var.bedrock_region : data.aws_region.current.region
-  region_name    = data.aws_region.current.region
-  account_id     = data.aws_caller_identity.current.account_id
+  region_name = data.aws_region.current.region
+  account_id  = data.aws_caller_identity.current.account_id
 
-  bedrock_resources = [
-    "arn:aws:bedrock:*::foundation-model/*",
-    "arn:aws:bedrock:*:${local.account_id}:inference-profile/*",
-  ]
+  lambda_gemini_env = {
+    for name, config in {
+      handin_check = var.handin_gemini
+      vision_check = var.vision_gemini
+      } : name => {
+      GEMINI_PROJECT_ID      = config.project_id
+      GEMINI_AWS_CREDENTIALS = config.aws_credentials_config
+    } if config != null
+  }
 
   lambda_common_env = merge(
     {
-      STAGE                   = var.stage
-      MEDIA_BUCKET            = aws_s3_bucket.media.bucket
-      INFLUX_URL              = local.influx_url
-      INFLUX_TOKEN_PARAMETER  = local.influx_token_parameter
-      IOT_DATA_ENDPOINT       = data.aws_iot_endpoint.data.endpoint_address
-      BEDROCK_REGION          = local.bedrock_region
-      BEDROCK_VISION_MODEL_ID = var.bedrock_vision_model_id
-      BEDROCK_TEXT_MODEL_ID   = var.bedrock_text_model_id
+      STAGE                  = var.stage
+      MEDIA_BUCKET           = aws_s3_bucket.media.bucket
+      INFLUX_URL             = local.influx_url
+      INFLUX_TOKEN_PARAMETER = local.influx_token_parameter
+      IOT_DATA_ENDPOINT      = data.aws_iot_endpoint.data.endpoint_address
     },
     { for k, t in aws_dynamodb_table.tables : "TABLE_${upper(k)}" => t.name }
   )
@@ -153,12 +154,6 @@ locals {
             [aws_dynamodb_table.tables[k].arn, "${aws_dynamodb_table.tables[k].arn}/index/*"]
           ])
         },
-        {
-          Sid      = "BedrockVision"
-          Effect   = "Allow"
-          Action   = ["bedrock:InvokeModel"]
-          Resource = local.bedrock_resources
-        },
       ]
     }
     handin_check = {
@@ -187,12 +182,6 @@ locals {
           Action   = ["iot:Publish"]
           Resource = ["arn:aws:iot:${local.region_name}:${local.account_id}:topic/parentsense/v1/*/handin/result"]
         },
-        {
-          Sid      = "BedrockHandin"
-          Effect   = "Allow"
-          Action   = ["bedrock:InvokeModel"]
-          Resource = local.bedrock_resources
-        },
       ]
     }
     report = {
@@ -214,12 +203,6 @@ locals {
           Effect   = "Allow"
           Action   = ["dynamodb:GetItem", "dynamodb:PutItem", "dynamodb:UpdateItem"]
           Resource = [aws_dynamodb_table.tables["reports"].arn]
-        },
-        {
-          Sid      = "BedrockReport"
-          Effect   = "Allow"
-          Action   = ["bedrock:InvokeModel"]
-          Resource = local.bedrock_resources
         },
       ]
     }
@@ -282,10 +265,7 @@ resource "aws_lambda_function" "fn" {
   source_code_hash = filebase64sha256("${path.module}/${var.lambda_zip}")
 
   environment {
-    variables = each.key == "handin_check" && var.handin_gemini != null ? merge(local.lambda_common_env, {
-      HANDIN_GEMINI_PROJECT     = var.handin_gemini.project_id
-      HANDIN_GEMINI_CREDENTIALS = var.handin_gemini.aws_credentials_config
-    }) : local.lambda_common_env
+    variables = merge(local.lambda_common_env, try(local.lambda_gemini_env[each.key], {}))
   }
 
   depends_on = [aws_cloudwatch_log_group.lambda]

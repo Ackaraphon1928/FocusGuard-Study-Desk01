@@ -2,11 +2,15 @@
 
 from __future__ import annotations
 
+from typing import Literal
+
+from pydantic import BaseModel, ConfigDict, Field
+
 from parentsense_cloud.device.views import VisionContext
 
 SYSTEM_PROMPT = """\
 You classify what a student is doing at a desk from one photo of the desk surface and hands, \
-taken below the shoulders. Call the report_activity tool exactly once.
+taken below the shoulders. Return one structured classification.
 
 Labels:
 - WRITING: a pen or pencil on paper, a notebook or a worksheet.
@@ -26,6 +30,18 @@ Rules:
 - evidence is one plain sentence of what you see (at most 200 characters).
 - Sensor hints in the message may be wrong; the photo decides.
 """
+
+
+class Answer(BaseModel):
+    model_config = ConfigDict(strict=True)
+
+    activity: Literal["WRITING", "READING", "SCREEN_WORK", "PHONE_IN_USE", "HEAD_DOWN", "OTHER", "UNCLEAR"]
+    confidence: float = Field(ge=0, le=1)
+    material: str | None = None
+    evidence: str | None = None
+
+
+UNCLEAR = Answer(activity="UNCLEAR", confidence=0)
 
 
 def user_text(context: VisionContext) -> str:

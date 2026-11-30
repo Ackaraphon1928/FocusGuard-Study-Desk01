@@ -27,7 +27,7 @@ FIXTURE = Path(__file__).parent / "fixtures" / "assignments_demo.json"
 READ, MATH = "a-demo-read", "a-demo-math"
 ENV = {
     "HARDWARE_PROFILE": "none", "MQTT_ENABLED": "false", "INFLUX_URL": "", "INFLUX_TOKEN": "",
-    "BEDROCK_MODEL_ID": "", "CHAIR_ENABLED": "false", "VISION_AUTOSTART": "false",
+    "GEMINI_SUMMARY_PROJECT": "", "CHAIR_ENABLED": "false", "VISION_AUTOSTART": "false",
     "PARENTSENSE_ENABLED": "true", "PARENTSENSE_ASSUME_CLOCK_SYNCED": "true",
     "PARENTSENSE_ASSIGNMENTS_FIXTURE": str(FIXTURE), "PARENTSENSE_DEV": "true",
 }
@@ -421,7 +421,7 @@ class FileBacked(unittest.TestCase):
 class Disabled(unittest.TestCase):
     def test_disabled_by_default(self) -> None:
         env = {k: v for k, v in os.environ.items() if not k.startswith("PARENTSENSE_")}
-        env.update(HARDWARE_PROFILE="none", MQTT_ENABLED="false", INFLUX_URL="", INFLUX_TOKEN="", BEDROCK_MODEL_ID="")
+        env.update(HARDWARE_PROFILE="none", MQTT_ENABLED="false", INFLUX_URL="", INFLUX_TOKEN="", GEMINI_SUMMARY_PROJECT="")
         with patch.dict(os.environ, env, clear=True), tempfile.TemporaryDirectory() as frontend:
             app = create_app(db_path=":memory:", mode="demo", background=False, frontend_dir=frontend)
             with TestClient(app) as client:

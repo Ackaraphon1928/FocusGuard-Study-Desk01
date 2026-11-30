@@ -6,6 +6,7 @@ mock_provider "aws" {
     }
   }
 }
+
 mock_provider "local" {}
 
 variables {
@@ -69,5 +70,31 @@ run "creates_14_dynamodb_tables_and_private_media_bucket" {
       alltrue([for r in aws_s3_bucket_lifecycle_configuration.media.rule : r.status == "Enabled" && one(r.expiration).days == 30])
     )
     error_message = "Expected two enabled 30-day lifecycle expiry rules for handins/ and evidence/."
+  }
+}
+
+run "gemini_config_is_scoped_to_each_checker" {
+  command = plan
+
+  variables {
+    handin_gemini = {
+      project_id             = "handin-project"
+      aws_credentials_config = "handin-federation"
+    }
+    vision_gemini = {
+      project_id             = "vision-project"
+      aws_credentials_config = "vision-federation"
+    }
+  }
+
+  assert {
+    condition = (
+      local.lambda_gemini_env.handin_check.GEMINI_PROJECT_ID == "handin-project" &&
+      local.lambda_gemini_env.handin_check.GEMINI_AWS_CREDENTIALS == "handin-federation" &&
+      local.lambda_gemini_env.vision_check.GEMINI_PROJECT_ID == "vision-project" &&
+      local.lambda_gemini_env.vision_check.GEMINI_AWS_CREDENTIALS == "vision-federation" &&
+      toset(keys(local.lambda_gemini_env)) == toset(["handin_check", "vision_check"])
+    )
+    error_message = "Each checker must receive only its own Gemini project and federation configuration."
   }
 }

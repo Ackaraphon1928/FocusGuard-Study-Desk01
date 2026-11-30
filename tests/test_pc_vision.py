@@ -200,7 +200,7 @@ class PcVisionEngineTests(unittest.TestCase):
 class PcVisionApiTests(unittest.TestCase):
     def setUp(self):
         self.now = 1000.0
-        self.env = patch.dict("os.environ", {"MQTT_ENABLED": "false", "INFLUX_URL": "", "INFLUX_TOKEN": "", "BEDROCK_MODEL_ID": ""})
+        self.env = patch.dict("os.environ", {"MQTT_ENABLED": "false", "INFLUX_URL": "", "INFLUX_TOKEN": "", "GEMINI_SUMMARY_PROJECT": ""})
         self.env.start()
         self.clock = patch("backend.main.time.time", side_effect=lambda: self.now)
         self.clock.start()

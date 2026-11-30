@@ -20,7 +20,7 @@ from test_engine import observed_desk
 class ApiTests(unittest.TestCase):
     def setUp(self):
         self.now = 1_000.0
-        self.env = patch.dict("os.environ", {"MQTT_ENABLED": "false", "INFLUX_URL": "", "INFLUX_TOKEN": "", "BEDROCK_MODEL_ID": ""})
+        self.env = patch.dict("os.environ", {"MQTT_ENABLED": "false", "INFLUX_URL": "", "INFLUX_TOKEN": "", "GEMINI_SUMMARY_PROJECT": ""})
         self.env.start()
         self.clock = patch("backend.main.time.time", side_effect=lambda: self.now)
         self.clock.start()
@@ -186,36 +186,39 @@ class ApiTests(unittest.TestCase):
 
     def test_consent_off_never_constructs_external_client(self):
         session_id = self.finish_session()
-        self.runtime.summary.model = "test-model"
-        with patch("boto3.client") as aws:
+        self.runtime.summary.project = "test-project"
+        with patch("backend.integrations.summary_client") as gemini:
             response = self.client.post(f"/api/sessions/{session_id}/summary")
         self.assertEqual(response.status_code, 200, response.text)
         self.assertFalse(response.json()["cloud_sent"])
         self.assertEqual(response.json()["source"], "local")
-        aws.assert_not_called()
+        gemini.assert_not_called()
 
     def test_external_summary_receives_only_numeric_aggregates(self):
         session_id = self.finish_session()
-        self.runtime.summary.model = "test-model"
+        self.runtime.summary.project = "test-project"
         self.client.patch("/api/settings", json={"cloud_ai_consent": True})
         session = self.runtime.store.get_session(session_id)
         session.update(frame="private-image", audio="private-speech", user_id="private-person", note="untrusted instruction")
         self.runtime.store.save_session(session, self.now)
         service = Mock()
-        service.converse.return_value = {"output": {"message": {"content": [{"text": "A summary of the supplied aggregate statistics."}]}}}
-        with patch("boto3.client", return_value=service):
+        service.request.return_value.json.return_value = {"candidates": [{
+            "finishReason": "STOP", "content": {"parts": [{"text": "A summary of the supplied aggregate statistics."}]},
+        }]}
+        with patch("backend.integrations.summary_client") as gemini:
+            gemini.return_value.__enter__.return_value = service
             response = self.client.post(f"/api/sessions/{session_id}/summary")
         self.assertEqual(response.status_code, 200, response.text)
         result = response.json()
         self.assertTrue(result["cloud_sent"])
-        self.assertEqual(result["source"], "aws_bedrock")
+        self.assertEqual(result["source"], "gemini")
         self.assertIn("structured_summary", result)
         self.assertEqual(result["structured_summary"]["session_id"], session_id)
         allowed = {"session_minutes", "study_condition_score", "good_posture_percent", "slouch_events",
                    "breaks", "noise_warning_minutes", "average_temperature"}
         self.assertEqual(set(result["aggregates"]), allowed)
-        request = service.converse.call_args.kwargs
-        shared = json.loads(request["messages"][0]["content"][0]["text"])
+        request = service.request.call_args.kwargs["json"]
+        shared = json.loads(request["contents"][0]["parts"][0]["text"])
         self.assertEqual(shared, result["aggregates"])
         self.assertEqual(set(shared), allowed)
         self.assertTrue(all(value is None or isinstance(value, (float, int)) for value in shared.values()))
@@ -223,9 +226,9 @@ class ApiTests(unittest.TestCase):
 
     def test_provider_failure_falls_back_without_breaking_monitoring(self):
         session_id = self.finish_session()
-        self.runtime.summary.model = "test-model"
+        self.runtime.summary.project = "test-project"
         self.client.patch("/api/settings", json={"cloud_ai_consent": True})
-        with patch("boto3.client", side_effect=TimeoutError("unavailable")):
+        with patch("backend.integrations.summary_client", side_effect=TimeoutError("unavailable")):
             response = self.client.post(f"/api/sessions/{session_id}/summary")
         self.assertEqual(response.status_code, 200, response.text)
         self.assertEqual(response.json()["source"], "local")
@@ -263,14 +266,14 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(self.client.get("/api/history?mode=invalid").status_code, 422)
 
     def test_session_end_creates_local_summary_automatically_without_cloud_client(self):
-        self.runtime.summary.model = "configured-but-no-consent"
-        with patch("boto3.client") as aws:
+        self.runtime.summary.project = "configured-but-no-consent"
+        with patch("backend.integrations.summary_client") as gemini:
             session_id = self.finish_session()
             self.client.portal.call(self.runtime.wait_summaries)
         saved = self.client.get(f"/api/sessions/{session_id}").json()
         self.assertTrue(saved["summary"])
         self.assertEqual(saved["summary_source"], "local")
-        aws.assert_not_called()
+        gemini.assert_not_called()
 
     def test_new_events_are_enqueued_for_influx_once(self):
         # A truthy mock thread enables the bounded queue without starting I/O.

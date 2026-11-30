@@ -14,7 +14,7 @@ from backend.openapi import export
 
 ENV = {
     "HARDWARE_PROFILE": "none", "MQTT_ENABLED": "false", "INFLUX_URL": "",
-    "INFLUX_TOKEN": "", "BEDROCK_MODEL_ID": "", "CHAIR_ENABLED": "false",
+    "INFLUX_TOKEN": "", "GEMINI_SUMMARY_PROJECT": "", "CHAIR_ENABLED": "false",
     "VISION_AUTOSTART": "false",
 }
 

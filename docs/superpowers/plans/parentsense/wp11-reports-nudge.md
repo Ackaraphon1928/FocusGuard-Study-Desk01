@@ -4,9 +4,9 @@
 
 **Goal:** Every closed assignment gets a report with deterministic numbers and a persona narrative (Supportive or Asian Parent Mode, with the fictional cousin line in Asian Parent Mode); the guardian can Nudge and Peek during a running assignment.
 
-**Architecture:** Cloud: `report/` computes `ReportNumbers` from the stored windows and hand-in, asks a Bedrock text model for a narrative that may only use named placeholders (no digits), fills them from the numbers, and falls back to a fixed template per persona. Ingest invokes the report Lambda asynchronously when a window summary, a hand-in result or a decision arrives. `portal/routes_cmd.py` sends `cmd` messages with rate limits and a 30 s TTL. Edge: command handlers for `nudge` (Console message + `nudge` chirp) and `capture_now` (a T5 check via WP09's scheduler).
+**Architecture:** Cloud: `report/` computes `ReportNumbers` from the stored windows and hand-in, asks Gemini for a narrative that may only use named placeholders (no digits), fills them from the numbers, and falls back to a fixed template per persona. Ingest invokes the report Lambda asynchronously when a window summary, a hand-in result or a decision arrives. `portal/routes_cmd.py` sends `cmd` messages with rate limits and a 30 s TTL. Edge: command handlers for `nudge` (Console message + `nudge` chirp) and `capture_now` (a T5 check via WP09's scheduler).
 
-**Tech Stack:** Python, boto3 (Bedrock Converse, Lambda invoke, iot-data), moto, React (Portal and Console), pyright strict, unittest, vitest.
+**Tech Stack:** Python, Google Cloud Gemini, boto3 (Lambda invoke and IoT data), moto, React (Portal and Console), pyright strict, unittest, vitest.
 
 **Spec:** `docs/Asian_Parent_V3_IDEA.md` §6.5, §7.3 (personas, wording rules, cousin, nudge presets), §7.4 (Nudge, Peek, ack statuses). Flows: Flow 4 (live, Peek and Nudge), Flow 5 (report), D26–D28. Screens: P-07 (Peek, Nudge), P-08 (narrative, cousin line), Console nudge overlay and guardian-check indicator. Wireframes: boards `P07-Live`, `P07-Nudge`, `P08-Evidence` (Asian Parent voice and cousin), `P03-Persona` at https://claude.ai/artifact/NLqnvsfY94T9cjbWs3UmuZ.
 
@@ -63,12 +63,12 @@ The index's Global Constraints apply. In this WP also:
 - Test: `cloud/tests/test_report_narrative.py`, `portal/src/pages/ReportPage.test.tsx` (extend)
 
 **Interfaces:**
-- Produces: `TEMPLATES: Mapping[tuple[ReportPersona, AssignmentKind, str], str]` (keys: persona, kind, situation in `{"complete", "partial", "finished_early", "off_task_heavy", "default"}`; texts with placeholders, the Asian Parent ones from §7.3); `def choose_situation(n: ReportNumbers) -> str`; `def render(text: str, values: Mapping[str, str]) -> str | None` (None on an unknown or unavailable placeholder); `def model_narrative(n: ReportNumbers, ctx: NarrativeContext, client: BedrockRuntimeClient, model_id: str) -> str | None` (Converse, forced tool `write_narrative` with `{text: string ≤ 600}`, `temperature 0.4`; returns `None` on error, digits, or render failure); `def build_narrative(...) -> Narrative`; `handler(event, context)` loads the assignment, window (that attempt), timeline and hand-in, writes `reports` (`pk = assignment_id`, `sk = attempt`), never touches other attempts.
+- Produces: `TEMPLATES: Mapping[tuple[ReportPersona, AssignmentKind, str], str]` (keys: persona, kind, situation in `{"complete", "partial", "finished_early", "off_task_heavy", "default"}`; texts with placeholders, the Asian Parent ones from §7.3); `def choose_situation(n: ReportNumbers) -> str`; `def render(text: str, values: Mapping[str, str]) -> str | None` (None on an unknown or unavailable placeholder); `def model_narrative(n: ReportNumbers, ctx: NarrativeContext, config: CloudConfig) -> str | None` (Gemini structured output with `{text: string ≤ 600}` through the shared generator; returns `None` on error, digits, or render failure); `def build_narrative(...) -> Narrative`; `handler(event, context)` loads the assignment, window (that attempt), timeline and hand-in, writes `reports` (`pk = assignment_id`, `sk = attempt`), never touches other attempts.
 
 - [ ] **Step 1: Write the failing tests**:
   - `test_model_text_rendered`: the stubbed model returns "{on_task_min} minutes on task. Good." → narrative "34 minutes on task. Good.", `source == "model"`.
   - `test_digits_rejected`: model text "34 minutes on task" → template used, `source == "template"`.
-  - `test_model_down` (Review Focus): Bedrock raises `ThrottlingException` → template text with the real numbers.
+  - `test_model_down` (Review Focus): Gemini is unavailable → template text with the real numbers.
   - `test_asian_finished_early_template`: Asian Parent Mode, study block 22 of 30 → contains "Early is not finished."
   - `test_supportive_has_no_cousin`: `cousin_line is None` for Supportive.
   - `test_attempts_separate` (Review Focus): reports for attempt 1 and 2 are two items; regenerating attempt 2 leaves attempt 1's `generated_at` unchanged.

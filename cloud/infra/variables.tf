@@ -62,26 +62,17 @@ variable "portal_origin" {
   default     = ""
 }
 
-variable "bedrock_region" {
-  description = "AWS region for Bedrock API calls (defaults to var.region when empty)."
-  type        = string
-  default     = ""
-}
-
-variable "bedrock_vision_model_id" {
-  description = "Bedrock model or inference profile ID for vision checks and hand-in grading (WP09/WP10)."
-  type        = string
-  default     = ""
-}
-
-variable "bedrock_text_model_id" {
-  description = "Bedrock model or inference profile ID for report narratives (WP11)."
-  type        = string
-  default     = ""
-}
-
 variable "handin_gemini" {
   description = "Google Cloud project and gcloud-generated AWS Workload Identity Federation configuration for photo hand-ins."
+  type = object({
+    project_id             = string
+    aws_credentials_config = string
+  })
+  default = null
+}
+
+variable "vision_gemini" {
+  description = "Google Cloud project and AWS Workload Identity Federation configuration for the activity checker. Configure only after confirming the project's image retention requirements."
   type = object({
     project_id             = string
     aws_credentials_config = string
