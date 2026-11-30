@@ -18,6 +18,7 @@ from typing import cast
 
 from parentsense_contracts.assignment import Assignment, AssignmentState
 from parentsense_contracts.ledger import WindowSummary
+from parentsense_contracts.shadow import Decision
 
 from .types import LedgerSnapshot, Transition, snapshot_from_json, snapshot_to_json
 
@@ -121,8 +122,10 @@ class AssignmentStore:
         with self._lock, self._connection:
             self._insert_transition(t)
 
-    def save_with_transition(self, a: Assignment, t: Transition) -> None:
-        """``save`` and ``record_transition`` in one transaction: both land or neither does."""
+    def save_with_transition(
+        self, a: Assignment, t: Transition, *, decision: tuple[int, Decision] | None = None,
+    ) -> None:
+        """Save the assignment and its transition and decision together."""
         at = _utc_text(t.at)  # reject a naive time before anything is written
         with self._lock, self._connection:
             self._connection.execute(
@@ -132,6 +135,13 @@ class AssignmentStore:
                 (a.assignment_id, a.model_dump_json(), a.state.value, _utc_text(self._now())),
             )
             self._insert_transition(t, at)
+            if decision is not None:
+                attempt, applied = decision
+                self._write_kv(f"handin_decision:{a.assignment_id}:{attempt}", applied.model_dump_json())
+
+    def handin_decision(self, assignment_id: str, attempt: int) -> Decision | None:
+        raw = self.get_kv(f"handin_decision:{assignment_id}:{attempt}")
+        return Decision.model_validate_json(raw) if raw is not None else None
 
     def _insert_transition(self, t: Transition, at: str | None = None) -> None:
         summary = None if t.summary is None else t.summary.model_dump_json()
@@ -195,11 +205,14 @@ class AssignmentStore:
 
     def set_kv(self, key: str, value: str) -> None:
         with self._lock, self._connection:
-            self._connection.execute(
-                "INSERT INTO ps_kv(key, value) VALUES(?,?) "
-                "ON CONFLICT(key) DO UPDATE SET value=excluded.value",
-                (key, value),
-            )
+            self._write_kv(key, value)
+
+    def _write_kv(self, key: str, value: str) -> None:
+        self._connection.execute(
+            "INSERT INTO ps_kv(key, value) VALUES(?,?) "
+            "ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+            (key, value),
+        )
 
 
 BANGKOK = timezone(timedelta(hours=7), "Asia/Bangkok")  # the household default; a fixed offset, no tz database

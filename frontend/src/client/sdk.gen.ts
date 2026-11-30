@@ -2,7 +2,7 @@
 
 import type { Client, ClientMeta, Options as Options2, RequestResult, TDataShape } from './client';
 import { client } from './client.gen';
-import type { AdminUnlockData, AdminUnlockErrors, AdminUnlockResponses, CheckNowData, CheckNowErrors, CheckNowResponses, ControlData, ControlErrors, ControlResponses, DemoData, DemoErrors, DemoResponses, EvaluationData, EvaluationResponses, EventsData, EventsErrors, EventsResponses, ExportData, ExportErrors, ExportResponses, FinishAssignmentData, FinishAssignmentErrors, FinishAssignmentResponses, GetCurrentCheckData, GetCurrentCheckErrors, GetCurrentCheckResponses, GetFamilyRulesData, GetFamilyRulesErrors, GetFamilyRulesResponses, GetGuardianViewData, GetGuardianViewErrors, GetGuardianViewResponses, GetLedgerData, GetLedgerErrors, GetLedgerResponses, GetPairingData, GetPairingErrors, GetPairingResponses, HealthData, HealthResponses, HistoryData, HistoryErrors, HistoryResponses, ListAssignmentsData, ListAssignmentsErrors, ListAssignmentsResponses, MarkSeenData, MarkSeenErrors, MarkSeenResponses, MetricsData, MetricsResponses, ModeChangeData, ModeChangeErrors, ModeChangeResponses, PatchSettingsData, PatchSettingsErrors, PatchSettingsResponses, PauseAssignmentData, PauseAssignmentErrors, PauseAssignmentResponses, ResumeAssignmentData, ResumeAssignmentErrors, ResumeAssignmentResponses, SessionDetailData, SessionDetailErrors, SessionDetailResponses, SessionsData, SessionsErrors, SessionsResponses, SetPinData, SetPinErrors, SetPinResponses, SettingsData, SettingsResponses, StartAssignmentData, StartAssignmentErrors, StartAssignmentResponses, StateData, StateResponses, SummaryData, SummaryErrors, SummaryResponses, VisionCalibrateData, VisionCalibrateErrors, VisionCalibrateResponses, VisionInputData, VisionInputErrors, VisionInputResponses, VisionPreviewData, VisionPreviewErrors, VisionPreviewResponses, VisionSourceData, VisionSourceErrors, VisionSourceResponses, VisionStartData, VisionStartErrors, VisionStartResponses, VisionStatusData, VisionStatusResponses, VisionStopData, VisionStopErrors, VisionStopResponses, VisionViewData, VisionViewErrors, VisionViewResponses } from './types.gen';
+import type { AdminUnlockData, AdminUnlockErrors, AdminUnlockResponses, BeginHandinData, BeginHandinErrors, BeginHandinResponses, CancelHandinData, CancelHandinErrors, CancelHandinResponses, CaptureHandinPageData, CaptureHandinPageErrors, CaptureHandinPageResponses, CheckNowData, CheckNowErrors, CheckNowResponses, ControlData, ControlErrors, ControlResponses, DeleteHandinPageData, DeleteHandinPageErrors, DeleteHandinPageResponses, DemoData, DemoErrors, DemoResponses, DisputeEvidenceData, DisputeEvidenceErrors, DisputeEvidenceResponses, EvaluationData, EvaluationResponses, EventsData, EventsErrors, EventsResponses, ExportData, ExportErrors, ExportResponses, FinishAssignmentData, FinishAssignmentErrors, FinishAssignmentResponses, GetCurrentCheckData, GetCurrentCheckErrors, GetCurrentCheckResponses, GetEvidenceImageData, GetEvidenceImageErrors, GetEvidenceImageResponses, GetFamilyRulesData, GetFamilyRulesErrors, GetFamilyRulesResponses, GetGuardianViewData, GetGuardianViewErrors, GetGuardianViewResponses, GetHandinData, GetHandinErrors, GetHandinPageData, GetHandinPageErrors, GetHandinPageResponses, GetHandinPreviewData, GetHandinPreviewErrors, GetHandinPreviewResponses, GetHandinResponses, GetLedgerData, GetLedgerErrors, GetLedgerResponses, GetPairingData, GetPairingErrors, GetPairingResponses, HealthData, HealthResponses, HistoryData, HistoryErrors, HistoryResponses, ListAssignmentsData, ListAssignmentsErrors, ListAssignmentsResponses, ListEvidenceData, ListEvidenceErrors, ListEvidenceResponses, MarkSeenData, MarkSeenErrors, MarkSeenResponses, MetricsData, MetricsResponses, ModeChangeData, ModeChangeErrors, ModeChangeResponses, PatchSettingsData, PatchSettingsErrors, PatchSettingsResponses, PauseAssignmentData, PauseAssignmentErrors, PauseAssignmentResponses, ResumeAssignmentData, ResumeAssignmentErrors, ResumeAssignmentResponses, SessionDetailData, SessionDetailErrors, SessionDetailResponses, SessionsData, SessionsErrors, SessionsResponses, SetPinData, SetPinErrors, SetPinResponses, SettingsData, SettingsResponses, StartAssignmentData, StartAssignmentErrors, StartAssignmentResponses, StateData, StateResponses, SubmitHandinData, SubmitHandinErrors, SubmitHandinResponses, SummaryData, SummaryErrors, SummaryResponses, VisionCalibrateData, VisionCalibrateErrors, VisionCalibrateResponses, VisionInputData, VisionInputErrors, VisionInputResponses, VisionPreviewData, VisionPreviewErrors, VisionPreviewResponses, VisionSourceData, VisionSourceErrors, VisionSourceResponses, VisionStartData, VisionStartErrors, VisionStartResponses, VisionStatusData, VisionStatusResponses, VisionStopData, VisionStopErrors, VisionStopResponses, VisionViewData, VisionViewErrors, VisionViewResponses } from './types.gen';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
     /**
@@ -51,6 +51,23 @@ export const listAssignments = <ThrowOnError extends boolean = false>(options?: 
  * Finish Assignment
  */
 export const finishAssignment = <ThrowOnError extends boolean = false>(options: Options<FinishAssignmentData, ThrowOnError>): RequestResult<FinishAssignmentResponses, FinishAssignmentErrors, ThrowOnError> => (options.client ?? client).post<FinishAssignmentResponses, FinishAssignmentErrors, ThrowOnError>({ url: '/api/assignments/{assignment_id}/finish', ...options });
+
+/**
+ * Cancel Handin
+ */
+export const cancelHandin = <ThrowOnError extends boolean = false>(options: Options<CancelHandinData, ThrowOnError>): RequestResult<CancelHandinResponses, CancelHandinErrors, ThrowOnError> => (options.client ?? client).delete<CancelHandinResponses, CancelHandinErrors, ThrowOnError>({ url: '/api/assignments/{assignment_id}/handin', ...options });
+
+/**
+ * Begin Handin
+ */
+export const beginHandin = <ThrowOnError extends boolean = false>(options: Options<BeginHandinData, ThrowOnError>): RequestResult<BeginHandinResponses, BeginHandinErrors, ThrowOnError> => (options.client ?? client).post<BeginHandinResponses, BeginHandinErrors, ThrowOnError>({
+    url: '/api/assignments/{assignment_id}/handin',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
 
 /**
  * Get Ledger
@@ -136,6 +153,28 @@ export const evaluation = <ThrowOnError extends boolean = false>(options?: Optio
 export const events = <ThrowOnError extends boolean = false>(options?: Options<EventsData, ThrowOnError>): RequestResult<EventsResponses, EventsErrors, ThrowOnError> => (options?.client ?? client).get<EventsResponses, EventsErrors, ThrowOnError>({ url: '/api/events', ...options });
 
 /**
+ * List Evidence
+ */
+export const listEvidence = <ThrowOnError extends boolean = false>(options?: Options<ListEvidenceData, ThrowOnError>): RequestResult<ListEvidenceResponses, ListEvidenceErrors, ThrowOnError> => (options?.client ?? client).get<ListEvidenceResponses, ListEvidenceErrors, ThrowOnError>({ url: '/api/evidence', ...options });
+
+/**
+ * Dispute Evidence
+ */
+export const disputeEvidence = <ThrowOnError extends boolean = false>(options: Options<DisputeEvidenceData, ThrowOnError>): RequestResult<DisputeEvidenceResponses, DisputeEvidenceErrors, ThrowOnError> => (options.client ?? client).post<DisputeEvidenceResponses, DisputeEvidenceErrors, ThrowOnError>({
+    url: '/api/evidence/{evidence_id}/dispute',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Get Evidence Image
+ */
+export const getEvidenceImage = <ThrowOnError extends boolean = false>(options: Options<GetEvidenceImageData, ThrowOnError>): RequestResult<GetEvidenceImageResponses, GetEvidenceImageErrors, ThrowOnError> => (options.client ?? client).get<GetEvidenceImageResponses, GetEvidenceImageErrors, ThrowOnError>({ url: '/api/evidence/{evidence_id}/image', ...options });
+
+/**
  * Export
  */
 export const export_ = <ThrowOnError extends boolean = false>(options?: Options<ExportData, ThrowOnError>): RequestResult<ExportResponses, ExportErrors, ThrowOnError> => (options?.client ?? client).get<ExportResponses, ExportErrors, ThrowOnError>({ url: '/api/export', ...options });
@@ -149,6 +188,43 @@ export const getFamilyRules = <ThrowOnError extends boolean = false>(options?: O
  * Get Guardian View
  */
 export const getGuardianView = <ThrowOnError extends boolean = false>(options?: Options<GetGuardianViewData, ThrowOnError>): RequestResult<GetGuardianViewResponses, GetGuardianViewErrors, ThrowOnError> => (options?.client ?? client).get<GetGuardianViewResponses, GetGuardianViewErrors, ThrowOnError>({ url: '/api/guardian-view', ...options });
+
+/**
+ * Get Handin Preview
+ */
+export const getHandinPreview = <ThrowOnError extends boolean = false>(options?: Options<GetHandinPreviewData, ThrowOnError>): RequestResult<GetHandinPreviewResponses, GetHandinPreviewErrors, ThrowOnError> => (options?.client ?? client).get<GetHandinPreviewResponses, GetHandinPreviewErrors, ThrowOnError>({ url: '/api/handin/preview', ...options });
+
+/**
+ * Get Handin
+ */
+export const getHandin = <ThrowOnError extends boolean = false>(options: Options<GetHandinData, ThrowOnError>): RequestResult<GetHandinResponses, GetHandinErrors, ThrowOnError> => (options.client ?? client).get<GetHandinResponses, GetHandinErrors, ThrowOnError>({ url: '/api/handin/{handin_id}', ...options });
+
+/**
+ * Capture Handin Page
+ */
+export const captureHandinPage = <ThrowOnError extends boolean = false>(options: Options<CaptureHandinPageData, ThrowOnError>): RequestResult<CaptureHandinPageResponses, CaptureHandinPageErrors, ThrowOnError> => (options.client ?? client).post<CaptureHandinPageResponses, CaptureHandinPageErrors, ThrowOnError>({ url: '/api/handin/{handin_id}/capture', ...options });
+
+/**
+ * Delete Handin Page
+ */
+export const deleteHandinPage = <ThrowOnError extends boolean = false>(options: Options<DeleteHandinPageData, ThrowOnError>): RequestResult<DeleteHandinPageResponses, DeleteHandinPageErrors, ThrowOnError> => (options.client ?? client).delete<DeleteHandinPageResponses, DeleteHandinPageErrors, ThrowOnError>({ url: '/api/handin/{handin_id}/pages/{n}', ...options });
+
+/**
+ * Get Handin Page
+ */
+export const getHandinPage = <ThrowOnError extends boolean = false>(options: Options<GetHandinPageData, ThrowOnError>): RequestResult<GetHandinPageResponses, GetHandinPageErrors, ThrowOnError> => (options.client ?? client).get<GetHandinPageResponses, GetHandinPageErrors, ThrowOnError>({ url: '/api/handin/{handin_id}/pages/{n}', ...options });
+
+/**
+ * Submit Handin
+ */
+export const submitHandin = <ThrowOnError extends boolean = false>(options: Options<SubmitHandinData, ThrowOnError>): RequestResult<SubmitHandinResponses, SubmitHandinErrors, ThrowOnError> => (options.client ?? client).post<SubmitHandinResponses, SubmitHandinErrors, ThrowOnError>({
+    url: '/api/handin/{handin_id}/submit',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
 
 /**
  * Health

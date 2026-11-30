@@ -232,6 +232,18 @@ export const zCheckTrigger = z.enum([
 ]);
 
 /**
+ * Completion
+ */
+export const zCompletion = z.enum([
+    'EMPTY',
+    'PARTIAL',
+    'MOSTLY',
+    'COMPLETE',
+    'UNCLEAR',
+    'SELF_REPORTED'
+]);
+
+/**
  * ControlRequest
  */
 export const zControlRequest = z.object({
@@ -243,6 +255,15 @@ export const zControlRequest = z.object({
         'break',
         'finish_break'
     ])
+});
+
+/**
+ * Decision
+ */
+export const zDecision = z.object({
+    action: z.enum(['ACCEPT', 'REDO']),
+    due_by: z.iso.datetime().nullish(),
+    note: z.string().max(140).nullish()
 });
 
 /**
@@ -274,6 +295,13 @@ export const zDeviceStatus = z.object({
     simulated: z.boolean(),
     source: z.string().optional(),
     status: z.string()
+});
+
+/**
+ * DisputeEvidenceRequest
+ */
+export const zDisputeEvidenceRequest = z.object({
+    note: z.string().max(140)
 });
 
 /**
@@ -341,11 +369,32 @@ export const zEventRecord = z.object({
 });
 
 /**
+ * EvidenceKind
+ */
+export const zEvidenceKind = z.enum(['off_task', 'posture']);
+
+/**
  * EvidencePhotoRules
  */
 export const zEvidencePhotoRules = z.object({
     off_task: z.boolean().optional().default(false),
     posture: z.boolean().optional().default(false)
+});
+
+/**
+ * EvidenceView
+ */
+export const zEvidenceView = z.object({
+    assignment_id: z.string(),
+    at: z.iso.datetime(),
+    attempt: z.int().gte(1),
+    dispute_note: z.string().max(140).nullish(),
+    disputed: z.boolean().optional().default(false),
+    evidence_id: z.string(),
+    kind: zEvidenceKind,
+    label: z.string().min(1),
+    notice_seconds_left: z.int().gte(0).optional().default(0),
+    uploaded: z.boolean()
 });
 
 /**
@@ -356,6 +405,53 @@ export const zHandinMethod = z.enum([
     'file',
     'mark_done'
 ]);
+
+/**
+ * BeginHandinRequest
+ */
+export const zBeginHandinRequest = z.object({
+    method: zHandinMethod
+});
+
+/**
+ * HandinVerdict
+ */
+export const zHandinVerdict = z.object({
+    completion: zCompletion,
+    confidence: z.number().gte(0).lte(1).nullable(),
+    evidence: z.string().nullable(),
+    handin_id: z.string(),
+    late: z.boolean(),
+    matches_subject: z.enum([
+        'YES',
+        'NO',
+        'UNCLEAR'
+    ]).nullable(),
+    material: z.string().nullable(),
+    method: zHandinMethod,
+    reuse_suspected: z.boolean()
+});
+
+/**
+ * HandinView
+ */
+export const zHandinView = z.object({
+    assignment_id: z.string(),
+    decision: zDecision.nullish(),
+    error: z.string().nullable(),
+    handin_id: z.string(),
+    method: zHandinMethod,
+    pages: z.int(),
+    status: z.enum([
+        'capturing',
+        'queued',
+        'uploading',
+        'checking',
+        'failed',
+        'done'
+    ]),
+    verdict: zHandinVerdict.nullable()
+});
 
 /**
  * HealthState
@@ -839,6 +935,14 @@ export const zFamilyRulesView = z.object({
 });
 
 /**
+ * SubmitHandinRequest
+ */
+export const zSubmitHandinRequest = z.object({
+    link: z.string().nullish(),
+    note: z.string().nullish()
+});
+
+/**
  * SummaryResponse
  */
 export const zSummaryResponse = z.object({
@@ -1170,6 +1274,26 @@ export const zFinishAssignmentPath = z.object({
  */
 export const zFinishAssignmentResponse = zAssignmentView;
 
+export const zCancelHandinPath = z.object({
+    assignment_id: z.string()
+});
+
+/**
+ * Successful Response
+ */
+export const zCancelHandinResponse = z.void();
+
+export const zBeginHandinBody = zBeginHandinRequest;
+
+export const zBeginHandinPath = z.object({
+    assignment_id: z.string()
+});
+
+/**
+ * Successful Response
+ */
+export const zBeginHandinResponse = zHandinView;
+
 export const zGetLedgerPath = z.object({
     assignment_id: z.string()
 });
@@ -1268,6 +1392,33 @@ export const zEventsQuery = z.object({
  */
 export const zEventsResponse = z.array(z.union([zEventRecord, z.record(z.string(), z.unknown())]));
 
+/**
+ * Response Listevidence
+ *
+ * Successful Response
+ */
+export const zListEvidenceResponse = z.array(zEvidenceView);
+
+export const zDisputeEvidenceBody = zDisputeEvidenceRequest;
+
+export const zDisputeEvidencePath = z.object({
+    evidence_id: z.string()
+});
+
+/**
+ * Successful Response
+ */
+export const zDisputeEvidenceResponse = z.void();
+
+export const zGetEvidenceImagePath = z.object({
+    evidence_id: z.string()
+});
+
+/**
+ * Successful Response
+ */
+export const zGetEvidenceImageResponse = z.string();
+
 export const zExportQuery = z.object({
     kind: z.enum([
         'history',
@@ -1287,6 +1438,60 @@ export const zGetFamilyRulesResponse = zFamilyRulesView;
  * Successful Response
  */
 export const zGetGuardianViewResponse = zGuardianView;
+
+/**
+ * Successful Response
+ */
+export const zGetHandinPreviewResponse = z.string();
+
+export const zGetHandinPath = z.object({
+    handin_id: z.string()
+});
+
+/**
+ * Successful Response
+ */
+export const zGetHandinResponse = zHandinView;
+
+export const zCaptureHandinPagePath = z.object({
+    handin_id: z.string()
+});
+
+/**
+ * Successful Response
+ */
+export const zCaptureHandinPageResponse = zHandinView;
+
+export const zDeleteHandinPagePath = z.object({
+    handin_id: z.string(),
+    n: z.int()
+});
+
+/**
+ * Successful Response
+ */
+export const zDeleteHandinPageResponse = z.void();
+
+export const zGetHandinPagePath = z.object({
+    handin_id: z.string(),
+    n: z.int()
+});
+
+/**
+ * Successful Response
+ */
+export const zGetHandinPageResponse = z.string();
+
+export const zSubmitHandinBody = zSubmitHandinRequest;
+
+export const zSubmitHandinPath = z.object({
+    handin_id: z.string()
+});
+
+/**
+ * Successful Response
+ */
+export const zSubmitHandinResponse = zHandinView;
 
 /**
  * Successful Response

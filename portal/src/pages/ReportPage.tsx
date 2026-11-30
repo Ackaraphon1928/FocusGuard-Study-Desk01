@@ -1,8 +1,10 @@
 import { useQuery } from '@tanstack/react-query';
 import { useParams } from 'react-router-dom';
-import type { LedgerCategory, WindowSummary } from '../client';
-import { getReportOptions } from '../client/@tanstack/react-query.gen';
+import type { HandinVerdict, LedgerCategory, WindowSummary } from '../client';
+import { getHandinOptions, getReportOptions } from '../client/@tanstack/react-query.gen';
 import { DecisionBar } from '../components/DecisionBar';
+import { EvidenceStrip } from '../components/EvidenceStrip';
+import { HandinPanel } from '../components/HandinPanel';
 import { LedgerBar } from '../components/LedgerBar';
 import { StateChip } from '../components/StateChip';
 import { Timeline } from '../components/Timeline';
@@ -16,6 +18,15 @@ import { NotFoundPage } from './NotFoundPage';
 const LATER = 'Arrives in a later update';
 const NO_READING = 'No reading';
 const minutes = (seconds: number) => `${Math.round(seconds / 60)} min`;
+
+function ReportHandin({ handinId, verdict }: { handinId: string; verdict: HandinVerdict }) {
+  const download = useQuery({
+    ...getHandinOptions({ path: { handinId } }),
+    enabled: verdict.method !== 'mark_done',
+    staleTime: 8 * 60_000,
+  });
+  return <HandinPanel verdict={verdict} files={download.data?.files} />;
+}
 
 function Row({ label, swatch, value, note }: { label: string; swatch?: LedgerCategory; value: string; note?: string }) {
   return <tr className="border-b border-line last:border-b-0">
@@ -60,7 +71,7 @@ export function ReportPage() {
     return <ErrorNotice tone="danger" action={<Button variant="secondary" onClick={() => { void report.refetch(); }}>Try again</Button>}>We couldn’t load this report. Check your connection and try again.</ErrorNotice>;
   }
 
-  const { assignment, windows, timeline, handin, narrative } = report.data;
+  const { assignment, windows, timeline, handin, narrative, evidence } = report.data;
   const state = assignment.state ?? 'SCHEDULED';
   const latest = [...windows].sort((a, b) => a.attempt - b.attempt).at(-1);
   const handinId = handin?.handin_id ?? latest?.handin_id ?? null;
@@ -78,10 +89,9 @@ export function ReportPage() {
       <p className="m-0 text-sm text-muted-strong">{kindLabel(assignment.kind)} · {when} · {student.display_name}</p>
     </div>
 
-    <section aria-label="Hand-in"><Card className="grid gap-1 p-4 sm:p-5">
-      <h2 className="m-0 text-base font-semibold">Hand-in</h2>
-      <p className="m-0 text-sm text-muted-strong">{LATER}</p>
-    </Card></section>
+    {handin && handinId
+      ? <ReportHandin handinId={handinId} verdict={handin} />
+      : assignment.kind === 'homework' && <HandinPanel verdict={null} />}
 
     <Card className="grid gap-4 p-4 sm:p-5">
       {latest
@@ -90,6 +100,7 @@ export function ReportPage() {
     </Card>
 
     <Timeline items={timeline} timezone={timezone} title="Timeline" />
+    <EvidenceStrip photos={evidence} timezone={timezone} />
 
     <section aria-label={summaryTitle}><Card className="grid gap-2 p-4 sm:p-5">
       <h2 className="m-0 text-base font-semibold">{summaryTitle}</h2>

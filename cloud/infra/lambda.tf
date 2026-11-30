@@ -282,7 +282,10 @@ resource "aws_lambda_function" "fn" {
   source_code_hash = filebase64sha256("${path.module}/${var.lambda_zip}")
 
   environment {
-    variables = local.lambda_common_env
+    variables = each.key == "handin_check" && var.handin_gemini != null ? merge(local.lambda_common_env, {
+      HANDIN_GEMINI_PROJECT     = var.handin_gemini.project_id
+      HANDIN_GEMINI_CREDENTIALS = var.handin_gemini.aws_credentials_config
+    }) : local.lambda_common_env
   }
 
   depends_on = [aws_cloudwatch_log_group.lambda]

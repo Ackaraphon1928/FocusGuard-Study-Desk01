@@ -11,14 +11,17 @@ from pathlib import Path
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
+import numpy as np
 from fastapi.testclient import TestClient
 
 from backend.main import create_app
 from backend.parentsense.clock import FixedClock
+from backend.parentsense.handin.page import PageCrop
 from backend.parentsense.runtime import ParentSenseRuntime
 from backend.engine import FocusGuardEngine
 from backend.storage import Store
 from tests.test_engine import observed_desk
+from tests.test_ps_crop import PillowCodec
 
 FIXTURE = Path(__file__).parent / "fixtures" / "assignments_demo.json"
 READ, MATH = "a-demo-read", "a-demo-math"
@@ -65,6 +68,37 @@ class ApiCase(unittest.TestCase):
 
 
 class Lifecycle(ApiCase):
+    def test_handin_media_stays_inside_capture_mode(self) -> None:
+        self.assertEqual(self.start(MATH).status_code, 200)
+        frame = np.full((150, 240, 3), 255, np.uint8)
+        crop = PageCrop(frame, ((0, 0), (239, 0), (239, 149), (0, 149)))
+        path = f"/api/assignments/{MATH}/handin"
+        self.assertEqual(self.client.post(path, json={"method": "file"}).status_code, 422)
+        self.assertEqual(self.client.get("/api/handin/preview").status_code, 409)
+        with (
+            patch.object(self.ps, "handin_frame", return_value=frame),
+            patch.object(self.ps.handin, "_page_detector", return_value=crop),
+            patch.object(self.ps.handin, "_face_detector", return_value=False),
+            patch.object(self.ps.handin, "_codec", PillowCodec()),
+        ):
+            view = self.client.post(path, json={"method": "photo"})
+            self.assertEqual(view.status_code, 200, view.text)
+            url = f"/api/handin/{view.json()['handin_id']}"
+            self.assertEqual(self.client.post(path, json={"method": "photo"}).status_code, 409)
+            self.assertEqual(self.client.post("/api/vision/preview", json={"enabled": True}).status_code, 423)
+            self.assertEqual(self.client.get("/api/handin/preview").headers["content-type"], "image/jpeg")
+            self.assertEqual(self.client.post(f"{url}/capture").json()["pages"], 1)
+            self.assertEqual(
+                self.client.get(f"{url}/pages/1", headers={"origin": "https://example.test"}).status_code,
+                403,
+            )
+            page = self.client.get(f"{url}/pages/1")
+            self.assertEqual(page.headers["cache-control"], "no-store")
+            self.assertTrue(page.content.startswith(b"\xff\xd8"))
+            self.assertEqual(self.client.delete(path).status_code, 204)
+            self.assertEqual(self.client.get(f"{url}/pages/1").status_code, 404)
+            self.assertEqual(self.client.get("/api/handin/preview").status_code, 409)
+
     def test_list_and_start(self) -> None:
         listed = self.client.get("/api/assignments")
         self.assertEqual(listed.status_code, 200)

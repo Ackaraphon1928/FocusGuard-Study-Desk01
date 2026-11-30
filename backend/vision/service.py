@@ -250,6 +250,7 @@ class LocalVisionService:
         self._preview = False
         self._jpeg: bytes | None = None
         self._desk: DeskFrame | None = None
+        self._pan_held_after: float | None = None
         # A restoration payload (JsonObject) or the classifier's own export.
         self._calibration: JsonObject | CalibrationExport | None = None
         self._browser_sequence = 0
@@ -285,6 +286,42 @@ class LocalVisionService:
         if desk is None or time.monotonic() - desk.captured > _DESK_FRAME_MAX_AGE_S:
             return None
         return desk
+
+    def hold_pan(self) -> None:
+        """Stop tracking at the current angle and wait for a fresh, settled frame."""
+        with self._lock:
+            settle = 0.0
+            if self._tracker is not None and self._servo is not None:
+                self._servo.brake()
+                self._tracker.reset()
+                settle = self._tracker.config.settle_s
+            self._pan_held_after = time.monotonic() + settle
+            self.set_preview(False)
+
+    def release_pan(self) -> None:
+        with self._lock:
+            self._pan_held_after = None
+
+    def held_pan_frame(self) -> BGRImage | None:
+        with self._lock:
+            after = self._pan_held_after
+            if after is None or self._state["inputMode"] != "python_backend":
+                return None
+            desk = self.latest_desk()
+            if desk is None or desk.captured < after:
+                return None
+            return desk.image
+
+    def _track_pan(
+        self, tracker: PanTracker, servo: PanServo | None, error: float | None, captured: float,
+    ) -> TrackerOutput:
+        with self._lock:
+            if self._pan_held_after is not None:
+                moving = captured < self._pan_held_after
+                return TrackerOutput("SETTLING" if moving else "IDLE", "none", camera_moving=moving)
+            output = tracker.update(error, captured)
+            _apply_servo(servo, output)
+            return output
 
     def latest_luma(self) -> float | None:
         """Mean brightness of the newest frame; ``None`` when there is none (never 0 for "no reading")."""
@@ -756,8 +793,7 @@ class LocalVisionService:
                 extras: JsonObject | None = None
                 if tracker is not None:
                     error_x = tracking_error(prediction_center_x(prediction))
-                    last_output = tracker.update(error_x, captured)
-                    _apply_servo(servo, last_output)
+                    last_output = self._track_pan(tracker, servo, error_x, captured)
                     if last_output.camera_moving and not already_moving:
                         result = _moving_result(last_calibration or {"status": previous_calibration_status, "frames": 0, "required": 0},
                                                 prediction.person_count, person_detected=prediction.person_detected)

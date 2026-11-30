@@ -17,6 +17,7 @@ from backend.hardware.interfaces import Frame
 from backend.vision import model
 from backend.vision.service import LocalVisionService, observation_metadata, unavailable_metadata
 from backend.vision.posture import PostureClassifier as RealPostureClassifier
+from backend.vision.tracker import PanTracker
 
 
 def frame(height=480, width=640):
@@ -129,6 +130,20 @@ class LocalVisionTests(unittest.TestCase):
         self.inference_factory.assert_not_called()
         self.assertIsNone(self.service.preview_jpeg())
         self.assertFalse(self.service.snapshot()["previewEnabled"])
+
+    def test_capture_hold_brakes_and_suspends_pan_until_release(self):
+        servo = Mock()
+        tracker = PanTracker()
+        service = LocalVisionService(lambda _: None, tracker=tracker, servo=servo)
+        with patch("backend.vision.service.time.monotonic", return_value=10.0):
+            service.hold_pan()
+        servo.brake.assert_called_once()
+        self.assertIsNone(service.held_pan_frame())
+        self.assertEqual(service._track_pan(tracker, servo, 0.8, 11.0).action, "none")
+        servo.pulse.assert_not_called()
+        service.release_pan()
+        self.assertEqual(service._track_pan(tracker, servo, 0.8, 12.0).action, "pulse")
+        servo.pulse.assert_called_once()
 
     def test_worker_reports_metadata_only_and_stop_releases_all_resources(self):
         with self.assertLogs("focusguard.vision", level="INFO") as logs:

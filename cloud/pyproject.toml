@@ -6,6 +6,7 @@ dependencies = [
     "fastapi",
     "mangum",
     "boto3",
+    "google-auth[requests]",
     "httpx",
     "parentsense-contracts",
 ]

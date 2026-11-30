@@ -570,6 +570,13 @@ export type AssignmentView = {
 };
 
 /**
+ * BeginHandinRequest
+ */
+export type BeginHandinRequest = {
+    method: HandinMethod;
+};
+
+/**
  * CheckStatus
  *
  * The activity check in flight, and the last verdict (spec v3 section 5; Console D12-D14).
@@ -609,6 +616,11 @@ export type CheckStatus = {
 export type CheckTrigger = 'T1' | 'T2' | 'T3' | 'T4' | 'T5' | 'T6';
 
 /**
+ * Completion
+ */
+export type Completion = 'EMPTY' | 'PARTIAL' | 'MOSTLY' | 'COMPLETE' | 'UNCLEAR' | 'SELF_REPORTED';
+
+/**
  * ControlRequest
  */
 export type ControlRequest = {
@@ -616,6 +628,24 @@ export type ControlRequest = {
      * Action
      */
     action: 'start' | 'pause' | 'resume' | 'end' | 'break' | 'finish_break';
+};
+
+/**
+ * Decision
+ */
+export type Decision = {
+    /**
+     * Action
+     */
+    action: 'ACCEPT' | 'REDO';
+    /**
+     * Due By
+     */
+    due_by?: string | null;
+    /**
+     * Note
+     */
+    note?: string | null;
 };
 
 /**
@@ -656,6 +686,16 @@ export type DeviceStatus = {
      * Status
      */
     status: string;
+};
+
+/**
+ * DisputeEvidenceRequest
+ */
+export type DisputeEvidenceRequest = {
+    /**
+     * Note
+     */
+    note: string;
 };
 
 /**
@@ -855,6 +895,11 @@ export type EventRecord = {
 };
 
 /**
+ * EvidenceKind
+ */
+export type EvidenceKind = 'off_task' | 'posture';
+
+/**
  * EvidencePhotoRules
  */
 export type EvidencePhotoRules = {
@@ -866,6 +911,49 @@ export type EvidencePhotoRules = {
      * Posture
      */
     posture?: boolean;
+};
+
+/**
+ * EvidenceView
+ */
+export type EvidenceView = {
+    /**
+     * Assignment Id
+     */
+    assignment_id: string;
+    /**
+     * At
+     */
+    at: string;
+    /**
+     * Attempt
+     */
+    attempt: number;
+    /**
+     * Dispute Note
+     */
+    dispute_note?: string | null;
+    /**
+     * Disputed
+     */
+    disputed?: boolean;
+    /**
+     * Evidence Id
+     */
+    evidence_id: string;
+    kind: EvidenceKind;
+    /**
+     * Label
+     */
+    label: string;
+    /**
+     * Notice Seconds Left
+     */
+    notice_seconds_left?: number;
+    /**
+     * Uploaded
+     */
+    uploaded: boolean;
 };
 
 /**
@@ -935,6 +1023,71 @@ export type HttpValidationError = {
  * HandinMethod
  */
 export type HandinMethod = 'photo' | 'file' | 'mark_done';
+
+/**
+ * HandinVerdict
+ */
+export type HandinVerdict = {
+    completion: Completion;
+    /**
+     * Confidence
+     */
+    confidence: number | null;
+    /**
+     * Evidence
+     */
+    evidence: string | null;
+    /**
+     * Handin Id
+     */
+    handin_id: string;
+    /**
+     * Late
+     */
+    late: boolean;
+    /**
+     * Matches Subject
+     */
+    matches_subject: 'YES' | 'NO' | 'UNCLEAR' | null;
+    /**
+     * Material
+     */
+    material: string | null;
+    method: HandinMethod;
+    /**
+     * Reuse Suspected
+     */
+    reuse_suspected: boolean;
+};
+
+/**
+ * HandinView
+ */
+export type HandinView = {
+    /**
+     * Assignment Id
+     */
+    assignment_id: string;
+    decision?: Decision | null;
+    /**
+     * Error
+     */
+    error: string | null;
+    /**
+     * Handin Id
+     */
+    handin_id: string;
+    method: HandinMethod;
+    /**
+     * Pages
+     */
+    pages: number;
+    /**
+     * Status
+     */
+    status: 'capturing' | 'queued' | 'uploading' | 'checking' | 'failed' | 'done';
+    verdict: HandinVerdict | null;
+};
 
 /**
  * HardwareSnapshot
@@ -2042,6 +2195,20 @@ export type Settings = {
 export type SpotChecks = 'off' | 'normal' | 'frequent';
 
 /**
+ * SubmitHandinRequest
+ */
+export type SubmitHandinRequest = {
+    /**
+     * Link
+     */
+    link?: string | null;
+    /**
+     * Note
+     */
+    note?: string | null;
+};
+
+/**
  * SummaryResponse
  */
 export type SummaryResponse = {
@@ -2468,6 +2635,98 @@ export type FinishAssignmentResponses = {
 };
 
 export type FinishAssignmentResponse = FinishAssignmentResponses[keyof FinishAssignmentResponses];
+
+export type CancelHandinData = {
+    body?: never;
+    path: {
+        /**
+         * Assignment Id
+         */
+        assignment_id: string;
+    };
+    query?: never;
+    url: '/api/assignments/{assignment_id}/handin';
+};
+
+export type CancelHandinErrors = {
+    /**
+     * Unknown assignment
+     */
+    404: ErrorDetail;
+    /**
+     * Not allowed in the assignment's current state
+     */
+    409: ErrorDetail;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * Locked while an assignment is running
+     */
+    423: ErrorDetail;
+    /**
+     * Too many wrong PIN tries
+     */
+    429: ErrorDetail;
+};
+
+export type CancelHandinError = CancelHandinErrors[keyof CancelHandinErrors];
+
+export type CancelHandinResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type CancelHandinResponse = CancelHandinResponses[keyof CancelHandinResponses];
+
+export type BeginHandinData = {
+    body: BeginHandinRequest;
+    path: {
+        /**
+         * Assignment Id
+         */
+        assignment_id: string;
+    };
+    query?: never;
+    url: '/api/assignments/{assignment_id}/handin';
+};
+
+export type BeginHandinErrors = {
+    /**
+     * Unknown assignment
+     */
+    404: ErrorDetail;
+    /**
+     * Not allowed in the assignment's current state
+     */
+    409: ErrorDetail;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * Locked while an assignment is running
+     */
+    423: ErrorDetail;
+    /**
+     * Too many wrong PIN tries
+     */
+    429: ErrorDetail;
+};
+
+export type BeginHandinError = BeginHandinErrors[keyof BeginHandinErrors];
+
+export type BeginHandinResponses = {
+    /**
+     * Successful Response
+     */
+    200: HandinView;
+};
+
+export type BeginHandinResponse = BeginHandinResponses[keyof BeginHandinResponses];
 
 export type GetLedgerData = {
     body?: never;
@@ -2912,6 +3171,141 @@ export type EventsResponses = {
 
 export type EventsResponse = EventsResponses[keyof EventsResponses];
 
+export type ListEvidenceData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/evidence';
+};
+
+export type ListEvidenceErrors = {
+    /**
+     * Unknown assignment
+     */
+    404: ErrorDetail;
+    /**
+     * Not allowed in the assignment's current state
+     */
+    409: ErrorDetail;
+    /**
+     * Locked while an assignment is running
+     */
+    423: ErrorDetail;
+    /**
+     * Too many wrong PIN tries
+     */
+    429: ErrorDetail;
+};
+
+export type ListEvidenceError = ListEvidenceErrors[keyof ListEvidenceErrors];
+
+export type ListEvidenceResponses = {
+    /**
+     * Response Listevidence
+     *
+     * Successful Response
+     */
+    200: Array<EvidenceView>;
+};
+
+export type ListEvidenceResponse = ListEvidenceResponses[keyof ListEvidenceResponses];
+
+export type DisputeEvidenceData = {
+    body: DisputeEvidenceRequest;
+    path: {
+        /**
+         * Evidence Id
+         */
+        evidence_id: string;
+    };
+    query?: never;
+    url: '/api/evidence/{evidence_id}/dispute';
+};
+
+export type DisputeEvidenceErrors = {
+    /**
+     * Unknown assignment
+     */
+    404: ErrorDetail;
+    /**
+     * Not allowed in the assignment's current state
+     */
+    409: ErrorDetail;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * Locked while an assignment is running
+     */
+    423: ErrorDetail;
+    /**
+     * Too many wrong PIN tries
+     */
+    429: ErrorDetail;
+};
+
+export type DisputeEvidenceError = DisputeEvidenceErrors[keyof DisputeEvidenceErrors];
+
+export type DisputeEvidenceResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type DisputeEvidenceResponse = DisputeEvidenceResponses[keyof DisputeEvidenceResponses];
+
+export type GetEvidenceImageData = {
+    body?: never;
+    path: {
+        /**
+         * Evidence Id
+         */
+        evidence_id: string;
+    };
+    query?: never;
+    url: '/api/evidence/{evidence_id}/image';
+};
+
+export type GetEvidenceImageErrors = {
+    /**
+     * Unknown assignment
+     */
+    404: ErrorDetail;
+    /**
+     * Not allowed in the assignment's current state
+     */
+    409: ErrorDetail;
+    /**
+     * Photo has been uploaded
+     */
+    410: ErrorDetail;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * Locked while an assignment is running
+     */
+    423: ErrorDetail;
+    /**
+     * Too many wrong PIN tries
+     */
+    429: ErrorDetail;
+};
+
+export type GetEvidenceImageError = GetEvidenceImageErrors[keyof GetEvidenceImageErrors];
+
+export type GetEvidenceImageResponses = {
+    /**
+     * Successful Response
+     */
+    200: Blob | File;
+};
+
+export type GetEvidenceImageResponse = GetEvidenceImageResponses[keyof GetEvidenceImageResponses];
+
 export type ExportData = {
     body?: never;
     path?: never;
@@ -3021,6 +3415,281 @@ export type GetGuardianViewResponses = {
 };
 
 export type GetGuardianViewResponse = GetGuardianViewResponses[keyof GetGuardianViewResponses];
+
+export type GetHandinPreviewData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/handin/preview';
+};
+
+export type GetHandinPreviewErrors = {
+    /**
+     * Unknown assignment
+     */
+    404: ErrorDetail;
+    /**
+     * Not allowed in the assignment's current state
+     */
+    409: ErrorDetail;
+    /**
+     * Locked while an assignment is running
+     */
+    423: ErrorDetail;
+    /**
+     * Too many wrong PIN tries
+     */
+    429: ErrorDetail;
+};
+
+export type GetHandinPreviewError = GetHandinPreviewErrors[keyof GetHandinPreviewErrors];
+
+export type GetHandinPreviewResponses = {
+    /**
+     * Successful Response
+     */
+    200: Blob | File;
+};
+
+export type GetHandinPreviewResponse = GetHandinPreviewResponses[keyof GetHandinPreviewResponses];
+
+export type GetHandinData = {
+    body?: never;
+    path: {
+        /**
+         * Handin Id
+         */
+        handin_id: string;
+    };
+    query?: never;
+    url: '/api/handin/{handin_id}';
+};
+
+export type GetHandinErrors = {
+    /**
+     * Unknown assignment
+     */
+    404: ErrorDetail;
+    /**
+     * Not allowed in the assignment's current state
+     */
+    409: ErrorDetail;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * Locked while an assignment is running
+     */
+    423: ErrorDetail;
+    /**
+     * Too many wrong PIN tries
+     */
+    429: ErrorDetail;
+};
+
+export type GetHandinError = GetHandinErrors[keyof GetHandinErrors];
+
+export type GetHandinResponses = {
+    /**
+     * Successful Response
+     */
+    200: HandinView;
+};
+
+export type GetHandinResponse = GetHandinResponses[keyof GetHandinResponses];
+
+export type CaptureHandinPageData = {
+    body?: never;
+    path: {
+        /**
+         * Handin Id
+         */
+        handin_id: string;
+    };
+    query?: never;
+    url: '/api/handin/{handin_id}/capture';
+};
+
+export type CaptureHandinPageErrors = {
+    /**
+     * Unknown assignment
+     */
+    404: ErrorDetail;
+    /**
+     * Not allowed in the assignment's current state
+     */
+    409: ErrorDetail;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * Locked while an assignment is running
+     */
+    423: ErrorDetail;
+    /**
+     * Too many wrong PIN tries
+     */
+    429: ErrorDetail;
+};
+
+export type CaptureHandinPageError = CaptureHandinPageErrors[keyof CaptureHandinPageErrors];
+
+export type CaptureHandinPageResponses = {
+    /**
+     * Successful Response
+     */
+    200: HandinView;
+};
+
+export type CaptureHandinPageResponse = CaptureHandinPageResponses[keyof CaptureHandinPageResponses];
+
+export type DeleteHandinPageData = {
+    body?: never;
+    path: {
+        /**
+         * Handin Id
+         */
+        handin_id: string;
+        /**
+         * N
+         */
+        n: number;
+    };
+    query?: never;
+    url: '/api/handin/{handin_id}/pages/{n}';
+};
+
+export type DeleteHandinPageErrors = {
+    /**
+     * Unknown assignment
+     */
+    404: ErrorDetail;
+    /**
+     * Not allowed in the assignment's current state
+     */
+    409: ErrorDetail;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * Locked while an assignment is running
+     */
+    423: ErrorDetail;
+    /**
+     * Too many wrong PIN tries
+     */
+    429: ErrorDetail;
+};
+
+export type DeleteHandinPageError = DeleteHandinPageErrors[keyof DeleteHandinPageErrors];
+
+export type DeleteHandinPageResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type DeleteHandinPageResponse = DeleteHandinPageResponses[keyof DeleteHandinPageResponses];
+
+export type GetHandinPageData = {
+    body?: never;
+    path: {
+        /**
+         * Handin Id
+         */
+        handin_id: string;
+        /**
+         * N
+         */
+        n: number;
+    };
+    query?: never;
+    url: '/api/handin/{handin_id}/pages/{n}';
+};
+
+export type GetHandinPageErrors = {
+    /**
+     * Unknown assignment
+     */
+    404: ErrorDetail;
+    /**
+     * Not allowed in the assignment's current state
+     */
+    409: ErrorDetail;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * Locked while an assignment is running
+     */
+    423: ErrorDetail;
+    /**
+     * Too many wrong PIN tries
+     */
+    429: ErrorDetail;
+};
+
+export type GetHandinPageError = GetHandinPageErrors[keyof GetHandinPageErrors];
+
+export type GetHandinPageResponses = {
+    /**
+     * Successful Response
+     */
+    200: Blob | File;
+};
+
+export type GetHandinPageResponse = GetHandinPageResponses[keyof GetHandinPageResponses];
+
+export type SubmitHandinData = {
+    body: SubmitHandinRequest;
+    path: {
+        /**
+         * Handin Id
+         */
+        handin_id: string;
+    };
+    query?: never;
+    url: '/api/handin/{handin_id}/submit';
+};
+
+export type SubmitHandinErrors = {
+    /**
+     * Unknown assignment
+     */
+    404: ErrorDetail;
+    /**
+     * Not allowed in the assignment's current state
+     */
+    409: ErrorDetail;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * Locked while an assignment is running
+     */
+    423: ErrorDetail;
+    /**
+     * Too many wrong PIN tries
+     */
+    429: ErrorDetail;
+};
+
+export type SubmitHandinError = SubmitHandinErrors[keyof SubmitHandinErrors];
+
+export type SubmitHandinResponses = {
+    /**
+     * Successful Response
+     */
+    200: HandinView;
+};
+
+export type SubmitHandinResponse = SubmitHandinResponses[keyof SubmitHandinResponses];
 
 export type HealthData = {
     body?: never;

@@ -17,13 +17,14 @@ from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from hashlib import sha256
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from typing import TYPE_CHECKING, Final, cast
 
 from fastapi import APIRouter
 from parentsense_contracts.assignment import Assignment, AssignmentKind, AssignmentState
-from parentsense_contracts.family import FamilyRules
+from parentsense_contracts.family import EvidencePhotoRules, FamilyRules
 from parentsense_contracts.ledger import LedgerCategory, LedgerTotals
-from parentsense_contracts.mqtt import Source
+from parentsense_contracts.mqtt import Source, device_topic
 
 from ..config import parentsense_cloud_config, parentsense_fixture
 from ..engine import FocusGuardEngine
@@ -31,7 +32,6 @@ from ..events import EventType
 from ..models import RuntimeState
 from ..storage import Store
 from .activity.enforcement import EnforcementPolicy
-from .activity.router import ActivityRouter
 from .activity.scheduler import CheckScheduler
 from .activity.service import ActivityService
 from .activity.wiring import vision_client_from_env
@@ -40,7 +40,11 @@ from .clock import ClockStatus
 from .cloud.publishers import PublishContext
 from .cloud.runtime import CloudRuntime
 from .cloud.sharing import SharingFilter
+from .evidence.capture import EvidenceCapture
+from .evidence.observer import EvidenceActivityRouter, EvidenceObserver
 from .family import FamilyRulesStore
+from .handin.manager import HandinManager
+from .handin.sync import HandinSync, upload_client_from_env
 from .inputs import LedgerInput, camera_dark, ledger_input_from_state
 from .ledger import EvidenceLedger
 from .lifecycle import AssignmentManager, AssignmentNotFound
@@ -48,9 +52,11 @@ from .lock import WindowLock
 from .pin import AdminSessions, PinStore
 from .store import AssignmentStore, bangkok_today, load_fixture
 from .summary import conditions_from_store
+from .uploads.queue import UploadQueue
 from .views import AssignmentView, CheckStatus, GuardianView, LedgerView, LiveStatus, PairingView
 
 if TYPE_CHECKING:
+    from ..vision.contract import BGRImage
     from ..vision.service import DeskFrame
 
 __all__ = ["ParentSenseRuntime"]
@@ -76,6 +82,9 @@ class ParentSenseRuntime:
         switch_mode: Callable[[str], Awaitable[object]] | None = None,
         preview_off: Callable[[], Awaitable[object]] | None = None,
         desk: Callable[[], DeskFrame | None] | None = None,
+        hold_pan: Callable[[], None] | None = None,
+        release_pan: Callable[[], None] | None = None,
+        handin_frame: Callable[[], BGRImage | None] | None = None,
         rng: random.Random | None = None,
     ) -> None:
         self._engine = engine
@@ -91,6 +100,7 @@ class ParentSenseRuntime:
         self._family = FamilyRulesStore(self._store)
         self._pairing: tuple[str, datetime] | None = None
         self._manager = AssignmentManager(self._store, clock, conditions=conditions_from_store(store))
+        self.handin_frame: Callable[[], BGRImage | None] = handin_frame or (lambda: None)
         self._lock = WindowLock(self._manager)
         self._pins = PinStore(self._store)
         self._sessions = AdminSessions()
@@ -109,23 +119,47 @@ class ParentSenseRuntime:
             _log.info("loaded %d new demo assignments from %s", loaded, fixture)
         self.cloud: CloudRuntime | None = None
         vision = None
+        upload_client = None
+        thing_id = ""
         try:
             cloud_config = parentsense_cloud_config()
         except ValueError as exc:
             _log.warning("ParentSense cloud bridge disabled: %s", exc)
         else:
             if cloud_config is not None:
+                thing_id = cloud_config.thing_id
                 self.cloud = CloudRuntime(
                     cloud_config, Path(db_path), self._manager, self._family,
                     now=self.now, source=self._source, dev=dev,
                 )
                 vision = vision_client_from_env(cloud_config, self.now)
+                upload_client = upload_client_from_env(cloud_config, self.now)
+        self._temporary_queue = TemporaryDirectory() if str(db_path) == ":memory:" else None
+        data_dir = Path(self._temporary_queue.name) if self._temporary_queue else Path(db_path).parent
+        queue = UploadQueue(data_dir / "parentsense" / "queue", upload_client, thing_id)
+        self.handin_sync = HandinSync(self._manager, queue, thing_id)
+        self.handin_sync.recover(self.now())
+        self.handin = HandinManager(
+            self._manager, sync=self.handin_sync,
+            hold_pan=hold_pan or (lambda: None), release=release_pan or (lambda: None),
+        )
+        if self.cloud is not None:
+            self.cloud.bridge.subscribe(device_topic(thing_id, "handin/result"), self.handin_sync.accept_wire)
+        self.evidence = EvidenceCapture(queue=queue, now=self.now)
+        self._evidence_observer = EvidenceObserver(
+            self.evidence, self._manager, self._store, rules=self._evidence_rules, desk=self._desk,
+            capturing=self.handin.capturing, hardware=lambda: self._engine.mode == "hardware",
+        )
+        self._manager.on_transition(self._evidence_observer.on_transition)
+        self._engine.add_sink(self._evidence_observer)
         # Activity checks work without the cloud bridge: tier 3 is then unavailable (spec 5.6).
         scheduler = CheckScheduler(rules=self._family.get, rng=rng or random.Random())
         self.activity = ActivityService(
-            scheduler=scheduler, vision=vision, desk=self._desk, manager=self._manager, rules=self._family.get,
+            scheduler=scheduler, vision=vision, desk=self._evidence_observer.check_frame,
+            manager=self._manager, rules=self._family.get,
             now=self.now,
-            router=ActivityRouter(
+            router=EvidenceActivityRouter(
+                self._evidence_observer,
                 engine=engine, manager=self._manager, scheduler=scheduler, enforcement=EnforcementPolicy(
                     rules=self._family.get, active=self._assignment_active, emit=self._enforcement_alert,
                 ),
@@ -133,6 +167,10 @@ class ParentSenseRuntime:
                 context=self._publish_context,
             ),
         )
+
+    def _evidence_rules(self) -> EvidencePhotoRules:
+        family = self._family.get()
+        return family.evidence_photos if family is not None else EvidencePhotoRules()
 
     def _assignment_active(self) -> bool:
         running = self._manager.active()
@@ -170,7 +208,9 @@ class ParentSenseRuntime:
         return build_router()
 
     def start_cloud(self) -> None:
+        self._evidence_observer.start()
         if self.cloud is not None:
+            self.handin_sync.start(self.now)
             self.cloud.start()
 
     def _source(self) -> Source:
@@ -181,9 +221,14 @@ class ParentSenseRuntime:
         if self._closed:
             return
         self._closed = True
+        self.handin.close()
         self.activity.close()
+        self._evidence_observer.close()
         if self.cloud is not None:
             self.cloud.close()
+        self.handin_sync.close()
+        if self._temporary_queue is not None:
+            self._temporary_queue.cleanup()
         try:
             self._manager.checkpoint_running(self.now())
         except Exception:
@@ -211,6 +256,7 @@ class ParentSenseRuntime:
             _log.warning("wall clock jumped by %d s; feeding one second", gap)
             seconds = [wall]
         state = self._state()
+        self._evidence_observer.on_posture(state["sensors"]["posture"])
         inp = self._ledger_input(state)
         for second in seconds:
             at = datetime.fromtimestamp(second, UTC)
