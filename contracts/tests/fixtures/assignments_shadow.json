@@ -1,0 +1,29 @@
+{
+  "desired": {
+    "version": 14,
+    "items": [
+      {
+        "id": "a-0142",
+        "kind": "homework",
+        "title": "Math worksheet 4.2",
+        "subject": "math",
+        "work_type": "paper",
+        "start_after": "2026-12-01T10:00:00Z",
+        "due_by": "2026-12-01T12:00:00Z",
+        "expected_minutes": 45,
+        "handin_methods": ["photo", "mark_done"],
+        "handin_default": "photo",
+        "allow_late": true
+      }
+    ],
+    "decisions": {
+      "a-0139": { "action": "REDO", "due_by": "2026-12-02T12:00:00Z", "note": "Show the working for Q5" }
+    },
+    "cancelled": ["a-0140"]
+  },
+  "reported": {
+    "version": 14,
+    "states": { "a-0142": "SCHEDULED", "a-0139": "SCHEDULED", "a-0140": "CANCELLED" },
+    "seen": { "a-0142": "2026-12-01T16:20:00Z" }
+  }
+}

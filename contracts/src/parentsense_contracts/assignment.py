@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
-from datetime import timedelta
+from datetime import datetime, timedelta
 from enum import StrEnum
 from types import MappingProxyType
 from typing import Self
@@ -71,6 +71,28 @@ def can_transition(a: AssignmentState, b: AssignmentState) -> bool:
     return b in TRANSITIONS[a]
 
 
+def _check_schedule_and_handin(
+    kind: AssignmentKind,
+    start_after: datetime,
+    due_by: datetime,
+    handin_methods: tuple[HandinMethod, ...],
+    handin_default: HandinMethod | None,
+) -> None:
+    """Shared by ``Assignment`` and the compact Shadow ``AssignmentItem``."""
+    if due_by <= start_after:
+        raise ValueError("due_by must be after start_after")
+    if kind is AssignmentKind.study_block:
+        if handin_methods or handin_default is not None:
+            raise ValueError("a study_block has no hand-in")
+    else:
+        if not handin_methods:
+            raise ValueError("homework needs at least one hand-in method")
+        if len(set(handin_methods)) != len(handin_methods):
+            raise ValueError("handin_methods must not repeat")
+        if handin_default is not None and handin_default not in handin_methods:
+            raise ValueError("handin_default must be one of handin_methods")
+
+
 class Assignment(BaseModel):
     model_config = ConfigDict(frozen=True, strict=True, extra="forbid")
 
@@ -100,16 +122,11 @@ class Assignment(BaseModel):
 
     @model_validator(mode="after")
     def _check_consistency(self) -> Self:
-        if self.due_by <= self.start_after:
-            raise ValueError("due_by must be after start_after")
-        if self.kind is AssignmentKind.study_block:
-            if self.handin_methods or self.handin_default is not None:
-                raise ValueError("a study_block has no hand-in")
-        else:
-            if not self.handin_methods:
-                raise ValueError("homework needs at least one hand-in method")
-            if len(set(self.handin_methods)) != len(self.handin_methods):
-                raise ValueError("handin_methods must not repeat")
-            if self.handin_default is not None and self.handin_default not in self.handin_methods:
-                raise ValueError("handin_default must be one of handin_methods")
+        _check_schedule_and_handin(
+            self.kind,
+            self.start_after,
+            self.due_by,
+            self.handin_methods,
+            self.handin_default,
+        )
         return self

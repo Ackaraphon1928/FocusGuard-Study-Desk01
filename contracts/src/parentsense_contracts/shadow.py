@@ -1,0 +1,118 @@
+"""Named Shadow documents (spec v3 section 9.3)."""
+
+from __future__ import annotations
+
+from typing import Literal, Self
+
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, model_validator
+
+from parentsense_contracts.assignment import (
+    AssignmentKind,
+    AssignmentState,
+    HandinMethod,
+    WorkType,
+    _check_schedule_and_handin,  # pyright: ignore[reportPrivateUsage]
+)
+from parentsense_contracts.family import FamilyRules
+
+MAX_SHADOW_ITEMS = 20
+MAX_SHADOW_BYTES = 7000  # margin under the 8 KB Shadow limit
+
+
+class PairingReport(BaseModel):
+    model_config = ConfigDict(frozen=True, strict=True, extra="forbid")
+
+    code_hash: str
+    expires_at: AwareDatetime
+
+
+class SettingsDesired(BaseModel):
+    model_config = ConfigDict(frozen=True, strict=True, extra="forbid")
+
+    config_version: int
+    household_id: str | None = None
+    student_id: str | None = None
+    family: FamilyRules | None = None
+    comfort_proposal: dict[str, object] | None = None
+
+
+class SettingsReported(BaseModel):
+    model_config = ConfigDict(frozen=True, strict=True, extra="ignore")
+
+    config_version: int
+    family: FamilyRules | None = None
+    comfort_proposal: dict[str, object] | None = None
+    self_sharing: dict[str, bool] = Field(default_factory=dict[str, bool])
+    sharing_paused: bool = False
+    pairing: PairingReport | None = None
+    paired: bool = False
+
+
+class AssignmentItem(BaseModel):
+    """The compact item carried in the ``assignments`` Shadow."""
+
+    model_config = ConfigDict(frozen=True, strict=True, extra="forbid")
+
+    id: str
+    kind: AssignmentKind
+    title: str = Field(min_length=1, max_length=80)
+    subject: str = Field(min_length=1, max_length=40)
+    work_type: WorkType
+    start_after: AwareDatetime
+    due_by: AwareDatetime
+    expected_minutes: int = Field(ge=5, le=240)
+    handin_methods: tuple[HandinMethod, ...]
+    handin_default: HandinMethod | None
+    allow_late: bool
+
+    @model_validator(mode="after")
+    def _check_consistency(self) -> Self:
+        _check_schedule_and_handin(
+            self.kind,
+            self.start_after,
+            self.due_by,
+            self.handin_methods,
+            self.handin_default,
+        )
+        return self
+
+
+class Decision(BaseModel):
+    model_config = ConfigDict(frozen=True, strict=True, extra="forbid")
+
+    action: Literal["ACCEPT", "REDO"]
+    due_by: AwareDatetime | None
+    note: str | None = Field(max_length=140)
+
+    @model_validator(mode="after")
+    def _check_due_by(self) -> Self:
+        if self.action == "REDO" and self.due_by is None:
+            raise ValueError("REDO needs due_by")
+        if self.action == "ACCEPT" and self.due_by is not None:
+            raise ValueError("ACCEPT has no due_by")
+        return self
+
+
+class AssignmentsDesired(BaseModel):
+    model_config = ConfigDict(frozen=True, strict=True, extra="forbid")
+
+    version: int
+    items: tuple[AssignmentItem, ...]
+    decisions: dict[str, Decision]
+    cancelled: tuple[str, ...]
+
+
+class AssignmentsReported(BaseModel):
+    model_config = ConfigDict(frozen=True, strict=True, extra="ignore")
+
+    version: int
+    states: dict[str, AssignmentState]
+    seen: dict[str, AwareDatetime]
+
+
+def assignments_shadow_fits(doc: AssignmentsDesired) -> bool:
+    """True when ``doc`` has at most 20 items and encodes to at most 7 000 bytes."""
+    return (
+        len(doc.items) <= MAX_SHADOW_ITEMS
+        and len(doc.model_dump_json().encode()) <= MAX_SHADOW_BYTES
+    )
