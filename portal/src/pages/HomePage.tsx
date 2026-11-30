@@ -5,6 +5,7 @@ import { getDeviceStatusOptions, listAssignmentsOptions } from '../client/@tanst
 import { AssignmentRow } from '../components/AssignmentRow';
 import { DeskCard } from '../components/DeskCard';
 import { Button, Card, EmptyState, ErrorNotice, LoadingState, buttonClasses, cx } from '../components/ui';
+import { isNotFound } from '../lib/api';
 import { isTerminal, stateOf } from '../lib/assignments';
 import { useHousehold } from '../lib/household';
 import { useNow } from '../lib/now';
@@ -28,7 +29,7 @@ function NoDesk({ name }: { name: string }) {
 }
 
 function Home({ thingId, name, timezone }: { thingId: string; name: string; timezone: string }) {
-  const status = useQuery({ ...getDeviceStatusOptions({ path: { thingId } }), refetchInterval: POLL_MS });
+  const status = useQuery({ ...getDeviceStatusOptions({ path: { thingId } }), refetchInterval: query => (isNotFound(query.state.error) ? false : POLL_MS) });
   const assignments = useQuery(listAssignmentsOptions({ query: { thingId } }));
   const now = useNow();
   const today = dayKey(new Date(now), timezone);

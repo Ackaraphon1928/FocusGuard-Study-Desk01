@@ -96,4 +96,38 @@ describe('RulesPage (P-03)', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('Check the family rules.');
     expect(screen.getByRole('radio', { name: 'Frequent' })).toBeChecked();
   });
+
+  it('sends unsaved edits along with a persona instead of dropping them', async () => {
+    const user = userEvent.setup();
+    const { calls } = mockApi({ ...base, 'PATCH /v1/devices/desk001/settings': ASIAN });
+    renderRules();
+    await user.click(await screen.findByLabelText('Buzzer for confirmed phone use'));
+    await user.click(screen.getByRole('radio', { name: /Asian Parent Mode/ }));
+    await screen.findByLabelText('Your cousin’s name (fictional)');
+    expect(calls.filter(call => call.method === 'PATCH').map(call => call.body)).toEqual([{ report_persona: 'asian_parent', enforcement_buzzer: false }]);
+  });
+
+  it('never sends a blank cousin name: Save is disabled with a hint', async () => {
+    const user = userEvent.setup();
+    const { calls } = mockApi({ ...base, 'GET /v1/devices/desk001/settings': ASIAN });
+    renderRules();
+    const field = await screen.findByLabelText('Your cousin’s name (fictional)');
+    await user.clear(field);
+    await user.type(field, '   ');
+    expect(screen.getByText('Enter a name, or pick Supportive.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Save rules' })).toBeDisabled();
+    expect(calls.some(call => call.method === 'PATCH')).toBe(false);
+  });
+
+  it('trims the cousin name before it is sent', async () => {
+    const user = userEvent.setup();
+    const { calls } = mockApi({ ...base, 'GET /v1/devices/desk001/settings': ASIAN, 'PATCH /v1/devices/desk001/settings': ASIAN });
+    renderRules();
+    const field = await screen.findByLabelText('Your cousin’s name (fictional)');
+    await user.clear(field);
+    await user.type(field, '  Cousin Bank ');
+    await user.click(screen.getByRole('button', { name: 'Save rules' }));
+    await screen.findByText('Waiting for the desk');
+    expect(calls.find(call => call.method === 'PATCH')!.body).toEqual({ cousin_name: 'Cousin Bank' });
+  });
 });

@@ -187,14 +187,13 @@ Check that `last_seen` matches the published UTC timestamp and `online` is true.
 
 The Guardian Portal (`portal/`) is a static app. Build it with the Terraform outputs as `VITE_*` values, copy it to the Portal S3 bucket, then invalidate CloudFront. Do this after WP05 is applied and the Portal API (WP06) is deployed, and after `TF_VAR_portal_origin` was applied once so the API allows the Portal's origin (see "Deploy WP06 to the existing dev stack").
 
-The build bakes in four public settings. They are not secrets, but keep them out of git: `portal/.env.example` holds placeholders only, and `.env*` files are ignored.
+The build bakes in three public settings. They are not secrets, but keep them out of git: `portal/.env.example` holds placeholders only, and `.env*` files are ignored.
 
 | Build variable | Terraform output |
 |---|---|
 | `VITE_PORTAL_API_URL` | `portal_api_url` |
 | `VITE_COGNITO_USER_POOL_ID` | `cognito_user_pool_id` |
 | `VITE_COGNITO_CLIENT_ID` | `cognito_client_id` |
-| `VITE_AWS_REGION` | the stack's `region` variable |
 
 Terraform has no output for the Portal bucket or the CloudFront distribution. The bucket is `ps-<stage>-portal-<account_id>` (`portal_hosting.tf`), and the distribution is the one whose domain is the host of `portal_url`.
 
@@ -210,7 +209,6 @@ ROOT=$(git rev-parse --show-toplevel)
 export VITE_PORTAL_API_URL=$(terraform output -raw portal_api_url)
 export VITE_COGNITO_USER_POOL_ID=$(terraform output -raw cognito_user_pool_id)
 export VITE_COGNITO_CLIENT_ID=$(terraform output -raw cognito_client_id)
-export VITE_AWS_REGION=$AWS_REGION
 npm --prefix "$ROOT/portal" ci
 npm --prefix "$ROOT/portal" run build
 
@@ -224,7 +222,7 @@ PORTAL_HOST=$(terraform output -raw portal_url | sed 's#^https://##')
 DIST_ID=$(aws cloudfront list-distributions \
   --query "DistributionList.Items[?DomainName=='${PORTAL_HOST}'].Id | [0]" --output text)
 aws cloudfront create-invalidation --distribution-id "$DIST_ID" --paths '/*'
-unset VITE_PORTAL_API_URL VITE_COGNITO_USER_POOL_ID VITE_COGNITO_CLIENT_ID VITE_AWS_REGION
+unset VITE_PORTAL_API_URL VITE_COGNITO_USER_POOL_ID VITE_COGNITO_CLIENT_ID
 ```
 
 CloudFront answers unknown paths with `index.html` (403 and 404 are mapped to it), so deep links such as `/assignments/<id>/live` work after a reload.

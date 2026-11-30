@@ -12,7 +12,7 @@ function pairError(error: unknown): string {
   if (error instanceof ApiError) {
     if (error.status === 404) return 'That code didn’t match a desk. Check it and try again.';
     if (error.status === 429) return 'Too many tries. Wait 10 minutes.';
-    if (error.status === 409) return 'This desk is paired with another household.';
+    if (error.status === 409 && /already paired/i.test(error.message)) return 'This desk is paired with another household.';
   }
   return errorText(error);
 }

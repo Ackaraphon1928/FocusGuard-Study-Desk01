@@ -109,4 +109,26 @@ describe('LivePage polling', () => {
     await act(async () => { await vi.advanceTimersByTimeAsync(5000); });
     expect(statusCalls()).toBe(3);
   });
+
+  it('stops polling after a 404', async () => {
+    const { calls } = mockApi({ ...base(), 'GET /v1/assignments/a1/report': new Response(JSON.stringify({ detail: 'Not found' }), { status: 404 }) });
+    renderLive();
+    await act(async () => { await vi.advanceTimersByTimeAsync(100); });
+    expect(screen.getByText('Not found')).toBeInTheDocument();
+    const before = calls.length;
+    await act(async () => { await vi.advanceTimersByTimeAsync(60000); });
+    expect(calls.length).toBe(before);
+  });
+
+  it('polls the report timeline every 15 seconds, slower than the desk status', async () => {
+    const { calls } = mockApi(base());
+    renderLive();
+    const reportCalls = () => calls.filter(call => call.path === '/v1/assignments/a1/report').length;
+    await act(async () => { await vi.advanceTimersByTimeAsync(100); });
+    expect(reportCalls()).toBe(1);
+    await act(async () => { await vi.advanceTimersByTimeAsync(10000); });
+    expect(reportCalls()).toBe(1);
+    await act(async () => { await vi.advanceTimersByTimeAsync(5000); });
+    expect(reportCalls()).toBe(2);
+  });
 });

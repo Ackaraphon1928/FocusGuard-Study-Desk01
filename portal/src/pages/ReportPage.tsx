@@ -102,6 +102,6 @@ export function ReportPage() {
         : <p className="m-0 text-sm text-muted-strong">{LATER}</p>}
     </Card></section>
 
-    {state === 'SUBMITTED' && handinId && <DecisionBar handinId={handinId} timezone={timezone} studentName={student.display_name} />}
+    {state === 'SUBMITTED' && handinId && <DecisionBar key={handinId} handinId={handinId} timezone={timezone} studentName={student.display_name} />}
   </div>;
 }

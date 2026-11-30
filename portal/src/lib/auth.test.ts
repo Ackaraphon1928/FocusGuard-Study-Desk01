@@ -6,6 +6,7 @@ const mocks = vi.hoisted(() => ({
   refreshSession: vi.fn(),
   signUp: vi.fn(),
   confirmRegistration: vi.fn(),
+  resendConfirmationCode: vi.fn(),
   signOut: vi.fn(),
   getCurrentUser: vi.fn(),
 }));
@@ -20,6 +21,7 @@ vi.mock('amazon-cognito-identity-js', () => {
     getSession = mocks.getSession;
     refreshSession = mocks.refreshSession;
     confirmRegistration = mocks.confirmRegistration;
+    resendConfirmationCode = mocks.resendConfirmationCode;
     signOut = mocks.signOut;
   }
   class AuthenticationDetails { constructor(readonly data: { Username: string; Password: string }) {} }
@@ -90,6 +92,17 @@ describe('createCognitoAuth', () => {
     mocks.confirmRegistration.mockImplementation((_code: string, _force: boolean, cb: (e: unknown) => void) => { cb(null); });
     await auth.confirm('parent@example.com', '123456');
     expect(mocks.confirmRegistration.mock.calls[0]![0]).toBe('123456');
+  });
+});
+
+describe('resendConfirmationCode', () => {
+  const auth = createCognitoAuth({ userPoolId: 'region_pool', clientId: 'client' });
+  it('asks Cognito for a new code and maps a limit error to a plain sentence', async () => {
+    mocks.resendConfirmationCode.mockImplementation((cb: (e: unknown) => void) => { cb(null); });
+    await auth.resendConfirmationCode('parent@example.com');
+    expect(mocks.resendConfirmationCode).toHaveBeenCalledTimes(1);
+    mocks.resendConfirmationCode.mockImplementation((cb: (e: unknown) => void) => { cb({ code: 'LimitExceededException' }); });
+    await expect(auth.resendConfirmationCode('parent@example.com')).rejects.toMatchObject({ message: 'Too many tries. Wait a few minutes.' });
   });
 });
 

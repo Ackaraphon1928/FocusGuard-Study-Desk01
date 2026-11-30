@@ -5,6 +5,7 @@ import { BrowserRouter } from 'react-router-dom';
 import { App } from './App';
 import { AuthProvider } from './components/AuthProvider';
 import { ToastProvider } from './components/ui';
+import { ApiError } from './lib/api';
 import { createCognitoAuth } from './lib/auth';
 import { readConfig } from './lib/config';
 import { connectSession } from './lib/session';
@@ -19,7 +20,10 @@ const auth = configured ? createCognitoAuth({ userPoolId: config.userPoolId, cli
 if (auth) connectSession(auth);
 
 const queryClient = new QueryClient({
-  defaultOptions: { queries: { retry: 1, refetchOnWindowFocus: true } },
+  defaultOptions: {
+    // A 4xx answer won't change by asking again; only retry network and server errors, once.
+    queries: { retry: (failures, error) => !(error instanceof ApiError && error.status < 500) && failures < 1, refetchOnWindowFocus: true },
+  },
 });
 
 const root = document.getElementById('root');

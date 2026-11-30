@@ -106,4 +106,11 @@ describe('session refresh', () => {
     expect(fetchMock).toHaveBeenCalledTimes(4);
     expect(refresh).toHaveBeenCalledTimes(1);
   });
+
+  it('reports the lost session once when simultaneous requests all fail to refresh', async () => {
+    const onSessionLost = vi.fn();
+    setup([jsonResponse({}, 401), jsonResponse({}, 401), jsonResponse({}, 401)], { refresh: async () => false, onSessionLost });
+    await Promise.all([getMe(), getMe(), getMe()]);
+    expect(onSessionLost).toHaveBeenCalledTimes(1);
+  });
 });

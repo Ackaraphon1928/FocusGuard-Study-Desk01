@@ -64,6 +64,34 @@ describe('SignInPage', () => {
   });
 });
 
+describe('resending the confirmation code', () => {
+  async function toConfirm(auth = createMemoryAuth()) {
+    const user = userEvent.setup();
+    renderRoutes('/sign-in', auth);
+    await user.click(screen.getByRole('button', { name: 'Create an account' }));
+    await user.type(screen.getByLabelText('Email'), 'parent@example.com');
+    await user.type(screen.getByLabelText('Password'), 'Secret-123');
+    await user.click(screen.getByRole('button', { name: 'Create account' }));
+    await screen.findByLabelText('Code from your email');
+    return { user, auth };
+  }
+
+  it('asks for a new code and says so inline', async () => {
+    const { user, auth } = await toConfirm();
+    await user.click(screen.getByRole('button', { name: 'Send a new code' }));
+    expect(await screen.findByText('We sent a new code.')).toBeInTheDocument();
+    expect(auth.calls).toContain('resend:parent@example.com');
+  });
+
+  it('shows a failed resend as a toast', async () => {
+    const auth = createMemoryAuth({ resendError: new AuthError('Too many tries. Wait a few minutes.', 'LimitExceededException') });
+    const { user } = await toConfirm(auth);
+    await user.click(screen.getByRole('button', { name: 'Send a new code' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Too many tries. Wait a few minutes.');
+    expect(screen.queryByText('We sent a new code.')).not.toBeInTheDocument();
+  });
+});
+
 describe('an expired session while watching', () => {
   function Probe() {
     const { data } = useQuery(getMeOptions());

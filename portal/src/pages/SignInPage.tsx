@@ -25,6 +25,7 @@ export function SignInPage() {
   const [password, setPassword] = useState('');
   const [code, setCode] = useState('');
   const [busy, setBusy] = useState(false);
+  const [resent, setResent] = useState(false);
 
   async function run(action: () => Promise<void>) {
     setBusy(true);
@@ -33,6 +34,11 @@ export function SignInPage() {
       if (error instanceof AuthError && error.code === 'UserNotConfirmedException') setMode('confirm');
       notifyError(error instanceof AuthError ? error.message : "That didn't work. Try again in a moment.");
     } finally { setBusy(false); }
+  }
+
+  function resend() {
+    setResent(false);
+    void run(async () => { await auth.resendConfirmationCode(email.trim()); setResent(true); });
   }
 
   const signInAndGo = async () => { await auth.signIn(email.trim(), password); void navigate(next, { replace: true }); };
@@ -57,6 +63,7 @@ export function SignInPage() {
         ? <>
             <p className="m-0 text-sm leading-6 text-muted-strong">We sent a code to {email || 'your email'}. Enter it to confirm it’s you.</p>
             <Field label="Code from your email"><input className={controlClasses} inputMode="numeric" autoComplete="one-time-code" value={code} onChange={event => setCode(event.target.value)} /></Field>
+            {resent && <p role="status" className="m-0 text-[13px] text-muted-strong">We sent a new code.</p>}
           </>
         : <>
             <Field label="Email"><input className={controlClasses} type="email" autoComplete="email" value={email} onChange={event => setEmail(event.target.value)} /></Field>
@@ -65,6 +72,7 @@ export function SignInPage() {
             </Field>
           </>}
       <Button type="submit" touch disabled={busy || (mode === 'confirm' ? !code.trim() : !email.trim() || !password)}>{submitLabel}</Button>
+      {mode === 'confirm' && <Button variant="ghost" disabled={busy || !email.trim()} onClick={resend}>Send a new code</Button>}
       {mode === 'sign-up' && <p className="m-0 text-[13px] text-muted-strong">We’ll email a code to confirm it’s you.</p>}
     </form>
     {mode !== 'confirm' && <p className="m-0 text-sm text-ink">

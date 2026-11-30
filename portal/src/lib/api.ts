@@ -34,7 +34,8 @@ export function configurePortalClient(getToken: () => Promise<string | null>, ho
   let refreshing: Promise<boolean> | null = null;
   const refreshOnce = (): Promise<boolean> => {
     // Simultaneous 401s (two polls, a poll and a click) share one refresh.
-    refreshing ??= hooks!.refresh().catch(() => false).finally(() => { refreshing = null; });
+    // A failed refresh reports the lost session once, here, not once per waiting request.
+    refreshing ??= hooks!.refresh().catch(() => false).then(ok => { if (!ok) hooks!.onSessionLost(); return ok; }).finally(() => { refreshing = null; });
     return refreshing;
   };
 
@@ -45,7 +46,7 @@ export function configurePortalClient(getToken: () => Promise<string | null>, ho
     const spare = request.clone();
     const response = await globalThis.fetch(request);
     if (response.status !== 401 || !hooks) return response;
-    if (!(await refreshOnce())) { hooks.onSessionLost(); return response; }
+    if (!(await refreshOnce())) return response;
     const token = await getToken();
     if (token) spare.headers.set('Authorization', `Bearer ${token}`);
     return globalThis.fetch(spare);

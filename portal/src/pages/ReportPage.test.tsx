@@ -89,6 +89,27 @@ describe('ReportPage (P-08)', () => {
     expect(calls.find(call => call.method === 'POST')!.body).toEqual({ action: 'REDO', due_by: '2026-12-02T13:00:00.000Z', note: 'Finish 11 and 12.' });
   });
 
+  it('will not send Redo with a due time that is already past', async () => {
+    mockApi(base());
+    renderReport();
+    fireEvent.change(await screen.findByLabelText('Redo by'), { target: { value: '2026-12-01T16:00' } });
+    expect(screen.getByText('Choose a time in the future.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Ask for a redo' })).toBeDisabled();
+    fireEvent.change(screen.getByLabelText('Redo by'), { target: { value: '2026-12-02T16:00' } });
+    expect(screen.queryByText('Choose a time in the future.')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Ask for a redo' })).toBeEnabled();
+  });
+
+  it('keeps the decision bar hidden after a decision was sent, even when the report is refetched', async () => {
+    const user = userEvent.setup();
+    mockApi({ ...base(), 'POST /v1/handins/h-1/decision': new Response(null, { status: 204 }) });
+    renderReport();
+    await user.click(await screen.findByRole('button', { name: 'Accept' }));
+    await screen.findByText(/Your decision is on its way to the desk/);
+    expect(screen.queryByRole('button', { name: 'Accept' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Ask for a redo' })).not.toBeInTheDocument();
+  });
+
   it('stops a note over 140 characters with "Keep it under 140 characters"', async () => {
     mockApi(base());
     renderReport();

@@ -61,6 +61,7 @@ function Rules({ thingId, studentName }: { thingId: string; studentName: string 
     posture: edits.evidence_photos?.posture ?? rules.evidence_photos?.posture ?? false,
   };
   const dirty = Object.keys(edits).length > 0;
+  const cousinBlank = shown.report_persona === 'asian_parent' && shown.cousin_name.trim() === '';
   const running = status.data?.current?.state === 'ACTIVE' || status.data?.current?.state === 'PAUSED';
 
   function edit(patch: UpdateSettingsRequest) { setEdits(previous => ({ ...previous, ...patch })); }
@@ -78,8 +79,9 @@ function Rules({ thingId, studentName }: { thingId: string; studentName: string 
     }
   }
 
+  // Unsaved edits go along with the persona: the server applies the preset, then those changes on top.
   const choosePersona = (persona: ReportPersona) => {
-    if (persona !== shown.report_persona) void send({ report_persona: persona });
+    if (persona !== shown.report_persona) void send({ ...trimmed(edits), report_persona: persona });
   };
 
   return <div className="grid gap-5">
@@ -122,13 +124,20 @@ function Rules({ thingId, studentName }: { thingId: string; studentName: string 
           {shown.age_profile === 'solo' && <option value="solo">Studying alone</option>}
         </select>
       </Field>
-      {shown.report_persona === 'asian_parent' && <Field label="Your cousin’s name (fictional)" hint="Shows up in reports, always doing a little better. Not a real person.">
+      {shown.report_persona === 'asian_parent' && <Field label="Your cousin’s name (fictional)" hint="Shows up in reports, always doing a little better. Not a real person." error={cousinBlank ? 'Enter a name, or pick Supportive.' : null}>
         <input className={controlClasses} value={shown.cousin_name} maxLength={30} onChange={event => edit({ cousin_name: event.target.value })} />
       </Field>}
       <p className="m-0 text-xs text-muted-strong">Report style changes the wording only, never the numbers.</p>
     </Card>
 
     <p className="m-0 text-[13px] leading-5 text-muted-strong">{studentName} sees these rules on the desk at all times.</p>
-    <Button touch disabled={!dirty || update.isPending} onClick={() => { void send(edits); }}>Save rules</Button>
+    <Button touch disabled={!dirty || cousinBlank || update.isPending} onClick={() => { void send(trimmed(edits)); }}>Save rules</Button>
   </div>;
+}
+
+/** The cousin name is trimmed before it is sent, and a blank one is left out (the server rejects ""). */
+function trimmed(edits: UpdateSettingsRequest): UpdateSettingsRequest {
+  if (edits.cousin_name == null) return edits;
+  const { cousin_name: name, ...rest } = edits;
+  return name.trim() === '' ? rest : { ...rest, cousin_name: name.trim() };
 }

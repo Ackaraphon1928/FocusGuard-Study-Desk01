@@ -11,6 +11,8 @@ export interface Auth {
   signIn(email: string, password: string): Promise<void>;
   signUp(email: string, password: string): Promise<void>;
   confirm(email: string, code: string): Promise<void>;
+  /** Email a new confirmation code (the first one may have expired). */
+  resendConfirmationCode(email: string): Promise<void>;
   signOut(): void;
   /** The current ID token, or null when signed out. Renews an expired access token on the way. */
   token(): Promise<string | null>;
@@ -79,6 +81,11 @@ export function createCognitoAuth({ userPoolId, clientId }: CognitoSettings): Au
         if (error) reject(toAuthError(error)); else resolve();
       });
     }),
+    resendConfirmationCode: email => new Promise<void>((resolve, reject) => {
+      userFor(email).resendConfirmationCode(error => {
+        if (error) reject(toAuthError(error)); else resolve();
+      });
+    }),
     signOut: () => { pool.getCurrentUser()?.signOut(); },
     token: async () => {
       const session = await currentSession();
@@ -104,6 +111,8 @@ export interface MemoryAuthOptions {
   refreshTo?: string | null;
   /** Make `signIn` reject with this error. */
   signInError?: AuthError;
+  /** Make `resendConfirmationCode` reject with this error. */
+  resendError?: AuthError;
 }
 
 /** A fake for tests and mocked screenshots: no network, no Cognito. */
@@ -119,6 +128,10 @@ export function createMemoryAuth(options: MemoryAuthOptions = {}): Auth & { call
     },
     signUp: async (email) => { calls.push(`signUp:${email}`); },
     confirm: async (email, code) => { calls.push(`confirm:${email}:${code}`); },
+    resendConfirmationCode: async (email) => {
+      calls.push(`resend:${email}`);
+      if (options.resendError) throw options.resendError;
+    },
     signOut: () => { calls.push('signOut'); token = null; },
     token: async () => token,
     refresh: async () => {

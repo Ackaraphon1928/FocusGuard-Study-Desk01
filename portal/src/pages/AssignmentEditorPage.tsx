@@ -9,7 +9,7 @@ import { ConfirmDialog } from '../components/ConfirmDialog';
 import { Field, controlClasses } from '../components/forms';
 import { Button, Card, ErrorNotice, LoadingState, buttonClasses, cx } from '../components/ui';
 import { ApiError, errorText, isNotFound, toToast } from '../lib/api';
-import { HANDIN_LABELS, kindLabel } from '../lib/assignments';
+import { HANDIN_LABELS, kindLabel, stateOf } from '../lib/assignments';
 import { useHousehold } from '../lib/household';
 import { useNow } from '../lib/now';
 import { formatClock, formatDay, utcToZonedInput, zonedInputToUtc } from '../lib/time';
@@ -87,7 +87,7 @@ export function EditAssignmentPage() {
     return <ErrorNotice tone="danger" action={<Button variant="secondary" onClick={() => { void report.refetch(); }}>Try again</Button>}>We couldn’t load this assignment. Check your connection and try again.</ErrorNotice>;
   }
   const assignment = report.data.assignment;
-  if (assignment.state !== 'SCHEDULED' || !device) {
+  if (stateOf(assignment) !== 'SCHEDULED' || !device) {
     return <ErrorNotice tone="info" action={<Link to={`/assignments/${assignmentId}`} className={buttonClasses({ variant: 'secondary' })}>Open the report</Link>}>
       The assignment has already started, so it can’t be edited here.
     </ErrorNotice>;

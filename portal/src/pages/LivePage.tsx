@@ -15,6 +15,8 @@ import { formatClock } from '../lib/time';
 import { NotFoundPage } from './NotFoundPage';
 
 export const LIVE_POLL_MS = 5000;
+/** The timeline changes less often than the desk status, so it is polled more slowly. */
+export const REPORT_POLL_MS = 15000;
 const LATER = 'Arrives in a later update';
 
 /** P-07: one assignment while it runs. Polls the desk status every 5 seconds. */
@@ -23,9 +25,9 @@ export function LivePage() {
   const { student, timezone } = useHousehold();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const report = useQuery({ ...getReportOptions({ path: { assignmentId } }), refetchInterval: LIVE_POLL_MS });
+  const report = useQuery({ ...getReportOptions({ path: { assignmentId } }), refetchInterval: query => (isNotFound(query.state.error) ? false : REPORT_POLL_MS) });
   const thingId = report.data?.assignment.thing_id ?? '';
-  const status = useQuery({ ...getDeviceStatusOptions({ path: { thingId } }), enabled: thingId !== '', refetchInterval: LIVE_POLL_MS });
+  const status = useQuery({ ...getDeviceStatusOptions({ path: { thingId } }), enabled: thingId !== '', refetchInterval: query => (isNotFound(query.state.error) ? false : LIVE_POLL_MS) });
   const cancel = useMutation(cancelAssignmentMutation());
   const [confirming, setConfirming] = useState(false);
 
