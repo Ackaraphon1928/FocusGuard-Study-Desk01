@@ -342,7 +342,7 @@ bounded warning buzzer. These are configurable engineering rules, not universal 
 | CAMERA_WIDTH / CAMERA_HEIGHT | `640` / `480` capture request; actual dimensions depend on the driver |
 | VISION_DELEGATE | `cpu` default; `gpu` or `auto` attempts GPU with logged CPU fallback |
 | POSE_MODEL | Optional local model path; checked against the pinned SHA256 |
-| DESK_PHONE_IN_HAND_MIN_SCORE / DESK_PHONE_AGREEMENT_WINDOW / DESK_PHONE_AGREEMENT_MIN_HITS | `0.20` / `6` / `5`; the phone-in-hand hint for activity checks needs a full window of samples 0.5 s apart, this many hits, and the latest two both hits. **Unmeasured defaults**: no false-positive rate exists yet |
+| DESK_PHONE_IN_HAND_MIN_SCORE / DESK_PHONE_AGREEMENT_WINDOW / DESK_PHONE_AGREEMENT_MIN_HITS | `0.20` / `6` / `5`; the phone-in-hand hint for activity checks needs a full window of samples (at least 0.5 s apart, dropped when more than 1.5 s apart, so a Pi below about 0.7 samples/s never fires it), this many hits, and the latest two both hits. **Unmeasured defaults**: no false-positive rate exists yet |
 | FOCUSGUARD_LOG_LEVEL | `INFO`; `DEBUG` adds derived geometry; also accepts WARNING, ERROR, CRITICAL |
 | MQTT_ENABLED | `false`; true enables the outbound event bridge |
 | MQTT_HOST / MQTT_PORT | `127.0.0.1` / `1883` |

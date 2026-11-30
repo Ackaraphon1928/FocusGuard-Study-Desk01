@@ -90,7 +90,13 @@ A phone held in hand also feeds ParentSense activity checks, but only as a hint:
 about 3 s of agreement it opens a cloud check, and only the cloud verdict reaches the
 ledger, an evidence photo or the buzzer. The thresholds are settings
 (`DESK_PHONE_*`, see `backend/API.md`) and their defaults are unmeasured; no false-positive
-rate exists yet. Without a cloud bridge the check ends as unverified.
+rate exists yet. Without a cloud bridge the check ends as unverified, and scheduled checks stay off.
+
+The default window is 6 samples taken at least 0.5 s apart, and the samples are dropped when two are
+more than 1.5 s apart (or a person is lost or the camera moves). A Pi that completes pose plus phone
+detection slower than about 0.7 samples per second therefore never fills the window and never
+fires the hint. That fails safe (checks fall back to the usual schedule) but is silent, so read a
+missing hint as "unknown", not "no phone". Posture accuracy and Pi frame rate are also unmeasured.
 
 Pan tracking uses the selected subject's shoulder midpoint. Camera-relative
 height and zoom features are disabled with pan tracking. Classification and
