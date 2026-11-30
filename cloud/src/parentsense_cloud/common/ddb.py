@@ -54,6 +54,7 @@ class DeviceRow(BaseModel):
     last_seen: AwareDatetime | None = None
     health: HealthMessage | None = None
     family: FamilyRules | None = None
+    live_revision: int | None = None
     live: LiveSnapshot = Field(default_factory=LiveSnapshot)
 
 
@@ -69,6 +70,7 @@ class AssignmentRow(Assignment):
     edit_version: int | None = None
     redo_due_by: AwareDatetime | None = None
     event_ts: AwareDatetime | None = None
+    event_order: str | None = None
     started_at: AwareDatetime | None = None
     totals: LedgerTotals | None = None
     handin_id: str | None = None
@@ -81,6 +83,7 @@ class WindowRow(WindowSummary):
     model_config = ConfigDict(extra="ignore")
 
     event_ts: AwareDatetime | None = None
+    event_order: str | None = None
 
 
 class HandinRow(BaseModel):
@@ -95,6 +98,8 @@ class CommandRow(CommandView):
 
 class DedupeRow(BaseModel):
     expires_at: int
+    lease_until: int | None = None
+    claim_id: str | None = None
 
 
 class AuditRow(BaseModel):
@@ -123,8 +128,11 @@ class Repository[T: BaseModel]:
     ) -> bool:
         item = model_item(value)
         item.update(self.key(pk, sk))
-        if isinstance(value, DeviceRow) and value.household_id is None:
-            del item["household_id"]
+        if isinstance(value, DeviceRow):
+            if value.household_id is None:
+                del item["household_id"]
+            if value.last_seen is not None:
+                item["last_seen"] = timestamp(value.last_seen)
         try:
             if condition is None:
                 self.table.put_item(Item=item)
