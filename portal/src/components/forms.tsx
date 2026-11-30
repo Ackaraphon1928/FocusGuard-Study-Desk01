@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useId, type ReactNode } from 'react';
 import { cx } from './ui';
 
 export const controlClasses = 'box-border h-11 w-full rounded-lg border border-line bg-surface px-3 text-[15px] text-ink placeholder:text-muted-strong disabled:opacity-50';
@@ -12,13 +12,17 @@ export function Field({ label, hint, error, children, className }: { label: stri
   </div>;
 }
 
-/** A row with a title, a description and a switch-style checkbox on the right (44 px tap area). */
+/** A row with a title, a description and a checkbox on the right (44 px tap area). The title is the label. */
 export function ToggleRow({ title, description, checked, onChange, disabled }: { title: string; description?: string; checked: boolean; onChange: (checked: boolean) => void; disabled?: boolean }) {
-  return <label className="flex min-h-14 items-start justify-between gap-4 border-b border-line py-3.5 last:border-b-0">
-    <span className="grid gap-1">
-      <b className="text-[15px] font-semibold text-ink">{title}</b>
-      {description && <small className="text-[13px] leading-5 text-muted-strong">{description}</small>}
+  const id = useId();
+  return <div className="flex min-h-14 items-start justify-between gap-2 border-b border-line py-3 last:border-b-0">
+    <span className="grid gap-1 pt-0.5">
+      <label htmlFor={id} className="text-[15px] font-semibold text-ink">{title}</label>
+      {description && <small id={`${id}-d`} className="text-[13px] leading-5 text-muted-strong">{description}</small>}
     </span>
-    <input type="checkbox" checked={checked} disabled={disabled} onChange={event => onChange(event.target.checked)} className="mt-0.5 size-[22px] shrink-0" />
-  </label>;
+    <span className="-mt-1 -mr-2 grid size-11 shrink-0 place-items-center">
+      <input id={id} type="checkbox" checked={checked} disabled={disabled} aria-describedby={description ? `${id}-d` : undefined}
+        onChange={event => onChange(event.target.checked)} className="size-[22px]" />
+    </span>
+  </div>;
 }

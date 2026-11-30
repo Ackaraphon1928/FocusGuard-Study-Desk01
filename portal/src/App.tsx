@@ -4,6 +4,7 @@ import { HouseholdGate } from './components/HouseholdGate';
 import { RequireAuth } from './components/RequireAuth';
 import { SessionWatcher } from './components/SessionWatcher';
 import { PairDeskPage } from './pages/PairDeskPage';
+import { RulesPage } from './pages/RulesPage';
 import { SetupHouseholdPage } from './pages/SetupHouseholdPage';
 import { SignInPage } from './pages/SignInPage';
 
@@ -17,6 +18,7 @@ export function App() {
         <Route element={<AppShell />}>
           <Route index element={<h1 className="type-display-m">Home</h1>} />
           <Route path="pair" element={<PairDeskPage />} />
+          <Route path="rules" element={<RulesPage />} />
         </Route>
       </Route>
     </Routes>
