@@ -68,6 +68,7 @@ class AssignmentRow(Assignment):
 
     included_version: int | None = None
     edit_version: int | None = None
+    cancel_requested: bool = False
     redo_due_by: AwareDatetime | None = None
     event_ts: AwareDatetime | None = None
     event_order: str | None = None
@@ -133,6 +134,8 @@ class Repository[T: BaseModel]:
                 del item["household_id"]
             if value.last_seen is not None:
                 item["last_seen"] = timestamp(value.last_seen)
+        elif isinstance(value, AssignmentRow) and value.event_ts is not None:
+            item["event_ts"] = timestamp(value.event_ts)
         try:
             if condition is None:
                 self.table.put_item(Item=item)

@@ -50,7 +50,8 @@ def _publish(
         rows = tables.assignments.query(thing)
         try:
             doc = build_assignments_desired(
-                rows, decisions, cancelled, now=datetime.now(UTC), version=version + 1,
+                [row for row in rows if not row.cancel_requested],
+                decisions, cancelled, now=datetime.now(UTC), version=version + 1,
             )
         except ValueError:
             raise HTTPException(409, "There are too many pending desk changes.") from None
@@ -137,7 +138,9 @@ def update_assignment(
     tables: Database, shadows: ShadowStore,
 ) -> AssignmentListItem:
     state = assignment.state
-    if state not in (AssignmentState.SCHEDULED, AssignmentState.ACTIVE, AssignmentState.PAUSED):
+    if assignment.cancel_requested or state not in (
+        AssignmentState.SCHEDULED, AssignmentState.ACTIVE, AssignmentState.PAUSED,
+    ):
         raise HTTPException(409, "This assignment can no longer be edited.")
     if state != AssignmentState.SCHEDULED and "start_after" in body.model_fields_set:
         if body.start_after != assignment.start_after:
@@ -192,6 +195,16 @@ def cancel_assignment(
 ) -> Response:
     if not can_transition(assignment.state, AssignmentState.CANCELLED):
         raise HTTPException(409, "This assignment can no longer be cancelled.")
+    table = tables.assignments.table
+    try:
+        table.update_item(
+            Key={"pk": assignment.thing_id, "sk": assignmentId},
+            UpdateExpression="SET cancel_requested = :cancelled",
+            ExpressionAttributeValues={":cancelled": True},
+            ConditionExpression=Attr("pk").exists() & Attr("state").eq(assignment.state.value),
+        )
+    except table.meta.client.exceptions.ConditionalCheckFailedException:
+        raise HTTPException(409, "The assignment changed. Reload and try again.") from None
     _publish(assignment.thing_id, tables, shadows, cancel=assignmentId)
     return Response(status_code=204)
 

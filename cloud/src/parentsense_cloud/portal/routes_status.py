@@ -22,7 +22,10 @@ def _current(tables: Database, thing: str, household: str | None, now: datetime,
         row = min(running, key=lambda row: (row.due_by, row.assignment_id))
     elif not online:
         row = max(
-            (row for row in rows if row.state == AssignmentState.SCHEDULED and row.due_by < now),
+            (
+                row for row in rows
+                if not row.cancel_requested and row.state == AssignmentState.SCHEDULED and row.due_by < now
+            ),
             key=lambda row: (row.due_by, row.assignment_id),
             default=None,
         )
@@ -56,7 +59,10 @@ def _current(tables: Database, thing: str, household: str | None, now: datetime,
 def get_device_status(thingId: str, device: DeviceAccess, tables: Database) -> DeviceStatus:
     now = datetime.now(UTC)
     last_seen = device.last_seen
-    online = last_seen is not None and now - timedelta(seconds=120) <= last_seen <= now
+    online = (
+        last_seen is not None
+        and now - timedelta(seconds=120) <= last_seen <= now + timedelta(seconds=30)
+    )
     return DeviceStatus(
         online=online, last_seen=last_seen, health=device.health, live=device.live,
         current=_current(tables, device.thing_id, device.household_id, now, online),

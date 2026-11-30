@@ -84,6 +84,19 @@ class AssignmentTests(CloudTestCase):
         self.assertEqual(desired.cancelled, (key,))
         self.assertEqual(desired.items, ())
 
+    def test_cancelled_assignment_is_not_resurrected_after_ack(self):
+        key = self.create()["assignment_id"]
+        self.assertEqual(self.portal.delete(f"/v1/assignments/{key}", headers=self.guardian).status_code, 204)
+        desired, _ = self.shadows.get_assignments(self.thing)
+        self.report_version(desired.version)
+        second = self.create(title="Second assignment")["assignment_id"]
+        desired, _ = self.shadows.get_assignments(self.thing)
+        self.assertEqual([item.id for item in desired.items], [second])
+        self.assertEqual(
+            self.portal.patch(f"/v1/assignments/{key}", json={"title": "Edited"}, headers=self.guardian).status_code,
+            409,
+        )
+
     def test_redo_requires_due_date_and_clears_applied_decision(self):
         key = self.create()["assignment_id"]
         row = self.tables.assignments.get(self.thing, key)

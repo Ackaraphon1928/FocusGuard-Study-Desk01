@@ -33,6 +33,10 @@ class StatusReportTests(CloudTestCase):
     def test_online_uses_last_health(self):
         self.save_health_age(60)
         self.assertTrue(self.status()["online"])
+        self.save_health_age(-5)
+        self.assertTrue(self.status()["online"])
+        self.save_health_age(-600)
+        self.assertFalse(self.status()["online"])
         self.save_health_age(200)
         self.assertFalse(self.status()["online"])
 
