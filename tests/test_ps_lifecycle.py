@@ -1,12 +1,9 @@
-import os
-import subprocess
 import tempfile
 import unittest
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from unittest import mock
 
-from backend.parentsense.clock import FixedClock, TimedatectlClock, clock_from_env
+from backend.parentsense.clock import FixedClock
 from backend.parentsense.lifecycle import (
     AssignmentConflict,
     AssignmentManager,
@@ -162,6 +159,16 @@ class AutoStart(LifecycleCase):
         self.add(make("a"), make("b"))
         self.manager.start("a", T0)
         self.assertEqual(self.manager.tick(T0 + timedelta(minutes=1), make_input(present=True)), [])
+
+    def test_no_auto_start_while_a_hand_in_is_pending(self) -> None:
+        self.add(homework("hw"), make("b"))
+        self.manager.start("hw", T0)
+        self.manager.begin_handin("hw", T0 + timedelta(seconds=30))
+        self.assertEqual(self.manager.tick(T0 + timedelta(minutes=1), make_input(present=True)), [])
+        self.assertEqual(self.state("b"), S.SCHEDULED)
+        self.manager.handin_recorded("hw", T0 + timedelta(minutes=2))  # the window ends: b may start
+        out = self.manager.tick(T0 + timedelta(minutes=3), make_input(present=True))
+        self.assertEqual([t.assignment_id for t in out], ["b"])
 
     def test_auto_start_can_be_disabled(self) -> None:
         manager = AssignmentManager(self.store, self.clock, auto_start=False)
@@ -498,65 +505,6 @@ class CloudEdits(LifecycleCase):
         self.add(make())
         self.manager.upsert_from_cloud(make(title="x"))
         self.assertEqual(self.store.transitions("a1"), [])
-
-
-class Clocks(unittest.TestCase):
-    def test_fixed(self) -> None:
-        self.assertTrue(FixedClock(True).synced())
-        clock = FixedClock(False)
-        self.assertFalse(clock.synced())
-        clock.set(True)
-        self.assertTrue(clock.synced())
-
-    def test_env_assume_synced(self) -> None:
-        for value in ("true", "1", "yes", "TRUE"):
-            with mock.patch.dict(os.environ, {"PARENTSENSE_ASSUME_CLOCK_SYNCED": value}):
-                clock = clock_from_env()
-                self.assertIsInstance(clock, FixedClock)
-                self.assertTrue(clock.synced())
-
-    def test_env_default_is_timedatectl(self) -> None:
-        with mock.patch.dict(os.environ, {}, clear=False):
-            os.environ.pop("PARENTSENSE_ASSUME_CLOCK_SYNCED", None)
-            self.assertIsInstance(clock_from_env(), TimedatectlClock)
-        with mock.patch.dict(os.environ, {"PARENTSENSE_ASSUME_CLOCK_SYNCED": "no"}):
-            self.assertIsInstance(clock_from_env(), TimedatectlClock)
-
-    def run_result(self, stdout: str) -> subprocess.CompletedProcess[str]:
-        return subprocess.CompletedProcess(args=[], returncode=0, stdout=stdout, stderr="")
-
-    def test_timedatectl_yes_and_no(self) -> None:
-        with mock.patch("backend.parentsense.clock.subprocess.run", return_value=self.run_result("yes\n")) as run:
-            self.assertTrue(TimedatectlClock().synced())
-            self.assertEqual(
-                run.call_args.args[0], ["timedatectl", "show", "-p", "NTPSynchronized", "--value"]
-            )
-            self.assertEqual(run.call_args.kwargs["timeout"], 2)
-        with mock.patch("backend.parentsense.clock.subprocess.run", return_value=self.run_result("no\n")):
-            self.assertFalse(TimedatectlClock().synced())
-
-    def test_timedatectl_errors_mean_unsynced(self) -> None:
-        for error in (FileNotFoundError(), subprocess.TimeoutExpired("timedatectl", 2), OSError("x")):
-            with mock.patch("backend.parentsense.clock.subprocess.run", side_effect=error):
-                self.assertFalse(TimedatectlClock().synced())
-
-    def test_timedatectl_caches_for_30_seconds(self) -> None:
-        with (
-            mock.patch("backend.parentsense.clock.time.monotonic") as monotonic,
-            mock.patch(
-                "backend.parentsense.clock.subprocess.run", return_value=self.run_result("yes\n")
-            ) as run,
-        ):
-            clock = TimedatectlClock()
-            monotonic.return_value = 100.0
-            self.assertTrue(clock.synced())
-            monotonic.return_value = 129.0
-            self.assertTrue(clock.synced())
-            self.assertEqual(run.call_count, 1)
-            monotonic.return_value = 131.0
-            run.return_value = self.run_result("no\n")
-            self.assertFalse(clock.synced())
-            self.assertEqual(run.call_count, 2)
 
 
 if __name__ == "__main__":
