@@ -463,6 +463,35 @@ every item, then upserts them, and returns the count. An invalid item raises `Va
 4.2" (17:30-19:30, 45 minutes, hand-in by `photo` or `mark_done`). Re-loading is idempotent and
 keeps each stored lifecycle state.
 
+## ParentSense API (off by default)
+
+Set `PARENTSENSE_ENABLED=true` to mount the assignment API and the window lock. With it off the routes,
+the lock and the `ps_*` SQLite tables do not exist, and the engine routes behave as before.
+
+| Method | Path | Notes |
+| --- | --- | --- |
+| GET | `/api/assignments` | `AssignmentView[]`: the assignment plus `ledger` totals and, while ACTIVE/PAUSED, `current` |
+| POST | `/api/assignments/{id}/seen` `/start` `/pause` `/resume` `/finish` | The updated `AssignmentView`. 404 unknown id; 409 not allowed from the current state (a second start, `finish` on homework, another assignment running) |
+| GET | `/api/assignments/{id}/ledger` | `LedgerView`: totals, runs, provisional seconds |
+| GET | `/api/family-rules`, `/api/guardian-view`, `/api/pairing` | Rules and pairing are empty until the cloud pairing work package lands |
+| POST | `/api/admin/pin` | `{ "pin": "123456" }`; 204, or 409 when a PIN is already set |
+| POST | `/api/admin/unlock` | 200 sets the `ps_admin` cookie (HttpOnly, SameSite=Strict, Path=/api, 10 minutes, no `Secure`: the Pi serves plain http on the LAN). 401 wrong PIN; 429 after 5 wrong PINs in 10 minutes; 423 during an assignment |
+
+Errors are `{ "detail": "..." }`. **Window lock:** from ACTIVE through PAUSED and HANDIN_PENDING,
+`POST /api/mode`, `/api/vision/input`, `/api/vision/preview`, `/api/demo`, `/api/demo/vision-source` and
+`PATCH /api/settings` with any key outside the comfort list return 423 `Locked during an assignment`, and the
+refusal counts as a `lock_violation` second in the ledger. A comfort-only settings patch passes. Outside an
+assignment, once a PIN is set, a non-comfort `PATCH /api/settings` needs the admin cookie (401 without it).
+The desk's own `ParentSenseRuntime` ticks the ledger once per new wall-clock second; a stall of up to 60 s is
+replayed, a larger or backwards clock jump feeds one second and is logged.
+
+| Variable | Meaning | Default |
+| --- | --- | --- |
+| `PARENTSENSE_ENABLED` | Mount the API, the lock and the assignment store | `false` |
+| `PARENTSENSE_DEV` | Development build: demo (simulator) mode may run an assignment; otherwise starting one switches the desk to hardware mode | `false` |
+| `PARENTSENSE_ASSIGNMENTS_FIXTURE` | JSON file of `Assignment` objects loaded at start, relative to the working directory | unset |
+| `PARENTSENSE_ASSUME_CLOCK_SYNCED` | Treat the clock as synced (laptops, tests); otherwise `timedatectl` decides | `false` |
+
 Official API references used for implementation:
 [FastAPI lifespan](https://fastapi.tiangolo.com/advanced/events/),
 [Eclipse Paho Python](https://eclipse.dev/paho/clients/python/docs/),

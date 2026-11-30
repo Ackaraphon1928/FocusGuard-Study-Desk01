@@ -2629,6 +2629,10 @@ export type DemoErrors = {
      * Validation Error
      */
     422: HttpValidationError;
+    /**
+     * Locked while an assignment is running
+     */
+    423: ErrorDetail;
 };
 
 export type DemoError = DemoErrors[keyof DemoErrors];
@@ -2654,6 +2658,10 @@ export type VisionSourceErrors = {
      * Validation Error
      */
     422: HttpValidationError;
+    /**
+     * Locked while an assignment is running
+     */
+    423: ErrorDetail;
 };
 
 export type VisionSourceError = VisionSourceErrors[keyof VisionSourceErrors];
@@ -2917,6 +2925,10 @@ export type ModeChangeErrors = {
      * Validation Error
      */
     422: HttpValidationError;
+    /**
+     * Locked while an assignment is running
+     */
+    423: ErrorDetail;
 };
 
 export type ModeChangeError = ModeChangeErrors[keyof ModeChangeErrors];
@@ -3103,9 +3115,17 @@ export type PatchSettingsData = {
 
 export type PatchSettingsErrors = {
     /**
+     * An admin session is required
+     */
+    401: ErrorDetail;
+    /**
      * Validation Error
      */
     422: HttpValidationError;
+    /**
+     * Locked while an assignment is running
+     */
+    423: ErrorDetail;
 };
 
 export type PatchSettingsError = PatchSettingsErrors[keyof PatchSettingsErrors];
@@ -3172,6 +3192,10 @@ export type VisionInputErrors = {
      * Validation Error
      */
     422: HttpValidationError;
+    /**
+     * Locked while an assignment is running
+     */
+    423: ErrorDetail;
 };
 
 export type VisionInputError = VisionInputErrors[keyof VisionInputErrors];
@@ -3197,6 +3221,10 @@ export type VisionPreviewErrors = {
      * Validation Error
      */
     422: HttpValidationError;
+    /**
+     * Locked while an assignment is running
+     */
+    423: ErrorDetail;
 };
 
 export type VisionPreviewError = VisionPreviewErrors[keyof VisionPreviewErrors];

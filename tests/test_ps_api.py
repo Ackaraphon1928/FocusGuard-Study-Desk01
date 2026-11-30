@@ -1,0 +1,265 @@
+"""The ParentSense API served by the real app: lifecycle, window lock, Console PIN, runtime cadence."""
+
+import logging
+import os
+import tempfile
+import unittest
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any
+from unittest.mock import MagicMock, patch
+
+from fastapi.testclient import TestClient
+
+from backend.main import create_app
+from backend.parentsense.clock import FixedClock
+from backend.parentsense.runtime import ParentSenseRuntime
+from backend.engine import FocusGuardEngine
+from backend.storage import Store
+from tests.test_engine import observed_desk
+
+FIXTURE = Path(__file__).parent / "fixtures" / "assignments_demo.json"
+READ, MATH = "a-demo-read", "a-demo-math"
+ENV = {
+    "HARDWARE_PROFILE": "none", "MQTT_ENABLED": "false", "INFLUX_URL": "", "INFLUX_TOKEN": "",
+    "BEDROCK_MODEL_ID": "", "CHAIR_ENABLED": "false", "VISION_AUTOSTART": "false",
+    "PARENTSENSE_ENABLED": "true", "PARENTSENSE_ASSUME_CLOCK_SYNCED": "true",
+    "PARENTSENSE_ASSIGNMENTS_FIXTURE": str(FIXTURE), "PARENTSENSE_DEV": "true",
+}
+
+
+class ApiCase(unittest.TestCase):
+    mode = "hardware"
+    env: dict[str, str] = {}
+
+    def setUp(self) -> None:
+        self.now = 1_000.0
+        patcher = patch.dict(os.environ, {**ENV, **self.env})
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        clock = patch("backend.main.time.time", side_effect=lambda: self.now)
+        clock.start()
+        self.addCleanup(clock.stop)
+        frontend = tempfile.TemporaryDirectory()
+        self.addCleanup(frontend.cleanup)
+        self.app = create_app(db_path=":memory:", mode=self.mode, background=False, frontend_dir=frontend.name)
+        self.client = TestClient(self.app).__enter__()
+        self.addCleanup(self.client.__exit__, None, None, None)
+        self.runtime = self.app.state.runtime
+        self.ps = self.runtime.parentsense
+
+    def tick(self, seconds: int = 1, *, desk: bool = False) -> None:
+        """Advance the patched wall clock one second at a time and run the real runtime tick."""
+        for _ in range(seconds):
+            self.now += 1
+            if desk:
+                for source, payload in observed_desk().items():
+                    self.runtime.engine.step(self.now, {source: payload})
+            self.client.portal.call(self.runtime.tick)
+
+    def start(self, assignment_id: str = READ) -> Any:
+        return self.client.post(f"/api/assignments/{assignment_id}/start")
+
+
+class Lifecycle(ApiCase):
+    def test_list_and_start(self) -> None:
+        listed = self.client.get("/api/assignments")
+        self.assertEqual(listed.status_code, 200)
+        self.assertEqual({a["assignment_id"] for a in listed.json()}, {READ, MATH})
+        started = self.start()
+        self.assertEqual((started.status_code, started.json()["state"]), (200, "ACTIVE"))
+        self.tick(5)
+        ledger = self.client.get(f"/api/assignments/{READ}/ledger")
+        self.assertEqual(ledger.status_code, 200)
+        self.assertEqual(sum(ledger.json()["totals"]["seconds"].values()), 5)
+        view = next(a for a in self.client.get("/api/assignments").json() if a["assignment_id"] == READ)
+        self.assertEqual(view["current"]["elapsed_seconds"], 5)
+        self.assertEqual(view["current"]["remaining_seconds"], 30 * 60 - 5)
+
+    def test_two_tabs_start(self) -> None:
+        self.assertEqual(self.start(READ).status_code, 200)
+        self.assertEqual(self.start(MATH).status_code, 409)
+        self.assertEqual(self.start(READ).status_code, 409)
+        active = [t for t in self.ps.store.transitions(READ) if t.to_state == "ACTIVE"]
+        self.assertEqual(len(active), 1)
+
+    def test_pause_resume_finish_and_errors(self) -> None:
+        self.assertEqual(self.client.post("/api/assignments/nope/start").status_code, 404)
+        self.assertEqual(self.client.get("/api/assignments/nope/ledger").status_code, 404)
+        self.assertEqual(self.client.post(f"/api/assignments/{READ}/pause").status_code, 409)
+        self.start()
+        self.assertEqual(self.client.post(f"/api/assignments/{READ}/pause").json()["state"], "PAUSED")
+        self.assertEqual(self.client.post(f"/api/assignments/{READ}/resume").json()["state"], "ACTIVE")
+        self.assertEqual(self.client.post(f"/api/assignments/{READ}/finish").json()["state"], "FINISHED")
+        self.assertEqual(self.client.post(f"/api/assignments/{MATH}/finish").status_code, 409)
+
+    def test_mark_seen_and_unstarted_ledger(self) -> None:
+        seen = self.client.post(f"/api/assignments/{MATH}/seen")
+        self.assertEqual(seen.status_code, 200)
+        self.assertIsNotNone(seen.json()["seen_at"])
+        self.assertIsNone(seen.json()["ledger"])
+        empty = self.client.get(f"/api/assignments/{MATH}/ledger").json()
+        self.assertEqual(sum(empty["totals"]["seconds"].values()), 0)
+        self.assertEqual(empty["runs"], [])
+
+    def test_family_guardian_and_pairing_views(self) -> None:
+        rules = self.client.get("/api/family-rules").json()
+        self.assertEqual(rules, {"rules": None, "locked": False, "paired": False})
+        guardian = self.client.get("/api/guardian-view").json()
+        self.assertFalse(guardian["sharing_paused"])
+        self.assertIsNone(guardian["active"])
+        self.assertTrue(any(line.startswith("Assignment status") for line in guardian["shares"]))
+        self.assertFalse(any("chair" in line.lower() for line in guardian["shares"]))
+        self.start()
+        self.assertTrue(self.client.get("/api/family-rules").json()["locked"])
+        guardian = self.client.get("/api/guardian-view").json()
+        self.assertEqual(guardian["active"]["assignment_id"], READ)
+        self.assertTrue(any("chair" in line.lower() for line in guardian["shares"]))
+        pairing = self.client.get("/api/pairing").json()
+        self.assertEqual(pairing["paired"], False)
+        self.assertIsNone(pairing["code"])
+
+
+class WindowLock(ApiCase):
+    def test_lock_blocks_mode_and_preview(self) -> None:
+        self.start()
+        self.assertEqual(self.client.post("/api/mode", json={"mode": "demo"}).status_code, 423)
+        blocked = self.client.post("/api/vision/preview", json={"enabled": True})
+        self.assertEqual((blocked.status_code, blocked.json()), (423, {"detail": "Locked during an assignment"}))
+        for path, body in (("/api/demo", {"scenario": "normal"}), ("/api/demo/vision-source", {"source": "simulated"}),
+                           ("/api/vision/input", {"mode": "python_backend"})):
+            self.assertEqual(self.client.post(path, json=body).status_code, 423, path)
+        self.tick(3, desk=True)
+        totals = self.client.get(f"/api/assignments/{READ}/ledger").json()["totals"]
+        self.assertGreaterEqual(totals["unverified_by_reason"]["lock_violation"], 1)
+        self.client.post(f"/api/assignments/{READ}/finish")
+        self.assertEqual(self.client.post("/api/mode", json={"mode": "demo"}).status_code, 200)
+
+    def test_settings_patch_during_assignment(self) -> None:
+        self.start()
+        self.assertEqual(self.client.patch("/api/settings", json={"buzzer_enabled": False}).status_code, 200)
+        locked = self.client.patch("/api/settings", json={"confidence_min": 0.5})
+        self.assertEqual(locked.status_code, 423)
+
+    def test_locked_even_for_admin(self) -> None:
+        self.client.post("/api/admin/pin", json={"pin": "123456"})
+        self.start()
+        self.assertEqual(self.client.post("/api/admin/unlock", json={"pin": "123456"}).status_code, 423)
+
+    def test_routes_open_outside_assignments(self) -> None:
+        self.assertEqual(self.client.post("/api/demo", json={"scenario": "normal"}).status_code, 422)  # demo needs demo mode, not the lock
+        self.assertEqual(self.client.patch("/api/settings", json={"confidence_min": 0.5}).status_code, 200)
+
+
+class Pin(ApiCase):
+    def test_pin_flow(self) -> None:
+        self.assertFalse(self.client.get("/api/pairing").json()["pin_set"])
+        self.assertEqual(self.client.post("/api/admin/pin", json={"pin": "123456"}).status_code, 204)
+        self.assertTrue(self.client.get("/api/pairing").json()["pin_set"])
+        self.assertEqual(self.client.post("/api/admin/pin", json={"pin": "654321"}).status_code, 409)
+        self.assertEqual(self.client.post("/api/admin/unlock", json={"pin": "000000"}).status_code, 401)
+        patch_body = {"confidence_min": 0.5}
+        denied = self.client.patch("/api/settings", json=patch_body)
+        self.assertEqual((denied.status_code, "ps_admin" in self.client.cookies), (401, False))
+        self.assertEqual(self.client.patch("/api/settings", json={"buzzer_enabled": True}).status_code, 200)
+        unlocked = self.client.post("/api/admin/unlock", json={"pin": "123456"})
+        self.assertEqual(unlocked.status_code, 200)
+        self.assertIn("expires_at", unlocked.json())
+        cookie = unlocked.headers["set-cookie"].lower()
+        for part in ("httponly", "samesite=strict", "path=/api", "max-age=600"):
+            self.assertIn(part, cookie)
+        self.assertNotIn("secure", cookie.replace("samesite", ""))
+        self.assertEqual(self.client.patch("/api/settings", json=patch_body).status_code, 200)
+
+    def test_lockout_is_429(self) -> None:
+        self.client.post("/api/admin/pin", json={"pin": "123456"})
+        codes = [self.client.post("/api/admin/unlock", json={"pin": "000000"}).status_code for _ in range(5)]
+        self.assertEqual(codes, [401, 401, 401, 401, 429])
+        self.assertEqual(self.client.post("/api/admin/unlock", json={"pin": "123456"}).status_code, 429)
+
+
+class Disabled(unittest.TestCase):
+    def test_disabled_by_default(self) -> None:
+        env = {k: v for k, v in os.environ.items() if not k.startswith("PARENTSENSE_")}
+        env.update(HARDWARE_PROFILE="none", MQTT_ENABLED="false", INFLUX_URL="", INFLUX_TOKEN="", BEDROCK_MODEL_ID="")
+        with patch.dict(os.environ, env, clear=True), tempfile.TemporaryDirectory() as frontend:
+            app = create_app(db_path=":memory:", mode="demo", background=False, frontend_dir=frontend)
+            with TestClient(app) as client:
+                self.assertEqual(client.get("/api/assignments").status_code, 404)
+                self.assertIsNone(app.state.runtime.parentsense)
+                self.assertEqual(client.post("/api/mode", json={"mode": "demo"}).status_code, 200)
+                self.assertEqual(client.patch("/api/settings", json={"confidence_min": 0.5}).status_code, 200)
+                tables = app.state.runtime.store.connection.execute(
+                    "SELECT name FROM sqlite_master WHERE name LIKE 'ps_%'").fetchall()
+                self.assertEqual(tables, [])
+
+
+class DevSwitch(ApiCase):
+    mode = "demo"
+    env = {"PARENTSENSE_DEV": "false"}
+
+    def test_start_forces_hardware_mode_when_not_dev(self) -> None:
+        self.assertEqual(self.runtime.engine.mode, "demo")
+        self.assertEqual(self.start().status_code, 200)
+        self.assertEqual(self.runtime.engine.mode, "hardware")
+
+
+class DevAllowsDemo(ApiCase):
+    mode = "demo"
+
+    def test_start_keeps_demo_mode_in_dev(self) -> None:
+        self.assertEqual(self.start().status_code, 200)
+        self.assertEqual(self.runtime.engine.mode, "demo")
+
+
+def utc(second: float) -> datetime:
+    return datetime.fromtimestamp(second, UTC)
+
+
+class Cadence(unittest.TestCase):
+    """``ParentSenseRuntime.tick`` feeds the manager once per new whole second (ruling R35)."""
+
+    def setUp(self) -> None:
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.store = Store(":memory:")
+        self.addCleanup(self.store.close)
+        engine = FocusGuardEngine(self.store, mode="hardware", now=1000.0)
+        with patch("backend.parentsense.runtime.time.time", return_value=1000.0), patch.dict(os.environ, {"PARENTSENSE_ASSIGNMENTS_FIXTURE": ""}):
+            self.ps = ParentSenseRuntime(db_path=Path(tmp.name) / "ps.db", engine=engine, store=self.store,
+                                         clock=FixedClock(True), dev=True)
+        self.addCleanup(self.ps.close)
+        self.fed: list[datetime] = []
+        self.ps.manager.tick = MagicMock(side_effect=lambda at, inp: self.fed.append(at) or [])  # type: ignore[method-assign]
+
+    def seconds(self) -> list[float]:
+        return [at.timestamp() for at in self.fed]
+
+    def test_one_tick_per_whole_second(self) -> None:
+        for now in (1000.25, 1000.5, 1000.75, 1001.0, 1001.25, 1001.5, 1002.0):
+            self.ps.tick(utc(now))
+        self.assertEqual(self.seconds(), [1001.0, 1002.0])
+
+    def test_catch_up_after_a_stall(self) -> None:
+        self.ps.tick(utc(1004.2))
+        self.assertEqual(self.seconds(), [1001.0, 1002.0, 1003.0, 1004.0])
+
+    def test_forward_jump_is_one_tick_and_logged(self) -> None:
+        with self.assertLogs("backend.parentsense.runtime", logging.WARNING):
+            self.ps.tick(utc(1000.0 + 3600))
+        self.assertEqual(self.seconds(), [4600.0])
+        self.ps.tick(utc(4601.1))
+        self.assertEqual(self.seconds(), [4600.0, 4601.0])
+
+    def test_backward_jump_is_one_tick_with_labels_that_never_go_back(self) -> None:
+        self.ps.tick(utc(1010.0))
+        self.fed.clear()
+        with self.assertLogs("backend.parentsense.runtime", logging.WARNING):
+            self.ps.tick(utc(500.0))
+        self.assertEqual(self.seconds(), [1011.0])
+        self.ps.tick(utc(501.0))
+        self.assertEqual(self.seconds(), [1011.0, 1012.0])
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -38,3 +38,14 @@ def database_path() -> str | Path:
 def parentsense_enabled() -> bool:
     """Whether the ParentSense assignment API is mounted (off by default)."""
     return os.getenv("PARENTSENSE_ENABLED", "false").strip().lower() in {"1", "true", "yes", "on"}
+
+
+def parentsense_dev() -> bool:
+    """Development build: the simulator may feed assignments (off by default)."""
+    return os.getenv("PARENTSENSE_DEV", "false").strip().lower() in {"1", "true", "yes", "on"}
+
+
+def parentsense_fixture() -> Path | None:
+    """JSON file of demo assignments loaded at start, relative to the working directory."""
+    value = os.getenv("PARENTSENSE_ASSIGNMENTS_FIXTURE", "").strip()
+    return Path(value).expanduser() if value else None

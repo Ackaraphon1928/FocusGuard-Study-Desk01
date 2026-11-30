@@ -5019,6 +5019,16 @@
               }
             },
             "description": "Validation Error"
+          },
+          "423": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "Locked while an assignment is running"
           }
         },
         "summary": "Demo"
@@ -5057,6 +5067,16 @@
               }
             },
             "description": "Validation Error"
+          },
+          "423": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "Locked while an assignment is running"
           }
         },
         "summary": "Vision Source"
@@ -5502,6 +5522,16 @@
               }
             },
             "description": "Validation Error"
+          },
+          "423": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "Locked while an assignment is running"
           }
         },
         "summary": "Mode Change"
@@ -5780,6 +5810,16 @@
             },
             "description": "Successful Response"
           },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "An admin session is required"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -5789,6 +5829,16 @@
               }
             },
             "description": "Validation Error"
+          },
+          "423": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "Locked while an assignment is running"
           }
         },
         "summary": "Patch Settings"
@@ -5883,6 +5933,16 @@
               }
             },
             "description": "Validation Error"
+          },
+          "423": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "Locked while an assignment is running"
           }
         },
         "summary": "Vision Input"
@@ -5921,6 +5981,16 @@
               }
             },
             "description": "Validation Error"
+          },
+          "423": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "Locked while an assignment is running"
           }
         },
         "summary": "Vision Preview"

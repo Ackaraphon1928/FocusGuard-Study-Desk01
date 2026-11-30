@@ -1,0 +1,228 @@
+"""The ParentSense runtime: the only ParentSense code that reads the clock.
+
+``ParentSenseRuntime`` owns the assignment store, manager, window lock and Console PIN. The
+backend's runtime loop calls ``tick`` about every 0.25 s; the ledger wants one tick per second, so
+``tick`` feeds the manager once per new whole second of wall time (ruling R35).
+"""
+
+from __future__ import annotations
+
+import json
+import logging
+import math
+import time
+from collections.abc import Callable
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+from typing import Final, cast
+
+from fastapi import APIRouter
+from parentsense_contracts.assignment import Assignment, AssignmentKind, AssignmentState
+from parentsense_contracts.family import FamilyRules
+from parentsense_contracts.ledger import LedgerCategory, LedgerTotals
+
+from ..config import parentsense_fixture
+from ..engine import FocusGuardEngine
+from ..models import RuntimeState
+from ..storage import Store
+from .api import build_router
+from .clock import ClockStatus
+from .inputs import ledger_input_from_state
+from .ledger import EvidenceLedger
+from .lifecycle import AssignmentManager, AssignmentNotFound
+from .lock import WindowLock
+from .pin import AdminSessions, PinStore
+from .store import AssignmentStore, load_fixture
+from .summary import conditions_from_store
+from .types import Transition
+from .views import AssignmentView, GuardianView, LedgerView, LiveStatus, PairingView
+
+__all__ = ["ParentSenseRuntime"]
+
+_log = logging.getLogger(__name__)
+_MAX_CATCH_UP: Final = 60  # seconds of stall to replay; a bigger gap is a clock jump
+_SECOND: Final = timedelta(seconds=1)
+_RULES_KEY: Final = "family_rules"
+_SHARING_PAUSED_KEY: Final = "sharing_paused"
+_SELF_SHARING_KEY: Final = "self_sharing"
+_ALWAYS_SHARED: Final[tuple[str, ...]] = (
+    "Assignment status and window summaries",
+    "Desk health (online, versions, clock sync, lock status; never whether someone is seated)",
+)
+_DURING_ASSIGNMENT: Final[tuple[str, ...]] = (
+    "Chair seat and movement summaries",
+    "Room temperature, humidity and noise level",
+    "Posture label and tracking state",
+    "What the desk judged you were doing, with how sure it was",
+)
+_SELF_TIME: Final[dict[str, str]] = {
+    "posture": "Posture and chair summaries, in self time",
+    "environment": "Room temperature, humidity and noise level, in self time",
+    "session_reports": "Study session reports, in self time",
+}
+
+
+class ParentSenseRuntime:
+    def __init__(
+        self,
+        *,
+        db_path: Path | str,
+        engine: FocusGuardEngine,
+        store: Store,
+        clock: ClockStatus,
+        dev: bool,
+        state: Callable[[], RuntimeState] | None = None,
+    ) -> None:
+        self._engine = engine
+        self._dev = dev
+        # Without the backend's runtime the engine's own state is used; it has no chair or camera
+        # sections, which the ledger input reads as "no usable reading".
+        self._state = state or (lambda: cast(RuntimeState, engine.state(time.time())))
+        self._store = AssignmentStore(db_path)
+        self._manager = AssignmentManager(self._store, clock, conditions=conditions_from_store(store))
+        self._lock = WindowLock(self._manager)
+        self._pins = PinStore(self._store)
+        self._sessions = AdminSessions()
+        self._last_fed = math.floor(time.time())
+        self._last_at: datetime | None = None
+        self._manager.on_transition(self._on_transition)
+        self._manager.recover(self.now())
+        fixture = parentsense_fixture()
+        if fixture is not None:
+            _log.info("loaded %d demo assignments from %s", load_fixture(self._store, fixture), fixture)
+
+    # -- parts ------------------------------------------------------------------------------
+
+    @property
+    def manager(self) -> AssignmentManager:
+        return self._manager
+
+    @property
+    def lock(self) -> WindowLock:
+        return self._lock
+
+    @property
+    def pins(self) -> PinStore:
+        return self._pins
+
+    @property
+    def sessions(self) -> AdminSessions:
+        return self._sessions
+
+    @property
+    def store(self) -> AssignmentStore:
+        return self._store
+
+    def router(self) -> APIRouter:
+        return build_router()
+
+    def close(self) -> None:
+        self._store.close()
+
+    @staticmethod
+    def now() -> datetime:
+        return datetime.fromtimestamp(time.time(), UTC)
+
+    # -- the tick ---------------------------------------------------------------------------
+
+    def tick(self, now: datetime) -> None:
+        """Feed the manager once per new whole second; see the module docstring."""
+        wall = math.floor(now.timestamp())
+        gap = wall - self._last_fed
+        if gap == 0:
+            return
+        if 0 < gap <= _MAX_CATCH_UP:
+            seconds = list(range(self._last_fed + 1, wall + 1))
+        else:
+            _log.warning("wall clock jumped by %d s; feeding one second", gap)
+            seconds = [wall]
+        self._last_fed = wall
+        inp = ledger_input_from_state(self._state())
+        for second in seconds:
+            at = datetime.fromtimestamp(second, UTC)
+            if self._last_at is not None and at <= self._last_at:
+                at = self._last_at + _SECOND  # labels never collide or go backwards
+            self._last_at = at
+            self._manager.tick(at, inp)
+
+    def _on_transition(self, t: Transition) -> None:
+        """A new attempt must not run on simulated data outside a development build (spec §3.3)."""
+        if t.to_state is AssignmentState.ACTIVE and t.from_state is AssignmentState.SCHEDULED:
+            if not self._dev and self._engine.mode == "demo":
+                _log.info("assignment %s started in demo mode; switching the desk to hardware", t.assignment_id)
+                self._engine.set_mode("hardware", time.time())
+
+    # -- views ------------------------------------------------------------------------------
+
+    def assignment_view(self, a: Assignment) -> AssignmentView:
+        ledger = self._manager.ledger(a.assignment_id)
+        totals = None if ledger is None else ledger.totals()
+        current = None
+        if ledger is not None and a.state in {AssignmentState.ACTIVE, AssignmentState.PAUSED}:
+            current = self._live_status(a, ledger, totals)
+        return AssignmentView(**dict(a), ledger=totals, current=current)
+
+    def _live_status(self, a: Assignment, ledger: EvidenceLedger, totals: LedgerTotals | None) -> LiveStatus | None:
+        runs = ledger.runs()
+        if not runs or totals is None:
+            return None
+        counted = LedgerCategory.paused, LedgerCategory.offline
+        elapsed = sum(seconds for category, seconds in totals.seconds.items() if category not in counted)
+        if a.kind is AssignmentKind.study_block:
+            remaining = max(0, a.expected_minutes * 60 - elapsed)
+        else:
+            remaining = max(0, int((a.due_by - self.now()).total_seconds()))
+        last = runs[-1]
+        return LiveStatus(
+            category=last.category, reason=last.reason, since=last.start,
+            elapsed_seconds=elapsed, remaining_seconds=remaining,
+        )
+
+    def ledger_view(self, assignment_id: str) -> LedgerView:
+        a = self._store.get(assignment_id)
+        if a is None:
+            raise AssignmentNotFound(assignment_id)
+        ledger = self._manager.ledger(assignment_id) or EvidenceLedger(assignment_id, a.attempt, self.now())
+        return LedgerView(
+            assignment_id=assignment_id, attempt=ledger.attempt, totals=ledger.totals(),
+            runs=ledger.runs(), provisional_seconds=ledger.provisional_seconds(),
+        )
+
+    def family_rules(self) -> FamilyRules | None:
+        raw = self._store.get_kv(_RULES_KEY)
+        if raw is None:
+            return None
+        try:
+            return FamilyRules.model_validate_json(raw)
+        except ValueError:
+            _log.warning("stored family rules are invalid; ignoring them")
+            return None
+
+    def guardian_view(self) -> GuardianView:
+        running = self._manager.active()
+        paused = self._store.get_kv(_SHARING_PAUSED_KEY)
+        return GuardianView(
+            rules=self.family_rules(),
+            active=None if running is None else self.assignment_view(running),
+            sharing_paused=paused is not None and paused.strip().lower() in {"1", "true"},
+            shares=self._shares(),
+        )
+
+    def _shares(self) -> list[str]:
+        lines: list[str] = list(_ALWAYS_SHARED)
+        if self._manager.locking() is not None:
+            return lines + list(_DURING_ASSIGNMENT)
+        raw = self._store.get_kv(_SELF_SHARING_KEY)
+        parsed: object = {}
+        try:
+            parsed = cast(object, json.loads(raw)) if raw else {}
+        except ValueError:
+            pass
+        enabled = cast("dict[str, object]", parsed) if isinstance(parsed, dict) else {}
+        return lines + [text for key, text in _SELF_TIME.items() if enabled.get(key) is True]
+
+    def pairing_view(self) -> PairingView:
+        return PairingView(
+            paired=False, pin_set=self._pins.is_set(), code=None, expires_at=None,
+            household_name=None, student_name=None,
+        )

@@ -34,6 +34,10 @@ ROUTES = (
     ("post", "/api/admin/unlock", "adminUnlock", "200", "AdminSession"),
 )
 ERRORS = {"404", "409", "423", "429"}
+GUARDED = (
+    ("post", "/api/mode"), ("post", "/api/vision/input"), ("post", "/api/vision/preview"),
+    ("post", "/api/demo"), ("post", "/api/demo/vision-source"), ("patch", "/api/settings"),
+)
 
 
 def exported() -> dict[str, Any]:
@@ -120,14 +124,23 @@ class ApiContractTests(unittest.TestCase):
         for _method, path, *_rest in ROUTES:
             self.assertNotIn(path, paths)
 
-    def test_enabled_app_serves_not_implemented(self):
+    def test_enabled_app_validates_request_bodies(self):
         with tempfile.TemporaryDirectory() as frontend, patch.dict(os.environ, {**ENV, "PARENTSENSE_ENABLED": "true"}):
             app = create_app(db_path=":memory:", mode="demo", background=False, frontend_dir=frontend)
             with TestClient(app) as client:
-                self.assertEqual(client.get("/api/assignments").status_code, 501)
-                self.assertEqual(client.post("/api/admin/unlock", json={"pin": "123456"}).status_code, 501)
+                self.assertEqual(client.get("/api/assignments").status_code, 200)
                 self.assertEqual(client.post("/api/admin/unlock", json={"pin": "12345"}).status_code, 422)
                 self.assertEqual(client.post("/api/admin/pin", json={"pin": "12345a"}).status_code, 422)
+
+    def test_guarded_engine_routes_declare_the_lock_in_both_apps(self):
+        for flag in ("true", "false"):
+            with patch.dict(os.environ, {**ENV, "PARENTSENSE_ENABLED": flag}):
+                paths = create_app(db_path=":memory:", mode="demo", background=False).openapi()["paths"]
+            for method, path in GUARDED:
+                with self.subTest(enabled=flag, route=f"{method} {path}"):
+                    responses = paths[path][method]["responses"]
+                    self.assertIn("ErrorDetail", schema_names(responses["423"]))
+                    self.assertEqual("401" in responses, path == "/api/settings")
 
 
 if __name__ == "__main__":
