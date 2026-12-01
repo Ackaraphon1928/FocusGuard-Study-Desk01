@@ -62,6 +62,7 @@ These fill gaps in the spec. Each is a proposal a builder can change without cha
 | D26 | Persona presets | Choosing **Asian Parent Mode** in P-03 flips a preset once: evidence photos on (both kinds), spot checks denser, buzzer on, Asian Parent nudge presets. Each rule stays editable; the persona chip reads **Custom** when one differs. Switching back to Supportive offers its preset the same way | Spec §7.3; one tap sets up the demo |
 | D27 | The fictional cousin | Asian Parent Mode adds one line to P-08 and P-09: "*Cousin Bank* did 4 h 15 min this week" = the student's figure × 1.10–1.35 (stable per week). Small print: "Cousin is fictional. Comparison for fun." Name set in P-03 (`cousin_name`). Never on the Console | Spec §7.3; the stereotype's signature move, with no real child compared |
 | D28 | Persona wording on the Console | The Student Console keeps the same calm wording in both personas. Only guardian-authored text (nudges, report narrative the student opens) carries the persona | The contrast is part of the joke and keeps the student UI usable |
+| D29 | Assignment description | The guardian can add an optional description of what the finished work should look like (up to 500 characters; "Exercises 1–12 on page 47. Show your working."). The hand-in check reads it, so it can judge completeness against what was asked. On a redo it also gets the guardian's note from the previous decision. The student sees it on the Console (C-02, C-03). It lives in the cloud assignment row, **not** in the `assignments` Shadow (7 KB for 20 items); the desk fetches it from the device API (`GET /v1/devices/{thingId}/assignments/{id}/brief`) when an assignment arrives or is edited, and keeps it in its own storage. It can change only while the assignment is `SCHEDULED`. The **activity check never gets it**: an "expected activity" hint would bias the label that drives the buzzer | Fairness: the student sees what they are judged against. Shadow size. Keeps the activity check unbiased |
 
 ### 0.2 Screen inventory
 
@@ -71,7 +72,7 @@ These fill gaps in the spec. Each is a proposal a builder can change without cha
 |---|---|---|
 | C-00 | First-run setup | Welcome → set PIN (twice) → pairing code with countdown → "Paired with *household*" |
 | C-01 | Home (self time) | Desk status, "Up next" assignments, self-time stats, posture coach. Empty state = self-time view |
-| C-02 | Assignment detail | Title, kind, subject, window, expected minutes, hand-in methods, family rules that apply, **Start** |
+| C-02 | Assignment detail | Title, kind, subject, window, expected minutes, hand-in methods, the guardian's description ("From your guardian", when there is one, D29), family rules that apply, **Start** |
 | C-03 | Assignment running | Timer vs goal, live ledger bar, current verdict + tier, check indicator, lock banner, **Pause / Break / Finish or Hand in** |
 | C-04 | Paused | "Sharing paused at hh:mm. Your guardian sees that you paused." **Resume** |
 | C-05 | Hand-in: choose method | Allowed methods with evidence strength; default pre-selected; Cancel hand-in |
@@ -100,7 +101,7 @@ Overlays on any Console screen: **check indicator** (checking / sent to cloud AI
 | P-02 | Pair a desk | Instructions to open the Console, code entry, result |
 | P-03 | Family rules | Persona picker (Supportive / **Asian Parent Mode**, applies a preset, D26), `enforcement_buzzer`, `spot_checks`, `ai_images`, `evidence_photos` (D25), `age_profile`, `cousin_name` (D27); comfort proposal; sync status |
 | P-04 | Home | Desk card (online, current assignment, state, live verdict text), today's assignments, needs-review list |
-| P-05 | New / edit assignment | Kind, title, subject, work type, window, expected minutes, hand-in methods + default, allow late, repeat |
+| P-05 | New / edit assignment | Kind, title, subject, work type, window, expected minutes, hand-in methods + default, allow late, repeat, optional description of the finished work (D29) |
 | P-06 | Assignments | List with state and sync status, filters, series for repeats |
 | P-07 | Live assignment | Timer, ledger so far, activity timeline (text), **Peek**, **Nudge**, paused/offline banners, Cancel |
 | P-08 | Assignment report | Ledger table, timeline with evidence photos (D25) and disputes, hand-in image + verdict + evidence strength, narrative, **Accept / Redo** |
@@ -200,8 +201,8 @@ sequenceDiagram
 ```mermaid
 flowchart TD
   A[P-04 Home: New assignment] --> B{Kind}
-  B -->|Study block| C[Title, subject, window, expected minutes]
-  B -->|Homework| D[Title, subject, work type, window,<br/>expected minutes, hand-in methods + default, allow late]
+  B -->|Study block| C[Title, subject, window, expected minutes,<br/>optional description]
+  B -->|Homework| D[Title, subject, work type, window,<br/>expected minutes, hand-in methods + default, allow late,<br/>optional description]
   C --> R[Repeat? days + until]
   D --> R
   R --> V{Valid?}
@@ -226,10 +227,11 @@ flowchart TD
 | 4 | Guardian (homework) | Work type: Paper / Screen / Mixed. Sets the default hand-in methods (`paper` → photo; `screen` → file; `mixed` → photo + file) | `work_type`, `handin_methods` | P-05 |
 | 5 | Guardian | Window: "Can start from" and "Due by", in the household timezone. Expected minutes pre-filled from the age profile (20–30 elementary, 45 lower secondary) | `start_after`, `due_by`, `expected_minutes` | P-05 |
 | 6 | Guardian (homework) | Hand-in methods (any of Photo, File, Mark as done), shown with evidence strength; picks the default; "Allow late hand-in" | `handin_methods`, `handin_default`, `allow_late` | P-05 |
+| 6a | Guardian | Optionally answers "What should the finished work look like?" (up to 500 characters). "The hand-in check and your student see this." Can be changed until the assignment starts | `description` (cloud row only, D29) | P-05 |
 | 7 | Guardian | Repeat: none, or weekdays + end date | `repeat` | P-05 |
 | 8 | Guardian | Reviews a one-line summary ("Homework · Math worksheet 4.2 · Mon 17:00–20:00 · 45 min · photo or done") and saves | `POST /v1/assignments` | P-05 |
 | 9 | Portal | Shows the new item with its sync status | `GET /v1/assignments` (`waiting_for_desk` / `synced`, D7) | P-06 |
-| 10 | Student | Sees it under "Up next" with a **New** badge; opening it marks it seen | `POST /api/assignments/{id}/seen`; Shadow `reported.seen` | C-01 → C-02 |
+| 10 | Student | Sees it under "Up next" with a **New** badge; opening it marks it seen. If the guardian wrote a description it shows under the title as "From your guardian" once the desk has fetched it | `POST /api/assignments/{id}/seen`; Shadow `reported.seen`; device API `…/assignments/{id}/brief` (D29) | C-01 → C-02 |
 | 11 | Guardian | Sees "Seen by *student* at hh:mm" | Shadow `reported.seen` | P-06 |
 
 **Validation**
@@ -355,6 +357,7 @@ flowchart TD
 | 5P | Student | Confirms | `POST …/handin/photo` | C-06 → C-09 |
 | 3F | Student | **File:** on a laptop or phone browser on the same Wi-Fi, picks an image, screenshot or PDF. "Up to 10 MB. The first 5 pages are checked." | `POST …/handin/file` (streaming) | C-07 → C-09 |
 | 3D | Student | **Mark as done:** optional note and link. "Your guardian sees this as self-reported." | `POST …/handin/done` | C-08 → C-09 |
+| 5a | Cloud | The check compares the pages with the assignment's description, if there is one. On a redo it also gets the guardian's note from the last decision and looks for those points (D29) | Hand-in Lambda | — |
 | 6 | Console | Progress: Queued (offline) → Uploading 62 % → Checking → Done | `GET …/handin`; Device API §9.2 | C-09 |
 | 7 | Console | Result: the image or file, "Mostly complete · matches math · AI-checked photo", evidence line ("Questions 11–12 look blank"), "Waiting for your guardian" | `handin/result` → `SUBMITTED` | C-09 |
 | 8 | Student (later) | Sees the guardian's decision: **Accepted** or **Redo by Tue 20:00** with the guardian's note (D10) | Shadow `decisions` | C-09, C-01 |
