@@ -26,7 +26,7 @@ import {
   usePairing,
   useSetPinMutation,
 } from './queries';
-import { useCurrentToast } from './toast';
+import { dismissToast } from './toast';
 
 function makeAssignment(overrides: Partial<AssignmentView> = {}): AssignmentView {
   return {
@@ -177,18 +177,18 @@ describe('useAssignments and useAssignmentAction', () => {
     vi.stubGlobal('fetch', vi.fn(async () => Response.json({ detail: 'Not found' }, { status: 404 })));
 
     const { result } = renderHook(
-      () => ({ assignments: useAssignments(), toast: useCurrentToast() }),
+      () => useAssignments(),
       { wrapper: makeWrapper() },
     );
 
-    await waitFor(() => expect(result.current.assignments.disabled).toBe(true));
-    expect(result.current.assignments.items).toEqual([]);
-    expect(result.current.assignments.active).toBeNull();
-    expect(result.current.assignments.locked).toBe(false);
-    expect(result.current.assignments.isError).toBe(false);
-    expect(result.current.assignments.error).toBeNull();
-    expect(result.current.toast).toBeNull();
+    await waitFor(() => expect(result.current.disabled).toBe(true));
+    expect(result.current.items).toEqual([]);
+    expect(result.current.active).toBeNull();
+    expect(result.current.locked).toBe(false);
+    expect(result.current.isError).toBe(false);
+    expect(result.current.error).toBeNull();
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
   });
 
   it('returns an ACTIVE item in active and locking, sets locked, and excludes it from upcoming', async () => {
@@ -215,6 +215,9 @@ describe('useAssignments and useAssignmentAction', () => {
     const conflictToast = await screen.findByRole('alert');
     expect(conflictToast).toHaveTextContent('Another assignment is already running.');
     expect(screen.queryByRole('button', { name: 'Retry' })).not.toBeInTheDocument();
+
+    act(() => dismissToast());
+    await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument());
 
     vi.stubGlobal('fetch', vi.fn(async () => Response.json({ detail: 'Locked' }, { status: 423 })));
     await act(async () => { result.current.mutate('asg-1'); });
@@ -254,7 +257,6 @@ describe('useAssignments and useAssignmentAction', () => {
         assignments: useAssignments(),
         start: useAssignmentAction('start'),
         seen: useAssignmentAction('seen'),
-        toast: useCurrentToast(),
       }),
       { wrapper: makeWrapper() },
     );
@@ -267,7 +269,8 @@ describe('useAssignments and useAssignmentAction', () => {
 
     await act(async () => { result.current.seen.mutate('asg-1'); });
     await waitFor(() => expect(result.current.seen.isError).toBe(true));
-    expect(result.current.toast).toBeNull();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
   });
 
   it('handles 404 disabled state for family rules, guardian view, pairing, and supports ledger + setPin', async () => {
