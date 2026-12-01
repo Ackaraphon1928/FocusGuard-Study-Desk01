@@ -67,10 +67,10 @@ With background people, Python selects a desk subject only when its reliable hea
 | `LEAN_FORWARD` | Relative approach/torso evidence, or corroborating large world neck change with raised shoulders at another apparent size. |
 | `LEAN_LEFT_RIGHT` | Lateral head/shoulder or torso tilt; left and right are grouped. |
 | `NO_PERSON` | No person detected in a frame; distinct from unavailable camera input. |
-| `UNKNOWN` | Calibration incomplete, insufficient body/head-bow evidence, ambiguous competing people, or unusable geometry. Cropped hips alone do not block Front upper-body tracking. |
+| `UNKNOWN` | Confidence under the model's 0.55 floor, insufficient body/head-bow evidence, ambiguous competing people, or unusable geometry. Cropped hips alone do not block Front upper-body tracking. |
 
 The service requires 600 ms of stable posture evidence. The classifier reports
-UNKNOWN when the pose is unreliable or calibration is incomplete. Earlier
+UNKNOWN when the pose is unreliable or the model is not confident enough. The desk model classifies before calibration (zero-cal); calibration is an upright baseline that sharpens the result, and the Console recommends it with a card. Earlier
 geometric-classifier landmark fixtures remain available for historical comparison.
 
 ## Terminal debugging
