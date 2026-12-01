@@ -35,13 +35,16 @@ from .parentsense.api import (
 from .parentsense.clock import clock_from_env
 from .parentsense.runtime import ParentSenseRuntime
 from .models import (
-    ApiRuntimeState, EngineState, EventRecord, JsonObject, ObservedMetrics, RuntimeHealthState,
+    ApiRuntimeState, EngineState, EventRecord, HistoryBucket, JsonObject, ObservedMetrics, RuntimeHealthState,
     RuntimeState, SamplePoint, SessionEndedResponse, SessionRecord, Settings,
     SummaryResponse, TrackerState, VisionSnapshot,
 )
 from .session_summary import filter_reportable_sessions
 from .vision.service import LocalVisionService, unavailable_metadata
 from .vision.input_mode import InputModeCoordinator
+
+# Most intervals one /api/history/buckets answer may hold; keeps the response small whatever the window.
+MAX_HISTORY_BUCKETS = 2000
 
 log = logging.getLogger("focusguard")
 
@@ -477,6 +480,20 @@ def create_app(db_path: str | Path | None = None, mode: str | None = None, backg
         # stored JSON unchanged instead of filtering it through today's model.
         return JSONResponse(runtime().store.history(time.time() - minutes * 60, limit, mode=mode))
 
+    @application.get("/api/history/buckets", response_model=list[HistoryBucket])
+    async def history_buckets(
+        minutes: float = Query(..., ge=1, le=43200), bucket_seconds: int = Query(..., ge=10, le=86400),
+        origin: float = Query(0, ge=0, allow_inf_nan=False), mode: Literal["demo", "hardware"] | None = None,
+    ):
+        """Stored samples aggregated per interval: means, the loudest noise, occupied and good-posture shares.
+
+        Intervals start at ``origin`` plus a multiple of ``bucket_seconds`` (epoch seconds). The raw
+        ``/api/history`` list stops at 10,000 samples; this covers the whole window, up to 2,000 intervals.
+        """
+        if minutes * 60 / bucket_seconds > MAX_HISTORY_BUCKETS:
+            raise HTTPException(422, f"{minutes:g} minutes in {bucket_seconds} s intervals is more than {MAX_HISTORY_BUCKETS} intervals. Use longer intervals.")
+        return JSONResponse(runtime().store.history_buckets(time.time() - minutes * 60, bucket_seconds, origin, mode=mode))
+
     @application.get("/api/sessions", response_model=list[SessionRecord | JsonObject])
     async def sessions(limit: int = Query(200, ge=1, le=1000), mode: Literal["demo", "hardware"] | None = None, reportable_only: bool = False):
         """Read stored sessions, including older records with incomplete or additional fields."""
@@ -492,9 +509,12 @@ def create_app(db_path: str | Path | None = None, mode: str | None = None, backg
         return JSONResponse(result)
 
     @application.get("/api/events", response_model=list[EventRecord | JsonObject])
-    async def events(limit: int = Query(200, ge=1, le=5000), mode: Literal["demo", "hardware"] | None = None):
-        """Read stored events, including older records with incomplete or additional fields."""
-        return JSONResponse(runtime().store.events(limit, mode=mode))
+    async def events(limit: int = Query(200, ge=1, le=5000), mode: Literal["demo", "hardware"] | None = None, since: float | None = Query(None, ge=0, allow_inf_nan=False)):
+        """Read stored events, newest first, including older records with incomplete or additional fields.
+
+        ``since`` (epoch seconds) keeps only events at or after that time; ``limit`` then caps what remains.
+        """
+        return JSONResponse(runtime().store.events(limit, mode=mode, since=since))
 
     @application.get("/api/settings", response_model=Settings)
     async def settings():

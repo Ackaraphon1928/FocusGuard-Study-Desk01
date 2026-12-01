@@ -3,8 +3,8 @@
 import { type DefaultError, queryOptions, type UseMutationOptions } from '@tanstack/react-query';
 
 import { client } from '../client.gen';
-import { adminUnlock, beginHandin, cancelHandin, captureHandinPage, checkNow, control, deleteHandinPage, demo, disputeEvidence, evaluation, events, export_, finishAssignment, getCurrentCheck, getEvidenceImage, getFamilyRules, getGuardianView, getHandin, getHandinPage, getHandinPreview, getLedger, getPairing, health, history_, listAssignments, listEvidence, markSeen, metrics, modeChange, type Options, patchSettings, pauseAssignment, resumeAssignment, sessionDetail, sessions, setPin, settings, startAssignment, state, submitHandin, summary, visionCalibrate, visionInput, visionPreview, visionSource, visionStart, visionStatus, visionStop, visionView } from '../sdk.gen';
-import type { AdminUnlockData, AdminUnlockError, AdminUnlockResponse, BeginHandinData, BeginHandinError, BeginHandinResponse, CancelHandinData, CancelHandinError, CancelHandinResponse, CaptureHandinPageData, CaptureHandinPageError, CaptureHandinPageResponse, CheckNowData, CheckNowError, CheckNowResponse, ControlData, ControlError, ControlResponse, DeleteHandinPageData, DeleteHandinPageError, DeleteHandinPageResponse, DemoData, DemoError, DemoResponse, DisputeEvidenceData, DisputeEvidenceError, DisputeEvidenceResponse, EvaluationData, EvaluationResponse, EventsData, EventsError, EventsResponse, ExportData, ExportError, FinishAssignmentData, FinishAssignmentError, FinishAssignmentResponse, GetCurrentCheckData, GetCurrentCheckError, GetCurrentCheckResponse, GetEvidenceImageData, GetEvidenceImageError, GetEvidenceImageResponse, GetFamilyRulesData, GetFamilyRulesError, GetFamilyRulesResponse, GetGuardianViewData, GetGuardianViewError, GetGuardianViewResponse, GetHandinData, GetHandinError, GetHandinPageData, GetHandinPageError, GetHandinPageResponse, GetHandinPreviewData, GetHandinPreviewError, GetHandinPreviewResponse, GetHandinResponse, GetLedgerData, GetLedgerError, GetLedgerResponse, GetPairingData, GetPairingError, GetPairingResponse, HealthData, HealthResponse, HistoryData, HistoryError, HistoryResponse, ListAssignmentsData, ListAssignmentsError, ListAssignmentsResponse, ListEvidenceData, ListEvidenceError, ListEvidenceResponse, MarkSeenData, MarkSeenError, MarkSeenResponse, MetricsData, MetricsResponse, ModeChangeData, ModeChangeError, ModeChangeResponse, PatchSettingsData, PatchSettingsError, PatchSettingsResponse, PauseAssignmentData, PauseAssignmentError, PauseAssignmentResponse, ResumeAssignmentData, ResumeAssignmentError, ResumeAssignmentResponse, SessionDetailData, SessionDetailError, SessionDetailResponse, SessionsData, SessionsError, SessionsResponse, SetPinData, SetPinError, SetPinResponse, SettingsData, SettingsResponse, StartAssignmentData, StartAssignmentError, StartAssignmentResponse, StateData, StateResponse, SubmitHandinData, SubmitHandinError, SubmitHandinResponse, SummaryData, SummaryError, SummaryResponse2, VisionCalibrateData, VisionCalibrateError, VisionCalibrateResponse, VisionInputData, VisionInputError, VisionInputResponse, VisionPreviewData, VisionPreviewError, VisionPreviewResponse, VisionSourceData, VisionSourceError, VisionSourceResponse, VisionStartData, VisionStartError, VisionStartResponse, VisionStatusData, VisionStatusResponse, VisionStopData, VisionStopError, VisionStopResponse, VisionViewData, VisionViewError, VisionViewResponse } from '../types.gen';
+import { adminUnlock, beginHandin, cancelHandin, captureHandinPage, checkNow, control, deleteHandinPage, demo, disputeEvidence, evaluation, events, export_, finishAssignment, getCurrentCheck, getEvidenceImage, getFamilyRules, getGuardianView, getHandin, getHandinPage, getHandinPreview, getLedger, getPairing, health, history_, historyBuckets, listAssignments, listEvidence, markSeen, metrics, modeChange, type Options, patchSettings, pauseAssignment, resumeAssignment, sessionDetail, sessions, setPin, settings, startAssignment, state, submitHandin, summary, visionCalibrate, visionInput, visionPreview, visionSource, visionStart, visionStatus, visionStop, visionView } from '../sdk.gen';
+import type { AdminUnlockData, AdminUnlockError, AdminUnlockResponse, BeginHandinData, BeginHandinError, BeginHandinResponse, CancelHandinData, CancelHandinError, CancelHandinResponse, CaptureHandinPageData, CaptureHandinPageError, CaptureHandinPageResponse, CheckNowData, CheckNowError, CheckNowResponse, ControlData, ControlError, ControlResponse, DeleteHandinPageData, DeleteHandinPageError, DeleteHandinPageResponse, DemoData, DemoError, DemoResponse, DisputeEvidenceData, DisputeEvidenceError, DisputeEvidenceResponse, EvaluationData, EvaluationResponse, EventsData, EventsError, EventsResponse, ExportData, ExportError, FinishAssignmentData, FinishAssignmentError, FinishAssignmentResponse, GetCurrentCheckData, GetCurrentCheckError, GetCurrentCheckResponse, GetEvidenceImageData, GetEvidenceImageError, GetEvidenceImageResponse, GetFamilyRulesData, GetFamilyRulesError, GetFamilyRulesResponse, GetGuardianViewData, GetGuardianViewError, GetGuardianViewResponse, GetHandinData, GetHandinError, GetHandinPageData, GetHandinPageError, GetHandinPageResponse, GetHandinPreviewData, GetHandinPreviewError, GetHandinPreviewResponse, GetHandinResponse, GetLedgerData, GetLedgerError, GetLedgerResponse, GetPairingData, GetPairingError, GetPairingResponse, HealthData, HealthResponse, HistoryBucketsData, HistoryBucketsError, HistoryBucketsResponse, HistoryData, HistoryError, HistoryResponse, ListAssignmentsData, ListAssignmentsError, ListAssignmentsResponse, ListEvidenceData, ListEvidenceError, ListEvidenceResponse, MarkSeenData, MarkSeenError, MarkSeenResponse, MetricsData, MetricsResponse, ModeChangeData, ModeChangeError, ModeChangeResponse, PatchSettingsData, PatchSettingsError, PatchSettingsResponse, PauseAssignmentData, PauseAssignmentError, PauseAssignmentResponse, ResumeAssignmentData, ResumeAssignmentError, ResumeAssignmentResponse, SessionDetailData, SessionDetailError, SessionDetailResponse, SessionsData, SessionsError, SessionsResponse, SetPinData, SetPinError, SetPinResponse, SettingsData, SettingsResponse, StartAssignmentData, StartAssignmentError, StartAssignmentResponse, StateData, StateResponse, SubmitHandinData, SubmitHandinError, SubmitHandinResponse, SummaryData, SummaryError, SummaryResponse2, VisionCalibrateData, VisionCalibrateError, VisionCalibrateResponse, VisionInputData, VisionInputError, VisionInputResponse, VisionPreviewData, VisionPreviewError, VisionPreviewResponse, VisionSourceData, VisionSourceError, VisionSourceResponse, VisionStartData, VisionStartError, VisionStartResponse, VisionStatusData, VisionStatusResponse, VisionStopData, VisionStopError, VisionStopResponse, VisionViewData, VisionViewError, VisionViewResponse } from '../types.gen';
 
 /**
  * Set Pin
@@ -337,7 +337,9 @@ export const eventsQueryKey = (options?: Options<EventsData>) => createQueryKey(
 /**
  * Events
  *
- * Read stored events, including older records with incomplete or additional fields.
+ * Read stored events, newest first, including older records with incomplete or additional fields.
+ *
+ * ``since`` (epoch seconds) keeps only events at or after that time; ``limit`` then caps what remains.
  */
 export const eventsOptions = (options?: Options<EventsData>) => queryOptions<EventsResponse, EventsError, EventsResponse, ReturnType<typeof eventsQueryKey>>({
     queryFn: async ({ queryKey, signal }) => {
@@ -600,6 +602,29 @@ export const historyOptions = (options?: Options<HistoryData>) => queryOptions<H
         return data;
     },
     queryKey: historyQueryKey(options)
+});
+
+export const historyBucketsQueryKey = (options: Options<HistoryBucketsData>) => createQueryKey('historyBuckets', options);
+
+/**
+ * History Buckets
+ *
+ * Stored samples aggregated per interval: means, the loudest noise, occupied and good-posture shares.
+ *
+ * Intervals start at ``origin`` plus a multiple of ``bucket_seconds`` (epoch seconds). The raw
+ * ``/api/history`` list stops at 10,000 samples; this covers the whole window, up to 2,000 intervals.
+ */
+export const historyBucketsOptions = (options: Options<HistoryBucketsData>) => queryOptions<HistoryBucketsResponse, HistoryBucketsError, HistoryBucketsResponse, ReturnType<typeof historyBucketsQueryKey>>({
+    queryFn: async ({ queryKey, signal }) => {
+        const { data } = await historyBuckets({
+            ...options,
+            ...queryKey[0],
+            signal,
+            throwOnError: true
+        });
+        return data;
+    },
+    queryKey: historyBucketsQueryKey(options)
 });
 
 export const metricsQueryKey = (options?: Options<MetricsData>) => createQueryKey('metrics', options);

@@ -499,6 +499,33 @@ class SamplePoint(TypedDict):
     session_seconds: float
 
 
+class HistoryBucket(TypedDict):
+    """One interval of stored samples. A field with no value in the interval is null, never 0."""
+
+    start: float
+    """Start of the interval, epoch seconds."""
+    samples: int
+    covered_seconds: float
+    """Seconds the samples stand for (each until the next reading, at most 5 s)."""
+    occupied_seconds: float
+    occupied_share: float | None
+    """Share of samples with a known occupancy that were occupied, 0 to 1."""
+    posture_samples: int
+    """Seated samples whose posture could be read (not UNKNOWN or NO_PERSON)."""
+    good_posture_share: float | None
+    """Share of those that were GOOD, 0 to 1."""
+    score: float | None
+    temperature_c: float | None
+    humidity_percent: float | None
+    score_coverage_percent: float | None
+    fps: float | None
+    noise_dbfs_max: float | None
+    """The loudest reading in the interval (uncalibrated dBFS, 0 or below)."""
+    gyro_x: float | None
+    gyro_y: float | None
+    gyro_z: float | None
+
+
 class DeviceStatus(TypedDict):
     id: str
     name: str

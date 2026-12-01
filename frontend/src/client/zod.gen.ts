@@ -466,6 +466,30 @@ export const zHealthState = z.object({
 });
 
 /**
+ * HistoryBucket
+ *
+ * One interval of stored samples. A field with no value in the interval is null, never 0.
+ */
+export const zHistoryBucket = z.object({
+    covered_seconds: z.number(),
+    fps: z.number().nullable(),
+    good_posture_share: z.number().nullable(),
+    gyro_x: z.number().nullable(),
+    gyro_y: z.number().nullable(),
+    gyro_z: z.number().nullable(),
+    humidity_percent: z.number().nullable(),
+    noise_dbfs_max: z.number().nullable(),
+    occupied_seconds: z.number(),
+    occupied_share: z.number().nullable(),
+    posture_samples: z.int(),
+    samples: z.int(),
+    score: z.number().nullable(),
+    score_coverage_percent: z.number().nullable(),
+    start: z.number(),
+    temperature_c: z.number().nullable()
+});
+
+/**
  * IngestionLatency
  */
 export const zIngestionLatency = z.object({
@@ -1383,7 +1407,8 @@ export const zEvaluationResponse = zObservedMetrics;
 
 export const zEventsQuery = z.object({
     limit: z.int().gte(1).lte(5000).optional().default(200),
-    mode: z.enum(['demo', 'hardware']).nullish()
+    mode: z.enum(['demo', 'hardware']).nullish(),
+    since: z.number().gte(0).nullish()
 });
 
 /**
@@ -1511,6 +1536,20 @@ export const zHistoryQuery = z.object({
  * Successful Response
  */
 export const zHistoryResponse = z.array(z.union([zSamplePoint, z.record(z.string(), z.unknown())]));
+
+export const zHistoryBucketsQuery = z.object({
+    minutes: z.number().gte(1).lte(43200),
+    bucket_seconds: z.int().gte(10).lte(86400),
+    origin: z.number().gte(0).optional().default(0),
+    mode: z.enum(['demo', 'hardware']).nullish()
+});
+
+/**
+ * Response History Buckets
+ *
+ * Successful Response
+ */
+export const zHistoryBucketsResponse = z.array(zHistoryBucket);
 
 /**
  * Successful Response

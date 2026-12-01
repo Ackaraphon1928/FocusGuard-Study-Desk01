@@ -1137,6 +1137,78 @@ export type HealthState = {
 };
 
 /**
+ * HistoryBucket
+ *
+ * One interval of stored samples. A field with no value in the interval is null, never 0.
+ */
+export type HistoryBucket = {
+    /**
+     * Covered Seconds
+     */
+    covered_seconds: number;
+    /**
+     * Fps
+     */
+    fps: number | null;
+    /**
+     * Good Posture Share
+     */
+    good_posture_share: number | null;
+    /**
+     * Gyro X
+     */
+    gyro_x: number | null;
+    /**
+     * Gyro Y
+     */
+    gyro_y: number | null;
+    /**
+     * Gyro Z
+     */
+    gyro_z: number | null;
+    /**
+     * Humidity Percent
+     */
+    humidity_percent: number | null;
+    /**
+     * Noise Dbfs Max
+     */
+    noise_dbfs_max: number | null;
+    /**
+     * Occupied Seconds
+     */
+    occupied_seconds: number;
+    /**
+     * Occupied Share
+     */
+    occupied_share: number | null;
+    /**
+     * Posture Samples
+     */
+    posture_samples: number;
+    /**
+     * Samples
+     */
+    samples: number;
+    /**
+     * Score
+     */
+    score: number | null;
+    /**
+     * Score Coverage Percent
+     */
+    score_coverage_percent: number | null;
+    /**
+     * Start
+     */
+    start: number;
+    /**
+     * Temperature C
+     */
+    temperature_c: number | null;
+};
+
+/**
  * IngestionLatency
  */
 export type IngestionLatency = {
@@ -3149,6 +3221,10 @@ export type EventsData = {
          * Mode
          */
         mode?: 'demo' | 'hardware' | null;
+        /**
+         * Since
+         */
+        since?: number | null;
     };
     url: '/api/events';
 };
@@ -3752,6 +3828,50 @@ export type HistoryResponses = {
 };
 
 export type HistoryResponse = HistoryResponses[keyof HistoryResponses];
+
+export type HistoryBucketsData = {
+    body?: never;
+    path?: never;
+    query: {
+        /**
+         * Minutes
+         */
+        minutes: number;
+        /**
+         * Bucket Seconds
+         */
+        bucket_seconds: number;
+        /**
+         * Origin
+         */
+        origin?: number;
+        /**
+         * Mode
+         */
+        mode?: 'demo' | 'hardware' | null;
+    };
+    url: '/api/history/buckets';
+};
+
+export type HistoryBucketsErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type HistoryBucketsError = HistoryBucketsErrors[keyof HistoryBucketsErrors];
+
+export type HistoryBucketsResponses = {
+    /**
+     * Response History Buckets
+     *
+     * Successful Response
+     */
+    200: Array<HistoryBucket>;
+};
+
+export type HistoryBucketsResponse = HistoryBucketsResponses[keyof HistoryBucketsResponses];
 
 export type MetricsData = {
     body?: never;
