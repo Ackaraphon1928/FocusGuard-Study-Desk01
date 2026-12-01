@@ -15,8 +15,7 @@ export function parseRange(value: string | null): RangeKey {
   return value === 'hour' || value === 'today' || value === 'week' ? value : 'today';
 }
 
-const MINUTE = 60_000;
-const HOUR = 60 * MINUTE;
+const HOUR = 3_600_000;
 
 export interface Bucket { start: number; end: number; label: string; fullLabel: string }
 
@@ -25,21 +24,14 @@ function localMidnight(ms: number, dayOffset = 0): number {
   return new Date(date.getFullYear(), date.getMonth(), date.getDate() + dayOffset).getTime();
 }
 
-/** How many minutes of history to ask for. Last hour: 60. Today: since local midnight. 7 days: 10080. */
-export function rangeMinutes(range: RangeKey, now: number): number {
-  if (range === 'hour') return 60;
-  if (range === 'week') return 10080;
-  return Math.min(10080, Math.max(1, Math.ceil((now - localMidnight(now)) / MINUTE)));
-}
-
 /**
  * The buckets a range is drawn in, oldest first: 12 five-minute buckets for the last hour,
  * hourly buckets from midnight for today, and seven local days for 7 days. The last bucket holds `now`.
  */
 export function makeBuckets(range: RangeKey, now: number): Bucket[] {
   if (range === 'hour') {
-    const size = 5 * MINUTE;
-    const end = Math.ceil(now / size) * size;
+    const size = 300_000;
+    const end = Math.floor(now / size) * size + size;
     return Array.from({ length: 12 }, (_, index) => {
       const start = end - (12 - index) * size;
       return { start, end: start + size, label: formatTime(start), fullLabel: `${formatDay(start)}, ${formatTime(start)}` };
@@ -49,10 +41,9 @@ export function makeBuckets(range: RangeKey, now: number): Bucket[] {
     const midnight = localMidnight(now);
     const hours = Math.max(1, Math.floor((now - midnight) / HOUR) + 1);
     return Array.from({ length: hours }, (_, hour) => {
-      const date = new Date(midnight);
-      const start = new Date(date.getFullYear(), date.getMonth(), date.getDate(), hour).getTime();
-      const end = new Date(date.getFullYear(), date.getMonth(), date.getDate(), hour + 1).getTime();
-      return { start, end, label: String(hour).padStart(2, '0'), fullLabel: `${formatDay(start)}, ${formatTime(start)}–${formatTime(end)}` };
+      const start = midnight + hour * HOUR;
+      const end = Math.min(start + HOUR, localMidnight(now, 1));
+      return { start, end, label: formatTime(start), fullLabel: `${formatDay(start)}, ${formatTime(start)}–${formatTime(end)}` };
     });
   }
   return Array.from({ length: 7 }, (_, index) => {
@@ -60,14 +51,6 @@ export function makeBuckets(range: RangeKey, now: number): Bucket[] {
     const end = localMidnight(now, index - 5);
     return { start, end, label: new Date(start).toLocaleDateString('en-GB', { weekday: 'short' }), fullLabel: formatDay(start) };
   });
-}
-
-function bucketIndex(buckets: Bucket[], time: number): number {
-  return buckets.findIndex(bucket => time >= bucket.start && time < bucket.end);
-}
-
-function inSeries(buckets: Bucket[], values: Array<number | null>): SeriesPoint[] {
-  return buckets.map((bucket, index) => ({ key: String(bucket.start), label: bucket.label, fullLabel: bucket.fullLabel, value: values[index] ?? null }));
 }
 
 export interface RangeSeries {
@@ -93,67 +76,29 @@ export interface RangeSeries {
   fps: SeriesPoint[];
 }
 
-type MeanField = 'score' | 'temperature_c' | 'humidity_percent' | 'score_coverage_percent' | 'fps' | 'gyro_x' | 'gyro_y' | 'gyro_z';
-
-/** A finite number, or null: a missing or non-numeric field is a gap, never zero. */
-function finite(value: unknown): number | null {
-  return typeof value === 'number' && Number.isFinite(value) ? value : null;
-}
-
-/** How wide the server's intervals are for a range. Hour: 5 min (the chart's own buckets). Today and 7 days: 1 h. */
-export function bucketSeconds(range: RangeKey): number {
-  return range === 'hour' ? 300 : 3600;
-}
-
-/**
- * Charts from the server's history intervals (`/api/history/buckets`), regrouped into the range's buckets
- * (one hour holds 12 five-minute buckets; a day holds 24 one-hour intervals). A bucket with no reading is null,
- * so the chart leaves a gap. Means are weighted by each interval's sample count.
- */
 export function deriveSeries(rows: HistoryBucket[], buckets: Bucket[]): RangeSeries {
-  const size = buckets.length;
-  const zeros = () => Array<number>(size).fill(0);
-  const sums = new Map<MeanField, { sum: number[]; weight: number[] }>();
-  const fields: MeanField[] = ['score', 'temperature_c', 'humidity_percent', 'score_coverage_percent', 'fps', 'gyro_x', 'gyro_y', 'gyro_z'];
-  for (const field of fields) sums.set(field, { sum: zeros(), weight: zeros() });
-  const loudest = Array<number | null>(size).fill(null);
-  const covered = zeros(), seated = zeros(), goodPosture = zeros(), postureSamples = zeros();
-  for (const row of rows) {
-    const index = bucketIndex(buckets, row.start * 1000);
-    if (index < 0) continue;
-    const samples = finite(row.samples) ?? 0;
-    for (const field of fields) {
-      const value = finite(row[field]);
-      if (value == null || samples <= 0) continue;
-      const total = sums.get(field)!;
-      total.sum[index]! += value * samples;
-      total.weight[index]! += samples;
-    }
-    const noise = finite(row.noise_dbfs_max);
-    if (noise != null) loudest[index] = Math.max(loudest[index] ?? -Infinity, noise);
-    covered[index]! += finite(row.covered_seconds) ?? 0;
-    seated[index]! += finite(row.occupied_seconds) ?? 0;
-    const share = finite(row.good_posture_share), observed = finite(row.posture_samples) ?? 0;
-    if (share != null && observed > 0) {
-      goodPosture[index]! += share * observed;
-      postureSamples[index]! += observed;
-    }
-  }
-  const mean = (field: MeanField) => {
-    const total = sums.get(field)!;
-    return inSeries(buckets, total.sum.map((sum, i) => total.weight[i]! > 0 ? sum / total.weight[i]! : null));
-  };
+  const byStart = new Map(rows.map(row => [row.start * 1000, row]));
+  const series = (valueOf: (row: HistoryBucket) => number | null): SeriesPoint[] => buckets.map(bucket => {
+    const row = byStart.get(bucket.start);
+    return {
+      key: String(bucket.start),
+      label: bucket.label,
+      fullLabel: bucket.fullLabel,
+      value: row ? valueOf(row) : null,
+    };
+  });
+
   return {
-    sitting: inSeries(buckets, buckets.map((_, i) => covered[i]! > 0 ? seated[i]! / 60 : null)),
-    posture: inSeries(buckets, buckets.map((_, i) => postureSamples[i]! > 0 ? goodPosture[i]! / postureSamples[i]! * 100 : null)),
-    temperature: mean('temperature_c'),
-    score: mean('score'),
-    humidity: mean('humidity_percent'),
-    noise: inSeries(buckets, loudest),
-    occupancy: inSeries(buckets, buckets.map((_, i) => covered[i]! > 0 ? seated[i]! / covered[i]! * 100 : null)),
-    coverage: mean('score_coverage_percent'),
-    gyro: { x: mean('gyro_x'), y: mean('gyro_y'), z: mean('gyro_z') },
-    fps: mean('fps'),
+    sitting: series(row => row.occupied_seconds / 60),
+    posture: series(row => row.good_posture_share == null ? null : 100 * row.good_posture_share),
+    temperature: series(row => row.temperature_c),
+    score: series(row => row.score),
+    humidity: series(row => row.humidity_percent),
+    noise: series(row => row.noise_dbfs_max),
+    occupancy: series(row => row.covered_seconds > 0 ? 100 * row.occupied_seconds / row.covered_seconds : null),
+    coverage: series(row => row.score_coverage_percent),
+    gyro: { x: series(row => row.gyro_x), y: series(row => row.gyro_y), z: series(row => row.gyro_z) },
+    fps: series(row => row.fps),
   };
 }
 

@@ -7277,40 +7277,21 @@
     },
     "/api/history/buckets": {
       "get": {
-        "description": "Stored samples aggregated per interval: means, the loudest noise, occupied and good-posture shares.\n\nIntervals start at ``origin`` plus a multiple of ``bucket_seconds`` (epoch seconds). The raw\n``/api/history`` list stops at 10,000 samples; this covers the whole window, up to 2,000 intervals.",
+        "description": "Aggregate samples between consecutive epoch-second edges, including the start and excluding the end.",
         "operationId": "history_buckets",
         "parameters": [
           {
             "in": "query",
-            "name": "minutes",
+            "name": "edges",
             "required": true,
             "schema": {
-              "maximum": 43200,
-              "minimum": 1,
-              "title": "Minutes",
-              "type": "number"
-            }
-          },
-          {
-            "in": "query",
-            "name": "bucket_seconds",
-            "required": true,
-            "schema": {
-              "maximum": 86400,
-              "minimum": 10,
-              "title": "Bucket Seconds",
-              "type": "integer"
-            }
-          },
-          {
-            "in": "query",
-            "name": "origin",
-            "required": false,
-            "schema": {
-              "default": 0,
-              "minimum": 0,
-              "title": "Origin",
-              "type": "number"
+              "items": {
+                "type": "number"
+              },
+              "maxItems": 32,
+              "minItems": 2,
+              "title": "Edges",
+              "type": "array"
             }
           },
           {

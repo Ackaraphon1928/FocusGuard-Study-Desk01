@@ -609,10 +609,7 @@ export const historyBucketsQueryKey = (options: Options<HistoryBucketsData>) => 
 /**
  * History Buckets
  *
- * Stored samples aggregated per interval: means, the loudest noise, occupied and good-posture shares.
- *
- * Intervals start at ``origin`` plus a multiple of ``bucket_seconds`` (epoch seconds). The raw
- * ``/api/history`` list stops at 10,000 samples; this covers the whole window, up to 2,000 intervals.
+ * Aggregate samples between consecutive epoch-second edges, including the start and excluding the end.
  */
 export const historyBucketsOptions = (options: Options<HistoryBucketsData>) => queryOptions<HistoryBucketsResponse, HistoryBucketsError, HistoryBucketsResponse, ReturnType<typeof historyBucketsQueryKey>>({
     queryFn: async ({ queryKey, signal }) => {

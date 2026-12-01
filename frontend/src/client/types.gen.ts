@@ -3834,17 +3834,9 @@ export type HistoryBucketsData = {
     path?: never;
     query: {
         /**
-         * Minutes
+         * Edges
          */
-        minutes: number;
-        /**
-         * Bucket Seconds
-         */
-        bucket_seconds: number;
-        /**
-         * Origin
-         */
-        origin?: number;
+        edges: Array<number>;
         /**
          * Mode
          */

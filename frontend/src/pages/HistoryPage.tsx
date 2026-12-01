@@ -6,7 +6,7 @@ import { Card, EmptyState, ErrorNotice, LoadingState, buttonClasses, cx } from '
 import { SeriesChart } from '../components/charts/SeriesChart';
 import { SegmentedControl } from '../components/settings/SegmentedControl';
 import { SessionRow } from '../components/history/SessionRow';
-import { bucketSeconds, deriveSeries, makeBuckets, parseRange, rangeMinutes, ranges, sessionInRange, totalMinutes, type RangeKey, type RangeSeries } from '../components/history/derive';
+import { deriveSeries, makeBuckets, parseRange, ranges, sessionInRange, totalMinutes, type RangeKey, type RangeSeries } from '../components/history/derive';
 import { exportUrl } from '../lib/api';
 import { durationWords } from '../lib/format';
 import { isDeskEvent, isStudySession } from '../lib/history-records';
@@ -18,20 +18,20 @@ export function HistoryPage() {
   if (!desk.data) {
     return <><h1 className="font-display text-3xl font-bold tracking-tight">My history</h1>{desk.isError ? <EmptyState title="Your history isn’t loading yet" description="The desk service can’t be reached. This page fills in once it is." /> : <LoadingState />}</>;
   }
-  return <HistoryView key={desk.data.mode} mode={desk.data.mode} autoSession={desk.data.settings.auto_session} />;
+  return <HistoryView key={desk.data.mode} mode={desk.data.mode} autoSession={desk.data.settings.auto_session} now={desk.dataUpdatedAt} />;
 }
 
-function HistoryView({ mode, autoSession }: { mode: DataMode; autoSession: boolean }) {
+function HistoryView({ mode, autoSession, now }: { mode: DataMode; autoSession: boolean; now: number }) {
   const [params, setParams] = useSearchParams();
   const range = parseRange(params.get('range'));
-  // The time the page opened. Today's request length and the buckets are built from it (and from the newest reading).
-  const [openedAt] = useState(() => Date.now());
-  const minutes = rangeMinutes(range, openedAt);
-  // The intervals line up with the range's own buckets as they were when the page opened, so the request stays the same while it is open.
-  const openedStart = makeBuckets(range, openedAt)[0]?.start ?? openedAt;
-  const history = useHistoryBuckets(mode, minutes, bucketSeconds(range), openedStart / 1000);
+  const minute = Math.floor(now / 60_000) * 60_000;
+  const buckets = useMemo(() => makeBuckets(range, minute), [range, minute]);
+  const rangeStart = buckets[0]!.start;
+  const minutes = Math.max(1, Math.ceil((now - rangeStart) / 60_000));
+  const edges = [...buckets.map(bucket => bucket.start / 1000), buckets.at(-1)!.end / 1000];
+  const history = useHistoryBuckets(mode, edges);
   const sessionsQuery = useSessions(mode);
-  const eventsQuery = useEvents(mode, Math.floor(openedStart / 1000));
+  const eventsQuery = useEvents(mode, rangeStart / 1000);
   useQueryErrorToast(history, 'Couldn’t load your readings.');
   useQueryErrorToast(eventsQuery, 'Couldn’t load your events.');
   useQueryErrorToast(sessionsQuery, 'Couldn’t load your sessions.');
@@ -42,13 +42,8 @@ function HistoryView({ mode, autoSession }: { mode: DataMode; autoSession: boole
     const valid = sessions.filter(isStudySession);
     return [valid, valid.length !== sessions.length] as const;
   }, [sessionsQuery.data]);
-  const newest = rows.reduce((latest, row) => Math.max(latest, row.start * 1000), 0);
-  const now = Math.max(openedAt, newest);
-  const buckets = useMemo(() => makeBuckets(range, now), [range, now]);
-  const rangeStart = buckets[0]?.start ?? now;
   const inRange = useMemo(() => validSessions.filter(session => session.mode === mode && sessionInRange(session, rangeStart, now)), [validSessions, mode, rangeStart, now]);
   const series = useMemo(() => deriveSeries(rows, buckets), [rows, buckets]);
-  // The desk returns the newest events since the page opened, up to a limit. A full response may have left older ones out.
   const rangeEvents = useMemo(() => (eventsQuery.data ?? []).filter(isDeskEvent)
     .map(event => ({ event, time: Date.parse(event.timestamp) }))
     .filter(({ time }) => Number.isFinite(time) && time >= rangeStart)
@@ -78,7 +73,7 @@ function HistoryView({ mode, autoSession }: { mode: DataMode; autoSession: boole
       <ChartCard title="Condition score" subtitle="Condition score out of 100, average per bucket" loading={history.isPending} className="lg:col-span-2">
         <SeriesChart title={`Condition score, ${rangeLabel}`} points={series.score} kind="line" unit="/ 100" digits={0} domain={[0, 100]} emptyText="No condition score in this range." />
       </ChartCard>
-      <ChartCard title="Good posture" subtitle="Share of the time posture could be read" loading={history.isPending}>
+      <ChartCard title="Good posture" subtitle="Share of seated readings with a known posture" loading={history.isPending}>
         <SeriesChart title={`Good posture, ${rangeLabel}`} points={series.posture} kind="line" unit="%" digits={0} domain={[0, 100]} emptyText="Posture wasn’t read in this range." />
       </ChartCard>
       <ChartCard title="Temperature" subtitle="Room temperature, average per bucket" loading={history.isPending}>

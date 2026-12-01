@@ -34,7 +34,13 @@ function mountPage({ state = makeDesk(), sessions = [session()], buckets = [buck
   const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
     const [path] = String(input).split('?');
     if (path === '/api/state') return Response.json(state);
-    if (path === '/api/history/buckets') return Response.json(buckets);
+    if (path === '/api/history/buckets') {
+      const edges = new URL(String(input), 'http://desk').searchParams.getAll('edges').map(Number);
+      return Response.json(buckets.flatMap(bucket => {
+        const start = edges.find((edge, i) => bucket.start >= edge && bucket.start < (edges[i + 1] ?? edge));
+        return start == null ? [] : [{ ...bucket, start }];
+      }));
+    }
     if (path === '/api/sessions') return Response.json(sessions);
     if (path === '/api/events') return Response.json(events);
     throw new Error(`Unexpected request: ${String(input)}`);
@@ -81,21 +87,24 @@ describe('My history', () => {
     for (const link of screen.getAllByRole('link', { name: /Export/ })) expect(link).toHaveAttribute('download');
   });
 
-  it('asks for 60 minutes, minutes since midnight, then 10080 as the range changes, and keeps the choice in the URL', async () => {
+  it('requests five-minute, hourly and local-day buckets and keeps the choice in the URL', async () => {
     const user = userEvent.setup();
     const { historyRequests } = mountPage({ route: '/history?range=hour' });
-    await waitFor(() => expect(historyRequests().map(url => url.searchParams.get('minutes'))).toContain('60'));
+    const edges = () => historyRequests().at(-1)?.searchParams.getAll('edges').map(Number) ?? [];
+    await waitFor(() => expect(edges()).toHaveLength(13));
+    expect(edges()[1]! - edges()[0]!).toBe(300);
     expect(screen.getByRole('radio', { name: 'Last hour' })).toBeChecked();
 
     await user.click(screen.getByRole('radio', { name: 'Today' }));
-    await waitFor(() => expect(historyRequests().length).toBeGreaterThan(1));
-    const today = Number(historyRequests().at(-1)!.searchParams.get('minutes'));
-    expect(today).toBeGreaterThanOrEqual(1);
-    expect(today).toBeLessThanOrEqual(24 * 60 + 1);
+    const midnight = new Date();
+    midnight.setHours(0, 0, 0, 0);
+    await waitFor(() => expect(edges()[0]).toBe(midnight.getTime() / 1000));
+    expect(edges()[1]! - edges()[0]!).toBe(3600);
     expect(screen.getByRole('radio', { name: 'Today' })).toBeChecked();
 
     await user.click(screen.getByRole('radio', { name: '7 days' }));
-    await waitFor(() => expect(historyRequests().at(-1)!.searchParams.get('minutes')).toBe('10080'));
+    await waitFor(() => expect(edges()).toHaveLength(8));
+    expect(edges().at(-2)).toBe(midnight.getTime() / 1000);
     expect(historyRequests().at(-1)!.searchParams.get('mode')).toBe('demo');
     expect(screen.getByRole('radio', { name: '7 days' })).toBeChecked();
   });
@@ -156,19 +165,6 @@ describe('My history', () => {
     expect(within(table).getByText('21.0 °C')).toBeInTheDocument();
     expect(within(table).getByText('25.0 °C')).toBeInTheDocument();
     expect(screen.queryByText(/loads the newest/)).not.toBeInTheDocument();
-  });
-
-  it('asks the desk for intervals that line up with the range', async () => {
-    const user = userEvent.setup();
-    const { historyRequests } = mountPage({ route: '/history?range=hour' });
-    await waitFor(() => expect(historyRequests()).toHaveLength(1));
-    expect(historyRequests()[0]!.searchParams.get('bucket_seconds')).toBe('300');
-    expect(Number(historyRequests()[0]!.searchParams.get('origin')) % 300).toBe(0);
-    await user.click(screen.getByRole('radio', { name: 'Today' }));
-    await waitFor(() => expect(historyRequests().at(-1)!.searchParams.get('bucket_seconds')).toBe('3600'));
-    const midnight = new Date();
-    midnight.setHours(0, 0, 0, 0);
-    expect(Number(historyRequests().at(-1)!.searchParams.get('origin'))).toBe(midnight.getTime() / 1000);
   });
 
   describe('condition, humidity, noise and the events list', () => {

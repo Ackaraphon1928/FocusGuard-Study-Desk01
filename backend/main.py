@@ -9,7 +9,7 @@ import os
 from pathlib import Path
 import time
 from datetime import UTC, datetime
-from typing import Awaitable, Callable, Literal, cast, get_args
+from typing import Annotated, Awaitable, Callable, Literal, cast, get_args
 from urllib.parse import urlsplit
 
 from anyio import CancelScope
@@ -18,7 +18,7 @@ from fastapi import Depends, FastAPI, HTTPException, Query, Request, WebSocket, 
 from fastapi.responses import HTMLResponse, JSONResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from parentsense_contracts.family import AgeProfile
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, FiniteFloat
 
 from .chair import ChairAdapter
 from .config import BACKEND_DIR, configured_path, database_path, load_backend_env, parentsense_dev, parentsense_enabled
@@ -42,9 +42,6 @@ from .models import (
 from .session_summary import filter_reportable_sessions
 from .vision.service import LocalVisionService, unavailable_metadata
 from .vision.input_mode import InputModeCoordinator
-
-# Most intervals one /api/history/buckets answer may hold; keeps the response small whatever the window.
-MAX_HISTORY_BUCKETS = 2000
 
 log = logging.getLogger("focusguard")
 
@@ -481,18 +478,16 @@ def create_app(db_path: str | Path | None = None, mode: str | None = None, backg
         return JSONResponse(runtime().store.history(time.time() - minutes * 60, limit, mode=mode))
 
     @application.get("/api/history/buckets", response_model=list[HistoryBucket])
-    async def history_buckets(
-        minutes: float = Query(..., ge=1, le=43200), bucket_seconds: int = Query(..., ge=10, le=86400),
-        origin: float = Query(0, ge=0, allow_inf_nan=False), mode: Literal["demo", "hardware"] | None = None,
+    def history_buckets(
+        edges: Annotated[list[FiniteFloat], Query(min_length=2, max_length=32)],
+        mode: Literal["demo", "hardware"] | None = None,
     ):
-        """Stored samples aggregated per interval: means, the loudest noise, occupied and good-posture shares.
-
-        Intervals start at ``origin`` plus a multiple of ``bucket_seconds`` (epoch seconds). The raw
-        ``/api/history`` list stops at 10,000 samples; this covers the whole window, up to 2,000 intervals.
-        """
-        if minutes * 60 / bucket_seconds > MAX_HISTORY_BUCKETS:
-            raise HTTPException(422, f"{minutes:g} minutes in {bucket_seconds} s intervals is more than {MAX_HISTORY_BUCKETS} intervals. Use longer intervals.")
-        return JSONResponse(runtime().store.history_buckets(time.time() - minutes * 60, bucket_seconds, origin, mode=mode))
+        """Aggregate samples between consecutive epoch-second edges, including the start and excluding the end."""
+        if edges[0] < 0 or any(start >= end for start, end in zip(edges, edges[1:])):
+            raise HTTPException(422, "History edges must be nonnegative and strictly increasing.")
+        if edges[-1] - edges[0] > 31 * 86400:
+            raise HTTPException(422, "History edges must span at most 31 days.")
+        return JSONResponse(runtime().store.history_buckets(edges, time.time(), mode=mode))
 
     @application.get("/api/sessions", response_model=list[SessionRecord | JsonObject])
     async def sessions(limit: int = Query(200, ge=1, le=1000), mode: Literal["demo", "hardware"] | None = None, reportable_only: bool = False):

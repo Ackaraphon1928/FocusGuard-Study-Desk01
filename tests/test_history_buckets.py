@@ -27,10 +27,8 @@ class StoreBucketTests(unittest.TestCase):
     def add(self, ts: float, mode: str = "demo", **fields: object) -> None:
         self.store.sample(ts, mode, None, sample(ts, mode=mode, **fields))  # type: ignore[arg-type]
 
-    def buckets(self, **kwargs):
-        args = {"since": 0.0, "bucket_seconds": 60, "origin": 0.0, "mode": "demo"}
-        args.update(kwargs)
-        return self.store.history_buckets(**args)
+    def buckets(self, edges=None, mode="demo"):
+        return self.store.history_buckets(edges or list(range(0, 1201, 60)), now=2000, mode=mode)
 
     def test_means_a_max_for_noise_and_counts_per_bucket(self):
         self.add(600, score=80, noise_dbfs=-50, temperature_c=20)
@@ -90,21 +88,26 @@ class StoreBucketTests(unittest.TestCase):
         self.assertEqual(row["covered_seconds"], 2 + 5 + 1)
         self.assertEqual(row["occupied_seconds"], 2 + 1)
 
-    def test_buckets_follow_the_origin_and_stay_in_time_order(self):
-        self.add(1000)
-        self.add(1299)
-        rows = self.buckets(bucket_seconds=300, origin=700.0)
-        self.assertEqual([row["start"] for row in rows], [1000])
-        rows = self.buckets(bucket_seconds=300, origin=1100.0)
-        self.assertEqual([row["start"] for row in rows], [800, 1100])
+    def test_irregular_intervals_include_the_start_and_exclude_the_end(self):
+        self.add(599, score=5)
+        self.add(600, score=90)
+        self.add(665, score=None)
+        self.add(700, score=30)
+        self.add(900, score=5)
+        rows = self.buckets([600, 700, 900])
+        self.assertEqual([row["start"] for row in rows], [600, 700])
+        self.assertEqual([row["samples"] for row in rows], [2, 1])
+        self.assertEqual([row["score"] for row in rows], [90, 30])
+        self.assertEqual(self.buckets([600, 900])[0]["score"], 60)
 
-    def test_since_and_mode_filter_the_samples(self):
+    def test_time_and_mode_filter_the_samples(self):
         self.add(100)
         self.add(700)
         self.add(700, mode="hardware")
-        self.assertEqual([row["start"] for row in self.buckets(since=500.0)], [660])
-        self.assertEqual(self.buckets(since=500.0)[0]["samples"], 1)
-        self.assertEqual(self.buckets(since=500.0, mode=None)[0]["samples"], 2)
+        self.add(800)
+        rows = self.store.history_buckets([500, 900], now=750, mode="demo")
+        self.assertEqual(rows[0]["samples"], 1)
+        self.assertEqual(self.store.history_buckets([500, 900], now=750)[0]["samples"], 2)
 
     def test_events_since_keeps_only_newer_events_newest_first(self):
         for index, ts in enumerate([100.0, 200.0, 300.0]):
@@ -138,7 +141,7 @@ class ApiTests(unittest.TestCase):
         self.store.sample(self.now - 100, "hardware", None, sample(0, noise_dbfs=-30))  # type: ignore[arg-type]
         self.store.sample(self.now - 99, "hardware", None, sample(0, noise_dbfs=-10))  # type: ignore[arg-type]
         self.store.sample(self.now - 7200, "hardware", None, sample(0))  # type: ignore[arg-type]
-        response = self.client.get("/api/history/buckets", params={"minutes": 60, "bucket_seconds": 60, "mode": "hardware"})
+        response = self.client.get("/api/history/buckets", params={"edges": [self.now - 3600, self.now - 100, self.now + 60], "mode": "hardware"})
         self.assertEqual(response.status_code, 200, response.text)
         rows = response.json()
         self.assertEqual(sum(row["samples"] for row in rows), 2)
@@ -146,15 +149,13 @@ class ApiTests(unittest.TestCase):
 
     def test_history_buckets_validates_its_parameters(self):
         bad = [
-            {"minutes": 60}, {"minutes": 60, "bucket_seconds": 0}, {"minutes": 60, "bucket_seconds": 5},
-            {"minutes": 0, "bucket_seconds": 60}, {"minutes": 60, "bucket_seconds": 60, "mode": "x"},
-            {"minutes": 60, "bucket_seconds": 60, "origin": "nan"},
-            {"minutes": 43200, "bucket_seconds": 60},  # 43,200 buckets: over the cap
+            {}, {"edges": [0]}, {"edges": [-1, 1]}, {"edges": [1, 1]}, {"edges": [2, 1]},
+            {"edges": ["nan", 1]}, {"edges": [0, "inf"]}, {"edges": [0, 1], "mode": "x"},
+            {"edges": list(range(33))}, {"edges": [0, 32 * 86400]},
         ]
         for params in bad:
             with self.subTest(params=params):
                 self.assertEqual(self.client.get("/api/history/buckets", params=params).status_code, 422)
-        self.assertEqual(self.client.get("/api/history/buckets", params={"minutes": 10080, "bucket_seconds": 3600}).status_code, 200)
 
     def test_events_take_a_since_filter(self):
         for index, offset in enumerate([5000, 300, 10]):

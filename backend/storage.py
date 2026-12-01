@@ -95,25 +95,22 @@ class Store:
             row = self.connection.execute("SELECT data FROM sessions WHERE id=?", (session_id,)).fetchone()
         return cast(SessionRecord, json.loads(row[0])) if row else None
 
-    def history_buckets(self, since: float, bucket_seconds: int, origin: float = 0.0, mode: str | None = None) -> list[HistoryBucket]:
-        """Aggregate samples into buckets of ``bucket_seconds`` aligned to ``origin``, oldest first.
-
-        SQLite does the work, so a month of one-second samples is never loaded into Python. A field with no
-        value in a bucket (missing, null or absent from an older record) is None, never 0. Noise is the
-        loudest reading, not the mean. Time at the desk uses the gap to the next reading, at most 5 s, and 1 s for the last.
-        """
+    def history_buckets(self, edges: list[float], now: float, mode: str | None = None) -> list[HistoryBucket]:
+        """Return nonempty buckets defined by adjacent edges, oldest first."""
         query = """
-            WITH s AS (
-                SELECT ts, data,
-                       MIN(MAX(COALESCE(LEAD(ts) OVER (ORDER BY ts) - ts, 1.0), 0.0), 5.0) AS weight,
-                       (ts - :origin) / :size AS position
-                FROM samples WHERE ts >= :since AND (:mode IS NULL OR mode = :mode)
+            WITH intervals AS (
+                SELECT value AS start, LEAD(value) OVER (ORDER BY key) AS end
+                FROM json_each(:edges)
+            ), s AS (
+                SELECT start, data,
+                       MIN(COALESCE(LEAD(ts) OVER (ORDER BY ts, id) - ts, 1.0), 5.0) AS weight
+                FROM intervals CROSS JOIN samples
+                WHERE ts >= start AND ts < end AND ts <= :now AND (:mode IS NULL OR mode = :mode)
             ), b AS (
-                SELECT *, CAST(position AS INTEGER) - (position < CAST(position AS INTEGER)) AS slot,
-                       json_extract(data, '$.occupied') AS occupied, json_extract(data, '$.posture') AS posture
+                SELECT *, json_extract(data, '$.occupied') AS occupied, json_extract(data, '$.posture') AS posture
                 FROM s
             )
-            SELECT :origin + slot * :size AS start, COUNT(*) AS samples, SUM(weight) AS covered_seconds,
+            SELECT start, COUNT(*) AS samples, SUM(weight) AS covered_seconds,
                    SUM(CASE WHEN occupied = 1 THEN weight ELSE 0.0 END) AS occupied_seconds,
                    AVG(occupied) AS occupied_share,
                    SUM(CASE WHEN occupied = 1 AND posture NOT IN ('UNKNOWN', 'NO_PERSON') THEN 1 ELSE 0 END) AS posture_samples,
@@ -127,16 +124,19 @@ class Store:
                    AVG(json_extract(data, '$.gyro_x')) AS gyro_x,
                    AVG(json_extract(data, '$.gyro_y')) AS gyro_y,
                    AVG(json_extract(data, '$.gyro_z')) AS gyro_z
-            FROM b GROUP BY slot ORDER BY slot
+            FROM b GROUP BY start ORDER BY start
         """
         with self.lock:
-            cursor = self.connection.execute(query, {"origin": origin, "size": float(bucket_seconds), "since": since, "mode": mode})
+            cursor = self.connection.execute(query, {"edges": json.dumps(edges), "now": now, "mode": mode})
             names = [column[0] for column in cursor.description]
             return [cast(HistoryBucket, dict(zip(names, row))) for row in cursor.fetchall()]
 
     def events(self, limit: int = 200, mode: str | None = None, since: float | None = None) -> list[EventRecord]:
         with self.lock:
-            rows = self.connection.execute("SELECT data FROM events WHERE (? IS NULL OR json_extract(data,'$.mode')=?) AND (? IS NULL OR ts>=?) ORDER BY ts DESC, rowid DESC LIMIT ?", (mode, mode, since, since, limit)).fetchall()
+            rows = self.connection.execute(
+                "SELECT data FROM events WHERE ts>=? AND (? IS NULL OR json_extract(data,'$.mode')=?) ORDER BY ts DESC, rowid DESC LIMIT ?",
+                (since if since is not None else float("-inf"), mode, mode, limit),
+            ).fetchall()
         return [cast(EventRecord, json.loads(row[0])) for row in rows]
 
     def latest_event_cursor(self) -> int:

@@ -1538,9 +1538,7 @@ export const zHistoryQuery = z.object({
 export const zHistoryResponse = z.array(z.union([zSamplePoint, z.record(z.string(), z.unknown())]));
 
 export const zHistoryBucketsQuery = z.object({
-    minutes: z.number().gte(1).lte(43200),
-    bucket_seconds: z.int().gte(10).lte(86400),
-    origin: z.number().gte(0).optional().default(0),
+    edges: z.array(z.number()).min(2).max(32),
     mode: z.enum(['demo', 'hardware']).nullish()
 });
 

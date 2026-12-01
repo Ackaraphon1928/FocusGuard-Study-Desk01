@@ -46,7 +46,7 @@ import type { DataMode, DeskState } from './types';
 export const deskKeys = {
   all: ['focusguard'] as const,
   state: ['focusguard', 'state'] as const,
-  historyBuckets: (mode: DataMode, minutes: number, bucketSeconds: number, origin: number) => ['focusguard', 'history-buckets', mode, minutes, bucketSeconds, origin] as const,
+  historyBuckets: (mode: DataMode, edges: number[]) => ['focusguard', 'history-buckets', mode, edges] as const,
   sessions: (mode: DataMode) => ['focusguard', 'sessions', mode] as const,
   events: (mode: DataMode, since?: number) => ['focusguard', 'events', mode, since ?? null] as const,
   metrics: ['focusguard', 'metrics'] as const,
@@ -66,14 +66,10 @@ export function useDesk() {
   });
 }
 
-/**
- * The stored samples aggregated per interval by the desk service, so a range is covered however many samples it holds.
- * `origin` (epoch seconds) is where the intervals line up.
- */
-export function useHistoryBuckets(mode: DataMode, minutes: number, bucketSeconds: number, origin: number) {
+export function useHistoryBuckets(mode: DataMode, edges: number[]) {
   return useQuery({
-    queryKey: deskKeys.historyBuckets(mode, minutes, bucketSeconds, origin),
-    queryFn: async ({ signal }) => (await historyBucketsRequest({ query: { mode, minutes, bucket_seconds: bucketSeconds, origin }, signal, throwOnError: true })).data,
+    queryKey: deskKeys.historyBuckets(mode, edges),
+    queryFn: async ({ signal }) => (await historyBucketsRequest({ query: { mode, edges }, signal, throwOnError: true })).data,
     refetchInterval: 7000,
     staleTime: 5000,
   });
