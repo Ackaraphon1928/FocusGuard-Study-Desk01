@@ -245,6 +245,8 @@ A deploy that is waiting for approval holds the `deploy-cloud-dev` group. Later 
 
 Order matters. Do these steps before the workflow reaches `master`, because GitHub creates a missing environment with no protection rules.
 
+Steps 2-4 can be done in one go with `cloud/infra/scripts/setup-github-cd.sh`, run by a repo admin with `gh` signed in. It asks for each value (secrets without echo), and is safe to re-run.
+
 1. **Apply the bootstrap by hand.** Do this with SSO, as in step 1 above. Read the `ci_plan_role_arn`, `ci_deploy_role_arn` and `state_bucket` outputs.
 2. **Create the environments.** The repo owner does this; the user has write access only. Settings, Environments:
 
