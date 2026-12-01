@@ -1,6 +1,6 @@
 # FocusGuard hardware and local deployment
 
-The dashboard defaults to simulated readings. Camera capture, MediaPipe inference, calibration and posture rules run in Python on the backend PC or Pi; React sends controls and displays derived results. On the Pi the backend is the single edge program: in hardware mode it reads the DHT11, the I2S microphone and the camera in-process, drives the buzzer and the pan servo, and receives the chair through `chair_mqtt`. No separate gateway process and no gateway MQTT topics exist. Wiring, sensing performance and camera FPS still require measurement on the team's hardware; record them in [`../pi_hub/docs/BENCH_RESULTS.md`](../../pi_hub/docs/BENCH_RESULTS.md) (empty until measured, so this guide quotes no figures).
+The dashboard defaults to simulated readings. Camera capture, ONNX inference, calibration and posture classification run in Python on the backend PC or Pi; React sends controls and displays derived results. On the Pi the backend is the single edge program: in hardware mode it reads the DHT11, the I2S microphone and the camera in-process, drives the buzzer and the pan servo, and receives the chair through `chair_mqtt`. No separate gateway process and no gateway MQTT topics exist. Wiring, sensing performance and camera FPS still require measurement on the team's hardware; record them in [`../pi_hub/docs/BENCH_RESULTS.md`](../../pi_hub/docs/BENCH_RESULTS.md) (empty until measured, so this guide quotes no figures).
 
 ## Selected stack and hardware
 
@@ -148,18 +148,18 @@ Set these in `backend/.env` (all optional; `backend/.env.example` lists them):
 
 Hardware readers (DHT11, microphone) run only while the workspace is in hardware mode. Frames are processed in Python memory. The backend can stream a local MJPEG debug preview when explicitly enabled. `CAMERA_BACKEND` no longer exists; the profile selects the camera.
 
-The vision extra pins the Pi's ARM64 packages (`mediapipe==1.2.3`, NumPy 2.2+, `opencv-contrib-python` 4.12+); desktop installs use MediaPipe `0.10.32`. Both use the [Tasks PoseLandmarker API](https://developers.google.com/edge/mediapipe/solutions/vision/pose_landmarker/python) and the shared `backend/vision/posture.py` classifier. Revalidate package compatibility before changing the OS or Python version.
+The vision extra installs OpenCV, NumPy and ONNX Runtime. The desk model uses CPU inference for RTMPose-t landmarks, the adapted posture classifier and YOLOX-Nano phone detection. Revalidate package compatibility before changing the OS or Python version.
 
-Pi 5 has a [VideoCore VII GPU](https://www.raspberrypi.com/products/raspberry-pi-5/). Its presence does not establish that a particular Python MediaPipe package supports acceleration on that GPU. CPU is the default. The backend accepts `VISION_DELEGATE=gpu` or `auto`, attempts initialization and logs CPU fallback when unavailable. Inspect the actual delegate and benchmark the target Pi; no Pi CPU/GPU throughput measurements are supplied.
+Measure actual CPU throughput on the target Pi.
 
-The explicit model setup command verifies the versioned Lite `.task` model against SHA256 `59929e1d1ee95287735ddd833b19cf4ac46d29bc7afddbbf6753c459690d574a` and uses the configured `POSE_MODEL` path.
+The explicit model setup command verifies the pinned RTMPose-t ONNX model and supports the `RTMPOSE_MODEL` path override. Recalibrate upright after upgrading from Pose Lite.
 
 ### Run the API with the Pi camera
 
 This uses the same Python camera controls, calibration and diagnostics as the PC demo. Build or deploy `frontend/dist` using the frontend setup. Set `VISION_AUTOSTART=true`, `CAMERA_VIEW=front`, and `CAMERA_INDEX=0` in `backend/.env` for unattended capture. Set `CALIBRATION_FILE=data/calibration.json` to persist your upright baseline across restarts, then calibrate from the dashboard. Autostart applies in hardware mode. [Frontend setup](../frontend/README.md)
 
 ```bash
-uv run --project "$FOCUSGUARD_DIR/backend" --locked --no-dev --extra vision --extra hardware python -m backend.vision.model --download
+uv run --project "$FOCUSGUARD_DIR/backend" --locked --no-dev --extra vision --extra hardware python -m backend.vision.rtmpose_model --download
 uv run --project "$FOCUSGUARD_DIR/backend" --locked --no-dev --extra vision --extra hardware uvicorn backend.main:app --host 127.0.0.1 --port 8000
 ```
 
@@ -210,6 +210,6 @@ The browser can demonstrate rules with simulated values or display native Python
 
 ## Primary implementation references
 
-- [Google MediaPipe Tasks Pose Landmarker Python guide](https://developers.google.com/edge/mediapipe/solutions/vision/pose_landmarker/python) and [official MediaPipe 0.10.18 release files](https://pypi.org/project/mediapipe/0.10.18/#files).
+- [OpenMMLab MMPose deployment guide](https://github.com/open-mmlab/mmpose/blob/main/docs/en/user_guides/how_to_deploy.md).
 - [Adafruit CircuitPython DHT driver](https://docs.circuitpython.org/projects/dht/en/latest/) and [python-sounddevice](https://python-sounddevice.readthedocs.io/).
 - [Paho MQTT client API](https://eclipse.dev/paho/files/paho.mqtt.python/html/client.html), [GPIO Zero output devices](https://gpiozero.readthedocs.io/en/stable/api_output.html), [InfluxDB Docker Compose setup](https://docs.influxdata.com/influxdb/v2/install/use-docker-compose/).

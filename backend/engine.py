@@ -650,7 +650,7 @@ class FocusGuardEngine:
                 available = self.registry.fresh(observation, now) and (not is_vision or bool(self.sensors["vision_available"]))
                 name = spec.name
                 if is_vision and self.vision_source == "pc_camera":
-                    name = "PC browser camera · Python MediaPipe" if self.vision_input == "pc_camera" else "Backend camera · Python MediaPipe"
+                    name = "PC browser camera · Python ONNX" if self.vision_input == "pc_camera" else "Backend camera · Python ONNX"
                 device: DeviceStatus = {
                     "id": spec.device_id, "name": name, "status": "online" if available else "offline",
                     "last_seen": iso(observation.seen) if observation else None,

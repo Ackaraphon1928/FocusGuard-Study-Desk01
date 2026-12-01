@@ -1,7 +1,9 @@
 FocusGuard local Python pose processing
 
+Legacy Pose Lite pipeline
+
 MediaPipe is developed by Google and distributed under Apache License 2.0.
-The project uses the unmodified BlazePose GHUM Pose Landmarker Lite model:
+Earlier releases used the unmodified BlazePose GHUM Pose Landmarker Lite model:
 https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task
 SHA256: 59929e1d1ee95287735ddd833b19cf4ac46d29bc7afddbbf6753c459690d574a
 
@@ -10,7 +12,19 @@ https://storage.googleapis.com/mediapipe-assets/Model%20Card%20BlazePose%20GHUM%
 MediaPipe Tasks source:
 https://github.com/google-ai-edge/mediapipe
 
-The model is prepared explicitly with python -m backend.vision.model --download.
+RTMPose-t landmark model
+
+FocusGuard installs OpenMMLab's published ONNX release explicitly with
+python -m backend.vision.rtmpose_model --download. The release identifies the
+training recipe as Body7 and the model as the 256x192 RTMPose-t variant:
+https://download.openmmlab.com/mmpose/v1/projects/rtmposev1/onnx_sdk/rtmpose-t_simcc-body7_pt-body7_420e-256x192-026a1439_20230504.zip
+ONNX SHA256: a6c2f6a3896a4d51131d14d7a80a3d08b50f559af5a58a45d5b098aef510a70f
+MMPose source is distributed under Apache-2.0:
+https://github.com/open-mmlab/mmpose/blob/main/LICENSE
+The RTMPose-t checkpoint is downloaded from OpenMMLab. Its redistribution
+terms and compliance with FocusGuard's adult volunteer data requirement
+are unverified. This change does not train or bundle RTMPose-t.
+
 Images are processed on the camera device. Optional preview is transient and
 enabled explicitly; it is not a recording or cloud inference service.
 Adapted posture weights

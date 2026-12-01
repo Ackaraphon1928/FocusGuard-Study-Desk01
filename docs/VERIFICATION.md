@@ -20,7 +20,7 @@ The labels are filename annotations on supplied tuning images; stale GOOD overla
 
 ## Previous PC camera demo mode with Python processing (24 October)
 
-Default input remains the camera attached to the Python backend. The new Demo-only **PC camera mode** captures the browser computer's webcam and sends bounded JPEG frames to the same Python MediaPipe/classifier pipeline. Turning it off restores the prior backend camera profile, numeric calibration and running/idle state. The classifier thresholds are unchanged.
+Default input remains the camera attached to the Python backend. The new Demo-only **PC camera mode** captures the browser computer's webcam and sends bounded JPEG frames to the same Python RTMPose-t and adapted desk classifier pipeline. Turning it off restores the prior backend camera profile, numeric calibration and running/idle state. The classifier thresholds are unchanged.
 
 | Check | Result |
 |---|---|

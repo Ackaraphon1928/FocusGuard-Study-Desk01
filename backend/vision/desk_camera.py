@@ -13,7 +13,7 @@ from .desk_geometry import OMNI_MP_INDICES, CanonicalCalibration
 from .desk_phone import PhoneEvidenceConfig
 if TYPE_CHECKING:
     from .desk_runtime import DeskCameraEngine, DeskPose
-from .model import ensure_model
+from .rtmpose_model import ensure_rtmpose_model
 from .posture import TemporalPosture
 from .records import CalibrationStatus, Landmarks, Subject
 from .subject import select_subject
@@ -23,7 +23,7 @@ _ASSETS = {
     "desk_posture_adapter.npz": "db976d40bf8862d1343e8ae966cb6f79a126eff6565a090432eb1df7dc2b4e1d",
     "yolox_nano_coco.onnx": "c789161ed43c8269fcd4e67c67eeeb4e80c622da2eb296a20bc6007bd18a0b7d",
 }
-_SCHEMA = "focusguard.desk-calibration.v1"
+_SCHEMA = "focusguard.desk-calibration.rtmpose.v1"
 
 
 def _engine() -> DeskCameraEngine:
@@ -35,7 +35,7 @@ def _engine() -> DeskCameraEngine:
         with path.open("rb") as stream:
             if hashlib.file_digest(stream, "sha256").hexdigest() != digest:
                 raise ValueError(f"Desk model SHA256 mismatch: {path}")
-    return DeskCameraEngine(weights, ensure_model(), video=True, phone_evidence=PhoneEvidenceConfig.from_env())
+    return DeskCameraEngine(weights, ensure_rtmpose_model(), video=True, phone_evidence=PhoneEvidenceConfig.from_env())
 
 
 class DeskPostureModel:

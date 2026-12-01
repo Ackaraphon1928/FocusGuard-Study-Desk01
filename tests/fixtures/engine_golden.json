@@ -3965,7 +3965,7 @@
     {
      "id": "vision",
      "last_seen": "1970-01-01T00:18:37Z",
-     "name": "Backend camera \u00b7 Python MediaPipe",
+     "name": "Backend camera \u00b7 Python ONNX",
      "simulated": false,
      "source": "pc_camera",
      "status": "online"

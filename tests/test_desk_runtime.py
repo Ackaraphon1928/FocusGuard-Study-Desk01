@@ -55,6 +55,30 @@ class ScopedImportTests(unittest.TestCase):
         self.assertFalse(hasattr(sys.modules["backend.vision"], "desk_runtime"))
 
 
+class RTMPoseTests(unittest.TestCase):
+    def test_crop_predictions_map_back_to_the_selected_person(self) -> None:
+        frame = np.zeros((200, 400, 3), np.uint8)
+        with desk_runtime_module() as desk_runtime:
+            detector = Mock()
+            detector.person_boxes.return_value = np.array([[0, 0, 200, 200], [200, 0, 400, 200]])
+            desk_runtime.cv2.warpAffine.return_value = np.zeros((256, 192, 3), np.uint8)
+            session = Mock()
+            session.get_inputs.return_value = [Mock(name="pose input")]
+            sx, sy = np.zeros((2, 17, 384)), np.zeros((2, 17, 512))
+            sx[:, :, 192], sy[:, :, 256] = .9, .8
+            session.run.return_value = [sx, sy]
+            with patch.object(desk_runtime, "make_ort_session", return_value=session):
+                landmarker = desk_runtime.DeskLandmarker(Path("pose.onnx"), detector)
+            landmarker.select = lambda candidates: candidates[1]
+            pose = landmarker.detect(frame)
+            self.assertIsNotNone(pose)
+            self.assertIsNone(pose.world)
+            np.testing.assert_allclose(pose.points[0], [.75, .5])
+            self.assertAlmostEqual(float(pose.visibility[0]), .8)
+            self.assertEqual(desk_runtime.cv2.warpAffine.call_count, 2)
+            session.run.assert_called_once()
+
+
 class PhoneDetectorTests(unittest.TestCase):
     def test_phone_evidence_requires_a_nearby_wrist(self) -> None:
         frame = np.zeros((48, 48, 3), np.uint8)
@@ -142,7 +166,7 @@ class EngineWiringTests(unittest.TestCase):
                "DESK_PHONE_AGREEMENT_MIN_HITS": "7"}
         with desk_runtime_module() as desk_runtime, patch.dict("os.environ", env), \
                 patch.object(desk_runtime, "DeskCameraEngine") as engine, \
-                patch.object(desk_camera, "ensure_model", return_value=Path("pose.task")):
+                patch.object(desk_camera, "ensure_rtmpose_model", return_value=Path("pose.onnx")):
             desk_camera._engine()  # pyright: ignore[reportPrivateUsage]
         self.assertEqual(engine.call_args.kwargs["phone_evidence"], PhoneEvidenceConfig(0.4, 8, 7))
 
