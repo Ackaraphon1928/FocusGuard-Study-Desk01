@@ -51,6 +51,7 @@ class DeskPostureModel:
         self._temporal = TemporalPosture()
         self._pose: DeskPose | None = None
         self._view = view
+        self._pan = False
         self._camera_profile = ""
         self.subject: Subject = {"index": None, "ambiguous": False, "detected": 0, "reason": "no_person"}
         self.landmarks: list[Landmarks] = []
@@ -67,6 +68,7 @@ class DeskPostureModel:
         )
 
     def configure_camera(self, *, pan: bool, profile: str) -> None:
+        self._pan = pan
         self._camera_profile = profile
         self._engine.fixed_camera = not pan
 
@@ -171,7 +173,8 @@ class DeskPostureModel:
 
     def load_calibration(self, payload: JsonObject) -> None:
         schema = payload.get("schema")
-        legacy_fixed_camera = schema == _FIXED_CAMERA_SCHEMA and payload.get("pan") is False
+        # A fixed-camera record is only valid while the camera is fixed (pan tracking off).
+        legacy_fixed_camera = schema == _FIXED_CAMERA_SCHEMA and payload.get("pan") is False and not self._pan
         if (schema != _SCHEMA and not legacy_fixed_camera) or (
             payload.get("view"), payload.get("profile"), payload.get("adapter"),
         ) != (self._view, self._camera_profile, _ASSETS["desk_posture_adapter.npz"]):

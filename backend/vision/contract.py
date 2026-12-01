@@ -140,6 +140,8 @@ def validate_model_capabilities(model: PostureModel) -> None:
                     raise ValueError(f"Posture model {model.name} declares {capability} without {method}()")
     if "pan_invalidates_calibration" in model.capabilities and not {"calibration", "motion_suspension"} <= model.capabilities:
         raise ValueError("pan_invalidates_calibration requires calibration and motion_suspension")
+    if "pan_invalidates_calibration" in model.capabilities and "frame_context" in model.capabilities:
+        raise ValueError("pan_invalidates_calibration cannot be combined with frame_context")
     if "motion_suspension" in model.capabilities and "frame_observation" not in model.capabilities:
         raise ValueError("motion_suspension requires frame_observation")
 

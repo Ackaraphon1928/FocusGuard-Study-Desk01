@@ -95,7 +95,7 @@ class PanCalibrationFeaturesTests(unittest.TestCase):
                 fixed_features = adapter.predict.call_args.args[0].copy()
                 baseline = model.export_calibration()
                 model.configure_camera(pan=True, profile="pi")
-                model.load_calibration(dict(baseline, schema="focusguard.desk-calibration.v1", pan=False))
+                model.load_calibration(baseline)
                 model.suspend()  # a hold can briefly suspend classification without a pulse
                 engine.predict_pose(frame, pose)
                 self.assertEqual(model.calibration_status()["status"], "ready")
@@ -110,6 +110,39 @@ class PanCalibrationFeaturesTests(unittest.TestCase):
                 engine.predict_pose(frame, pose)
                 self.assertTrue(features.call_args.kwargs["fixed_camera"])
                 np.testing.assert_array_equal(adapter.predict.call_args.args[0], fixed_features)
+
+    def test_fixed_camera_record_is_restored_only_while_the_camera_is_fixed(self) -> None:
+        from backend.vision.desk_camera import DeskPostureModel
+
+        frame = np.zeros((48, 48, 3), np.uint8)
+        with desk_runtime_module() as runtime:
+            pose = pose_of(runtime)
+            base = Mock()
+            base.predict.return_value = (np.array([1., 0., 0., 0.]), np.zeros(4), 0.)
+            adapter = Mock(phone_threshold=.09)
+            adapter.predict.return_value = np.array([1., 0., 0., 0.])
+            detector = Mock()
+            detector.scores.return_value = (0., 0.)
+            with patch.multiple(runtime, OmniGeoLifterONNX=Mock(return_value=base),
+                                DeskPostureAdapter=Mock(return_value=adapter),
+                                PhoneDetector=Mock(return_value=detector), DeskLandmarker=Mock()):
+                engine = runtime.DeskCameraEngine(Path("."), Path("."))
+                model = DeskPostureModel("front", engine=engine)
+                model.configure_camera(pan=False, profile="pi")
+                model.start_calibration()
+                engine.calibration_frames = 1
+                engine.predict_pose(frame, pose)
+                legacy = dict(model.export_calibration(), schema="focusguard.desk-calibration.v1", pan=False)
+
+                model.configure_camera(pan=True, profile="pi")
+                with self.assertRaisesRegex(ValueError, "Calibrate upright again"):
+                    model.load_calibration(legacy)
+                self.assertEqual(model.calibration_status()["status"], "ready")  # untouched by the refused load
+
+                model.configure_camera(pan=False, profile="pi")
+                model.invalidate_pan_calibration()
+                model.load_calibration(legacy)
+                self.assertEqual(model.calibration_status()["status"], "ready")
 
 
 class EngineAgreementTests(unittest.TestCase):

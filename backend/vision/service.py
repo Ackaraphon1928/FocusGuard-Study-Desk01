@@ -200,9 +200,10 @@ def _model_result(prediction: PosturePrediction, progress: CalibrationStatus) ->
                         "reason": "multiple_people" if ambiguous else "model_prediction"}}
 
 
-def _apply_servo(servo: PanServo | None, output: TrackerOutput) -> None:
+def _apply_servo(servo: PanServo | None, output: TrackerOutput) -> bool:
+    """Send the tracker's command; ``True`` when a servo command was issued without error."""
     if servo is None:
-        return
+        return False
     try:
         if output.action == "pulse":
             servo.pulse(output.speed, output.seconds)
@@ -212,6 +213,8 @@ def _apply_servo(servo: PanServo | None, output: TrackerOutput) -> None:
             servo.release()
     except Exception:
         logger.warning("Pan servo command %s failed", output.action, exc_info=True)
+        return False
+    return True
 
 
 class LocalVisionService:
@@ -308,7 +311,7 @@ class LocalVisionService:
 
     def _track_pan(
         self, tracker: PanTracker, servo: PanServo | None, error: float | None, captured: float,
-        now: float | None = None, *, before_pulse: Callable[[], None] | None = None,
+        now: float | None = None, *, after_pulse: Callable[[], None] | None = None,
     ) -> TrackerOutput:
         """Update the tracker and the servo, unless a hand-in holds the pan.
 
@@ -320,9 +323,10 @@ class LocalVisionService:
                 moving = captured < self._pan_held_after
                 return TrackerOutput("SETTLING" if moving else "IDLE", "none", camera_moving=moving)
             output = tracker.update(error, captured if now is None else now)
-            if output.action == "pulse" and servo is not None and before_pulse is not None:
-                before_pulse()
-            _apply_servo(servo, output)
+            applied = _apply_servo(servo, output)
+            # Still under the lock, so no frame is classified before the hook runs; a failed pulse never moved the camera.
+            if applied and output.action == "pulse" and after_pulse is not None:
+                after_pulse()
             return output
 
     def latest_luma(self) -> float | None:
@@ -653,10 +657,16 @@ class LocalVisionService:
 
             def invalidate_pan_calibration() -> None:
                 nonlocal active_calibration, last_calibration
-                # Retire the persisted baseline before pulsing so a restart cannot
-                # restore geometry for the camera's previous position.
+                if active_calibration is None and self._calibration is None and \
+                        cast(CalibratablePostureModel, posture_model).calibration_status()["status"] != "ready":
+                    return  # no baseline to drop: skip the filesystem work
+                # Retire the persisted baseline right after the pulse, under the same lock and before any
+                # further frame, so a restart cannot restore geometry for the camera's previous position.
                 if calibration_file is not None:
-                    calibration_file.unlink(missing_ok=True)
+                    try:
+                        calibration_file.unlink(missing_ok=True)
+                    except OSError as error:
+                        logger.warning("Calibration file could not be removed path=%s detail=%s; the in-memory baseline is still dropped", calibration_file, error)
                 cast(PanCalibrationPostureModel, posture_model).invalidate_pan_calibration()
                 self._calibration = active_calibration = last_calibration = None
 
@@ -825,7 +835,7 @@ class LocalVisionService:
                             # Through _track_pan so a photo hand-in's hold (hold_pan) also stops this path.
                             last_output = self._track_pan(
                                 tracker, servo, tracking_error(center), captured, now,
-                                before_pulse=invalidate_pan_calibration if "pan_invalidates_calibration" in capabilities else None,
+                                after_pulse=invalidate_pan_calibration if "pan_invalidates_calibration" in capabilities else None,
                             )
                             if last_output.action == "pulse" and servo is not None:
                                 physical_settle_until = servo.busy_until + tracker.config.settle_s

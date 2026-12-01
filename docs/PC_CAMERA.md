@@ -100,11 +100,11 @@ missing hint as "unknown", not "no phone". Posture accuracy and Pi frame rate ar
 
 Pan tracking uses the selected subject's shoulder midpoint. A settled camera
 with a valid upright calibration uses the full posture features, including
-frame-relative height and body scale. A servo pulse invalidates the previous
-view's baseline. Classification and calibration pause during movement and
+frame-relative height and body scale. A servo pulse (one the servo actually
+accepted) invalidates the previous view's baseline. Classification and calibration pause during movement and
 settling. Once settled, the model uses camera-independent features until a new
 upright calibration finishes. A saved calibration from an older pan-enabled
-version needs to be collected again.
+version, or a fixed-camera one while pan tracking is on, needs to be collected again.
 
 ## Raspberry Pi 5 deployment
 
