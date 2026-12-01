@@ -47,19 +47,17 @@ describe('Settings', () => {
     expect(screen.getByRole('link', { name: /Admin/ })).toHaveAttribute('href', '/settings/admin');
   });
 
-  it('shows the sharing switches disabled, with the reason and no request', async () => {
-    const { fetchMock } = mountPage();
-    await screen.findByRole('spinbutton', { name: 'Slouch reminder delay' });
-    for (const name of [/Room conditions/, /^Posture/, /Session reports/]) expect(screen.getByRole('switch', { name })).toBeDisabled();
-    expect(screen.getByText('Coming in a later update.')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: /What my guardian sees/ })).toHaveAttribute('href', '/guardian-view');
-    expect(fetchMock.mock.calls.every(([input]) => String(input) === '/api/state')).toBe(true);
+  it('does not render self-time sharing controls', async () => {
+    mountPage();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Settings' })).toBeInTheDocument();
+    expect(screen.queryByText('Share during self time')).not.toBeInTheDocument();
+    expect(screen.queryByText('Coming in a later update.')).not.toBeInTheDocument();
   });
 
   it('says what stays on the desk', async () => {
     mountPage();
     expect(await screen.findByText(/Camera frames and audio stay on this desk/)).toBeInTheDocument();
-    expect(screen.getByText(/Nothing is uploaded unless a guardian turns it on later/)).toBeInTheDocument();
+    expect(screen.queryByText(/Nothing is uploaded unless a guardian turns it on later/)).not.toBeInTheDocument();
   });
 
   it('changes the theme at once without touching the form', async () => {
