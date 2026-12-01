@@ -7,7 +7,7 @@ from parentsense_cloud.common.config import CloudConfig
 from parentsense_cloud.report.narrative import NarrativeContext, build_narrative, render
 from parentsense_contracts.family import ReportPersona
 from test_report_numbers import ReportNumbersTests
-from parentsense_cloud.report.numbers import report_numbers
+from parentsense_cloud.report.numbers import placeholders, report_numbers
 
 
 class NarrativeTests(unittest.TestCase):
@@ -38,6 +38,36 @@ class NarrativeTests(unittest.TestCase):
                 result = self.build()
                 self.assertEqual(result.source, 'template')
         self.assertIsNone(render('{temperature_c_avg}', {'on_task_min': '34'}))
+
+    def test_bare_field_names_outside_braces_fall_back_to_template(self):
+        for value in ('You spent on_task_min minutes on task. Good.', 'Well done on off_task_min today.',
+                      'Great {on_task_min} minutes, see elapsed_min', 'Check some_unknown_field please'):
+            with self.subTest(value=value), patch('parentsense_cloud.report.narrative.generate', return_value=SimpleNamespace(text=value)):
+                result = self.build()
+                self.assertEqual(result.source, 'template')
+                self.assertNotIn('_min', result.text)
+
+    def test_braced_names_are_accepted_and_rendered_with_verified_numbers(self):
+        text = 'Good work: {on_task_min} minutes on task, {off_task_min} minutes off task.'
+        with patch('parentsense_cloud.report.narrative.generate', return_value=SimpleNamespace(text=text)):
+            result = self.build()
+        self.assertEqual(result.source, 'model')
+        self.assertEqual(result.text, f'Good work: {placeholders(self.numbers)["on_task_min"]} minutes on task, '
+                                      f'{placeholders(self.numbers)["off_task_min"]} minutes off task.')
+
+    def test_unknown_braced_name_falls_back_to_template(self):
+        with patch('parentsense_cloud.report.narrative.generate', return_value=SimpleNamespace(text='{made_up_min} minutes')):
+            self.assertEqual(self.build().source, 'template')
+
+    def test_prompt_states_placeholder_syntax_names_and_example(self):
+        with patch('parentsense_cloud.report.narrative.generate', return_value=None) as call:
+            self.build()
+        prompt = call.call_args.kwargs['system_prompt']
+        self.assertIn('{name}', prompt)
+        self.assertIn('{on_task_min}', prompt)
+        for name in placeholders(self.numbers):
+            self.assertIn(name, prompt)
+        self.assertIn('Example', prompt)
 
     def test_model_failure_has_template_and_real_numbers(self):
         with patch('parentsense_cloud.report.narrative.generate', side_effect=RuntimeError('down')):
