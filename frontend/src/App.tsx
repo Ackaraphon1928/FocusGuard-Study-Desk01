@@ -6,6 +6,7 @@ import { LockBanner } from './components/assignments';
 import { EvidenceNotice } from './components/assignments/EvidenceNotice';
 import { NudgeOverlay } from './components/assignments/NudgeOverlay';
 import { Badge, Button, Card, ErrorNotice, LoadingState } from './components/console';
+import { CalibrationPrompt } from './components/CalibrationPrompt';
 import { EnforcementAlert } from './components/EnforcementAlert';
 import { ReminderHost } from './components/ReminderHost';
 
@@ -134,6 +135,7 @@ export function App() {
     <ReminderHost />
     <EnforcementAlert />
     <NudgeOverlay />
+    <CalibrationPrompt />
     <EvidenceNotice enabled={assignments.active?.state === 'ACTIVE'} />
   </>;
 }

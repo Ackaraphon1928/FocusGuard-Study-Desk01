@@ -9,6 +9,7 @@ import {
   upcomingSorted,
 } from './assignments';
 import { getVisionStatus } from './vision-api';
+import type { VisionSnapshot } from './vision/protocol';
 import {
   events as eventsRequest,
   history_ as historyRequest,
@@ -95,11 +96,16 @@ export function useSession(id: string) {
   });
 }
 
+/** Camera status is only worth a fast poll while the camera runs; the app shell polls it on every page. */
+export function visionPollInterval(status: VisionSnapshot['status'] | undefined): number {
+  return status === 'running' || status === 'loading' ? 1000 : 5000;
+}
+
 export function useVisionStatus() {
   return useQuery({
     queryKey: visionStatusKey,
     queryFn: ({ signal }) => getVisionStatus(signal),
-    refetchInterval: 1000,
+    refetchInterval: query => visionPollInterval(query.state.data?.status),
     staleTime: 500,
     retry: false,
   });
