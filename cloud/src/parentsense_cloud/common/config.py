@@ -29,6 +29,7 @@ class CloudConfig:
     iot_data_endpoint: str
     gemini_project: str
     gemini_credentials: str
+    report_lambda_name: str = ""
 
 
 def load_config() -> CloudConfig:
@@ -42,4 +43,5 @@ def load_config() -> CloudConfig:
         iot_data_endpoint=env.get("IOT_DATA_ENDPOINT", ""),
         gemini_project=env.get("GEMINI_PROJECT_ID", ""),
         gemini_credentials=env.get("GEMINI_AWS_CREDENTIALS", ""),
+        report_lambda_name=env.get("REPORT_LAMBDA_NAME", ""),
     )

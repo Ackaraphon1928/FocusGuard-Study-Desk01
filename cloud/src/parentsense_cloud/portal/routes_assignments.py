@@ -7,7 +7,9 @@ from fastapi import APIRouter, HTTPException, Query, Response
 from pydantic import AwareDatetime, ValidationError
 
 from parentsense_cloud.common.auth import AssignmentAccess, CurrentUser, Database, DeviceAccess, require_assignment, require_device
-from parentsense_cloud.common.ddb import AssignmentRow, model_item, timestamp
+from parentsense_cloud.common.ddb import AssignmentRow, attempt_key, model_item, timestamp
+from parentsense_cloud.common.config import load_config
+from parentsense_cloud.report.invoke import invoke_report
 from parentsense_cloud.common.errors import NotFoundError
 from parentsense_cloud.common.iot import ShadowConflict, ShadowStore
 from parentsense_cloud.common.shadow_builder import build_assignments_desired
@@ -245,4 +247,6 @@ def decide_handin(
         ExpressionAttributeValues={":decision": model_item(decision)},
         ConditionExpression=Attr("pk").exists(),
     )
+    if tables.windows.get(assignment.assignment_id, attempt_key(assignment.attempt)) is not None:
+        invoke_report(load_config(), assignment.assignment_id, assignment.attempt)
     return Response(status_code=204)

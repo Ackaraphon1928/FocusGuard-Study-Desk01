@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { Route, Routes, useLocation } from 'react-router-dom';
 import type { DeviceStatus } from '../client';
 import { HouseholdGate } from '../components/HouseholdGate';
-import { assignment, ME, ONLINE_STATUS, STUDENTS, report, timelineItem } from '../test/fixtures';
+import { assignment, ME, ONLINE_STATUS, SETTINGS, STUDENTS, report, timelineItem } from '../test/fixtures';
 import { mockApi, renderWithProviders, type Routes as ApiRoutes } from '../test/render';
 import { LivePage } from './LivePage';
 
@@ -40,16 +40,39 @@ function renderLive(route = '/assignments/a1/live') {
 }
 
 describe('LivePage (P-07)', () => {
-  it('shows the minutes so far, the ledger, the text timeline and the disabled Peek and Nudge', async () => {
+  it('shows the minutes so far, the ledger, the text timeline and the enabled Peek and Nudge', async () => {
     mockApi(base());
     renderLive();
     expect(await screen.findByText('31 min')).toBeInTheDocument();
     expect(screen.getByText(/of 45 · due 20:00/)).toBeInTheDocument();
     expect(screen.getByRole('img', { name: '25 min on task, 6 min unverified' })).toBeInTheDocument();
     expect(screen.getByText('Writing, checked on desk')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Peek' })).toBeDisabled();
-    expect(screen.getByRole('button', { name: 'Nudge' })).toBeDisabled();
-    expect(screen.getAllByText('Arrives in a later update').length).toBeGreaterThan(0);
+    expect(screen.getByRole('button', { name: 'Peek' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Nudge' })).toBeEnabled();
+  });
+
+  it('sends a selected nudge and shows an offline response', async () => {
+    const user = userEvent.setup();
+    const command = { cmd_id: 'c1', kind: 'nudge', status: 'device_offline', issued_at: new Date().toISOString(), check_id: null, verdict: null };
+    const { calls } = mockApi({ ...base(), 'GET /v1/devices/desk001/settings': SETTINGS,
+      'GET /v1/nudge-presets': ['Nice focus today.'], 'POST /v1/devices/desk001/cmd': { ...command, status: 'sent' },
+      'GET /v1/cmd/c1': command });
+    renderLive();
+    await user.click(await screen.findByRole('button', { name: 'Nudge' }));
+    await user.click(await screen.findByRole('button', { name: 'Nice focus today.' }));
+    await user.click(screen.getByRole('button', { name: 'Send nudge' }));
+    expect(await screen.findByText("The desk didn't answer. It may be offline.")).toBeInTheDocument();
+    expect(calls.find(call => call.method === 'POST')?.body).toEqual({ kind: 'nudge', message: 'Nice focus today.' });
+  });
+
+  it('shows the result of a Peek', async () => {
+    const user = userEvent.setup();
+    const command = { cmd_id: 'c2', kind: 'capture_now', status: 'done', issued_at: new Date().toISOString(), check_id: 'check',
+      verdict: { label: 'WRITING', confidence: 0.86 } };
+    mockApi({ ...base(), 'POST /v1/devices/desk001/cmd': { ...command, status: 'sent', verdict: null }, 'GET /v1/cmd/c2': command });
+    renderLive();
+    await user.click(await screen.findByRole('button', { name: 'Peek' }));
+    expect(await screen.findByText('Writing, 0.86')).toBeInTheDocument();
   });
 
   it('shows who the desk is paused for and when', async () => {

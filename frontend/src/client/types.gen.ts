@@ -1277,6 +1277,20 @@ export type MovementSummary = {
 };
 
 /**
+ * NudgeView
+ */
+export type NudgeView = {
+    /**
+     * At
+     */
+    at: string;
+    /**
+     * Message
+     */
+    message: string;
+};
+
+/**
  * ObservedMetrics
  */
 export type ObservedMetrics = {
@@ -3797,6 +3811,45 @@ export type ModeChangeResponses = {
 };
 
 export type ModeChangeResponse = ModeChangeResponses[keyof ModeChangeResponses];
+
+export type GetLatestNudgeData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/nudges/latest';
+};
+
+export type GetLatestNudgeErrors = {
+    /**
+     * Unknown assignment
+     */
+    404: ErrorDetail;
+    /**
+     * Not allowed in the assignment's current state
+     */
+    409: ErrorDetail;
+    /**
+     * Locked while an assignment is running
+     */
+    423: ErrorDetail;
+    /**
+     * Too many wrong PIN tries
+     */
+    429: ErrorDetail;
+};
+
+export type GetLatestNudgeError = GetLatestNudgeErrors[keyof GetLatestNudgeErrors];
+
+export type GetLatestNudgeResponses = {
+    /**
+     * Response Getlatestnudge
+     *
+     * Successful Response
+     */
+    200: NudgeView | null;
+};
+
+export type GetLatestNudgeResponse = GetLatestNudgeResponses[keyof GetLatestNudgeResponses];
 
 export type GetPairingData = {
     body?: never;

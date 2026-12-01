@@ -2,10 +2,18 @@ locals {
   region_name = data.aws_region.current.region
   account_id  = data.aws_caller_identity.current.account_id
 
+  invoke_report_statement = {
+    Sid      = "InvokeReport"
+    Effect   = "Allow"
+    Action   = ["lambda:InvokeFunction"]
+    Resource = ["arn:aws:lambda:${local.region_name}:${local.account_id}:function:${local.name_prefix}-report"]
+  }
+
   lambda_gemini_env = {
     for name, config in {
       handin_check = var.handin_gemini
       vision_check = var.vision_gemini
+      report       = var.report_gemini != null ? var.report_gemini : var.handin_gemini
       } : name => {
       GEMINI_PROJECT_ID      = config.project_id
       GEMINI_AWS_CREDENTIALS = config.aws_credentials_config
@@ -19,6 +27,7 @@ locals {
       INFLUX_URL             = local.influx_url
       INFLUX_TOKEN_PARAMETER = local.influx_token_parameter
       IOT_DATA_ENDPOINT      = data.aws_iot_endpoint.data.endpoint_address
+      REPORT_LAMBDA_NAME     = "${local.name_prefix}-report"
     },
     { for k, t in aws_dynamodb_table.tables : "TABLE_${upper(k)}" => t.name }
   )
@@ -29,6 +38,7 @@ locals {
       timeout = 15
       memory  = 256
       statements = [
+        local.invoke_report_statement,
         {
           Sid    = "DynamoDBReadWrite"
           Effect = "Allow"
@@ -73,12 +83,13 @@ locals {
       timeout = 15
       memory  = 256
       statements = [
+        local.invoke_report_statement,
         {
           Sid    = "DynamoDBReadWrite"
           Effect = "Allow"
           Action = ["dynamodb:GetItem", "dynamodb:PutItem", "dynamodb:UpdateItem", "dynamodb:Query"]
           Resource = flatten([
-            for k in ["devices", "assignments", "handins", "evidence", "timeline", "audit"] :
+            for k in ["devices", "assignments", "handins", "evidence", "timeline", "windows", "audit"] :
             [aws_dynamodb_table.tables[k].arn, "${aws_dynamodb_table.tables[k].arn}/index/*"]
           ])
         },
@@ -107,6 +118,7 @@ locals {
       timeout = 15
       memory  = 256
       statements = [
+        local.invoke_report_statement,
         {
           Sid    = "DynamoDBIngest"
           Effect = "Allow"
@@ -161,6 +173,7 @@ locals {
       timeout = 60
       memory  = 1024
       statements = [
+        local.invoke_report_statement,
         {
           Sid    = "DynamoDBHandin"
           Effect = "Allow"
@@ -194,14 +207,14 @@ locals {
           Effect = "Allow"
           Action = ["dynamodb:GetItem", "dynamodb:Query"]
           Resource = flatten([
-            for k in ["households", "students", "devices", "assignments", "windows", "timeline", "handins"] :
+            for k in ["devices", "assignments", "windows", "timeline", "handins"] :
             [aws_dynamodb_table.tables[k].arn, "${aws_dynamodb_table.tables[k].arn}/index/*"]
           ])
         },
         {
           Sid      = "DynamoDBReportWrite"
           Effect   = "Allow"
-          Action   = ["dynamodb:GetItem", "dynamodb:PutItem", "dynamodb:UpdateItem"]
+          Action   = ["dynamodb:PutItem"]
           Resource = [aws_dynamodb_table.tables["reports"].arn]
         },
       ]

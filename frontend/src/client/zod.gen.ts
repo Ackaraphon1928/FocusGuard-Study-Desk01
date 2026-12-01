@@ -507,6 +507,14 @@ export const zMovementSummary = z.object({
 });
 
 /**
+ * NudgeView
+ */
+export const zNudgeView = z.object({
+    at: z.iso.datetime(),
+    message: z.string()
+});
+
+/**
  * ObservedMetrics
  */
 export const zObservedMetrics = z.object({
@@ -1523,6 +1531,13 @@ export const zModeChangeBody = zModeRequest;
  * Successful Response
  */
 export const zModeChangeResponse = zEngineState;
+
+/**
+ * Response Getlatestnudge
+ *
+ * Successful Response
+ */
+export const zGetLatestNudgeResponse = zNudgeView.nullable();
 
 /**
  * Successful Response

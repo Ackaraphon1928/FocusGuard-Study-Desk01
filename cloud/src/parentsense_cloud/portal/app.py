@@ -1,16 +1,14 @@
 from fastapi import Depends, FastAPI, HTTPException, Response
 
 from parentsense_cloud.common.auth import (
-    AssignmentAccess, CurrentUser, Database, DeviceAccess, current_user,
+    AssignmentAccess, CurrentUser, Database, current_user,
 )
 from parentsense_cloud.portal import (
-    routes_assignments, routes_evidence, routes_household, routes_report, routes_settings, routes_status,
+    routes_assignments, routes_cmd, routes_evidence, routes_household, routes_report, routes_settings, routes_status,
 )
 from parentsense_cloud.portal.views import (
-    CommandView,
     EvidencePhotoView,
     HandinView,
-    SendCommandRequest,
 )
 
 
@@ -22,6 +20,7 @@ def create_portal_app() -> FastAPI:
 
     app.include_router(routes_household.router)
     app.include_router(routes_assignments.router)
+    app.include_router(routes_cmd.router)
     app.include_router(routes_settings.router)
 
     app.include_router(routes_status.router)
@@ -38,14 +37,6 @@ def create_portal_app() -> FastAPI:
     @app.delete("/v1/evidence/{evidenceId}", operation_id="deleteEvidence", status_code=204)
     def delete_evidence(evidenceId: str, user: CurrentUser, tables: Database) -> Response:
         return routes_evidence.delete_evidence(evidenceId, user, tables)
-
-    @app.post("/v1/devices/{thingId}/cmd", operation_id="sendCommand")
-    def send_command(thingId: str, device: DeviceAccess, body: SendCommandRequest) -> CommandView:
-        raise HTTPException(501)
-
-    @app.get("/v1/cmd/{cmdId}", operation_id="getCommand")
-    def get_command(cmdId: str) -> CommandView:
-        raise HTTPException(501)
 
     @app.get("/v1/students/{studentId}/weekly", operation_id="getWeekly")
     def get_weekly(studentId: str, week: str) -> Response:

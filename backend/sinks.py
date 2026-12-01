@@ -43,7 +43,7 @@ class BuzzerSink:
     """Beeps the real buzzer for hardware-mode events the engine flagged with ``beep``.
 
     The event's ``beep_pattern`` picks the pattern (none means ``warning``). ``enforcement`` is the
-    guardian's own alert and ignores the student's ``buzzer_enabled``; every other pattern respects it
+    guardian's own alerts ignore the student's ``buzzer_enabled``; other patterns respect it
     (``enabled``). ``gentle`` replaces ``warning`` for an elementary-age desk (``gentle``).
     """
 
@@ -57,7 +57,7 @@ class BuzzerSink:
         if event.get("beep") is not True or event["mode"] != "hardware":
             return
         pattern = event.get("beep_pattern", "warning")
-        if pattern != "enforcement" and not self.enabled():
+        if pattern not in {"enforcement", "nudge"} and not self.enabled():
             return
         if pattern == "warning" and self.gentle():
             pattern = "gentle"

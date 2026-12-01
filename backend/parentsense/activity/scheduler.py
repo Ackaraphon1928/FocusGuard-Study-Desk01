@@ -8,6 +8,7 @@ up) and T3 (restless and noisy) are Later; they need the tier-2 detector and key
 from __future__ import annotations
 
 import random
+import threading
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime, timedelta
@@ -52,6 +53,7 @@ def _seconds(value: float) -> timedelta:
 
 class CheckScheduler:
     def __init__(self, *, rules: Callable[[], FamilyRules | None], rng: random.Random) -> None:
+        self._mutex = threading.RLock()
         self._rules = rules
         self._rng = rng
         self._open: str | None = None
@@ -66,7 +68,8 @@ class CheckScheduler:
 
     @property
     def open_check(self) -> str | None:
-        return self._open
+        with self._mutex:
+            return self._open
 
     def _images_allowed(self) -> bool:
         """With no family rules yet (an unpaired desk) the contract default, images on, applies."""
@@ -91,6 +94,12 @@ class CheckScheduler:
     # -- the tick ---------------------------------------------------------------------------
 
     def tick(
+        self, now: datetime, gate_open: bool, posture: str, assignment_active: bool, phone_hint: bool = False,
+    ) -> CheckRequest | None:
+        with self._mutex:
+            return self._tick(now, gate_open, posture, assignment_active, phone_hint)
+
+    def _tick(
         self, now: datetime, gate_open: bool, posture: str, assignment_active: bool, phone_hint: bool = False,
     ) -> CheckRequest | None:
         """Called once per second; returns the check to open now, if any.
@@ -137,6 +146,10 @@ class CheckScheduler:
         return None
 
     def request_now(self, now: datetime, *, cmd_id: str | None = None) -> CheckRequest:
+        with self._mutex:
+            return self._request_now(now, cmd_id=cmd_id)
+
+    def _request_now(self, now: datetime, *, cmd_id: str | None = None) -> CheckRequest:
         """T5: the student's "Check now" (once per minute) or a guardian's Peek (``cmd_id`` set).
 
         The caller has already checked the gates (an ACTIVE assignment, someone at the desk).
@@ -154,9 +167,11 @@ class CheckScheduler:
 
     def schedule_confirmation(self, at: datetime) -> None:
         """T6: a confirmation check 20 to 30 s after a first off-task verdict."""
-        low, high = T6_DELAY_SECONDS
-        self._t6_at = at + _seconds(self._rng.uniform(low, high))
+        with self._mutex:
+            low, high = T6_DELAY_SECONDS
+            self._t6_at = at + _seconds(self._rng.uniform(low, high))
 
     def closed(self, check_id: str) -> None:
-        if check_id == self._open:
-            self._open = None
+        with self._mutex:
+            if check_id == self._open:
+                self._open = None

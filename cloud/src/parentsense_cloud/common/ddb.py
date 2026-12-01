@@ -94,7 +94,11 @@ class HandinRow(BaseModel):
 
 class CommandRow(CommandView):
     thing_id: str
+    household_id: str | None = None
     expires_at: int
+    assignment_id: str | None = None
+    attempt: int | None = None
+    deadline_at: str | None = None
 
 
 class DedupeRow(BaseModel):

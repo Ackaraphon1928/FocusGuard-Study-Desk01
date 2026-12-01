@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Eye, Send } from 'lucide-react';
 import { Navigate, useNavigate, useParams } from 'react-router-dom';
-import { cancelAssignmentMutation, getDeviceStatusOptions, getReportOptions } from '../client/@tanstack/react-query.gen';
+import { cancelAssignmentMutation, getCommandOptions, getDeviceStatusOptions, getReportOptions, getSettingsOptions, listNudgePresetsOptions, sendCommandMutation } from '../client/@tanstack/react-query.gen';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { LedgerBar } from '../components/LedgerBar';
 import { StateChip } from '../components/StateChip';
@@ -17,7 +17,6 @@ import { NotFoundPage } from './NotFoundPage';
 export const LIVE_POLL_MS = 5000;
 /** The timeline changes less often than the desk status, so it is polled more slowly. */
 export const REPORT_POLL_MS = 15000;
-const LATER = 'Arrives in a later update';
 
 /** P-07: one assignment while it runs. Polls the desk status every 5 seconds. */
 export function LivePage() {
@@ -30,6 +29,28 @@ export function LivePage() {
   const status = useQuery({ ...getDeviceStatusOptions({ path: { thingId } }), enabled: thingId !== '', refetchInterval: query => (isNotFound(query.state.error) ? false : LIVE_POLL_MS) });
   const cancel = useMutation(cancelAssignmentMutation());
   const [confirming, setConfirming] = useState(false);
+  const [nudgeOpen, setNudgeOpen] = useState(false);
+  const [message, setMessage] = useState('');
+  const [commandId, setCommandId] = useState('');
+  const send = useMutation(sendCommandMutation());
+  const settings = useQuery({ ...getSettingsOptions({ path: { thingId } }), enabled: !!thingId });
+  const persona = settings.data?.rules.report_persona ?? 'supportive';
+  const presets = useQuery({ ...listNudgePresetsOptions({ query: { persona } }), enabled: nudgeOpen && !!settings.data });
+  const command = useQuery({ ...getCommandOptions({ path: { cmdId: commandId } }), enabled: !!commandId,
+    refetchInterval: query => {
+      const result = query.state.data;
+      return !result || result.status === 'sent' || (result.kind === 'capture_now' && result.status === 'done' && !result.verdict && Date.now() - Date.parse(result.issued_at) < 120_000) ? 1000 : false;
+    } });
+
+  async function sendNow(kind: 'nudge' | 'capture_now') {
+    try {
+      const result = await send.mutateAsync({ path: { thingId }, body: { kind, ...(kind === 'nudge' ? { message } : {}) } });
+      setCommandId(result.cmd_id);
+      setNudgeOpen(false);
+      setMessage('');
+    } catch (error) { toToast(error); }
+  }
+
 
   if (isNotFound(report.error)) return <NotFoundPage />;
   if (report.isPending) return <LoadingState />;
@@ -80,10 +101,19 @@ export function LivePage() {
     <Card className="grid gap-3 p-4 sm:p-5">
       <h2 className="m-0 text-base font-semibold">Check in</h2>
       <div className="flex flex-wrap gap-2">
-        <Button variant="secondary" disabled><Eye aria-hidden />Peek</Button>
-        <Button variant="secondary" disabled><Send aria-hidden />Nudge</Button>
+        <Button variant="secondary" disabled={state !== 'ACTIVE' || send.isPending} onClick={() => { void sendNow('capture_now'); }}><Eye aria-hidden />Peek</Button>
+        <Button variant="secondary" disabled={state !== 'ACTIVE' || send.isPending} onClick={() => setNudgeOpen(!nudgeOpen)}><Send aria-hidden />Nudge</Button>
       </div>
-      <p className="m-0 text-[13px] text-muted-strong">{LATER}</p>
+      {nudgeOpen && <div className="grid gap-2">
+        <p className="m-0">Choose a message or write your own.</p>
+        {presets.data?.map(preset => <Button key={preset} variant="secondary" onClick={() => setMessage(preset)}>{preset}</Button>)}
+        <label htmlFor="nudge-message">Message</label>
+        <textarea id="nudge-message" maxLength={80} value={message} onChange={event => setMessage(event.target.value)} className="rounded border border-line p-2" />
+        <Button disabled={!message.trim() || send.isPending} onClick={() => { void sendNow('nudge'); }}>Send nudge</Button>
+      </div>}
+      {commandId && <p role="status" className="m-0 text-sm text-muted-strong">
+        {!command.data || command.data.status === 'sent' ? 'Checking…' : command.data.status === 'device_offline' ? "The desk didn't answer. It may be offline." : command.data.verdict ? `${command.data.verdict.label.replaceAll('_', ' ').toLowerCase().replace(/^./, letter => letter.toUpperCase())}, ${command.data.verdict.confidence.toFixed(2)}` : command.data.status === 'done' && command.data.kind === 'capture_now' ? (command.dataUpdatedAt - Date.parse(command.data.issued_at) >= 120_000 ? 'No check result arrived.' : 'Checking…') : command.data.status === 'done' ? 'Sent to the desk.' : `Desk response: ${command.data.status.replaceAll('_', ' ')}`}
+      </p>}
     </Card>
 
     <Timeline items={timeline} timezone={timezone} title="Activity" />

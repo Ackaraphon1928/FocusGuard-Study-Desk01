@@ -21,6 +21,7 @@ from parentsense_cloud.common.ddb import (
     model_item,
     timestamp,
 )
+from parentsense_cloud.report.invoke import invoke_report
 from parentsense_cloud.ingest.influx import line_for, write_line
 from parentsense_cloud.ingest.rules import Rejection, accept
 from parentsense_cloud.portal.views import TimelineItem
@@ -185,6 +186,8 @@ def _apply_message(tables: Tables, config: CloudConfig, device: DeviceRow, topic
             ts=msg.ts, kind="verdict", verdict=msg.verdict,
             text=msg.verdict.label.value.replace("_", " ").capitalize(),
         ), partition, order)
+        if tables.windows.get(msg.assignment_id, attempt_key(msg.attempt)) is not None:
+            invoke_report(config, msg.assignment_id, msg.attempt)
     elif isinstance(msg, AssignmentMessage):
         _update_assignment(tables, msg, msg.assignment_id, msg.attempt, order)
         if msg.summary is not None:
@@ -197,6 +200,8 @@ def _apply_message(tables: Tables, config: CloudConfig, device: DeviceRow, topic
         tables.timeline.put(TimelineItem(
             ts=msg.at, kind="transition", state=msg.state, text=msg.state.value.replace("_", " ").capitalize(),
         ), partition, order)
+        if msg.summary is not None:
+            invoke_report(config, msg.assignment_id, msg.attempt)
 
 
 def _update_live(
@@ -294,7 +299,10 @@ def _apply_ack(tables: Tables, thing: str, ack: CommandAck) -> None:
             UpdateExpression="SET #status = :status, check_id = :check, ack_at = :at",
             ExpressionAttributeNames={"#status": "status"},
             ExpressionAttributeValues={":status": ack.status.value, ":check": ack.check_id, ":at": at},
-            ConditionExpression=Attr("thing_id").eq(thing) & _older("ack_at", at),
+            ConditionExpression=(Attr("thing_id").eq(thing) & _older("ack_at", at)
+                                 & (Attr("deadline_at").not_exists() | Attr("deadline_at").eq(None)
+                                    | (Attr("deadline_at").gte(timestamp(datetime.now(UTC)))
+                                       & Attr("deadline_at").gte(at)))),
         )
     except table.meta.client.exceptions.ConditionalCheckFailedException:
         pass
