@@ -13,7 +13,7 @@ locals {
     for name, config in {
       handin_check = var.handin_gemini
       vision_check = var.vision_gemini
-      report       = var.report_gemini
+      report       = var.report_gemini != null ? var.report_gemini : var.handin_gemini
       } : name => {
       GEMINI_PROJECT_ID      = config.project_id
       GEMINI_AWS_CREDENTIALS = config.aws_credentials_config
@@ -207,14 +207,14 @@ locals {
           Effect = "Allow"
           Action = ["dynamodb:GetItem", "dynamodb:Query"]
           Resource = flatten([
-            for k in ["households", "students", "devices", "assignments", "windows", "timeline", "handins"] :
+            for k in ["devices", "assignments", "windows", "timeline", "handins"] :
             [aws_dynamodb_table.tables[k].arn, "${aws_dynamodb_table.tables[k].arn}/index/*"]
           ])
         },
         {
           Sid      = "DynamoDBReportWrite"
           Effect   = "Allow"
-          Action   = ["dynamodb:GetItem", "dynamodb:PutItem", "dynamodb:UpdateItem"]
+          Action   = ["dynamodb:PutItem"]
           Resource = [aws_dynamodb_table.tables["reports"].arn]
         },
       ]

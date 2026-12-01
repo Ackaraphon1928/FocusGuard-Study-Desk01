@@ -81,7 +81,7 @@ variable "vision_gemini" {
 }
 
 variable "report_gemini" {
-  description = "Google Cloud project and AWS federation configuration for text-only report narratives."
+  description = "Google Cloud project and AWS federation configuration for text-only report narratives. Defaults to handin_gemini when unset."
   type = object({
     project_id             = string
     aws_credentials_config = string

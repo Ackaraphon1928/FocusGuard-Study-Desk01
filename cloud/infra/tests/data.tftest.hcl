@@ -93,8 +93,66 @@ run "gemini_config_is_scoped_to_each_checker" {
       local.lambda_gemini_env.handin_check.GEMINI_AWS_CREDENTIALS == "handin-federation" &&
       local.lambda_gemini_env.vision_check.GEMINI_PROJECT_ID == "vision-project" &&
       local.lambda_gemini_env.vision_check.GEMINI_AWS_CREDENTIALS == "vision-federation" &&
-      toset(keys(local.lambda_gemini_env)) == toset(["handin_check", "vision_check"])
+      toset(keys(local.lambda_gemini_env)) == toset(["handin_check", "vision_check", "report"])
     )
-    error_message = "Each checker must receive only its own Gemini project and federation configuration."
+    error_message = "Each checker must receive only its own Gemini project and federation configuration; report falls back to the hand-in configuration."
+  }
+}
+
+run "report_reuses_handin_gemini_unless_set" {
+  command = plan
+
+  variables {
+    handin_gemini = {
+      project_id             = "handin-project"
+      aws_credentials_config = "handin-federation"
+    }
+  }
+
+  assert {
+    condition = (
+      local.lambda_gemini_env.report.GEMINI_PROJECT_ID == "handin-project" &&
+      local.lambda_gemini_env.report.GEMINI_AWS_CREDENTIALS == "handin-federation" &&
+      !contains(keys(local.lambda_gemini_env), "vision_check") &&
+      aws_lambda_function.fn["report"].environment[0].variables["GEMINI_PROJECT_ID"] == "handin-project" &&
+      aws_lambda_function.fn["report"].environment[0].variables["GEMINI_AWS_CREDENTIALS"] == "handin-federation"
+    )
+    error_message = "The report Lambda must reuse the hand-in Gemini configuration when report_gemini is unset."
+  }
+}
+
+run "explicit_report_gemini_wins" {
+  command = plan
+
+  variables {
+    handin_gemini = {
+      project_id             = "handin-project"
+      aws_credentials_config = "handin-federation"
+    }
+    report_gemini = {
+      project_id             = "report-project"
+      aws_credentials_config = "report-federation"
+    }
+  }
+
+  assert {
+    condition = (
+      local.lambda_gemini_env.report.GEMINI_PROJECT_ID == "report-project" &&
+      local.lambda_gemini_env.report.GEMINI_AWS_CREDENTIALS == "report-federation"
+    )
+    error_message = "An explicit report_gemini must override the hand-in fallback."
+  }
+}
+
+run "no_gemini_config_means_no_report_gemini_env" {
+  command = plan
+
+  assert {
+    condition = (
+      length(local.lambda_gemini_env) == 0 &&
+      !contains(keys(aws_lambda_function.fn["report"].environment[0].variables), "GEMINI_PROJECT_ID") &&
+      !contains(keys(aws_lambda_function.fn["report"].environment[0].variables), "GEMINI_AWS_CREDENTIALS")
+    )
+    error_message = "Without any Gemini configuration the report Lambda must get no Gemini environment."
   }
 }

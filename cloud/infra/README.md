@@ -146,6 +146,8 @@ Use a Google Cloud project with the Vertex AI API enabled. Configure AWS Workloa
 
 Set `handin_gemini` and `vision_gemini` in your deployment variables. Each contains the Google Cloud `project_id` and the generated JSON as the string `aws_credentials_config`. The existing dev hand-in var file still works. Add the activity configuration only after verifying that the Google Cloud project's processing locations and retention settings meet the desk-image privacy rules. Leave request and response logging disabled. Calls with missing Gemini configuration yield an unclear result.
 
+The report Lambda reuses `handin_gemini` unless you set `report_gemini`, but Google Cloud still admits only the roles named in the providers, so a human must add `ps-<stage>-lambda-report` to the workload identity provider's condition and the service-account binding, otherwise its Gemini calls are refused and reports fall back to the template.
+
 ### Verify the Portal API and health ingest
 
 Use a fresh test email you control to check Cognito sign-in and the Portal API. The expected result is HTTP 200 with an empty `households` list. Run this in Bash with `jq` installed.
