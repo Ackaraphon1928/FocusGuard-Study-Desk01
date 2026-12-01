@@ -130,24 +130,24 @@ The latest edge-case rules compare the head/shoulder level and reliable upper-bo
 | IoT transport | Mosquitto MQTT 3.1.1, Paho | Outbound `focusguard/system/event` events (hardware mode only); the chair uses its own MQTT 5 library traffic |
 | Smart Chair | [Smart Chair](https://github.com/Okumans/chair) v1.2, `chair-mqtt` release wheel: ESP32-C3 + ESP32-S3, ESP-NOW, Pi bridge, `chair_mqtt` library (MQTT 5) | Digital seat-contact occupancy and raw MPU6050 movement scaled to °/s and gravity-mitigated dynamic `g` (`accel_x/y/z`, `accel_dyn_g`) + motion episodes; consumed only through `ChairClient` (`backend/chair.py`) |
 | Pi hardware (in the backend) | Picamera2, MediaPipe Tasks, Blinka/adafruit_dht, sounddevice, gpiozero + lgpio | Local pose inference, DHT11 temperature/humidity, I2S microphone level (dBFS), buzzer, camera pan servo |
-| Time-series stack | InfluxDB v2 + provisioned Grafana dashboard | Local time-series storage and course-required historical monitoring |
+| Time-series stack | InfluxDB v2 (optional) | Optional local time-series storage; historical monitoring is in the Console's My history page |
 | Optional AI | Google Cloud Gemini | Aggregate-only session interpretation, with local fallback |
 | Evaluation | Standard-library Python CLI + unittest | Classification metrics, FPS, latency analysis |
 
-Node.js provides the standard frontend development and build runtime. FastAPI keeps the rules, sensor integration, and hardware-facing API in Python alongside the Raspberry Pi code, and replaces the document's optional Node-RED layer. The dedicated React dashboard supplements Grafana. SQLite makes the standalone demo practical; the Docker stack enables InfluxDB and Grafana for the integrated IoT prototype. The production API exposes only `frontend/dist/`; a missing build returns setup instructions with HTTP 503. Docker builds the frontend in a Node stage and copies only compiled assets into the Python runtime image.
+Node.js provides the standard frontend development and build runtime. FastAPI keeps the rules, sensor integration, and hardware-facing API in Python alongside the Raspberry Pi code, and replaces the document's optional Node-RED layer. Historical monitoring (condition score, posture, temperature, humidity, noise, warnings and events, and sensor details) lives in the Console's **My history** page, read from SQLite through `/api/history` and `/api/events`. SQLite makes the standalone demo practical; the Docker stack adds InfluxDB as an optional time-series store for the integrated IoT prototype. The production API exposes only `frontend/dist/`; a missing build returns setup instructions with HTTP 503. Docker builds the frontend in a Node stage and copies only compiled assets into the Python runtime image.
 
 ## Hardware and full local stack
 
 For camera and GPIO deployment, use **64-bit Raspberry Pi OS Trixie and its system Python 3.13**. The backend is the single Pi edge program: it owns the camera, reads the DHT11 and microphone, drives the buzzer and pan servo, and publishes nothing but system events over MQTT. The former `raspberry_pi/` gateway is gone. Select the hardware layer with `HARDWARE_PROFILE=pi|laptop|none` (auto-detected when unset) and install with `uv sync ... --extra vision --extra hardware`. The hardware guide covers the apt packages, the PWM overlay, GPIO permissions and MQTT configuration. [Raspberry Pi setup](docs/HARDWARE.md). Bench numbers belong in [`../pi_hub/docs/BENCH_RESULTS.md`](../pi_hub/docs/BENCH_RESULTS.md); none are claimed here.
 
-To start Mosquitto, InfluxDB, Grafana, and the app with Docker:
+To start Mosquitto, InfluxDB, and the app with Docker:
 
 ```sh
 python infrastructure/setup.py
 docker compose --env-file infrastructure/.env -f infrastructure/compose.yaml up --build -d
 ```
 
-Generated credentials stay in ignored files. The app is at port **8000**, Grafana at **3001**, and InfluxDB at **8086**. Stop the standalone app first to free port 8000. All services bind to loopback by default. Follow the hardware guide's authenticated LAN instructions to connect physical nodes.
+Generated credentials stay in ignored files. The app is at port **8000** and InfluxDB at **8086**. Stop the standalone app first to free port 8000. All services bind to loopback by default. Follow the hardware guide's authenticated LAN instructions to connect physical nodes.
 
 Switch **Devices & network → Data source → Real hardware**, or set `FOCUSGUARD_MODE=hardware` in `backend/.env` before starting the API. Hardware mode starts the DHT11 and microphone readers and lets warnings sound the buzzer (two short beeps). `MQTT_ENABLED=true` and a broker address are only needed to publish system events or to reach the chair.
 
@@ -188,7 +188,7 @@ The software demo and integrations are implemented. Physical sensor accuracy, Ra
 ```text
 frontend/           React / TypeScript / Tailwind dashboard, Node build, component tests
 backend/            API, shared Python vision, in-process Pi hardware, rules, journal, MQTT/Influx/Gemini
-infrastructure/     Compose stack, credentials setup, MQTT, Grafana provisioning
+infrastructure/     Compose stack, credentials setup, MQTT
 evaluation/         Metrics CLI, synthetic example, protocol
 tests/              Deterministic behavior and integration checks
 docs/               Hardware guide, requirements mapping, demo walkthrough

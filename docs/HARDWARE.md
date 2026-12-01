@@ -7,7 +7,7 @@ The dashboard defaults to simulated readings. Camera capture, MediaPipe inferenc
 - **Smart Chair** (separate project, [github.com/Okumans/chair](https://github.com/Okumans/chair); the backend installs its v1.2 `chair-mqtt` wheel): ESP32-C3 SuperMini with a two-wire digital seat-occupancy contact and an MPU6050, encrypted ESP-NOW to an ESP32-S3 gateway, UART to a Pi bridge, MQTT 5. Its wiring, firmware, protocol and bridge deployment are documented in that repository, not here. FocusGuard consumes it only through the `chair_mqtt` library (`backend/chair.py`). The former Node A (FSR divider, VL53L0X ToF, optional MPU-6050 over Wi-Fi MQTT) has been removed.
 - **Raspberry Pi 4/5, 64-bit Raspberry Pi OS Trixie, system Python 3.13**, a Pi CSI camera (a USB camera works with `HARDWARE_PROFILE=laptop`), a **DHT11** temperature/humidity sensor and an **I2S MEMS microphone**. All desk sensing other than the chair is on the Pi; there are no separate ESP32 sensor nodes, no PIR, no pressure sensor and no light sensor.
 - Outputs: a passive **buzzer** (2500 Hz tone) with a transistor driver, and a continuous-rotation **pan servo** that turns the camera on hardware PWM. There is no lamp and no fan.
-- **Mosquitto 2, FastAPI, SQLite, InfluxDB 2.7 and Grafana 11** hosted locally. SQLite retains sessions/settings during time-series outages. Google Cloud Gemini is an optional summary provider after the dashboard's aggregate-sharing setting is enabled.
+- **Mosquitto 2, FastAPI, SQLite and InfluxDB 2.7** hosted locally. SQLite retains sessions/settings during time-series outages. Google Cloud Gemini is an optional summary provider after the dashboard's aggregate-sharing setting is enabled.
 
 This is a single-desk prototype. GPIO drivers are active-high. Software does not switch mains appliances. The buzzer and servo use their own suitably rated supply and driver; connect their grounds to the Pi's. Never power the servo directly from a GPIO pin.
 
@@ -39,15 +39,15 @@ docker compose --env-file infrastructure/.env -f infrastructure/compose.yaml con
 docker compose --env-file infrastructure/.env -f infrastructure/compose.yaml up --build -d
 ```
 
-Open the application at **http://localhost:8000**, Grafana at **http://localhost:3001**, and InfluxDB at **http://localhost:8086**. Grafana and InfluxDB usernames are `focusguard`; generated passwords and the Influx token are in the ignored `infrastructure/.env`. No fixed passwords are committed. The dashboard provisioned under Grafana's FocusGuard folder reads the `desk_conditions` measurement. Choose **demo** for simulated data or **hardware** for real observations; they use separate tags.
+Open the application at **http://localhost:8000** and InfluxDB at **http://localhost:8086**. The InfluxDB username is `focusguard`; the generated password and the Influx token are in the ignored `infrastructure/.env`. No fixed passwords are committed. Historical charts are in the Console's **My history** page, read from SQLite; InfluxDB is an optional time-series store that receives `desk_conditions` and `desk_events`. Choose **demo** for simulated data or **hardware** for real observations; they use separate tags.
 
-The first run initializes persistent volumes. The setup script keeps existing credentials unchanged. Changing an initialization password in `.env` does not rotate an existing InfluxDB/Grafana volume's password. Use those applications' account settings for rotation. Stop without deleting history using:
+The first run initializes persistent volumes. The setup script keeps existing credentials unchanged. Changing an initialization password in `.env` does not rotate an existing InfluxDB volume's password. Use InfluxDB's account settings for rotation. Stop without deleting history using:
 
 ```sh
 docker compose --env-file infrastructure/.env -f infrastructure/compose.yaml down
 ```
 
-The API defaults to demo mode. Switch to Hardware in the dashboard once devices are online, or set `FOCUSGUARD_MODE=hardware` in `infrastructure/.env` before starting. The sensor readers run, the buzzer sounds and system events are published to MQTT only in hardware mode. The Docker image is not set up for Pi GPIO, camera or microphone access, so run the Pi hardware natively. Backend data lives at `/app/data/focusguard.sqlite3` in a named Docker volume; InfluxDB/Grafana have separate named volumes. Ports are bound to loopback by default. The anonymous MQTT default is usable for local development; it is not reachable from other LAN devices until LAN access is configured below.
+The API defaults to demo mode. Switch to Hardware in the dashboard once devices are online, or set `FOCUSGUARD_MODE=hardware` in `infrastructure/.env` before starting. The sensor readers run, the buzzer sounds and system events are published to MQTT only in hardware mode. The Docker image is not set up for Pi GPIO, camera or microphone access, so run the Pi hardware natively. Backend data lives at `/app/data/focusguard.sqlite3` in a named Docker volume; InfluxDB has separate named volumes. Ports are bound to loopback by default. The anonymous MQTT default is usable for local development; it is not reachable from other LAN devices until LAN access is configured below.
 
 The model and Docker images require an initial download. After installation, core acquisition, rules, alerts, storage, dashboard and GPIO control run on the local network without an AI/cloud connection. Keep the API running on the Pi for buzzer alerts and pan tracking.
 

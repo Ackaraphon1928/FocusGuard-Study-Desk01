@@ -126,7 +126,7 @@ The previous prototype verification established the following baseline. The Reac
 
 React behavior tests run in jsdom. These do not establish browser layout, mobile rendering, or a completed visual review. No connected browser was available for this migration, so a real browser pass remains necessary.
 
-The Docker engine was stopped during the earlier implementation. The new Dockerfile builds the frontend in a Node stage and copies compiled assets into the Python runtime; the containers, live InfluxDB queries, and Grafana runtime still require deployment verification. MQTT behavior and external AI boundaries are tested with controlled adapters.
+The Docker engine was stopped during the earlier implementation. The new Dockerfile builds the frontend in a Node stage and copies compiled assets into the Python runtime; the containers and live InfluxDB queries still require deployment verification. MQTT behavior and external AI boundaries are tested with controlled adapters.
 
 No physical ESP32/Pi sensor or actuator integration was exercised (the Pi hardware layer is covered only by fake-device unit tests; bench measurements belong in `../pi_hub/docs/BENCH_RESULTS.md`, which is empty), and real PC camera inference remains unverified in this session. Compiled firmware does not establish successful flashing, electrical behavior, sensor accuracy, camera inference speed, or physical latency. Follow [HARDWARE.md](HARDWARE.md), then collect actual results with [the evaluation protocol](../evaluation/README.md).
 

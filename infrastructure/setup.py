@@ -13,7 +13,6 @@ def main() -> None:
     values = {
         "INFLUX_PASSWORD": secrets.token_urlsafe(24),
         "INFLUX_TOKEN": secrets.token_urlsafe(48),
-        "GRAFANA_PASSWORD": secrets.token_urlsafe(24),
         "MQTT_BIND_ADDRESS": "127.0.0.1",
         "API_BIND_ADDRESS": "127.0.0.1",
         "MQTT_USERNAME": "",
@@ -29,7 +28,7 @@ def main() -> None:
         target.chmod(0o600)
     except OSError:
         pass  # Windows ACLs govern access on Windows.
-    print(f"Created {target}. Read it locally for Grafana/Influx login credentials.")
+    print(f"Created {target}. Read it locally for the InfluxDB login credentials.")
     print("Start: docker compose --env-file infrastructure/.env -f infrastructure/compose.yaml up --build -d")
 
 
