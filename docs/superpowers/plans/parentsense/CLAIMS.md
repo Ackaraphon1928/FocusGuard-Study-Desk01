@@ -18,6 +18,6 @@ To claim an unassigned WP: assign yourself on its issue, push the empty branch `
 | 08 Portal | [#16](https://github.com/Ackaraphon1928/FocusGuard-Study-Desk01/issues/16) | `wp/08-portal` | — | Open | 06 Task 1 | 3 |
 | 09 activity checks | [#17](https://github.com/Ackaraphon1928/FocusGuard-Study-Desk01/issues/17) | `wp/09-activity-cascade` | — | Open | 03, 07; 05 for deploy | 4 |
 | 10 hand-in + evidence | [#18](https://github.com/Ackaraphon1928/FocusGuard-Study-Desk01/issues/18) | `wp/10-handin-evidence` | — | Open | 03, 04, 07, 08 | 4 |
-| 11 reports + Nudge/Peek | [#19](https://github.com/Ackaraphon1928/FocusGuard-Study-Desk01/issues/19) | `wp/11-reports-nudge` | — | Open | 06, 07, 08, 09 | 5 |
+| 11 reports + Nudge/Peek | [#19](https://github.com/Ackaraphon1928/FocusGuard-Study-Desk01/issues/19) | `wp/11-reports-nudge` | Ethxnskub | In progress | 06, 07, 08, 09 | 5 |
 
 Status values: Open, Assigned, In progress, In review, Merged, Abandoned.
