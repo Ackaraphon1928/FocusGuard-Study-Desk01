@@ -337,7 +337,11 @@ class DeskCameraEngine:
                 self._probs = None
             status = f"calibrating {len(self._samples)}/{size}" if self._collecting else "ready"
 
-        features, diagnostics = desk_features(pose.points, pose.visibility, pose.world, width, height, self.calibration, fixed_camera=self.fixed_camera)
+        # A valid upright baseline gives the current view a reference even when pan is enabled.
+        features, diagnostics = desk_features(
+            pose.points, pose.visibility, pose.world, width, height, self.calibration,
+            fixed_camera=self.fixed_camera or self.calibration is not None,
+        )
         prior, angles, uncertainty = self._base.predict(features[:FEATURE_DIM])
         probs = self._adapter.predict(features, prior)
         if self._video and self._probs is not None:

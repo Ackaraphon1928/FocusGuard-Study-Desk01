@@ -650,6 +650,60 @@ class ModelCapabilityTrackingTests(unittest.TestCase):
             eventually(lambda: len(tracker.errors) > updates)  # tracking resumes after the release
             vision.stop()
 
+    def test_pulse_retires_the_saved_calibration_before_moving_the_servo(self):
+        from backend.vision.tracker import TrackerConfig
+
+        ready = {"status": "ready", "frames": 18, "required": 18}
+        needed = {"status": "needed", "frames": 0, "required": 18}
+        model = Mock(capabilities=frozenset({
+            "calibration", "frame_observation", "motion_suspension", "keypoints", "pan_invalidates_calibration",
+        }))
+        model.name = "desk_camera"
+        model.observe.return_value = PosturePrediction(
+            "UNKNOWN", 0.0, True, 1, None, {"torso_center": (.8, .6)}, False, model.name,
+        )
+        model.predict_still.return_value = PosturePrediction("GOOD", .9, True, 1, None, None, False, model.name)
+        model.calibration_status.return_value = ready
+        model.export_calibration.return_value = {"baseline": 1}
+
+        def invalidate():
+            model.calibration_status.return_value = needed
+
+        model.invalidate_pan_calibration.side_effect = invalidate
+        tracker = StubTracker(TrackerOutput("CENTERED", "none"))
+        tracker.config = TrackerConfig()
+        servo = Mock(busy_until=0.0)
+        vision = LocalVisionService(lambda _: None, camera_factory=lambda *_: Source(),
+                                    model_factory=lambda *_: model, tracker=tracker, servo=servo)
+
+        with TemporaryDirectory() as temporary:
+            filename = Path(temporary) / "calibration.json"
+            filename.write_text('{"baseline": 1}', encoding="utf-8")
+            retired_when_pulsing = []
+
+            def pulse(_speed, _seconds):
+                retired_when_pulsing.append(not filename.exists())
+                tracker.output = TrackerOutput("CENTERED", "none")
+
+            servo.pulse.side_effect = pulse
+            with patch.dict("os.environ", {"VISION_DELEGATE": "cpu", "CALIBRATION_FILE": str(filename)}):
+                vision.start()
+                try:
+                    eventually(lambda: vision.snapshot()["observation"] is not None)
+                    self.assertTrue(filename.is_file())
+                    self.assertEqual(vision.capture_state()["calibration"], {"baseline": 1})
+                    tracker.output = TrackerOutput("TRACKING", "pulse", .08, .045, True)
+                    eventually(lambda: bool(retired_when_pulsing))
+                    self.assertEqual(retired_when_pulsing, [True])
+                    self.assertIsNone(vision.capture_state()["calibration"])
+                    eventually(lambda: not vision.snapshot()["cameraMoving"])
+                    model.export_calibration.return_value = {"baseline": 2}
+                    model.calibration_status.return_value = ready
+                    eventually(filename.is_file)
+                    self.assertEqual(json.loads(filename.read_text(encoding="utf-8")), {"baseline": 2})
+                finally:
+                    vision.stop()
+
     def test_alternate_model_uses_configuration_observation_and_motion_hooks(self):
         from backend.vision.tracker import TrackerConfig
 

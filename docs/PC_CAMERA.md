@@ -98,9 +98,13 @@ detection slower than about 0.7 samples per second therefore never fills the win
 fires the hint. That fails safe (checks fall back to the usual schedule) but is silent, so read a
 missing hint as "unknown", not "no phone". Posture accuracy and Pi frame rate are also unmeasured.
 
-Pan tracking uses the selected subject's shoulder midpoint. Camera-relative
-height and zoom features are disabled with pan tracking. Classification and
-calibration pause during movement and settling.
+Pan tracking uses the selected subject's shoulder midpoint. A settled camera
+with a valid upright calibration uses the full posture features, including
+frame-relative height and body scale. A servo pulse invalidates the previous
+view's baseline. Classification and calibration pause during movement and
+settling. Once settled, the model uses camera-independent features until a new
+upright calibration finishes. A saved calibration from an older pan-enabled
+version needs to be collected again.
 
 ## Raspberry Pi 5 deployment
 
