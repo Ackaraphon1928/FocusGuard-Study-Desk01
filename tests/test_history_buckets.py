@@ -158,14 +158,17 @@ class ApiTests(unittest.TestCase):
                 self.assertEqual(self.client.get("/api/history/buckets", params=params).status_code, 422)
 
     def test_events_take_a_since_filter(self):
-        for index, offset in enumerate([5000, 300, 10]):
-            self.store.save_event({"id": f"e{index}", "event_type": "X", "timestamp": "t", "mode": "demo", "severity": "info", "message": "m"}, self.now - offset)  # type: ignore[typeddict-item]
+        fixtures = {"older": 5000, "recent": 300, "newest": 10}
+        for event_id, offset in fixtures.items():
+            self.store.save_event({"id": event_id, "event_type": "X", "timestamp": "t", "mode": "demo", "severity": "info", "message": "m"}, self.now - offset)  # type: ignore[typeddict-item]
+
         def mine(events):
-            return [e["id"] for e in events if e["id"].startswith("e")]
+            return [event["id"] for event in events if event["id"] in fixtures]
+
         everything = self.client.get("/api/events").json()
         recent = self.client.get("/api/events", params={"since": self.now - 600}).json()
-        self.assertEqual(mine(everything), ["e2", "e1", "e0"])
-        self.assertEqual(mine(recent), ["e2", "e1"])
+        self.assertEqual(mine(everything), ["newest", "recent", "older"])
+        self.assertEqual(mine(recent), ["newest", "recent"])
         self.assertEqual(recent, everything[:len(recent)])
         self.assertEqual(self.client.get("/api/events", params={"since": "nan"}).status_code, 422)
         self.assertEqual(self.client.get("/api/events", params={"since": -1}).status_code, 422)
