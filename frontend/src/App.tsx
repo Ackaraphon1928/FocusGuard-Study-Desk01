@@ -5,6 +5,7 @@ import { useAssignments, useDesk, usePairing } from './lib/queries';
 import { LockBanner } from './components/assignments';
 import { EvidenceNotice } from './components/assignments/EvidenceNotice';
 import { Badge, Button, Card, ErrorNotice, LoadingState } from './components/console';
+import { CalibrationPrompt } from './components/CalibrationPrompt';
 import { EnforcementAlert } from './components/EnforcementAlert';
 import { ReminderHost } from './components/ReminderHost';
 
@@ -132,6 +133,7 @@ export function App() {
     </main>
     <ReminderHost />
     <EnforcementAlert />
+    <CalibrationPrompt />
     <EvidenceNotice enabled={assignments.active?.state === 'ACTIVE'} />
   </>;
 }

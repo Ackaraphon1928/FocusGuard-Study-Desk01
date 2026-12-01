@@ -121,10 +121,9 @@ class DeskPostureModel:
         self.phone_detected = output.label == "PHONE"
         self._phone_in_hand_agreement = output.phone_in_hand_agreement
         progress = self.calibration_status()
+        # Like the research demo, the adapter classifies before calibration (zero-cal) and while it
+        # collects; a finished calibration only adds the neutral-relative features.
         label = cast(PostureLabel, self._temporal.update(candidate, timestamp_ms))
-        if progress["status"] != "ready":
-            label = "UNKNOWN"
-            self._temporal.reset()
         return PosturePrediction(label, output.probs.get(label, 0.0), True, observation.person_count, None,
                                  observation.keypoints, progress["status"] == "collecting", self.name)
 

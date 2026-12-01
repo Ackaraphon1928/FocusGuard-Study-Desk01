@@ -203,7 +203,7 @@ class WindowLock(ApiCase):
 
     def test_the_vision_controls_are_locked_and_counted(self) -> None:
         self.start()
-        for path, body in (("/api/vision/start", {}), ("/api/vision/stop", {}), ("/api/vision/calibrate", {}),
+        for path, body in (("/api/vision/start", {}), ("/api/vision/stop", {}),
                            ("/api/vision/view", {"view": "front"})):
             before = self.violations()
             with patch.object(self.runtime, "start_vision") as start_vision, patch.object(self.runtime, "stop_vision") as stop_vision:
@@ -220,6 +220,17 @@ class WindowLock(ApiCase):
         self.assertEqual(self.client.post("/api/vision/stop", json={}).status_code, 200)
         self.assertEqual(self.client.post("/api/vision/view", json={"view": "front"}).status_code, 200)
         self.assertNotEqual(self.client.post("/api/vision/calibrate", json={}).status_code, 423)
+
+    def test_calibrating_is_allowed_during_a_window_and_is_not_a_violation(self) -> None:
+        with patch.object(self.runtime.vision, "calibrate") as calibrate:
+            outside = self.client.post("/api/vision/calibrate", json={})
+            self.assertEqual(outside.status_code, 200)
+            self.start()
+            before = self.violations()
+            during = self.client.post("/api/vision/calibrate", json={})
+        self.assertEqual((during.status_code, during.json()), (200, outside.json()))
+        self.assertEqual(calibrate.call_count, 2)
+        self.assertEqual(self.violations(), before)
 
     def test_turning_the_preview_off_is_never_a_violation(self) -> None:
         self.client.post("/api/vision/preview", json={"enabled": True})

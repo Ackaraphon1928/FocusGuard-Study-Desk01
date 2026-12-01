@@ -4023,10 +4023,6 @@ export type VisionCalibrateErrors = {
      * Validation Error
      */
     422: HttpValidationError;
-    /**
-     * Locked while an assignment is running
-     */
-    423: ErrorDetail;
 };
 
 export type VisionCalibrateError = VisionCalibrateErrors[keyof VisionCalibrateErrors];

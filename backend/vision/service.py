@@ -41,12 +41,10 @@ from .records import CalibrationExport, CalibrationStatus, ClassifierLike, Postu
 from .subject import subject_ambiguous
 from .browser_frames import decode_jpeg, validate_jpeg
 from .tracker import PanTracker, TrackerOutput
+from .preview_skeleton import draw_omni_skeleton, omni_from_landmarks
 
 
 logger = logging.getLogger("focusguard.vision")
-_CONNECTIONS = ((0, 7), (0, 8), (7, 11), (8, 12), (11, 12), (11, 13),
-                (13, 15), (12, 14), (14, 16), (11, 23), (12, 24), (23, 24),
-                (23, 25), (25, 27), (24, 26), (26, 28))
 _MAX_READ_MISSES = 10  # consecutive empty reads before the camera counts as disconnected
 
 Landmarks: TypeAlias = list[list[dict[str, float]]]
@@ -139,8 +137,8 @@ def observation_metadata(observation: JsonObject, extras: JsonObject | None = No
     result = _section(observation, "result")
     people = observation.get("people")
     ambiguous = bool(subject_ambiguous(result, people if isinstance(people, int) else 0))
-    reliable = (_section(result, "calibration").get("status") == "ready" and not ambiguous
-                and result["posture"] not in ("UNKNOWN", "NO_PERSON"))
+    # Zero-cal: a confident label counts before calibration too; the model's own floor guards low confidence.
+    reliable = not ambiguous and result["posture"] not in ("UNKNOWN", "NO_PERSON")
     return {"person_detected": bool(result["personDetected"]), "posture": result["posture"],
             "confidence": _bounded(result["confidence"], 1) if reliable else 0.0,
             "fps": _bounded(observation["fps"], 240), "vision_available": True,
@@ -173,18 +171,9 @@ def _bgr_to_rgb(frame: NDArray[np.uint8]) -> RGBFrame:
 def _render_preview(rgb: RGBFrame, landmarks: Landmarks, posture: str, fps: float) -> bytes:
     cv2 = importlib.import_module("cv2")
     rendered = cv2.cvtColor(rgb, cv2.COLOR_RGB2BGR)
-    height, width = rendered.shape[:2]
     color = (100, 220, 100) if posture == "GOOD" else (0, 180, 255)
     for pose in landmarks:
-        points = {index: (round(point["x"] * width), round(point["y"] * height))
-                  for index, point in enumerate(pose) if min(point.get("visibility", 0), point.get("presence", 1)) >= .5
-                  and 0 <= point["x"] <= 1 and 0 <= point["y"] <= 1}
-        for left, right in _CONNECTIONS:
-            if left in points and right in points:
-                cv2.line(rendered, points[left], points[right], color, 2, cv2.LINE_AA)
-        for index in {vertex for link in _CONNECTIONS for vertex in link}:
-            if index in points:
-                cv2.circle(rendered, points[index], 3, color, -1, cv2.LINE_AA)
+        draw_omni_skeleton(rendered, *omni_from_landmarks(pose))
     cv2.putText(rendered, f"{posture} | {fps:.1f} FPS", (12, 28), cv2.FONT_HERSHEY_SIMPLEX, .65, color, 2)
     success, jpeg = cv2.imencode(".jpg", rendered, [cv2.IMWRITE_JPEG_QUALITY, 75])
     if not success:
