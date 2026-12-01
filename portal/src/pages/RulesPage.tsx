@@ -95,7 +95,7 @@ function Rules({ thingId, studentName }: { thingId: string; studentName: string 
     <PersonaPicker value={shown.report_persona} custom={custom} disabled={update.isPending} onChoose={choosePersona} />
 
     <Card className="px-5 py-1">
-      <ToggleRow title="Cloud AI desk photos" description="When the desk can’t tell, it sends one desk-area photo (below the shoulders) to cloud AI. Never stored. Off: those checks count as unverified."
+      <ToggleRow title="Cloud AI check photos" description="When the desk can’t tell, it sends one camera photo (face included) to cloud AI. Never stored. Off: those checks count as unverified."
         checked={shown.ai_images} onChange={value => edit({ ai_images: value })} />
       <ToggleRow title="Buzzer for confirmed phone use" description="Three beeps when two checks in a row see the phone or head down."
         checked={shown.enforcement_buzzer} onChange={value => edit({ enforcement_buzzer: value })} />

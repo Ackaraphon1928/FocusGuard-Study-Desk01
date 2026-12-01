@@ -173,7 +173,7 @@ describe('Assignment detail (C-02)', () => {
     expect(screen.getByRole('heading', { level: 2, name: 'While it runs' })).toBeInTheDocument();
     expect(await screen.findByText('On (about every 90 s)')).toBeInTheDocument();
     expect(screen.getByText('Random checks').nextElementSibling).toHaveTextContent('On (about every 90 s)');
-    expect(screen.getByText('Desk-area photo to cloud AI when the desk can’t tell (below the shoulders, never stored)').nextElementSibling).toHaveTextContent('On');
+    expect(screen.getByText('Camera photo to cloud AI when the desk can’t tell (face included, never stored)').nextElementSibling).toHaveTextContent('On');
     expect(screen.getByText('Buzzer when off-task is confirmed twice').nextElementSibling).toHaveTextContent('On');
     expect(screen.getByText('Photos of off-task moments').nextElementSibling).toHaveTextContent('On');
     expect(screen.getByText('Photos of posture warnings').nextElementSibling).toHaveTextContent('Off');

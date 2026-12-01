@@ -151,7 +151,7 @@ describe('What my guardian sees (C-10)', () => {
     expect(screen.getByRole('heading', { level: 2, name: 'Family rules' })).toBeInTheDocument();
     expect(screen.getByText('Random checks, about every 45 seconds on average')).toBeInTheDocument();
     expect(screen.getByText('Desk-area photo to cloud AI when the desk can’t tell: on')).toBeInTheDocument();
-    expect(screen.getByText('Below the shoulders only, never stored.')).toBeInTheDocument();
+    expect(screen.getByText('A camera photo, your face included. Never stored.')).toBeInTheDocument();
     expect(screen.getByText('Buzzer when off-task is confirmed twice: on')).toBeInTheDocument();
     expect(screen.getByText('Photos of off-task moments: on')).toBeInTheDocument();
     expect(screen.getByText('Photos of posture warnings: off')).toBeInTheDocument();
