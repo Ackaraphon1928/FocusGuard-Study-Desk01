@@ -3,7 +3,7 @@ import { Badge, cx } from './ui';
 
 const PERSONAS: Array<{ value: ReportPersona; title: string; summary: string }> = [
   { value: 'supportive', title: 'Supportive', summary: 'Warm reports, encouraging nudges.' },
-  { value: 'asian_parent', title: 'Asian Parent Mode', summary: 'High expectations. Photos, more checks, a cousin who always does better.' },
+  { value: 'asian_parent', title: 'Asian Parent Mode', summary: 'High expectations. Photos, more checks, unlimited Peeks, a cousin who always does better.' },
 ];
 
 /** The two persona cards of P-03. Choosing one applies its preset on the server; the form then shows the result. */
