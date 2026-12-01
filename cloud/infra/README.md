@@ -119,7 +119,7 @@ terraform output
 
 Terraform uses the same archive for all seven functions. The source archive includes the WP06 Portal, Device, Ingest, and Pairing handlers, the WP09 Vision handler, and the WP10 Hand-in handler. The build adds the Report stub so that function still has a handler.
 
-To build the archive again, run this from the repository root. It writes `cloud/infra/out/lambda.zip`, adds the stub modules that have no real handler yet (currently `report`), and produces identical bytes for identical inputs.
+To build the archive again, run this from the repository root. It writes `cloud/infra/out/lambda.zip`, adds a stub for any Lambda module that has no real handler (none today), and produces identical bytes for identical inputs.
 
 ```sh
 make -C cloud deploy-archive
