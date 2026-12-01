@@ -56,6 +56,19 @@
       "title": "Created By",
       "type": "string"
     },
+    "description": {
+      "anyOf": [
+        {
+          "maxLength": 500,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Description"
+    },
     "due_by": {
       "format": "date-time",
       "title": "Due By",

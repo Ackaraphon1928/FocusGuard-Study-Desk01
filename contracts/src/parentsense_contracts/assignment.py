@@ -8,7 +8,7 @@ from enum import StrEnum
 from types import MappingProxyType
 from typing import Self
 
-from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, model_validator
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, field_validator, model_validator
 
 
 class AssignmentState(StrEnum):
@@ -115,6 +115,17 @@ class Assignment(BaseModel):
     state: AssignmentState = AssignmentState.SCHEDULED
     redo_count: int = Field(default=0, ge=0)
     seen_at: AwareDatetime | None = None
+    # What the finished work should look like. Lives in the cloud row only: the compact
+    # Shadow ``AssignmentItem`` has a 7 KB budget for 20 items, so desks fetch it from the
+    # device API. Never an input to the activity check (it would bias the verdict).
+    description: str | None = Field(default=None, max_length=500)
+
+    @field_validator("description", mode="before")
+    @classmethod
+    def _blank_description_is_none(cls, value: object) -> object:
+        if isinstance(value, str):
+            return value.strip() or None
+        return value
 
     @property
     def attempt(self) -> int:

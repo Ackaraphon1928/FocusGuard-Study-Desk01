@@ -134,6 +134,30 @@ class AssignmentTests(unittest.TestCase):
     def test_attempt_follows_redo_count(self) -> None:
         self.assertEqual(make(redo_count=2).attempt, 3)
 
+    def test_description_defaults_to_none(self) -> None:
+        self.assertIsNone(make().description)
+        self.assertIsNone(Assignment.model_validate_json(SPEC_JSON).description)
+
+    def test_description_is_stripped(self) -> None:
+        self.assertEqual(make(description="  Exercises 1-12.  \n").description, "Exercises 1-12.")
+
+    def test_blank_description_becomes_none(self) -> None:
+        for blank in ("", "   ", "\n\t"):
+            with self.subTest(blank=blank):
+                self.assertIsNone(make(description=blank).description)
+
+    def test_description_length_limit(self) -> None:
+        self.assertEqual(len(make(description="x" * 500).description or ""), 500)
+        with self.assertRaises(ValidationError):
+            make(description="x" * 501)
+
+    def test_description_is_checked_after_stripping(self) -> None:
+        self.assertEqual(len(make(description=" " + "x" * 500 + " ").description or ""), 500)
+
+    def test_description_must_be_a_string(self) -> None:
+        with self.assertRaises(ValidationError):
+            make(description=5)
+
     def test_frozen(self) -> None:
         a = make()
         with self.assertRaises(ValidationError):
