@@ -421,7 +421,7 @@ sequenceDiagram
 |---|---|---|---|---|
 | 1 | Guardian | Home: desk card with online status, the running assignment, its state and the latest verdict text; "Needs review" list; today's assignments | `GET …/status`, `GET /v1/assignments` | P-04 |
 | 2 | Guardian | Live view: timer vs goal, ledger so far, activity timeline as text rows ("18:04 Phone in use · confirmed", "18:07 Writing"), posture and room summary | Live topics `parentsense/v1/live/{householdId}/…` | P-07 |
-| 3 | Guardian | **Peek** (6 per hour): button shows "Checking…" then the verdict text. Never an image | `POST …/cmd {capture_now}`, `GET /v1/cmd/{cmdId}` | P-07 |
+| 3 | Guardian | **Peek** (6 per hour; unlimited in Asian Parent Mode): button shows "Checking…" then the verdict text. Never an image | `POST …/cmd {capture_now}`, `GET /v1/cmd/{cmdId}` | P-07 |
 | 4 | Guardian | **Nudge** (3 per hour): preset messages in the household persona, or custom (≤ 80 chars) | `POST …/cmd {nudge}` | P-07 |
 | 5 | Portal | Shows the reply for each command (table below) | `cmd/ack` | P-07 |
 | 6 | Guardian | After close, opens the report: ledger rows with minutes and reasons, timeline, hand-in image/file with the verdict and its evidence strength, narrative in the chosen persona | `GET …/report`, `GET /v1/handins/{id}` | P-08 |

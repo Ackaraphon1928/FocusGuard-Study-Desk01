@@ -95,3 +95,52 @@ class CommandTests(CloudTestCase):
     def test_presets(self):
         response = self.portal.get('/v1/nudge-presets?persona=asian_parent', headers=self.guardian)
         self.assertIn('Phone. Now. In the parking spot.', response.json())
+
+    def test_asian_parent_mode_allows_unlimited_peek_but_keeps_nudge_limit(self):
+        settings = self.portal.patch(f'/v1/devices/{self.thing}/settings', headers=self.guardian,
+                                     json={'report_persona': 'asian_parent'})
+        self.assertEqual(settings.status_code, 200, settings.text)
+
+        for _ in range(10):
+            response = self.portal.post(self.path, headers=self.guardian, json={'kind': 'capture_now'})
+            self.assertEqual(response.status_code, 200)
+        self.assertIsNone(
+            self.tables.commands.table.get_item(Key={'pk': f'rate#capture_now#{self.thing}'}).get('Item')
+        )
+
+        for _ in range(3):
+            response = self.portal.post(self.path, headers=self.guardian, json={'kind': 'nudge', 'message': 'Focus'})
+            self.assertEqual(response.status_code, 200)
+        nudge_capped = self.portal.post(self.path, headers=self.guardian, json={'kind': 'nudge', 'message': 'Focus'})
+        self.assertEqual(nudge_capped.status_code, 429)
+        self.assertEqual(nudge_capped.json()['detail'], 'Nudge limit reached (3 per hour).')
+
+        switched = self.portal.patch(f'/v1/devices/{self.thing}/settings', headers=self.guardian,
+                                     json={'report_persona': 'supportive'})
+        self.assertEqual(switched.status_code, 200, switched.text)
+
+        for _ in range(6):
+            response = self.portal.post(self.path, headers=self.guardian, json={'kind': 'capture_now'})
+            self.assertEqual(response.status_code, 200)
+        peek_capped = self.portal.post(self.path, headers=self.guardian, json={'kind': 'capture_now'})
+        self.assertEqual(peek_capped.status_code, 429)
+        self.assertEqual(peek_capped.json()['detail'], 'Peek limit reached (6 per hour).')
+
+    def test_peek_rate_limited_when_device_family_is_none(self):
+        self.tables.devices.put(self.device.model_copy(update={'family': None}), self.thing)
+        for _ in range(6):
+            response = self.portal.post(self.path, headers=self.guardian, json={'kind': 'capture_now'})
+            self.assertEqual(response.status_code, 200)
+        capped = self.portal.post(self.path, headers=self.guardian, json={'kind': 'capture_now'})
+        self.assertEqual(capped.status_code, 429)
+        self.assertEqual(capped.json()['detail'], 'Peek limit reached (6 per hour).')
+
+    def test_asian_parent_peek_publish_failure_propagates_without_release(self):
+        settings = self.portal.patch(f'/v1/devices/{self.thing}/settings', headers=self.guardian,
+                                     json={'report_persona': 'asian_parent'})
+        self.assertEqual(settings.status_code, 200, settings.text)
+        self.publisher.publish.side_effect = RuntimeError('publish failed')
+        with patch('parentsense_cloud.portal.routes_cmd._release') as release_mock:
+            with self.assertRaises(RuntimeError):
+                self.portal.post(self.path, headers=self.guardian, json={'kind': 'capture_now'})
+            release_mock.assert_not_called()

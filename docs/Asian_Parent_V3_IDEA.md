@@ -616,6 +616,7 @@ Rules:
 | `ai_images` | On | On |
 | `evidence_photos.off_task` | Off | On |
 | `evidence_photos.posture` | Off | On |
+| Peek rate limit | 6 per hour | Unlimited |
 | Nudge presets | Encouraging | Asian Parent (below) |
 | Report narrative | Warm, specific | Disappointed but loving, specific |
 
@@ -642,7 +643,7 @@ Rules:
 |---|---|---|
 | Create / edit / cancel assignment | Portal → API → DynamoDB → `assignments` Shadow | Shows "waiting for desk" until reported |
 | Nudge (chirp + message) | Portal → API → `cmd` (TTL 30 s) → edge → `cmd/ack` | Assignment only; 3 per hour (initial) |
-| Peek | `cmd` `capture_now` → T5 check → verdict on `activity` with the `cmd_id` | Assignment only; 6 per hour (initial); tier 3 only with `ai_images` and budget; shown on the Student Console; returns no image |
+| Peek | `cmd` `capture_now` → T5 check → verdict on `activity` with the `cmd_id` | Assignment only; 6 per hour in Supportive Mode, unlimited in Asian Parent Mode; tier 3 only with `ai_images` and budget; shown on the Student Console; returns no image |
 | Accept / Redo hand-in | Portal → API → `assignments` Shadow | — |
 | Change family rules | Portal → API → `settings` Shadow → edge applies → reported | Shown on the Student Console; "waiting for desk" until reported |
 

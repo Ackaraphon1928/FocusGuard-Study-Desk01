@@ -83,6 +83,14 @@ def _release(tables: Database, thing: str, kind: CommandKind, token: str) -> Non
             continue
 
 
+def _skip_rate_limit(kind: CommandKind, device: DeviceAccess) -> bool:
+    return (
+        kind is CommandKind.capture_now
+        and device.family is not None
+        and device.family.report_persona is ReportPersona.asian_parent
+    )
+
+
 @router.get('/v1/nudge-presets', operation_id='listNudgePresets')
 def list_nudge_presets(persona: ReportPersona) -> list[str]:
     return list(NUDGE_PRESETS[persona])
@@ -104,7 +112,9 @@ def send_command(thingId: str, device: DeviceAccess, body: SendCommandRequest, t
     at = now()
     command = Command(cmd_id=str(uuid4()), kind=body.kind, issued_at=at,
                       expires_at=at + timedelta(seconds=30), message=body.message)
-    _reserve(tables, thingId, body.kind, at, command.cmd_id)
+    rate_limited = not _skip_rate_limit(body.kind, device)
+    if rate_limited:
+        _reserve(tables, thingId, body.kind, at, command.cmd_id)
     try:
         row = CommandRow(cmd_id=command.cmd_id, kind=command.kind, status='sent', issued_at=at,
                          check_id=None, verdict=None, thing_id=thingId, household_id=device.household_id, expires_at=int(at.timestamp()) + 86400,
@@ -113,10 +123,11 @@ def send_command(thingId: str, device: DeviceAccess, body: SendCommandRequest, t
         iot_data(load_config().iot_data_endpoint).publish(topic=device_topic(thingId, 'cmd'),
                                                            payload=command.model_dump_json().encode(), qos=1)
     except Exception:
-        try:
-            _release(tables, thingId, body.kind, command.cmd_id)
-        except Exception:
-            logging.exception('Could not release failed command reservation')
+        if rate_limited:
+            try:
+                _release(tables, thingId, body.kind, command.cmd_id)
+            except Exception:
+                logging.exception('Could not release failed command reservation')
         raise
     return CommandView.model_validate(row.model_dump())
 
