@@ -51,7 +51,7 @@ describe('Settings', () => {
     const { fetchMock } = mountPage();
     await screen.findByRole('spinbutton', { name: 'Slouch reminder delay' });
     for (const name of [/Room conditions/, /^Posture/, /Session reports/]) expect(screen.getByRole('switch', { name })).toBeDisabled();
-    expect(screen.getByText('Available once your desk is paired with a guardian.')).toBeInTheDocument();
+    expect(screen.getByText('Coming in a later update.')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /What my guardian sees/ })).toHaveAttribute('href', '/guardian-view');
     expect(fetchMock.mock.calls.every(([input]) => String(input) === '/api/state')).toBe(true);
   });
