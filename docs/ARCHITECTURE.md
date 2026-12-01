@@ -41,7 +41,7 @@ The one rule that shapes everything: **the edge owns every real-time decision.**
 | Chair bridge service + `chair_mqtt` library | Built | `chair/` repo, runs on the Pi |
 | Edge program: hardware layer, vision, engine, rules, sessions, storage, API | Built | `backend/` |
 | Student Console (Home, My desk, History, Desk & sensors, Settings, Admin) | Built | `frontend/` |
-| Optional local stack: Mosquitto, InfluxDB (historical monitoring is in the Console's My history page) | Built | `infrastructure/` |
+| Local Docker stack: Mosquitto, InfluxDB (a copy of the readings; the Console's My history page reads SQLite) | Built | `infrastructure/` |
 | Optional AI session summaries (Gemini, aggregates only) | Built | `backend/` |
 | Assignments, evidence ledger, window lock | Proposed | `backend/` (new modules) |
 | Activity checks (tier 1–3), Peek, Nudge | Proposed | `backend/` + cloud |
@@ -245,7 +245,7 @@ Evidence photos are full camera frames, saved only during assignments for the ki
 | Edge program (uvicorn) | `:8000` HTTP (LAN) | Also serves the built Console |
 | Chair bridge | `/dev/serial0` (UART) | systemd service, the only UART owner |
 | Mosquitto | `:1883` (localhost) | Chair topics + `focusguard/system/event` |
-| InfluxDB (optional) | `:8086` | Docker stack in `infrastructure/` |
+| InfluxDB | `:8086` | Docker stack in `infrastructure/` |
 
 ## 8. Further reading
 

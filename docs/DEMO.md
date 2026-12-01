@@ -48,7 +48,7 @@ docker compose --env-file infrastructure/.env -f infrastructure/compose.yaml up 
 
 The Smart Chair firmware and its Pi bridge are built and run from the [Smart Chair repository](https://github.com/Okumans/chair) (see its README); In hardware mode FocusGuard consumes it through `chair_mqtt.ChairClient` once `CHAIR_ENABLED=true` and the `CHAIR_*` settings are set (see the hardware guide). Run the backend on the Pi as described in the hardware guide; there is no separate gateway process (the former `raspberry_pi/` gateway was removed).
 
-The local stack exposes the app at port 8000 and InfluxDB at port 8086. Show historical monitoring on the Console's My history page. Broker/API ports initially bind to loopback; follow the guide's authenticated LAN setup before exposing the broker. Start the broker only if you want system events published, then run the backend in hardware mode. Keep broker credentials out of committed files.
+The local stack exposes the app at port 8000 and InfluxDB at port 8086. Show historical monitoring on the Console's My history page; it reads SQLite, and InfluxDB only receives a copy. Broker/API ports initially bind to loopback; follow the guide's authenticated LAN setup before exposing the broker. Start the broker only if you want system events published, then run the backend in hardware mode. Keep broker credentials out of committed files.
 
 Switch to **hardware** mode before evaluating real devices. Confirm each source reports fresh data. Then repeat steps 1–8 above with a seated participant, deliberate posture changes, and actual departure from the chair. Observe the physical buzzer as well as the dashboard event, and watch the camera follow you while posture reads `UNKNOWN` until it settles.
 

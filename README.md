@@ -130,11 +130,11 @@ The latest edge-case rules compare the head/shoulder level and reliable upper-bo
 | IoT transport | Mosquitto MQTT 3.1.1, Paho | Outbound `focusguard/system/event` events (hardware mode only); the chair uses its own MQTT 5 library traffic |
 | Smart Chair | [Smart Chair](https://github.com/Okumans/chair) v1.2, `chair-mqtt` release wheel: ESP32-C3 + ESP32-S3, ESP-NOW, Pi bridge, `chair_mqtt` library (MQTT 5) | Digital seat-contact occupancy and raw MPU6050 movement scaled to °/s and gravity-mitigated dynamic `g` (`accel_x/y/z`, `accel_dyn_g`) + motion episodes; consumed only through `ChairClient` (`backend/chair.py`) |
 | Pi hardware (in the backend) | Picamera2, MediaPipe Tasks, Blinka/adafruit_dht, sounddevice, gpiozero + lgpio | Local pose inference, DHT11 temperature/humidity, I2S microphone level (dBFS), buzzer, camera pan servo |
-| Time-series stack | InfluxDB v2 (optional) | Optional local time-series storage; historical monitoring is in the Console's My history page |
+| Time-series stack | InfluxDB v2 | Receives a copy of every reading and event in the Docker stack (the app itself runs without it). The Console's My history page reads SQLite, not InfluxDB |
 | Optional AI | Google Cloud Gemini | Aggregate-only session interpretation, with local fallback |
 | Evaluation | Standard-library Python CLI + unittest | Classification metrics, FPS, latency analysis |
 
-Node.js provides the standard frontend development and build runtime. FastAPI keeps the rules, sensor integration, and hardware-facing API in Python alongside the Raspberry Pi code, and replaces the document's optional Node-RED layer. Historical monitoring (condition score, posture, temperature, humidity, noise, warnings and events, and sensor details) lives in the Console's **My history** page, read from SQLite through `/api/history` and `/api/events`. SQLite makes the standalone demo practical; the Docker stack adds InfluxDB as an optional time-series store for the integrated IoT prototype. The production API exposes only `frontend/dist/`; a missing build returns setup instructions with HTTP 503. Docker builds the frontend in a Node stage and copies only compiled assets into the Python runtime image.
+Node.js provides the standard frontend development and build runtime. FastAPI keeps the rules, sensor integration, and hardware-facing API in Python alongside the Raspberry Pi code, and replaces the document's optional Node-RED layer. Historical monitoring (condition score, posture, temperature, humidity, noise, warnings and events, and sensor details) lives in the Console's **My history** page, read from SQLite through `/api/history/buckets` and `/api/events`. SQLite makes the standalone demo practical; the Docker stack also runs InfluxDB, which receives a copy of the readings and events for the integrated IoT prototype; the app works without it. The production API exposes only `frontend/dist/`; a missing build returns setup instructions with HTTP 503. Docker builds the frontend in a Node stage and copies only compiled assets into the Python runtime image.
 
 ## Hardware and full local stack
 
@@ -147,7 +147,7 @@ python infrastructure/setup.py
 docker compose --env-file infrastructure/.env -f infrastructure/compose.yaml up --build -d
 ```
 
-Generated credentials stay in ignored files. The app is at port **8000** and InfluxDB at **8086**. Stop the standalone app first to free port 8000. All services bind to loopback by default. Follow the hardware guide's authenticated LAN instructions to connect physical nodes.
+Generated credentials stay in ignored files. An install from before Grafana was removed keeps its old container and volume: run `docker compose --env-file infrastructure/.env -f infrastructure/compose.yaml up -d --remove-orphans` once, and `docker volume rm focusguard_grafana-data` to delete its data. The app is at port **8000** and InfluxDB at **8086**. Stop the standalone app first to free port 8000. All services bind to loopback by default. Follow the hardware guide's authenticated LAN instructions to connect physical nodes.
 
 Switch **Devices & network → Data source → Real hardware**, or set `FOCUSGUARD_MODE=hardware` in `backend/.env` before starting the API. Hardware mode starts the DHT11 and microphone readers and lets warnings sound the buzzer (two short beeps). `MQTT_ENABLED=true` and a broker address are only needed to publish system events or to reach the chair.
 

@@ -28,7 +28,8 @@ a trusted LAN with an authenticated reverse proxy. Broker credentials stay serve
 | GET | `/api/history?minutes=60&limit=3600` | Time-ordered live points, `minutes` 1–43200, `limit` 1–10000 |
 | GET | `/api/sessions?limit=200&reportable_only=false` | Newest sessions first, including active session snapshot; limit max 1000; `reportable_only=true` excludes `< 60 s` micro-sessions |
 | GET | `/api/sessions/{id}` | One stored session |
-| GET | `/api/events?limit=200` | Newest events first; limit max 5000 |
+| GET | `/api/history/buckets?minutes=1440&bucket_seconds=3600&origin=0` | Samples aggregated per interval, oldest first: sample count, means (score, temperature, humidity, score coverage, fps, gyro RMS), the loudest `noise_dbfs_max`, `occupied_share`, `good_posture_share`, seconds covered and seated. A field with no value is `null`. `bucket_seconds` 10–86400; at most 2000 intervals; intervals line up at `origin` (epoch seconds) |
+| GET | `/api/events?limit=200&since=<epoch seconds>` | Newest events first; limit max 5000; `since` keeps only events at or after that time |
 | GET | `/api/settings` | Flat settings object |
 | PATCH | `/api/settings` | Partial flat settings; validates and persists atomically |
 | POST | `/api/control` | `{ "action": "start" \| "pause" \| "resume" \| "end" \| "break" \| "finish_break" }` |

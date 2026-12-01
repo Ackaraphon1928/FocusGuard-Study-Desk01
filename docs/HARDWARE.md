@@ -39,7 +39,7 @@ docker compose --env-file infrastructure/.env -f infrastructure/compose.yaml con
 docker compose --env-file infrastructure/.env -f infrastructure/compose.yaml up --build -d
 ```
 
-Open the application at **http://localhost:8000** and InfluxDB at **http://localhost:8086**. The InfluxDB username is `focusguard`; the generated password and the Influx token are in the ignored `infrastructure/.env`. No fixed passwords are committed. Historical charts are in the Console's **My history** page, read from SQLite; InfluxDB is an optional time-series store that receives `desk_conditions` and `desk_events`. Choose **demo** for simulated data or **hardware** for real observations; they use separate tags.
+Open the application at **http://localhost:8000** and InfluxDB at **http://localhost:8086**. The InfluxDB username is `focusguard`; the generated password and the Influx token are in the ignored `infrastructure/.env`. No fixed passwords are committed. Historical charts are in the Console's **My history** page, read from SQLite; InfluxDB receives a copy as `desk_conditions` and `desk_events`; nothing in the Console reads it. Choose **demo** for simulated data or **hardware** for real observations; they use separate tags.
 
 The first run initializes persistent volumes. The setup script keeps existing credentials unchanged. Changing an initialization password in `.env` does not rotate an existing InfluxDB volume's password. Use InfluxDB's account settings for rotation. Stop without deleting history using:
 
