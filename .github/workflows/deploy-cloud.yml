@@ -407,6 +407,9 @@ jobs:
   # No AWS credentials and no environment: this job runs dependency code.
   portal-build:
     needs: [gate, portal-config]
+    # Without an explicit if, a skipped apply (no infra change) is inherited
+    # through portal-config and skips the Portal build.
+    if: ${{ !cancelled() && needs.portal-config.result == 'success' }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -439,6 +442,7 @@ jobs:
   # one: it builds from a later commit that contains it.
   portal-publish:
     needs: [gate, portal-build]
+    if: ${{ !cancelled() && needs.portal-build.result == 'success' }}
     runs-on: ubuntu-latest
     concurrency:
       group: deploy-cloud-dev-portal
