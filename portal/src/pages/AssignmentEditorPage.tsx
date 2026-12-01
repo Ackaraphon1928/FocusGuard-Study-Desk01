@@ -127,7 +127,7 @@ function AssignmentForm({ thingId, initial, existing, timezone, studentName }: {
     if (!valid || !check.start || !check.due) return;
     const fields = {
       title: draft.title.trim(), subject: draft.subject.trim(), start_after: check.start.toISOString(), due_by: check.due.toISOString(),
-      expected_minutes: draft.minutes, handin_methods: homework ? draft.methods : [], handin_default: effectiveDefault, allow_late: draft.allowLate,
+      expected_minutes: draft.minutes, handin_methods: homework ? draft.methods : [], handin_default: effectiveDefault, allow_late: homework ? draft.allowLate : false,
     };
     try {
       if (existing) {
@@ -240,7 +240,7 @@ function AssignmentForm({ thingId, initial, existing, timezone, studentName }: {
 
     {summary && check.start && check.due && <Card className="grid gap-1 p-4 text-sm leading-6">
       <b>{summary}</b>
-      <span className="text-muted-strong">{formatDay(check.start.toISOString(), timezone)} {formatClock(check.start.toISOString(), timezone)} to {formatDay(check.due.toISOString(), timezone)} {formatClock(check.due.toISOString(), timezone)} · {draft.minutes} min{homework ? ` · ${draft.methods.map(method => HANDIN_LABELS[method].toLowerCase()).join(' or ') || 'no hand-in'}` : ''}{draft.allowLate ? ' · late allowed' : ''}</span>
+      <span className="text-muted-strong">{formatDay(check.start.toISOString(), timezone)} {formatClock(check.start.toISOString(), timezone)} to {formatDay(check.due.toISOString(), timezone)} {formatClock(check.due.toISOString(), timezone)} · {draft.minutes} min{homework ? ` · ${draft.methods.map(method => HANDIN_LABELS[method].toLowerCase()).join(' or ') || 'no hand-in'}` : ''}{homework && draft.allowLate ? ' · late allowed' : ''}</span>
     </Card>}
 
     <Button type="submit" touch disabled={!valid || busy}>{editing ? 'Save changes' : 'Save assignment'}</Button>

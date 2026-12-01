@@ -78,15 +78,35 @@ export function App() {
   }, [title]);
   useEffect(() => { window.scrollTo({ top: 0, behavior: 'instant' }); }, [location.pathname]);
 
+  const refetchDeskRef = useRef(desk.refetch);
+  useEffect(() => {
+    refetchDeskRef.current = desk.refetch;
+  }, [desk.refetch]);
+
   const unreachableMessage = state
     ? 'Can’t reach the desk service. Showing the last readings.'
     : 'Can’t reach the desk service. It reconnects by itself once it’s running.';
   const lastUnreachableRef = useRef<string | null>(null);
   useEffect(() => {
+    const showUnreachableToast = (message: string) => {
+      notify({
+        message,
+        tone: 'warning',
+        actionLabel: 'Retry',
+        onAction: () => {
+          void refetchDeskRef.current().then(result => {
+            if (result.isError && lastUnreachableRef.current === message) {
+              showUnreachableToast(message);
+            }
+          });
+        },
+      });
+    };
+
     if (unreachable) {
       if (lastUnreachableRef.current !== unreachableMessage) {
         lastUnreachableRef.current = unreachableMessage;
-        notify({ message: unreachableMessage, tone: 'warning' });
+        showUnreachableToast(unreachableMessage);
       }
       return;
     }

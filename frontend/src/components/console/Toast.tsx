@@ -31,16 +31,6 @@ export function ToastProvider({ children }: { children?: ReactNode }) {
     return () => clearTimeout(timer);
   }, [id, hasAction, paused]);
 
-  useEffect(() => {
-    if (id === undefined) return;
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape' || document.querySelector('dialog[open]')) return;
-      dismissToast(id);
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [id]);
-
   return <>
     {children}
     <div
@@ -49,7 +39,15 @@ export function ToastProvider({ children }: { children?: ReactNode }) {
       onMouseEnter={() => { if (id !== undefined) setPausedId(id); }}
       onMouseLeave={() => setPausedId(null)}
       onFocusCapture={() => { if (id !== undefined) setPausedId(id); }}
-      onBlurCapture={() => setPausedId(null)}
+      onBlurCapture={event => {
+        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setPausedId(null);
+      }}
+      onKeyDown={event => {
+        if (event.key === 'Escape' && id !== undefined) {
+          event.stopPropagation();
+          dismissToast(id);
+        }
+      }}
       className="pointer-events-none fixed inset-x-4 z-60 grid justify-items-center"
       style={{ bottom: 'var(--toast-bottom)' }}
     >

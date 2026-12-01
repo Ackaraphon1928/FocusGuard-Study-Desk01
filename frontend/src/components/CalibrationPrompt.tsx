@@ -13,7 +13,7 @@ const BODY = 'Open the calibrate page to enter the desk PIN and calibrate your n
  */
 export function CalibrationPrompt() {
   const status = useVisionStatus();
-  const { pathname } = useLocation();
+  const { pathname, search } = useLocation();
   const navigate = useNavigate();
   const [dismissedView, setDismissedView] = useState<string | null>(null);
 
@@ -36,7 +36,7 @@ export function CalibrationPrompt() {
   return <div className="fixed inset-x-4 top-[3.75rem] z-30 flex justify-center sm:inset-x-auto sm:top-[4.5rem] sm:right-6 sm:w-[26rem] sm:justify-end">
     <ReminderCard className="w-full" kind="calibrate" title="Calibrate your posture first"
       body={BODY}
-      actionLabel="Calibrate now" onAction={() => { void navigate('/calibrate', { state: { from: pathname } }); }}
+      actionLabel="Calibrate now" onAction={() => { void navigate('/calibrate', { state: { from: `${pathname}${search}` } }); }}
       secondaryLabel="Later" onSecondary={() => setDismissedView(snapshot.view)} />
   </div>;
 }

@@ -1,10 +1,11 @@
+import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Thermometer } from 'lucide-react';
 import { notify, notifyError, TOAST_DURATION_MS } from '../../lib/toast';
 import type { Posture } from '../../lib/types';
-import { DeviceRow, ErrorNotice, PostureChip, ReadingTile, ReminderCard, ToastProvider } from '.';
+import { DeviceRow, ErrorNotice, Modal, PostureChip, ReadingTile, ReminderCard, ToastProvider } from '.';
 
 describe('ReadingTile', () => {
   it('reads "No reading" for missing data, never 0', () => {
@@ -115,5 +116,57 @@ describe('Toast', () => {
     expect(screen.getByRole('status')).toHaveTextContent('Second thing.');
     await userEvent.click(screen.getByRole('button', { name: 'Dismiss' }), { advanceTimers: vi.advanceTimersByTime });
     expect(screen.queryByText('Second thing.')).not.toBeInTheDocument();
+  });
+
+  it('only dismisses on Escape when focus is inside the toast viewport', async () => {
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    render(
+      <>
+        <input aria-label="Outside field" />
+        <ToastProvider />
+      </>,
+    );
+    act(() => notifyError('Upload failed.', { label: 'Retry', onAction: vi.fn() }));
+    const outside = screen.getByLabelText('Outside field');
+    outside.focus();
+    await user.keyboard('{Escape}');
+    expect(screen.getByRole('alert')).toHaveTextContent('Upload failed.');
+
+    screen.getByRole('button', { name: 'Retry' }).focus();
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+});
+
+describe('Modal', () => {
+  it('calls onClose once on cancel and syncs if the native dialog closes while open', () => {
+    const onClose = vi.fn();
+    function Harness() {
+      const [open, setOpen] = useState(true);
+      return (
+        <Modal open={open} onClose={() => { onClose(); setOpen(false); }} title="Confirm">
+          <p>Body</p>
+        </Modal>
+      );
+    }
+    render(<Harness />);
+    const dialog = screen.getByRole('dialog');
+    fireEvent(dialog, new Event('cancel', { cancelable: true }));
+    expect(onClose).toHaveBeenCalledTimes(1);
+
+    const forceClose = vi.fn();
+    render(
+      <Modal open onClose={forceClose} dismissible={false} title="Busy">
+        <p>Working</p>
+      </Modal>,
+    );
+    const dialogs = screen.getAllByRole('dialog');
+    const busyDialog = dialogs[dialogs.length - 1]!;
+    fireEvent(busyDialog, new Event('cancel', { cancelable: true }));
+    expect(forceClose).not.toHaveBeenCalled();
+
+    // Native forced close (e.g. second Escape in close-watcher) still notifies parent while open is true.
+    fireEvent(busyDialog, new Event('close'));
+    expect(forceClose).toHaveBeenCalledTimes(1);
   });
 });

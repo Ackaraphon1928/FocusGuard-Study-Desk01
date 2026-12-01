@@ -38,28 +38,40 @@ function calibrationWords(snapshot: VisionSnapshot): string {
   return 'Not calibrated yet.';
 }
 
-function resolveBackTarget(from: unknown): { to: string; label: string } {
-  if (from === '/sensors') return { to: '/sensors', label: 'Desk & sensors' };
-  if (from === '/settings/admin#camera') return { to: '/settings/admin#camera', label: 'Admin' };
-  return { to: '/desk', label: 'My desk' };
+type BackTarget = { to: string; label: string };
+
+function resolveBackTarget(from: unknown): BackTarget {
+  if (typeof from !== 'string' || !from.startsWith('/') || from.startsWith('//')) {
+    return { to: '/desk', label: 'My desk' };
+  }
+  const pathname = from.split(/[?#]/)[0] ?? '/';
+  if (pathname === '/calibrate' || pathname.startsWith('/calibrate/') || pathname === '/settings/calibrate') {
+    return { to: '/desk', label: 'My desk' };
+  }
+  if (pathname === '/home') return { to: from, label: 'Home' };
+  if (pathname === '/desk') return { to: from, label: 'My desk' };
+  if (pathname === '/history') return { to: from, label: 'History' };
+  if (pathname.startsWith('/history/')) return { to: from, label: 'Session' };
+  if (pathname === '/sensors') return { to: from, label: 'Desk & sensors' };
+  if (pathname === '/settings') return { to: from, label: 'Settings' };
+  if (pathname === '/settings/admin') return { to: from, label: 'Admin' };
+  if (pathname.startsWith('/assignments/')) return { to: from, label: 'Assignment' };
+  if (pathname === '/guardian-view') return { to: from, label: 'What my guardian sees' };
+  return { to: from, label: 'Back' };
 }
 
-function CalibrateWorkspace({ locked }: { locked: boolean }) {
+function CalibrateWorkspace({ locked, back }: { locked: boolean; back: BackTarget }) {
   const queryClient = useQueryClient();
   const status = useVisionStatus();
   const [busy, setBusy] = useState<string | null>(null);
+  const [started, setStarted] = useState(false);
   const previewOwned = useRef(false);
-  const lockedRef = useRef(locked);
   const prevCalibrationRef = useRef<string | undefined>(undefined);
-
-  useEffect(() => {
-    lockedRef.current = locked;
-  }, [locked]);
 
   // Only turn the preview off on leave/hide if the user explicitly enabled it on this screen.
   useEffect(() => {
     const off = () => {
-      if (!previewOwned.current || lockedRef.current) return;
+      if (!previewOwned.current) return;
       previewOwned.current = false;
       void setVisionPreview(false, true).catch(() => {});
     };
@@ -94,6 +106,24 @@ function CalibrateWorkspace({ locked }: { locked: boolean }) {
     }
   }
 
+  async function calibrate() {
+    setBusy('calibrate');
+    setStarted(true);
+    try {
+      queryClient.setQueryData(visionStatusKey, await calibrateVision());
+      void queryClient.invalidateQueries({ queryKey: deskKeys.state });
+    } catch (error) {
+      setStarted(false);
+      const stuck = error instanceof ApiError && error.status === 409;
+      notifyError(
+        stuck ? 'Start the camera first.' : errorMessage(error),
+        stuck ? undefined : { label: 'Try again', onAction: () => { void calibrate(); } },
+      );
+    } finally {
+      setBusy(null);
+    }
+  }
+
   function togglePreview(enabled: boolean) {
     previewOwned.current = enabled;
     void run('preview', () => setVisionPreview(enabled));
@@ -108,6 +138,8 @@ function CalibrateWorkspace({ locked }: { locked: boolean }) {
   const requiredFrames = calibration?.required ?? 0;
   const collectedFrames = calibration?.frames ?? 0;
   const progressPercent = requiredFrames > 0 ? Math.min(100, Math.round((collectedFrames / requiredFrames) * 100)) : 0;
+
+  if (started && (collecting || !cameraOn)) setStarted(false);
 
   return (
     <div className="space-y-6">
@@ -167,7 +199,9 @@ function CalibrateWorkspace({ locked }: { locked: boolean }) {
       >
         <div className="space-y-4">
           <p className="m-0 text-sm tabular-nums text-ink" role="status">
-            {snapshot ? calibrationWords(snapshot) : 'Checking camera status…'}
+            {started && !collecting && cameraOn
+              ? 'Starting calibration… Hold still in your normal study posture.'
+              : snapshot ? calibrationWords(snapshot) : 'Checking camera status…'}
           </p>
           {collecting && requiredFrames > 0 && (
             <div
@@ -187,19 +221,15 @@ function CalibrateWorkspace({ locked }: { locked: boolean }) {
           <div className="flex flex-wrap items-center gap-3">
             <Button
               touch
-              disabled={busy !== null || locked || collecting}
-              onClick={() => void run(
-                'calibrate',
-                calibrateVision,
-                error => (error instanceof ApiError && error.status === 409 ? 'Start the camera first.' : errorMessage(error)),
-              )}
+              disabled={busy !== null || collecting || started}
+              onClick={() => void calibrate()}
             >
               <ScanLine aria-hidden />
-              {collecting ? 'Calibrating…' : calibrated ? 'Recalibrate posture' : 'Start calibration'}
+              {collecting || started ? 'Calibrating…' : calibrated ? 'Recalibrate posture' : 'Start calibration'}
             </Button>
-            {calibrated && (
-              <Link to="/desk" className={buttonClasses({ variant: 'secondary', touch: true })}>
-                Back to My desk
+            {calibrated && !started && (
+              <Link to={back.to} className={buttonClasses({ variant: 'secondary', touch: true })}>
+                {back.label === 'Back' ? 'Back' : `Back to ${back.label}`}
               </Link>
             )}
           </div>
@@ -214,7 +244,7 @@ function CalibrateWorkspace({ locked }: { locked: boolean }) {
           {cameraOn ? (
             <div>
               {preview ? (
-                <Button variant="secondary" touch disabled={busy !== null || locked} onClick={() => togglePreview(false)}>
+                <Button variant="secondary" touch disabled={busy !== null} onClick={() => togglePreview(false)}>
                   <EyeOff aria-hidden />Hide preview
                 </Button>
               ) : (
@@ -244,9 +274,10 @@ export function CalibratePage() {
   const adminUnlocked = useAdminUnlocked();
 
   const back = resolveBackTarget((location.state as { from?: unknown } | null)?.from);
-  const checkingAccess = pairing.isLoading && !pairing.disabled && pairing.data === undefined;
+  const checkingAccess = (pairing.isLoading && !pairing.disabled && pairing.data === undefined)
+    || (pairing.data?.pin_set === true && !adminUnlocked && assignments.isLoading);
   const accessError = pairing.isError && !pairing.disabled && pairing.data === undefined;
-  const requiresPin = pairing.data?.pin_set === true && !adminUnlocked;
+  const requiresPin = pairing.data?.pin_set === true && !adminUnlocked && !assignments.locked;
 
   return (
     <div className="space-y-6">
@@ -276,7 +307,7 @@ export function CalibratePage() {
         />
       ) : (
         <>
-          {pairing.data?.pin_set === false && (
+          {pairing.data?.pin_set === false && !assignments.locked && (
             <ErrorNotice
               tone="info"
               action={
@@ -301,10 +332,10 @@ export function CalibratePage() {
           )}
           {assignments.locked && (
             <ErrorNotice tone="warning">
-              Calibration and camera controls are locked while an assignment is running.
+              Camera controls are locked while an assignment is running. You can still calibrate your posture.
             </ErrorNotice>
           )}
-          <CalibrateWorkspace locked={assignments.locked} />
+          <CalibrateWorkspace locked={assignments.locked} back={back} />
         </>
       )}
     </div>

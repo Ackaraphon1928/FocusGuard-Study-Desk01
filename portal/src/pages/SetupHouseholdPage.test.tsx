@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { screen, waitFor } from '@testing-library/react';
+import { act, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Route, Routes, useLocation } from 'react-router-dom';
+import { getMeQueryKey } from '../client/@tanstack/react-query.gen';
 import { ME_EMPTY, HOUSEHOLD, STUDENT } from '../test/fixtures';
 import { mockApi, renderWithProviders } from '../test/render';
 import { SetupHouseholdPage } from './SetupHouseholdPage';
@@ -70,5 +71,30 @@ describe('SetupHouseholdPage (P-01)', () => {
     expect(button).toBeDisabled();
     await user.selectOptions(screen.getByLabelText('Grade'), 'M2');
     await waitFor(() => { expect(button).toBeEnabled(); });
+  });
+
+  it('shows an error screen when the initial load fails, but keeps the form if a background refetch fails', async () => {
+    const user = userEvent.setup();
+    let fail = true;
+    mockApi({
+      'GET /v1/me': () => (fail ? new Response(JSON.stringify({ detail: 'Offline' }), { status: 503 }) : ME_EMPTY),
+    });
+    const { queryClient } = renderSetup();
+
+    expect(await screen.findByText('We couldn’t load your household. Check your connection and try again.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Sign out' })).toBeInTheDocument();
+
+    fail = false;
+    await user.click(screen.getByRole('button', { name: 'Try again' }));
+    const householdInput = await screen.findByLabelText('Household name');
+    await user.type(householdInput, 'Wongsakul family');
+
+    fail = true;
+    await act(async () => {
+      await queryClient.refetchQueries({ queryKey: getMeQueryKey() });
+    });
+
+    expect(screen.queryByText('We couldn’t load your household. Check your connection and try again.')).not.toBeInTheDocument();
+    expect(screen.getByLabelText('Household name')).toHaveValue('Wongsakul family');
   });
 });

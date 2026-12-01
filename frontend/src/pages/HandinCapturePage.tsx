@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Camera, Plus } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import type { HandinView } from '../client';
 import {
@@ -27,20 +27,27 @@ function LivePreview() {
   });
   // A failed refresh keeps the last good frame in the query; never show it as if it were live.
   const frame = preview.isError ? undefined : preview.data;
-  const previewUrl = useMemo(() => {
-    if (!frame || typeof URL.createObjectURL !== 'function') return null;
-    return URL.createObjectURL(frame);
-  }, [frame]);
+  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  if (!frame && previewUrl !== null) setPreviewUrl(null);
   useEffect(() => {
-    if (!previewUrl) return;
-    return () => URL.revokeObjectURL(previewUrl);
-  }, [previewUrl]);
+    if (!frame || typeof URL.createObjectURL !== 'function') return;
+    const url = URL.createObjectURL(frame);
+    let active = true;
+    queueMicrotask(() => {
+      if (active) setPreviewUrl(url);
+    });
+    return () => {
+      active = false;
+      URL.revokeObjectURL(url);
+    };
+  }, [frame]);
+  const liveSrc = frame ? previewUrl : null;
   const hint = preview.error instanceof ApiError && preview.error.status === 422
     ? `Move the page into the frame. ${preview.error.message}`
     : 'Waiting for the camera preview…';
   return <div className="grid place-items-center overflow-hidden rounded-xl border border-line bg-neutral-bg">
-    {previewUrl
-      ? <img src={previewUrl} alt="Live preview of the desk area" className="h-auto w-full" />
+    {liveSrc
+      ? <img src={liveSrc} alt="Live preview of the desk area" className="h-auto w-full" />
       : <p role="status" className="my-8 text-center text-sm text-muted-strong">{hint}</p>}
   </div>;
 }

@@ -69,9 +69,16 @@ describe('New assignment (P-05)', () => {
     await user.click(screen.getByRole('radio', { name: 'Study block' }));
     fill('Thai reading');
     expect(screen.queryByText('How Ploy can hand in')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Allow late hand-in')).not.toBeInTheDocument();
+    expect(screen.queryByText(/late allowed/i)).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Save assignment' }));
     await screen.findByText('at /assignments');
-    expect(calls.find(call => call.method === 'POST')!.body).toMatchObject({ kind: 'study_block', handin_methods: [], handin_default: null });
+    expect(calls.find(call => call.method === 'POST')!.body).toMatchObject({
+      kind: 'study_block',
+      handin_methods: [],
+      handin_default: null,
+      allow_late: false,
+    });
   });
 
   it('blocks a due time that is not after the start, and expected time that does not fit', async () => {

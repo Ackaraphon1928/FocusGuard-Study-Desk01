@@ -1,5 +1,6 @@
+import { StrictMode } from 'react';
 import { afterEach, expect, it, vi } from 'vitest';
-import { screen } from '@testing-library/react';
+import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Route, Routes } from 'react-router-dom';
 import type { AssignmentView, HandinView } from '../client';
@@ -93,4 +94,45 @@ it('shows the redo deadline in Bangkok time and the guardian note', async () => 
     ...view, status: 'done', decision: { action: 'REDO', due_by: '2026-12-01T12:00:00Z', note: 'Show the working for Q5' },
   });
   expect(await screen.findByText('Redo by 19:00: Show the working for Q5')).toBeInTheDocument();
+});
+
+it('creates and revokes live preview blob URLs inside the same effect under StrictMode', async () => {
+  let seq = 0;
+  const created: string[] = [];
+  const revoked = new Set<string>();
+  vi.spyOn(URL, 'createObjectURL').mockImplementation(() => {
+    const url = `blob:test-${++seq}`;
+    created.push(url);
+    return url;
+  });
+  vi.spyOn(URL, 'revokeObjectURL').mockImplementation((url: string) => {
+    revoked.add(url);
+  });
+
+  const fetchMock = vi.fn(async (input: string) => {
+    if (input === '/api/handin/preview') return new Response(new Blob(['jpeg'], { type: 'image/jpeg' }));
+    if (input === '/api/assignments') return Response.json([assignment]);
+    if (input === '/api/handin/draft') return Response.json(view);
+    return new Response(null, { status: 404 });
+  });
+  vi.stubGlobal('fetch', fetchMock);
+
+  const { unmount } = renderWorkspace(
+    <StrictMode>
+      <Routes>
+        <Route path="/assignments/:id/handin/capture" element={<HandinCapturePage />} />
+      </Routes>
+    </StrictMode>,
+    '/assignments/a1/handin/capture?draft=draft',
+  );
+
+  const img = await screen.findByAltText('Live preview of the desk area');
+  const activeSrc = img.getAttribute('src');
+  expect(activeSrc).toMatch(/^blob:test-/);
+  expect(revoked.has(activeSrc!)).toBe(false);
+
+  unmount();
+  await waitFor(() => {
+    for (const url of created) expect(revoked.has(url)).toBe(true);
+  });
 });

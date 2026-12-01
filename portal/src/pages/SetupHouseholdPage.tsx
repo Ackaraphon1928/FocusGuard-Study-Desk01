@@ -38,7 +38,7 @@ export function SetupHouseholdPage() {
   const busy = createHousehold.isPending || createStudent.isPending;
 
   if (me.isPending || (existing && students.isPending)) return <LoadingState variant="setup" />;
-  if (me.isError || students.isError) {
+  if ((me.isError && me.data === undefined) || (existing && students.isError && students.data === undefined)) {
     const retry = () => { void me.refetch(); if (existing) void students.refetch(); };
     return <main className="mx-auto grid min-h-dvh w-full max-w-md content-start gap-5 px-5 py-10">
       <div className="flex items-center justify-between gap-3">
