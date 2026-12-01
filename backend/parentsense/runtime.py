@@ -21,7 +21,7 @@ from tempfile import TemporaryDirectory
 from typing import TYPE_CHECKING, Final, cast
 
 from fastapi import APIRouter
-from parentsense_contracts.assignment import Assignment, AssignmentKind, AssignmentState
+from parentsense_contracts.assignment import TERMINAL_STATES, Assignment, AssignmentKind, AssignmentState
 from parentsense_contracts.cmd import CommandKind
 from parentsense_contracts.family import EvidencePhotoRules, FamilyRules
 from parentsense_contracts.ledger import LedgerCategory, LedgerTotals
@@ -38,6 +38,7 @@ from .activity.service import ActivityService
 from .activity.wiring import vision_client_from_env
 from .api import build_router
 from .clock import ClockStatus
+from .cloud.briefs import BriefSync
 from .cloud.publishers import PublishContext
 from .cloud.handlers import capture_now_handler, nudge_handler
 from .cloud.runtime import CloudRuntime
@@ -140,6 +141,9 @@ class ParentSenseRuntime:
         data_dir = Path(self._temporary_queue.name) if self._temporary_queue else Path(db_path).parent
         queue = UploadQueue(data_dir / "parentsense" / "queue", upload_client, thing_id)
         self.handin_sync = HandinSync(self._manager, queue, thing_id)
+        self.briefs = BriefSync(self._store, upload_client, thing_id)
+        if self.cloud is not None:
+            self.cloud.shadows.on_brief = self.briefs.request
         self.handin_sync.recover(self.now())
         self.handin = HandinManager(
             self._manager, sync=self.handin_sync,
@@ -225,6 +229,7 @@ class ParentSenseRuntime:
         self._evidence_observer.start()
         if self.cloud is not None:
             self.handin_sync.start(self.now)
+            self.briefs.start(a.assignment_id for a in self._manager.list() if a.state not in TERMINAL_STATES)
             self.cloud.start()
 
     def _source(self) -> Source:
@@ -241,6 +246,7 @@ class ParentSenseRuntime:
         if self.cloud is not None:
             self.cloud.close()
         self.handin_sync.close()
+        self.briefs.close()
         if self._temporary_queue is not None:
             self._temporary_queue.cleanup()
         try:
@@ -375,7 +381,9 @@ class ParentSenseRuntime:
         current = None
         if ledger is not None and a.state in {AssignmentState.ACTIVE, AssignmentState.PAUSED}:
             current = self._live_status(a, ledger, totals)
-        return AssignmentView(**dict(a), ledger=totals, current=current)
+        view = AssignmentView(**dict(a), ledger=totals, current=current)
+        # The description is not in the Shadow item: the desk fetched it from the device API.
+        return view.model_copy(update={"description": self.briefs.description(a.assignment_id) or a.description})
 
     def _live_status(self, a: Assignment, ledger: EvidenceLedger, totals: LedgerTotals | None) -> LiveStatus | None:
         runs = ledger.runs()

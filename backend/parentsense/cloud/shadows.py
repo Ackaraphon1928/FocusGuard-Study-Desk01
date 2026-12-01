@@ -93,6 +93,8 @@ class ShadowSync:
         self._rules_lock = Lock()
         self._running = {a.assignment_id for a in manager.list() if a.state in _LOCKING}
         self._started = False
+        # Asks for an assignment's description; set by the runtime. It must never block or raise.
+        self.on_brief: Callable[[str], None] | None = None
         manager.on_transition(self._transition)
 
     def start(self) -> None:
@@ -220,6 +222,11 @@ class ShadowSync:
                 known[item.id] = self._manager.upsert_from_cloud(assignment)
             except (AssignmentConflict, ValidationError):
                 invalid.append(f"items[{item.id}]")
+                continue
+            # The description is not in the Shadow, so a description-only edit leaves the item unchanged.
+            # Only a SCHEDULED assignment can be edited that way, so ask again for those on every new version.
+            if local is None or local != known[item.id] or local.state is AssignmentState.SCHEDULED:
+                self._ask_for_brief(item.id)
 
         unknown: set[str] = set()
         for assignment_id in desired.cancelled:
@@ -245,6 +252,15 @@ class ShadowSync:
             _ASSIGNMENTS_KEY, report.model_dump_json(include={"version", "unknown", "invalid"}),
         )
         return report
+
+    def _ask_for_brief(self, assignment_id: str) -> None:
+        request = self.on_brief
+        if request is None:
+            return
+        try:
+            request(assignment_id)
+        except Exception:
+            _log.exception("could not queue the assignment brief fetch")
 
     def _assignments_report(self, version: int, unknown: list[str], invalid: list[str]) -> AssignmentsUpdate:
         assignments = self._manager.list()
