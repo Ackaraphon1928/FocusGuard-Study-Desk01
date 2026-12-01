@@ -17,6 +17,7 @@ BGRImage: TypeAlias = NDArray[np.uint8]
 Capability: TypeAlias = Literal[
     "person_box", "keypoints", "calibration", "camera_configuration", "frame_observation",
     "motion_suspension", "frame_context", "preview_landmarks", "local_details",
+    "pan_invalidates_calibration",
 ]
 
 
@@ -78,6 +79,12 @@ class MotionSuspendingPostureModel(FrameObservingPostureModel, Protocol):
     def suspend(self) -> None: ...
 
 
+class PanCalibrationPostureModel(CalibratablePostureModel, MotionSuspendingPostureModel, Protocol):
+    """A servo pulse invalidates the upright reference for the previous camera angle."""
+
+    def invalidate_pan_calibration(self) -> None: ...
+
+
 class FrameCancelled(Exception):
     """A camera control invalidated a capture while its inference was running."""
 
@@ -121,6 +128,7 @@ def validate_model_capabilities(model: PostureModel) -> None:
         "camera_configuration": ("configure_camera",),
         "frame_observation": ("observe", "predict_still"),
         "motion_suspension": ("suspend",),
+        "pan_invalidates_calibration": ("invalidate_pan_calibration",),
         "frame_context": ("set_frame_context",),
         "preview_landmarks": ("preview_landmarks",),
         "local_details": ("local_posture_details",),
@@ -130,6 +138,10 @@ def validate_model_capabilities(model: PostureModel) -> None:
             for method in methods:
                 if not callable(getattr(model, method, None)):
                     raise ValueError(f"Posture model {model.name} declares {capability} without {method}()")
+    if "pan_invalidates_calibration" in model.capabilities and not {"calibration", "motion_suspension"} <= model.capabilities:
+        raise ValueError("pan_invalidates_calibration requires calibration and motion_suspension")
+    if "pan_invalidates_calibration" in model.capabilities and "frame_context" in model.capabilities:
+        raise ValueError("pan_invalidates_calibration cannot be combined with frame_context")
     if "motion_suspension" in model.capabilities and "frame_observation" not in model.capabilities:
         raise ValueError("motion_suspension requires frame_observation")
 

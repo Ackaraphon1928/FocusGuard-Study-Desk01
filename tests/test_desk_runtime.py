@@ -69,6 +69,97 @@ class PhoneDetectorTests(unittest.TestCase):
                 self.assertGreater(detector.scores(frame, pose)[1], .09)
 
 
+class PanCalibrationFeaturesTests(unittest.TestCase):
+    def test_uncalibrated_pan_keeps_the_zero_cal_position_prior(self) -> None:
+        """A panning camera without calibration sees the same features the demo's adapter was trained on."""
+        points = np.array([
+            (.50, .30), (.53, .27), (.47, .27), (.57, .29), (.43, .29), (.52, .35), (.48, .35),
+            (.64, .50), (.36, .50), (.68, .70), (.32, .70), (.62, .85), (.38, .85), (.60, 1.1), (.40, 1.1),
+        ], np.float32)
+        visibility = np.array([.99] * 9 + [.8] * 4 + [0., 0.], np.float32)
+        world = np.zeros((15, 3), np.float32)
+        world[:, :2] = (points - (.5, .5)) * (.8, -.8)
+        with desk_runtime_module() as runtime:
+            fixed, _ = runtime.desk_features(points, visibility, world, 640, 360, None, fixed_camera=True)
+            panning, _ = runtime.desk_features(points, visibility, world, 640, 360, None, fixed_camera=False)
+        self.assertTrue(np.any(fixed[-2:] != 0))
+        np.testing.assert_array_equal(panning, fixed)
+
+    def test_calibrated_pan_uses_the_same_features_as_a_fixed_camera(self) -> None:
+        from backend.vision.desk_camera import DeskPostureModel
+
+        frame = np.zeros((48, 48, 3), np.uint8)
+        with desk_runtime_module() as runtime:
+            pose = pose_of(runtime)
+            base = Mock()
+            base.predict.return_value = (np.array([1., 0., 0., 0.]), np.zeros(4), 0.)
+            adapter = Mock(phone_threshold=.09)
+            adapter.predict.return_value = np.array([1., 0., 0., 0.])
+            detector = Mock()
+            detector.scores.return_value = (0., 0.)
+            with patch.multiple(runtime, OmniGeoLifterONNX=Mock(return_value=base),
+                                DeskPostureAdapter=Mock(return_value=adapter),
+                                PhoneDetector=Mock(return_value=detector), DeskLandmarker=Mock()), \
+                    patch.object(runtime, "desk_features", wraps=runtime.desk_features) as features:
+                engine = runtime.DeskCameraEngine(Path("."), Path("."))
+                model = DeskPostureModel("front", engine=engine)
+                model.configure_camera(pan=False, profile="pi")
+                model.start_calibration()
+                engine.calibration_frames = 1
+                engine.predict_pose(frame, pose)
+                fixed_features = adapter.predict.call_args.args[0].copy()
+                baseline = model.export_calibration()
+                model.configure_camera(pan=True, profile="pi")
+                model.load_calibration(baseline)
+                model.suspend()  # a hold can briefly suspend classification without a pulse
+                engine.predict_pose(frame, pose)
+                self.assertEqual(model.calibration_status()["status"], "ready")
+                np.testing.assert_array_equal(adapter.predict.call_args.args[0], fixed_features)
+
+                model.invalidate_pan_calibration()
+                self.assertEqual(model.calibration_status()["status"], "needed")
+                engine.predict_pose(frame, pose)
+                self.assertFalse(features.call_args.kwargs["fixed_camera"])
+                self.assertIsNone(engine.calibration)
+                model.start_calibration()
+                engine.predict_pose(frame, pose)
+                self.assertTrue(features.call_args.kwargs["fixed_camera"])
+                np.testing.assert_array_equal(adapter.predict.call_args.args[0], fixed_features)
+
+    def test_fixed_camera_record_is_restored_only_while_the_camera_is_fixed(self) -> None:
+        from backend.vision.desk_camera import DeskPostureModel
+
+        frame = np.zeros((48, 48, 3), np.uint8)
+        with desk_runtime_module() as runtime:
+            pose = pose_of(runtime)
+            base = Mock()
+            base.predict.return_value = (np.array([1., 0., 0., 0.]), np.zeros(4), 0.)
+            adapter = Mock(phone_threshold=.09)
+            adapter.predict.return_value = np.array([1., 0., 0., 0.])
+            detector = Mock()
+            detector.scores.return_value = (0., 0.)
+            with patch.multiple(runtime, OmniGeoLifterONNX=Mock(return_value=base),
+                                DeskPostureAdapter=Mock(return_value=adapter),
+                                PhoneDetector=Mock(return_value=detector), DeskLandmarker=Mock()):
+                engine = runtime.DeskCameraEngine(Path("."), Path("."))
+                model = DeskPostureModel("front", engine=engine)
+                model.configure_camera(pan=False, profile="pi")
+                model.start_calibration()
+                engine.calibration_frames = 1
+                engine.predict_pose(frame, pose)
+                legacy = dict(model.export_calibration(), schema="focusguard.desk-calibration.v1", pan=False)
+
+                model.configure_camera(pan=True, profile="pi")
+                with self.assertRaisesRegex(ValueError, "Calibrate upright again"):
+                    model.load_calibration(legacy)
+                self.assertEqual(model.calibration_status()["status"], "ready")  # untouched by the refused load
+
+                model.configure_camera(pan=False, profile="pi")
+                model.invalidate_pan_calibration()
+                model.load_calibration(legacy)
+                self.assertEqual(model.calibration_status()["status"], "ready")
+
+
 class EngineAgreementTests(unittest.TestCase):
     def run_engine(
         self, in_hand_scores: list[float], times: list[float], *, no_person_at: int | None = None, **options: object,

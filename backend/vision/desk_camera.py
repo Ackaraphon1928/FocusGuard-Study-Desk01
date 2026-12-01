@@ -23,7 +23,8 @@ _ASSETS = {
     "desk_posture_adapter.npz": "db976d40bf8862d1343e8ae966cb6f79a126eff6565a090432eb1df7dc2b4e1d",
     "yolox_nano_coco.onnx": "c789161ed43c8269fcd4e67c67eeeb4e80c622da2eb296a20bc6007bd18a0b7d",
 }
-_SCHEMA = "focusguard.desk-calibration.v1"
+_SCHEMA = "focusguard.desk-calibration.v2"
+_FIXED_CAMERA_SCHEMA = "focusguard.desk-calibration.v1"
 
 
 def _engine() -> DeskCameraEngine:
@@ -42,7 +43,7 @@ class DeskPostureModel:
     name = "desk_camera"
     capabilities: frozenset[Capability] = frozenset({
         "keypoints", "calibration", "camera_configuration", "frame_observation",
-        "motion_suspension", "preview_landmarks", "local_details",
+        "motion_suspension", "preview_landmarks", "local_details", "pan_invalidates_calibration",
     })
 
     def __init__(self, view: str, engine: DeskCameraEngine | None = None) -> None:
@@ -133,10 +134,15 @@ class DeskPostureModel:
         return self.predict_still(frame, self.observe(frame, timestamp), timestamp)
 
     def suspend(self) -> None:
-        """The camera moved: restart a running calibration and drop the temporal evidence."""
+        """Pause capture-dependent state during camera motion and settling."""
         if self.calibration_status()["status"] == "collecting":
             self._engine.reset_calibration()
         self._drop_temporal()
+
+    def invalidate_pan_calibration(self) -> None:
+        if self.calibration_status()["status"] == "ready":
+            self._engine.clear_calibration()
+        self.suspend()
 
     def _drop_temporal(self) -> None:
         self._temporal.reset()
@@ -148,11 +154,11 @@ class DeskPostureModel:
     def set_view(self, view: str) -> None:
         self._view = view
         self._engine.clear_calibration()
-        self.suspend()
+        self._drop_temporal()
 
     def start_calibration(self) -> None:
         self._engine.reset_calibration()
-        self.suspend()
+        self._drop_temporal()
 
     def calibration_status(self) -> CalibrationStatus:
         status, frames, required = self._engine.calibration_progress
@@ -161,14 +167,17 @@ class DeskPostureModel:
     def export_calibration(self) -> JsonObject:
         if self._engine.calibration is None:
             raise ValueError("Calibrate upright before saving the desk model baseline.")
-        return {"schema": _SCHEMA, "view": self._view, "pan": self._pan,
+        return {"schema": _SCHEMA, "view": self._view,
                 "profile": self._camera_profile, "adapter": _ASSETS["desk_posture_adapter.npz"],
                 "baseline": asdict(self._engine.calibration)}
 
     def load_calibration(self, payload: JsonObject) -> None:
-        if (payload.get("schema"), payload.get("view"), payload.get("pan"), payload.get("profile"),
-                payload.get("adapter")) != (_SCHEMA, self._view, self._pan, self._camera_profile,
-                                            _ASSETS["desk_posture_adapter.npz"]):
+        schema = payload.get("schema")
+        # A fixed-camera record is only valid while the camera is fixed (pan tracking off).
+        legacy_fixed_camera = schema == _FIXED_CAMERA_SCHEMA and payload.get("pan") is False and not self._pan
+        if (schema != _SCHEMA and not legacy_fixed_camera) or (
+            payload.get("view"), payload.get("profile"), payload.get("adapter"),
+        ) != (self._view, self._camera_profile, _ASSETS["desk_posture_adapter.npz"]):
             raise ValueError("Desk model or camera profile changed. Calibrate upright again.")
         raw = payload.get("baseline")
         expected = {f.name for f in fields(CanonicalCalibration)}
@@ -185,7 +194,7 @@ class DeskPostureModel:
             raise ValueError("Invalid desk calibration scale.")
         self._engine.clear_calibration()
         self._engine.calibration = CanonicalCalibration(**values)
-        self.suspend()
+        self._drop_temporal()
 
     def close(self) -> None:
         self._engine.close()

@@ -229,9 +229,12 @@ def desk_features(
     features, diagnostics = extract_omni_canonical_features(points, visibility, world, width, height, calibration)
     relative = np.zeros((*features.shape[:-1], 6), dtype=np.float32)
     front = features[..., 18] * features[..., 20] * (1.0 - features[..., 24])
-    if fixed_camera and calibration is None:
+    if calibration is None:
         # Before calibration, the center of the view is a weak prior for
         # a face-forward desk camera. The calibrated model uses deltas instead.
+        # Kept while the camera pans, as the research demo does: the servo only
+        # yaws, so these vertical positions barely move, and the adapter was
+        # trained with them. Zeroing them turned most upright frames into SLOUCH.
         relative[..., 4] = front * xp.clip(diagnostics["nose_y_2d"], -0.35, 0.35)
         relative[..., 5] = front * xp.clip(diagnostics["m_sh_y_2d"], -0.35, 0.35)
     if fixed_camera and calibration is not None:
@@ -337,7 +340,11 @@ class DeskCameraEngine:
                 self._probs = None
             status = f"calibrating {len(self._samples)}/{size}" if self._collecting else "ready"
 
-        features, diagnostics = desk_features(pose.points, pose.visibility, pose.world, width, height, self.calibration, fixed_camera=self.fixed_camera)
+        # A valid upright baseline gives the current view a reference even when pan is enabled.
+        features, diagnostics = desk_features(
+            pose.points, pose.visibility, pose.world, width, height, self.calibration,
+            fixed_camera=self.fixed_camera or self.calibration is not None,
+        )
         prior, angles, uncertainty = self._base.predict(features[:FEATURE_DIM])
         probs = self._adapter.predict(features, prior)
         if self._video and self._probs is not None:
