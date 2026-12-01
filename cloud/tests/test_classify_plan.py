@@ -5,7 +5,7 @@ import json
 import os
 import tempfile
 import unittest
-from contextlib import redirect_stdout
+from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from typing import Any
 from unittest import mock
@@ -241,6 +241,56 @@ class ClassifyTest(unittest.TestCase):
         self.assertEqual(mod.classify({"format_version": "1.2", "deferred_changes": [1]}), "approve")
         self.assertEqual(mod.classify({"format_version": "1.2", "action_invocations": [1]}), "approve")
 
+    def test_output_only_changes_are_auto(self):
+        for action in ("create", "update", "delete"):
+            p = {**plan(), "output_changes": {"portal_api_url": {"actions": [action]}}}
+            self.assertEqual(mod.classify(p), "auto", action)
+        # a plan with no resource_changes key at all
+        p = {"format_version": "1.2", "output_changes": {"o": {"actions": ["create"]}}}
+        self.assertEqual(mod.classify(p), "auto")
+
+    def test_noop_outputs_stay_none(self):
+        p = {**plan(), "output_changes": {"o": {"actions": ["no-op"]}}}
+        self.assertEqual(mod.classify(p), "none")
+        self.assertEqual(mod.classify({**plan(), "output_changes": {}}), "none")
+        self.assertEqual(mod.classify({**plan(), "output_changes": None}), "none")
+
+    def test_output_plus_other_resource_change_is_approve(self):
+        outputs = {"o": {"actions": ["create"]}}
+        p = plan(rc("aws_s3_bucket.a", "aws_s3_bucket", ["update"], {"a": 1}, {"a": 2}))
+        self.assertEqual(mod.classify({**p, "output_changes": outputs}), "approve")
+
+    def test_output_plus_lambda_update_is_auto(self):
+        good = plan(lam(BASE, with_(source_code_hash="new")))
+        p = {**good, "output_changes": {"o": {"actions": ["update"]}}}
+        self.assertEqual(mod.classify(p), "auto")
+
+    def test_odd_output_changes_are_approve(self):
+        for bad in (
+            [],
+            "x",
+            {"o": "x"},
+            {"o": {}},
+            {"o": {"actions": []}},
+            {"o": {"actions": ["create", 1]}},
+            {"o": {"actions": ["explode"]}},
+            {"o": {"actions": "create"}},
+        ):
+            self.assertEqual(mod.classify({**plan(), "output_changes": bad}), "approve", bad)
+        good = plan(lam(BASE, with_(source_code_hash="new")))
+        self.assertEqual(
+            mod.classify({**good, "output_changes": {"o": {"actions": ["explode"]}}}), "approve"
+        )
+
+    def test_output_changes_are_listed_and_fingerprinted(self):
+        p = {**plan(), "output_changes": {"b": {"actions": ["create"]}, "a": {"actions": ["no-op"]}}}
+        self.assertEqual(mod.changes(p), [("output.b", "create")])
+        self.assertNotEqual(mod.fingerprint(p), mod.fingerprint(plan()))
+
+    def test_output_only_not_applyable_is_approve(self):
+        p = {**plan(), "output_changes": {"o": {"actions": ["create"]}}, "applyable": False}
+        self.assertEqual(mod.classify(p), "approve")
+
     def test_applyable_false_with_changes_is_approve(self):
         good = plan(lam(BASE, with_(source_code_hash="new")))
         p = {**good, "applyable": False}
@@ -392,6 +442,31 @@ class CliTest(unittest.TestCase):
         fp2 = [line for line in out2.splitlines() if line.startswith("fingerprint=")]
         self.assertEqual(len(fp), 1)
         self.assertNotEqual(fp, fp2)
+
+    def test_unexpected_error_in_classify_is_approve_without_traceback(self):
+        err = io.StringIO()
+        with mock.patch.object(mod, "classify", side_effect=RuntimeError("secretvalue")):
+            with redirect_stderr(err):
+                out = self.run_cli(["classify"], json.dumps(plan()))
+        lines = out.splitlines()
+        self.assertEqual(lines[0], "classification=approve")
+        self.assertTrue(lines[1].startswith("fingerprint=error-"))
+        self.assertNotIn("secretvalue", err.getvalue())
+        self.assertNotIn("Traceback", err.getvalue())
+        with mock.patch.object(mod, "classify", side_effect=RuntimeError("x")):
+            with redirect_stderr(io.StringIO()):
+                out2 = self.run_cli(["classify"], json.dumps(plan()))
+        self.assertNotEqual(lines[1], out2.splitlines()[1])
+
+    def test_unexpected_error_in_redact_exits_nonzero_without_traceback(self):
+        err = io.StringIO()
+        with mock.patch.object(mod, "redact", side_effect=RuntimeError("secretvalue")):
+            with redirect_stderr(err), self.assertRaises(SystemExit) as ctx:
+                self.run_cli(["redact"], "text")
+        self.assertNotEqual(ctx.exception.code, 0)
+        self.assertNotIn("secretvalue", err.getvalue())
+        self.assertNotIn("Traceback", err.getvalue())
+        self.assertTrue(err.getvalue().strip())
 
     def test_summary_escapes_table_cells(self):
         p = plan(rc('aws_x.a["b|c"]', "aws_x", ["create"]))

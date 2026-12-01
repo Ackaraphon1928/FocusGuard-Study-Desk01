@@ -224,8 +224,8 @@ The log is public, so no step prints Terraform plan, apply or output text. Terra
 
 | Verdict | When | What happens |
 |---|---|---|
-| `none` | The plan has no changes. | `apply` is skipped. |
-| `auto` | Every change is an in-place update of a Lambda function that touches only code, version or environment, and removes no environment variable. | `apply` runs in `dev-auto` with no click. |
+| `none` | The plan has no resource or output changes. | `apply` is skipped. |
+| `auto` | Every resource change is an in-place update of a Lambda function that touches only code, version or environment, and removes no environment variable. A plan that changes only outputs is also `auto`: outputs touch no live resource, and applying them puts new outputs into state for the Portal jobs. | `apply` runs in `dev-auto` with no click. |
 | `approve` | Anything else. | `apply` waits in `dev-approve` for a reviewer. |
 
 `approve` covers every create, replace and delete. It also covers IAM, Cognito, IoT, S3, DynamoDB and EC2, `removed` (forget) blocks, imports and moves, Lambda settings such as memory or role, and removing a Lambda environment variable. An errored or unparseable plan is also `approve`.

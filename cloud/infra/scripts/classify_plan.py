@@ -1,9 +1,10 @@
 """Decide whether a Terraform plan may deploy by itself, and redact CI logs.
 
 Reads `terraform show -json` and answers `none`, `auto` or `approve`. Only a
-Lambda code or configuration update that never removes an environment variable
-is `auto`. Anything unusual, missing or unparseable is `approve`: a wrong `auto`
-is the one mistake this script must not make.
+Lambda code or configuration update that never removes an environment variable,
+or a change to outputs alone (they touch no live resource), is `auto`. Anything
+unusual, missing or unparseable is `approve`: a wrong `auto` is the one mistake
+this script must not make.
 
 It prints resource addresses and actions only, never attribute values. The
 second command scrubs error text that is printed to a public Actions log.
@@ -61,6 +62,7 @@ KNOWN_PLAN_KEYS = frozenset(
         "resource_drift",
     }
 )
+OUTPUT_ACTIONS = frozenset({"no-op", "create", "update", "delete"})
 # Must be empty or absent: side effects or unfinished work outside resource_changes.
 EMPTY_PLAN_KEYS = frozenset({"action_invocations", "deferred_changes"})
 _MISSING = object()
@@ -151,6 +153,29 @@ def _items(plan: object) -> list[_Item] | None:
     return [_item(entry) for entry in cast(list[object], raw)]
 
 
+def _output_changes(plan: object) -> dict[str, str] | None:
+    """{name: actions} for outputs that change, or None when the shape is odd."""
+    root = _as_dict(plan)
+    raw = root.get("output_changes") if root is not None else None
+    if raw is None:
+        return {}
+    outputs = _as_dict(raw)
+    if outputs is None:
+        return None
+    result: dict[str, str] = {}
+    for name, entry in outputs.items():
+        body = _as_dict(entry)
+        actions = body.get("actions") if body is not None else None
+        if not isinstance(actions, list) or not actions:
+            return None
+        parts = cast(list[object], actions)
+        if not all(isinstance(a, str) and a in OUTPUT_ACTIONS for a in parts):
+            return None
+        if parts != ["no-op"]:
+            result[name] = "+".join(cast(list[str], parts))
+    return result
+
+
 def changes(plan: object) -> list[tuple[str, str]]:
     """Sorted (address, actions) for every change that is not a no-op or a read."""
     items = _items(plan)
@@ -165,7 +190,13 @@ def changes(plan: object) -> list[tuple[str, str]]:
         else:
             label = UNPARSEABLE_PLAN
         return [(label, "unknown")]
-    return sorted((i.address, i.label) for i in items if not i.is_noop)
+    rows = [(i.address, i.label) for i in items if not i.is_noop]
+    outputs = _output_changes(plan)
+    if outputs is None:
+        rows.append(("output.<unknown>", "unknown"))
+    else:
+        rows += [(f"output.{name}", label) for name, label in outputs.items()]
+    return sorted(rows)
 
 
 def fingerprint(plan: object) -> str:
@@ -265,8 +296,11 @@ def classify(plan: object) -> Verdict:
     items = _items(plan)
     if items is None:
         return "approve"
+    outputs = _output_changes(plan)
+    if outputs is None:
+        return "approve"
     pending = [i for i in items if not i.is_noop]
-    if not pending:
+    if not pending and not outputs:
         return "none"
     if _as_dict(plan) is not None and cast(dict[str, Any], plan).get("applyable") is False:
         return "approve"
@@ -312,22 +346,24 @@ def summary_markdown(plan: object) -> str:
     return "\n".join(lines) + "\n"
 
 
-def _classify_command() -> None:
+def _classify_command() -> str:
+    """The two output lines. Nothing is printed here, so a failure leaves no half answer."""
     raw = sys.stdin.read()
     try:
         plan: object = json.loads(raw)
     except ValueError:
         # Never equal to a later plan's fingerprint, so an approval can't carry over.
-        print("classification=approve")
-        print(f"fingerprint=unparseable-{os.urandom(16).hex()}")
+        verdict = "approve"
+        digest = f"unparseable-{os.urandom(16).hex()}"
         plan = None
     else:
-        print(f"classification={classify(plan)}")
-        print(f"fingerprint={fingerprint(plan)}")
+        verdict = classify(plan)
+        digest = fingerprint(plan)
     path = os.environ.get("GITHUB_STEP_SUMMARY")
     if path:
         with open(path, "a", encoding="utf-8") as handle:
             handle.write(summary_markdown(plan))
+    return f"classification={verdict}\nfingerprint={digest}\n"
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -338,9 +374,19 @@ def main(argv: list[str] | None = None) -> None:
     redact_cmd.add_argument("--account-id", default=None)
     args = parser.parse_args(argv)
     if args.command == "classify":
-        _classify_command()
+        try:
+            sys.stdout.write(_classify_command())
+        except Exception:
+            # No traceback: it could echo the plan. A random fingerprint means this
+            # verdict never matches an approved one.
+            print("classify_plan: unexpected error; treating the plan as needing approval", file=sys.stderr)
+            sys.stdout.write(f"classification=approve\nfingerprint=error-{os.urandom(16).hex()}\n")
     else:
-        sys.stdout.write(redact(sys.stdin.read(), cast(str | None, args.account_id)))
+        try:
+            sys.stdout.write(redact(sys.stdin.read(), cast(str | None, args.account_id)))
+        except Exception:
+            print("classify_plan: unexpected error while redacting; output withheld", file=sys.stderr)
+            sys.exit(1)
 
 
 if __name__ == "__main__":
