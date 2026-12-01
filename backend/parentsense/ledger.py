@@ -119,7 +119,7 @@ class EvidenceLedger:
         category, reason = self._classify(inp, state, violated)
         self._append(category, reason, sec)
         self._horizon = sec if self._horizon is None else max(self._horizon, sec)
-        if category in {_C.paused, _C.break_} or inp.posture in _CLOSING_POSTURES:
+        if category in {_C.paused, _C.break_} or reason is _R.chair_unavailable or inp.posture in _CLOSING_POSTURES:
             self._mark_close(sec, sec)
         return category, reason
 
@@ -129,7 +129,13 @@ class EvidenceLedger:
     ) -> tuple[LedgerCategory, UnverifiedReason | None]:
         if state is AssignmentState.PAUSED:
             return _C.paused, None
-        if not inp.present or inp.on_break:
+        if inp.on_break:
+            return _C.break_, None
+        if not inp.present:
+            # The chair says nobody sits but the camera sees a person: they disagree, so the second
+            # is unverified (not a break), though it still closes any bracketing span.
+            if inp.seat_vacant and inp.person_seen:
+                return _C.unverified, _R.chair_unavailable
             return _C.break_, None
         # A present second no verdict covers yet: the first reason that applies.
         if violated:

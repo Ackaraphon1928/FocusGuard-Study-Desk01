@@ -84,6 +84,29 @@ class Categories(unittest.TestCase):
             ],
         )
 
+    def test_vacant_chair_with_a_camera_person_is_unverified_not_a_break(self) -> None:
+        ledger = fresh()
+        disagree = make_input(present=False, seat_vacant=True, person_seen=True)
+        agree = make_input(present=False, seat_vacant=True, person_seen=False)
+        self.assertEqual(ledger.add_second(at(0), disagree, ACTIVE), (C.unverified, R.chair_unavailable))
+        self.assertEqual(ledger.add_second(at(1), agree, ACTIVE), (C.break_, None))
+        # An unknown occupancy with no person is still a break (nothing contradicts it).
+        self.assertEqual(ledger.add_second(at(2), make_input(present=False, person_seen=False), ACTIVE), (C.break_, None))
+        # A student on break stays on break whatever the camera sees.
+        self.assertEqual(ledger.add_second(at(3), replace(disagree, on_break=True), ACTIVE), (C.break_, None))
+
+    def test_vacant_chair_with_a_camera_person_closes_the_span(self) -> None:
+        ledger = fresh()
+        ledger.record_verdict(verdict(ActivityLabel.WRITING, 0))
+        feed(ledger, 0, 10)
+        ledger.add_second(at(10), make_input(present=False, seat_vacant=True, person_seen=True), ACTIVE)
+        feed(ledger, 11, 10)
+        ledger.record_verdict(verdict(ActivityLabel.WRITING, 21))
+        totals = ledger.totals()
+        self.assertEqual(totals.seconds[C.on_task], 0)
+        self.assertEqual(totals.seconds[C.break_], 0)
+        self.assertEqual(totals.unverified_by_reason[R.chair_unavailable], 1)
+
     def test_reason_priority_after_camera_moving(self) -> None:
         ledger = fresh()
         dark = make_input(camera_dark=True, chair_occupied=True, person_seen=False)
@@ -532,6 +555,20 @@ class Adapter(unittest.TestCase):
         self.assertTrue(ledger_input_from_state(state()).present)
         gone = state(sensors={"occupied": 0, "person_detected": True, "posture": "GOOD", "vision_available": True})
         self.assertFalse(ledger_input_from_state(gone).present)
+
+    def test_seat_vacant_is_an_occupancy_of_exactly_zero(self) -> None:
+        def sensors(occupied: object) -> RuntimeState:
+            return state(sensors={"occupied": occupied, "person_detected": True, "posture": "GOOD", "vision_available": True})
+
+        # Held while the chair link is reconnecting: chair_occupied is None but the seat is still vacant.
+        reconnecting = state(
+            sensors={"occupied": 0, "person_detected": True, "posture": "GOOD", "vision_available": True},
+            chair={"status": "connecting", "last_fact": None},
+        )
+        inp = ledger_input_from_state(reconnecting)
+        self.assertEqual((inp.seat_vacant, inp.chair_occupied, inp.person_seen, inp.present), (True, None, True, False))
+        self.assertFalse(ledger_input_from_state(sensors(1)).seat_vacant)
+        self.assertFalse(ledger_input_from_state(sensors(None)).seat_vacant)
 
     def test_present_falls_back_to_a_detected_person_when_occupancy_is_unknown(self) -> None:
         seen = state(sensors={"occupied": None, "person_detected": True, "posture": "GOOD", "vision_available": True})

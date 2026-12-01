@@ -81,7 +81,7 @@ class ActivityService:
         inp = ledger_input_from_state(state)
         runtime = state.get("vision_runtime", {})
         if not inp.present:
-            if inp.chair_occupied is False and inp.person_seen:
+            if inp.seat_vacant and inp.person_seen:
                 return False, "Chair says nobody is sitting"
             return False, "Nobody is at the desk"
         if inp.camera_moving or runtime.get("trackerState") not in _SETTLED:

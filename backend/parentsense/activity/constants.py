@@ -17,7 +17,7 @@ LOCAL_HINT_COOLDOWN_SECONDS: Final = 120.0
 # Verdicts
 VERDICT_FRESH: Final = timedelta(seconds=120)  # how long a verdict describes the desk
 TIER3_CONFIDENCE: Final = 0.8  # below this a tier-3 answer is UNCLEAR
-VISION_TIMEOUT_SECONDS: Final = 15.0  # the whole vision-check call, network included (matches 15 s Lambda timeout)
+VISION_TIMEOUT_SECONDS: Final = 15.0  # the whole vision-check call, network included: credential fetch plus the cloud call (Lambda timeout 30 s, Gemini call 12 s)
 
 # Enforcement
 ENFORCEMENT_GAP_SECONDS: Final = (20.0, 120.0)  # between the two agreeing off-task verdicts

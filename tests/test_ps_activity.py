@@ -27,6 +27,7 @@ from parentsense_contracts.ledger import LedgerCategory, UnverifiedReason
 from tests import test_ps_api, test_ps_lifecycle, test_ps_runtime
 from tests.test_engine import observed_desk
 from tests.test_ps_ledger import make_input
+from tests.test_ps_ledger import state as ps_state
 
 WRITING = {
     "activity": "WRITING", "activity_confidence": 0.9, "activity_tier": 3, "activity_check_id": "check-1",
@@ -567,6 +568,20 @@ class CheckApiTests(test_ps_api.ApiCase):
             self.assertEqual((refused.status_code, refused.json()["detail"]), (409, "Chair says nobody is sitting"))
             self.assertFalse(self.sent.is_set())
             self.assertIsNone(self.ps.activity.open_check_id())
+
+
+    def test_gate_says_the_chair_message_whatever_the_chair_link_status(self) -> None:
+        for status in ("connected", "connecting", "unreachable", "disabled"):
+            with self.subTest(status=status):
+                state = ps_state(
+                    sensors={"occupied": 0, "person_detected": True, "posture": "GOOD", "vision_available": True},
+                    chair={"status": status, "last_fact": None},
+                )
+                self.assertEqual(ActivityService.gate(state), (False, "Chair says nobody is sitting"))
+
+    def test_gate_without_a_camera_person_keeps_the_desk_message(self) -> None:
+        state = ps_state(sensors={"occupied": 0, "person_detected": False, "posture": "NO_PERSON", "vision_available": True})
+        self.assertEqual(ActivityService.gate(state), (False, "Nobody is at the desk"))
 
 
 class RuntimeChecks(test_ps_runtime.RuntimeCase):

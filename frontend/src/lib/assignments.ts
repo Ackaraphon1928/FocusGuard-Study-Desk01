@@ -86,7 +86,7 @@ const REASON_TEXT: Record<UnverifiedReason, string> = {
   unclear: "Couldn't tell",
   budget_exhausted: 'Daily AI checks used up',
   ai_unavailable: 'AI check unavailable',
-  chair_unavailable: 'Chair not reporting',
+  chair_unavailable: 'Chair says nobody is sitting',
 };
 
 export function reasonText(reason: UnverifiedReason | null | undefined): string {

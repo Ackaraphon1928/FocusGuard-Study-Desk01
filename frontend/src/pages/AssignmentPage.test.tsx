@@ -819,15 +819,15 @@ describe('Assignment running, paused and finished (C-03, C-04, C-13)', () => {
   });
 
   it('renders gate_reason on the assignment status card when present', async () => {
-    const totals = makeLedgerTotals({ break: 45 });
+    const totals = makeLedgerTotals({ unverified: 45 });
     const active = makeAssignment({
       assignment_id: 'a-gate',
       state: 'ACTIVE',
       seen_at: '2026-11-30T10:05:00Z',
       expected_minutes: 45,
       current: {
-        category: 'break',
-        reason: null,
+        category: 'unverified',
+        reason: 'chair_unavailable',
         elapsed_seconds: 45,
         remaining_seconds: 2655,
         since: checkSinceIso,
@@ -845,6 +845,9 @@ describe('Assignment running, paused and finished (C-03, C-04, C-13)', () => {
     });
 
     expect(await screen.findByText('Chair says nobody is sitting')).toBeInTheDocument();
+    expect(screen.getAllByText('Unverified').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Chair says nobody is sitting')).toHaveLength(1);
+    expect(screen.queryByText('On a break')).not.toBeInTheDocument();
     first.unmount();
 
     mountAssignment('/assignments/a-gate', (path) => {
