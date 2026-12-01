@@ -1,7 +1,7 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { ReminderHost } from './ReminderHost';
+import { REMINDER_AUTO_DISMISS_MS, ReminderHost } from './ReminderHost';
 import { deskKeys } from '../lib/queries';
 import type { DeskEvent, DeskState } from '../lib/types';
 import { makeDesk } from '../test/fixtures';
@@ -88,5 +88,47 @@ describe('ReminderHost', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Not now' }));
     expect(screen.queryByText('Time for a break')).not.toBeInTheDocument();
     expect(fetchMock.mock.calls.some(([url]) => url === '/api/control')).toBe(false);
+  });
+  describe('auto-dismiss', () => {
+    async function showNew(type: string) {
+      const { push, queryClient } = setup(makeDesk());
+      await waitFor(() => expect(queryClient.getQueryData(deskKeys.state)).toBeDefined());
+      await act(async () => {});
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      const next = makeDesk();
+      next.events = [event('a1', type)];
+      push(next);
+      return push;
+    }
+
+    afterEach(() => { vi.useRealTimers(); });
+
+    it('removes an information reminder by itself after the timeout', async () => {
+      await showNew('WARM_WARNING');
+      expect(await screen.findByText('It’s warm at your desk')).toBeInTheDocument();
+      act(() => { vi.advanceTimersByTime(REMINDER_AUTO_DISMISS_MS - 100); });
+      expect(screen.getByText('It’s warm at your desk')).toBeInTheDocument();
+      act(() => { vi.advanceTimersByTime(200); });
+      expect(screen.queryByText('It’s warm at your desk')).not.toBeInTheDocument();
+    });
+
+    it('keeps the break reminder until the student decides', async () => {
+      await showNew('BREAK_REMINDER');
+      expect(await screen.findByText('Time for a break')).toBeInTheDocument();
+      act(() => { vi.advanceTimersByTime(REMINDER_AUTO_DISMISS_MS * 3); });
+      expect(screen.getByText('Time for a break')).toBeInTheDocument();
+    });
+
+    it('pauses while the pointer is on the card and restarts after it leaves', async () => {
+      await showNew('NOISE_WARNING');
+      const title = await screen.findByText('It’s getting loud');
+      const card = title.closest('div.fixed')!;
+      act(() => { card.dispatchEvent(new MouseEvent('mouseover', { bubbles: true })); });
+      act(() => { vi.advanceTimersByTime(REMINDER_AUTO_DISMISS_MS * 2); });
+      expect(screen.getByText('It’s getting loud')).toBeInTheDocument();
+      act(() => { card.dispatchEvent(new MouseEvent('mouseout', { bubbles: true })); });
+      act(() => { vi.advanceTimersByTime(REMINDER_AUTO_DISMISS_MS + 100); });
+      expect(screen.queryByText('It’s getting loud')).not.toBeInTheDocument();
+    });
   });
 });
