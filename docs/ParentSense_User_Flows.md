@@ -1,6 +1,6 @@
 # ParentSense v3 — User Flows
 
-> **Status:** design for a course final project. It describes intended behaviour, not built code.
+> **Status:** design for a course final project. The MVP is built from it; [`ARCHITECTURE.md`](ARCHITECTURE.md#2-built-and-not-built) lists what is not built yet (file-upload hand-in, Portal P-09 to P-12, tier-2 detectors). Built screens follow these flows but may differ in wording and detail.
 > **Date:** 30 November 2026
 > **Source of truth:** `docs/Asian_Parent_V3_IDEA.md` (v3 rev. 2, commit `d8dc08f`). Section numbers like §3.2 refer to that spec. Where this file and the spec disagree, the spec wins. Report the conflict instead of following this file.
 > **Feeds:** UI wireframes (Student Console + Guardian Portal), then cloud integration (§10, §13).

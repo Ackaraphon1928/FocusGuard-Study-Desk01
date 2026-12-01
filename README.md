@@ -4,7 +4,7 @@
 
 ParentSense is a smart study desk for a university IoT final project. It plays on the stereotype of the Asian parent who wants their child to succeed so badly that they control everything, and it is built for exactly that parent: assign homework from your phone, see whether the time was spent on task, read a report in **Asian Parent Mode**, and compare your child with a cousin who doesn't exist. The joke works because the data is real.
 
-This repository is the desk side of ParentSense: FocusGuard, the program on the Raspberry Pi, and the Student Console. The desk side is built and runs on real hardware; the assignments, activity checks, cloud and Guardian Portal are designed but not yet written. For how it is built, read the [architecture guide](docs/ARCHITECTURE.md) (every part and how they interact), then the [user flows](docs/ParentSense_User_Flows.md) and the [v3 spec](docs/Asian_Parent_V3_IDEA.md).
+This repository holds all of ParentSense except the chair: FocusGuard (the program on the Raspberry Pi) with the ParentSense edge modules, the Student Console, the AWS cloud (`cloud/`), the Guardian Portal (`portal/`) and the shared payload package (`contracts/`). The MVP loop is built: a guardian assigns work in the Portal, the desk runs and checks it, the student hands it in, and the guardian reads a persona report. A few designed pieces are not built yet; the [architecture guide](docs/ARCHITECTURE.md#2-built-and-not-built) lists them. For how it is built, read the architecture guide (every part and how they interact), then the [user flows](docs/ParentSense_User_Flows.md) and the [v3 spec](docs/Asian_Parent_V3_IDEA.md).
 
 ## Why each feature exists
 
@@ -58,7 +58,7 @@ Guardrails: the score describes the desk, never how focused the student is. Repo
 
 A local-first smart study desk prototype based on [the project design](FocusGuard_Privacy_Aware_Smart_Study_Desk.md). Its dashboard brings together binary occupancy, camera posture, noise level (dBFS from the Pi's I2S microphone), temperature, humidity, and Smart Chair IMU readings (gyroscope rotation rates plus gravity-mitigated dynamic acceleration). The [Study Condition Score v2](docs/ARCHITECTURE.md#92-study-condition-score-v2) shows how current conditions contribute to the score and how much sensor data is available.
 
-The application runs immediately with a sensor simulator. In hardware mode the same decision engine reads the Raspberry Pi's own parts in-process, from the backend: the DHT11 temperature/humidity sensor, the I2S microphone, the CSI camera and the buzzer, plus a continuous-rotation pan servo that keeps the user centred in frame (`backend/hardware/`, `backend/hardware_runtime.py`). There is no separate Pi gateway process and no gateway MQTT topics; MQTT only carries outbound system events and the chair library's own traffic. The chair is the separate [Smart Chair](https://github.com/Okumans/chair) project, installed into the backend as the `chair-mqtt` uv dependency from its [v1.2 release wheel](https://github.com/Okumans/chair/releases/tag/v1.2); FocusGuard must reach it only through that library (`chair_mqtt.ChairClient`), never by subscribing to chair MQTT topics. `backend/chair.py` runs that client (set `CHAIR_ENABLED=true` and the `CHAIR_*` settings; off by default); when it is off or the chair is unavailable, presence falls back to the camera alone. Simulated values are visibly labeled and kept separate from hardware readings. Python performs MediaPipe inference, calibration and all posture logic on the backend PC or Raspberry Pi. Posture is `UNKNOWN` while the camera is moving, and the dashboard's light level is a camera-based *estimate* for display only. The default input captures a camera attached to that backend. An optional **PC camera mode** captures the browser computer's webcam for demos and sends bounded JPEG frames to the same Python pipeline. Frames are not recorded or sent to cloud AI; backend debug preview is off by default.
+The application runs immediately with a sensor simulator. In hardware mode the same decision engine reads the Raspberry Pi's own parts in-process, from the backend: the DHT11 temperature/humidity sensor, the I2S microphone, the CSI camera and the buzzer, plus a continuous-rotation pan servo that keeps the user centred in frame (`backend/hardware/`, `backend/hardware_runtime.py`). There is no separate Pi gateway process and no gateway MQTT topics; MQTT only carries outbound system events and the chair library's own traffic. The chair is the separate [Smart Chair](https://github.com/Okumans/chair) project, installed into the backend as the `chair-mqtt` uv dependency from its [v1.2 release wheel](https://github.com/Okumans/chair/releases/tag/v1.2); FocusGuard must reach it only through that library (`chair_mqtt.ChairClient`), never by subscribing to chair MQTT topics. `backend/chair.py` runs that client (set `CHAIR_ENABLED=true` and the `CHAIR_*` settings; off by default); when it is off or the chair is unavailable, presence falls back to the camera alone. Simulated values are visibly labeled and kept separate from hardware readings. Python performs MediaPipe inference, calibration and all posture logic on the backend PC or Raspberry Pi. Posture is `UNKNOWN` while the camera is moving, and the dashboard's light level is a camera-based *estimate* for display only. The default input captures a camera attached to that backend. An optional **PC camera mode** captures the browser computer's webcam for demos and sends bounded JPEG frames to the same Python pipeline. Frames are not recorded. During an assignment, and only when the family allows it, a below-the-shoulders desk crop goes to the cloud vision check in memory and is never stored; hand-in pages and opted-in evidence photos are uploaded with a 30-day lifetime. Backend debug preview is off by default.
 
 ## Run it
 
@@ -97,12 +97,13 @@ On Windows, use `npm.cmd` if PowerShell blocks the `npm` shim. `start.ps1` is an
 
 ## Try the complete flow
 
-1. The overview starts a simulated session automatically when occupancy is detected.
-2. Select **Try a scenario**, then **Enable fast rules** for a presentation. Try **A noisy room**, **Feeling the heat**, **Leaning to one side**, and **Chair movement**. Watch the score contributors and the Chair motion (IMU) card change.
-3. Try **Step away**, **Camera disconnected**, **An uncertain pose**, and **Sensor network offline**. Sensor freshness and confidence determine which inputs remain usable.
-4. Pause, resume, or take a movement break. End the session to save its time-weighted statistics, structured summary, and 4-part SCI breakdown, then generate its reflection in **Session history**.
-5. Inspect score coverage, occupancy and posture timelines, environmental trends, gyroscope rotation rate, gravity-mitigated dynamic acceleration, and the warning heatmap in **Analytics**. Download timestamped CSV data with **Export data**.
-6. Tune thresholds, weights, and reminders in **Rules & settings**. Cloud summaries are opt-in. Fast demo timing persists until you change it.
+The full walkthrough, including the ParentSense loop with the Portal, is in [DEMO.md](docs/DEMO.md). On a laptop, without hardware:
+
+1. A simulated session starts by itself when occupancy is detected. **My desk** shows the session, posture, the Smart Chair card, the room and the study conditions score.
+2. In a development build (`npm run dev`), open **Admin → Developer → Open the scenario lab** and **Enable fast rules** for a presentation. Try **A noisy room**, **Feeling the heat**, **Leaning to one side**, **Chair movement**, **Step away**, **Camera disconnected**, **An uncertain pose** and **Sensor network offline**. Sensor freshness and confidence decide which inputs stay usable.
+3. Pause, resume or take a break. End the session to save its time-weighted statistics and 4-part score breakdown; open it from the journal on **History** for its summary and reflection.
+4. **History** charts the condition score, posture, temperature, humidity, noise, warnings and events, and sensor details for Last hour / Today / 7 days, and exports CSV.
+5. **Settings** holds reminder thresholds and sound; **Admin** (PIN) holds sensor timing, score weights and camera setup. Cloud summaries are opt-in.
 
 The desk illustration displays a categorical posture state. For real camera processing, run these commands from `backend/` to install the vision extra, verify the model, and start with camera support:
 
@@ -111,9 +112,9 @@ uv run --locked --extra vision python -m backend.vision.model --download
 uv run --locked --extra vision uvicorn backend.main:app --host 127.0.0.1 --port 8000
 ```
 
-Then open **Overview → Python camera · pose lab → Start backend camera**, select the backend camera index and Front/Side, sit upright, and choose **Calibrate upright posture**. Front view supports a reliable head and both shoulders above a desk; hips are optional. Python logs posture/reason/FPS in the terminal. **Enable local debug preview** optionally streams a skeleton image without recording.
+Then open **Admin → Camera setup → Start camera**. The desk model classifies before calibration; for a sharper result sit upright and calibrate when the Console suggests it. Front view supports a reliable head and both shoulders above a desk; hips are optional. Python logs posture/reason/FPS in the terminal. **Enable local debug preview** optionally streams a skeleton image without recording.
 
-For testing in Demo workspace, enable **PC camera mode** and allow browser camera permission. The browser sends frames to Python for processing and shows a local webcam preview. Calibrate this input separately. **Turn PC camera mode off** to restore the previous Python backend camera index, view, preview and numeric calibration; it resumes if previously running, or stays idle if it was idle. Permission failure or connection loss also releases PC capture and restores the prior backend selection. The remaining demo sensors stay simulated. **Use simulated vision** explicitly selects generated posture. See the [camera guide](docs/PC_CAMERA.md) for setup, debugging and Pi deployment.
+For testing in a development build, open **Admin → Developer**, select the **PC camera** vision source and allow browser camera permission. The browser sends frames to Python for processing and shows a local webcam preview. Calibrate this input separately. **Turn PC camera mode off** to restore the previous Python backend camera index, view, preview and numeric calibration; it resumes if previously running, or stays idle if it was idle. Permission failure or connection loss also releases PC capture and restores the prior backend selection. The remaining demo sensors stay simulated. **Use simulated vision** explicitly selects generated posture. See the [camera guide](docs/PC_CAMERA.md) for setup, debugging and Pi deployment.
 The latest edge-case rules compare the head/shoulder level and reliable upper-body Z geometry against your personal baseline, including lowered/reclined SLOUCH with an upright-looking face. Recalibrate after updating. The supplied 16 images (including nested edge-case folders) now match their filename labels in both raw and browser-JPEG tuning replay; this is not independent accuracy. See [the reproducible tuning report](evaluation/pc_dataset.md).
 
 ## Technology choices
@@ -132,6 +133,10 @@ The latest edge-case rules compare the head/shoulder level and reliable upper-bo
 | Pi hardware (in the backend) | Picamera2, MediaPipe Tasks, Blinka/adafruit_dht, sounddevice, gpiozero + lgpio | Local pose inference, DHT11 temperature/humidity, I2S microphone level (dBFS), buzzer, camera pan servo |
 | Time-series stack | InfluxDB v2 | Receives a copy of every reading and event in the Docker stack (the app itself runs without it). The Console's My history page reads SQLite, not InfluxDB |
 | Optional AI | Google Cloud Gemini | Aggregate-only session interpretation, with local fallback |
+| ParentSense edge | `backend/parentsense/`, paho-mqtt, SQLite outbox | Assignments, evidence ledger, window lock, activity checks, hand-in, evidence photos, AWS IoT bridge |
+| Cloud | AWS IoT Core, Lambda (Python, FastAPI), API Gateway, Cognito, DynamoDB, S3, CloudFront, InfluxDB on EC2, Terraform; Gemini through workload identity federation | Pairing, rule and assignment delivery, ingest, vision and hand-in checks, persona reports |
+| Guardian Portal | React 19, TypeScript, Vite, TanStack Query, generated OpenAPI client | Phone-first guardian app on S3 + CloudFront |
+| Shared payloads | `contracts/` (pydantic) | Enums, models, state transitions and MQTT/Shadow/`cmd` shapes used by the edge and the cloud |
 | Evaluation | Standard-library Python CLI + unittest | Classification metrics, FPS, latency analysis |
 
 Node.js provides the standard frontend development and build runtime. FastAPI keeps the rules, sensor integration, and hardware-facing API in Python alongside the Raspberry Pi code, and replaces the document's optional Node-RED layer. Historical monitoring (condition score, posture, temperature, humidity, noise, warnings and events, and sensor details) lives in the Console's **My history** page, read from SQLite through `/api/history/buckets` and `/api/events`. SQLite makes the standalone demo practical; the Docker stack also runs InfluxDB, which receives a copy of the readings and events for the integrated IoT prototype; the app works without it. The production API exposes only `frontend/dist/`; a missing build returns setup instructions with HTTP 503. Docker builds the frontend in a Node stage and copies only compiled assets into the Python runtime image.
@@ -153,9 +158,9 @@ Switch **Devices & network → Data source → Real hardware**, or set `FOCUSGUA
 
 ## Privacy and failure behavior
 
-- Python processes camera frames and body landmarks locally. Dashboard status contains derived labels and diagnostics. The optional local MJPEG debug preview sends images while explicitly enabled. Camera recordings and landmark arrays stay out of SQLite, Influx, CSV and cloud summaries. The microphone is reduced to a numeric dBFS level on the Pi; audio is never recorded. See [PC_CAMERA.md](docs/PC_CAMERA.md) for model provenance and SDK privacy scope.
+- Python processes camera frames and body landmarks locally. Dashboard status contains derived labels and diagnostics. The optional local MJPEG debug preview sends images while explicitly enabled. Camera recordings and landmark arrays stay out of SQLite, Influx, CSV and cloud summaries. The only images that leave the Pi are the ParentSense desk crops, hand-in pages and evidence photos described in the [architecture guide](docs/ARCHITECTURE.md#6-where-data-lives). The microphone is reduced to a numeric dBFS level on the Pi; audio is never recorded. See [PC_CAMERA.md](docs/PC_CAMERA.md) for model provenance and SDK privacy scope.
 - Low-confidence or stale vision is excluded from posture warnings. Independent environment sensors continue when the camera fails.
-- Rules use sustained conditions and cooldowns. No actuator depends on a cloud AI response.
+- Rules use sustained conditions and cooldowns. Comfort warnings never depend on cloud AI. The ParentSense enforcement buzzer needs two agreeing cloud verdicts and only sounds when the family turned it on.
 - Cloud AI is disabled by default. Configure `GEMINI_SUMMARY_PROJECT` and Google Cloud Application Default Credentials on the server, then enable consent in settings. Session summaries send an allowlisted aggregate object. Failed or unconfigured AI falls back to an explicitly labeled local summary.
 - The dashboard and API are intended for a trusted local network. Keep the default loopback binding or put authenticated access in front of a shared deployment. The MQTT authentication overlay is included.
 
@@ -175,6 +180,15 @@ npm --prefix frontend test
 npm --prefix frontend run build
 ```
 
+The ParentSense packages have their own checks (CI runs all of them):
+
+```sh
+uv run --project contracts --locked python -m unittest discover -s contracts/tests -v
+uv run --project cloud --locked python -m unittest discover -s cloud/tests -v
+uv run --project cloud --locked pyright -p cloud
+npm --prefix portal ci && npm --prefix portal run typecheck && npm --prefix portal run lint && npm --prefix portal test && npm --prefix portal run build
+```
+
 Tests exercise rule timing, silent hints (`LEAN_WARNING`, `WARM_WARNING`, `HUMIDITY_WARNING`), cooldowns, occupancy, staleness, sensor fusion, camera-fallback scoring, break/session accounting, time-weighted session summaries and 4-part SCI (`backend/session_summary.py`), gravity-mitigated accelerometer RMS and motion episodes, persistence, backend camera lifecycle, Python posture classification, controls, input validation, privacy boundaries, AI failure, and the Pi hardware layer (against fakes). Pyright strict mode must report 0 errors for the backend. They use isolated stores and controlled time.
 
 See the **[verification record](docs/VERIFICATION.md)** for the software checks and their limits. React behavior tests use Vitest, React Testing Library, and jsdom; Python tests cover backend and hardware-adapter behavior. Browser layout, real services, and physical hardware require separate validation.
@@ -186,12 +200,17 @@ The software demo and integrations are implemented. Physical sensor accuracy, Ra
 ## Project map
 
 ```text
-frontend/           React / TypeScript / Tailwind dashboard, Node build, component tests
-backend/            API, shared Python vision, in-process Pi hardware, rules, journal, MQTT/Influx/Gemini
+frontend/           Student Console: React / TypeScript / Tailwind, served by the Pi
+backend/            Edge program: API, desk vision, in-process Pi hardware, rules, journal, MQTT/Influx/Gemini
+backend/parentsense/  Assignments, ledger, window lock, activity checks, hand-in, evidence photos, cloud bridge
+contracts/          Shared payload models for the edge and the cloud
+cloud/              Lambdas (src/), OpenAPI documents (openapi/), Terraform (infra/)
+portal/             Guardian Portal: React / TypeScript, deployed to S3 + CloudFront
 infrastructure/     Compose stack, credentials setup, MQTT
 evaluation/         Metrics CLI, synthetic example, protocol
 tests/              Deterministic behavior and integration checks
-docs/               Hardware guide, requirements mapping, demo walkthrough
+docs/               Architecture, spec, user flows, hardware guide, requirements mapping, demo walkthrough
+.github/workflows/  CI and the cloud deploy
 ```
 
-Start with the **[architecture and design](docs/ARCHITECTURE.md)**, **[demo walkthrough](docs/DEMO.md)**, **[requirements traceability](docs/REQUIREMENTS.md)**, and **[API reference](backend/API.md)**. Optional stretch ideas such as multi-desk identity, mobile notifications, OTA updates, cloud synchronization, and a trained advanced classifier are documented as future work. Presentation assets and a recording require the assembled hardware and real experimental evidence.
+Start with the **[architecture and design](docs/ARCHITECTURE.md)**, **[demo walkthrough](docs/DEMO.md)**, **[requirements traceability](docs/REQUIREMENTS.md)**, and **[API reference](backend/API.md)**. Optional stretch ideas such as multi-desk identity, mobile notifications, OTA updates and a trained advanced classifier are documented as future work. Presentation assets and a recording require the assembled hardware and real experimental evidence.
