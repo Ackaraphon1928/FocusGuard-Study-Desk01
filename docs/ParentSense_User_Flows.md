@@ -168,7 +168,7 @@ sequenceDiagram
 |---|---|---|
 | `enforcement_buzzer` | "Buzz when phone use or head-down is confirmed twice" | Off for elementary, on for lower secondary (proposal) |
 | `spot_checks` | "Random checks during assignments": Off / Normal / Frequent | Normal (Asian Parent Mode: Frequent) |
-| `ai_images` | "Send a desk-area photo (below the shoulders, never stored) to cloud AI when the desk can't decide" | On; off means those checks become *unverified* |
+| `ai_images` | "Send a photo from the desk camera (the whole view, your face included, never stored) to cloud AI when the desk can't decide" | On; off means those checks become *unverified* |
 | `age_profile` | "Elementary / Lower secondary" | From grade |
 | `report_persona` | "Supportive / Asian Parent Mode", shown first, as two cards; choosing one applies its preset to the rules below (D26) | Supportive |
 | `evidence_photos` | "Photos of off-task moments" / "Photos of posture warnings" (D25) | Off / off (Asian Parent Mode: on / on) |
@@ -689,7 +689,7 @@ sequenceDiagram
 | Photo kind turned off mid-assignment | Takes effect at the next assignment; photos already taken stay | C-10 |
 | Solo learner | Same rule in My rules; photos are only for the learner | P-13 |
 
-Full frames can show the student's face and room. That is accepted for the demo; spec §8.3 lists how a real deployment would narrow it.
+Full frames can show the student's face and room. That is accepted for the demo; spec §8.3 lists how a real deployment would narrow it. The same holds for tier-3 check photos: since 2026-12-02 they are whole frames (owner decision, spec §5.4), RAM only and never stored.
 
 **Screens:** P-03, P-08, C-03 (evidence notice), C-10
 

@@ -23,15 +23,10 @@ VISION_TIMEOUT_SECONDS: Final = 15.0  # the whole vision-check call, network inc
 ENFORCEMENT_GAP_SECONDS: Final = (20.0, 120.0)  # between the two agreeing off-task verdicts
 ENFORCEMENT_COOLDOWN_SECONDS: Final = 300.0
 
-# Desk crop (never a full frame; RAM only)
+# Check image (the whole frame, head included; RAM only, never stored)
 CROP_LONG_SIDE: Final = 640
 CROP_JPEG_QUALITY: Final = 75
 CROP_RETRY_QUALITY: Final = 60  # once, when the first encoding is over the target
-CROP_TARGET_BYTES: Final = 40_000
-CROP_MARGIN: Final = 0.10  # of the frame, around the hands
-CROP_SHOULDER_MARGIN: Final = 0.03  # of the frame height: the crop starts this far below the shoulder line
-CROP_MIN_SIDE: Final = 32  # pixels; a smaller region falls back to the fixed one
-# Fixed region when nothing better is known: the whole lower half of the home view.
+CROP_TARGET_BYTES: Final = 60_000
+# The lower half of the home view: where the hand-in page capture looks for a page.
 CROP_FALLBACK_TOP: Final = 0.5
-# Without keypoints: the lower part of the person box.
-CROP_BOX_LOWER_FRACTION: Final = 0.6
