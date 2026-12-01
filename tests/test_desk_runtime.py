@@ -70,6 +70,21 @@ class PhoneDetectorTests(unittest.TestCase):
 
 
 class PanCalibrationFeaturesTests(unittest.TestCase):
+    def test_uncalibrated_pan_keeps_the_zero_cal_position_prior(self) -> None:
+        """A panning camera without calibration sees the same features the demo's adapter was trained on."""
+        points = np.array([
+            (.50, .30), (.53, .27), (.47, .27), (.57, .29), (.43, .29), (.52, .35), (.48, .35),
+            (.64, .50), (.36, .50), (.68, .70), (.32, .70), (.62, .85), (.38, .85), (.60, 1.1), (.40, 1.1),
+        ], np.float32)
+        visibility = np.array([.99] * 9 + [.8] * 4 + [0., 0.], np.float32)
+        world = np.zeros((15, 3), np.float32)
+        world[:, :2] = (points - (.5, .5)) * (.8, -.8)
+        with desk_runtime_module() as runtime:
+            fixed, _ = runtime.desk_features(points, visibility, world, 640, 360, None, fixed_camera=True)
+            panning, _ = runtime.desk_features(points, visibility, world, 640, 360, None, fixed_camera=False)
+        self.assertTrue(np.any(fixed[-2:] != 0))
+        np.testing.assert_array_equal(panning, fixed)
+
     def test_calibrated_pan_uses_the_same_features_as_a_fixed_camera(self) -> None:
         from backend.vision.desk_camera import DeskPostureModel
 
