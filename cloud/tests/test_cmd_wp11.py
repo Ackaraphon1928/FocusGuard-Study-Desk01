@@ -42,6 +42,33 @@ class CommandTests(CloudTestCase):
             self.assertEqual(self.portal.get('/v1/cmd/' + command.cmd_id, headers=self.guardian).json()['status'], 'device_offline')
         self.assertEqual(self.portal.get('/v1/cmd/' + command.cmd_id, headers={'X-Test-User': 'other'}).status_code, 404)
 
+    def test_failed_publishes_and_database_writes_release_reservations(self):
+        self.publisher.publish.side_effect = RuntimeError('publish failed')
+        for _ in range(3):
+            with self.assertRaises(RuntimeError):
+                self.portal.post(self.path, headers=self.guardian, json={'kind': 'nudge', 'message': 'Hello'})
+        self.publisher.publish.side_effect = None
+        with patch.object(self.tables.commands, 'put', side_effect=RuntimeError('write failed')):
+            with self.assertRaises(RuntimeError):
+                self.portal.post(self.path, headers=self.guardian, json={'kind': 'nudge', 'message': 'Hello'})
+        for _ in range(3):
+            self.assertEqual(self.portal.post(self.path, headers=self.guardian, json={'kind': 'nudge', 'message': 'Hello'}).status_code, 200)
+        self.assertEqual(self.portal.post(self.path, headers=self.guardian, json={'kind': 'nudge', 'message': 'Hello'}).status_code, 429)
+
+    def test_release_only_removes_its_own_reservation(self):
+        from datetime import UTC, datetime
+        from parentsense_cloud.portal.routes_cmd import _release, _reserve
+        from parentsense_contracts.cmd import CommandKind
+        at = datetime.now(UTC)
+        key = {'pk': f'rate#nudge#{self.thing}'}
+        self.tables.commands.table.put_item(Item={**key, 'times': [int(at.timestamp() * 1000)], 'revision': 1})
+        _reserve(self.tables, self.thing, CommandKind.nudge, at, 'first')
+        _reserve(self.tables, self.thing, CommandKind.nudge, at, 'second')
+        _release(self.tables, self.thing, CommandKind.nudge, 'first')
+        times = self.tables.commands.table.get_item(Key=key)['Item']['times']
+        self.assertEqual(len(times), 2)
+        self.assertEqual(times[1]['token'], 'second')
+
     def test_command_does_not_follow_device_to_another_household(self):
         from parentsense_cloud.common.ddb import MembershipRow
         from parentsense_cloud.portal.views import Household

@@ -31,7 +31,9 @@ class NarrativeTests(unittest.TestCase):
         self.assertEqual(call.call_args.kwargs['images'], [])
 
     def test_rejects_digits_unknown_fields_and_format_tricks(self):
-        for value in ('34 minutes on task', '{invented} minutes', '{on_task_min.__class__}', '{on_task_min!r}', 'x' * 601):
+        for value in ('34 minutes on task', 'You studied for two hours', 'Twenty-one minutes on task',
+                      'You finished twice', 'You studied for an hour', 'You studied ½ hour',
+                      '{invented} minutes', '{on_task_min.__class__}', '{on_task_min!r}', 'x' * 601):
             with self.subTest(value=value), patch('parentsense_cloud.report.narrative.generate', return_value=SimpleNamespace(text=value)):
                 result = self.build()
                 self.assertEqual(result.source, 'template')

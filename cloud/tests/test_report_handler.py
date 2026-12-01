@@ -46,6 +46,19 @@ class ReportHandlerTests(CloudTestCase):
             handler({'assignment_id': 'a1', 'attempt': 2}, None)
             self.assertEqual(build.call_args.args[0].completion, Completion.SELF_REPORTED)
 
+    def test_earlier_attempt_handin_survives_redo_and_missing_window_id(self):
+        verdict = HandinVerdict.model_validate({'handin_id': 'h1', 'method': 'mark_done',
+            'matches_subject': None, 'material': None, 'completion': 'SELF_REPORTED',
+            'confidence': None, 'evidence': None, 'reuse_suspected': False, 'late': False}, strict=False)
+        self.tables.handins.put(HandinRow(assignment_id='a1', verdict=verdict), 'h1')
+        self.tables.handins.table.put_item(Item={'pk': 'attempt#a1#1', 'handin_id': 'h1',
+                                                 'submitted_at': '2026-01-01T00:00:00+00:00'})
+        with patch('parentsense_cloud.report.handler.build_narrative', wraps=build_narrative) as build:
+            handler({'assignment_id': 'a1', 'attempt': 1}, None)
+            self.assertEqual(build.call_args.args[0].completion, Completion.SELF_REPORTED)
+            handler({'assignment_id': 'a1', 'attempt': 2}, None)
+            self.assertIsNone(build.call_args.args[0].completion)
+
     def test_missing_or_invalid_window_never_writes_a_report(self):
         with self.assertRaises(LookupError):
             handler({'assignment_id': 'a1', 'attempt': 3}, None)

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fireEvent, screen, within } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Route, Routes } from 'react-router-dom';
 import { HouseholdGate } from '../components/HouseholdGate';
@@ -61,6 +61,21 @@ describe('ReportPage (P-08)', () => {
     expect(region).toHaveTextContent('Cousin Bank did 40.');
     expect(region).toHaveTextContent('Written from the numbers above.');
   });
+
+  it('refreshes a pending report when its narrative becomes available', async () => {
+    let requests = 0;
+    mockApi({ ...base(), 'GET /v1/assignments/a1/report': () => {
+      requests += 1;
+      return requests === 1 ? report() : report({ narrative: {
+        persona: 'supportive', text: 'Your report is ready.', source: 'template',
+        cousin_line: null, footnote: null, generated_at: '2026-12-01T11:30:00Z',
+      } });
+    } });
+    renderReport();
+    expect(await screen.findByText('Your report is being prepared.')).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByText('Your report is ready.')).toBeInTheDocument(), { timeout: 7000 });
+    expect(requests).toBe(2);
+  }, 10000);
 
   it('accepts a submitted hand-in with { action: "ACCEPT" }', async () => {
     const user = userEvent.setup();

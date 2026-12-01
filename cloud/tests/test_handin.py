@@ -88,6 +88,15 @@ class HandinTests(CloudTestCase):
         response = self.device_api.post(f"{self.base}/{job['handin_id']}/submit")
         self.assertEqual(response.status_code, 202)
         self.assertEqual(self.result().event_id, message.event_id)
+        from parentsense_cloud.handin.storage import attempt_handin
+        self.assertEqual(attempt_handin(self.tables, 'a1', 1), job['handin_id'])
+
+    def test_legacy_submission_can_be_found_by_attempt(self):
+        from parentsense_cloud.handin.storage import attempt_handin
+        job = self.create(0, 'mark_done')
+        self.tables.handins.table.delete_item(Key={'pk': 'attempt#a1#1'})
+        self.assertEqual(attempt_handin(self.tables, 'a1', 1), job['handin_id'])
+        self.assertIsNone(attempt_handin(self.tables, 'a1', 2))
 
     def test_invalid_model_output(self):
         self.stub_answer("A prose answer.")

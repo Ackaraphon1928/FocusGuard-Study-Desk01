@@ -1,5 +1,6 @@
 """Send short-lived guardian commands and look up their acknowledgements."""
 from datetime import UTC, datetime, timedelta
+import logging
 from uuid import uuid4
 
 from boto3.dynamodb.conditions import Attr
@@ -31,11 +32,11 @@ def now() -> datetime:
 
 
 class _RateRow(BaseModel):
-    times: list[int]
+    times: list[int | dict[str, int | str]]
     revision: int
 
 
-def _reserve(tables: Database, thing: str, kind: CommandKind, at: datetime) -> None:
+def _reserve(tables: Database, thing: str, kind: CommandKind, at: datetime, token: str) -> None:
     """Reserve a slot with optimistic locking, including concurrent Lambda invocations."""
     table = tables.commands.table
     key = {'pk': f'rate#{kind.value}#{thing}'}
@@ -45,17 +46,38 @@ def _reserve(tables: Database, thing: str, kind: CommandKind, at: datetime) -> N
     while True:
         previous = table.get_item(Key=key, ConsistentRead=True).get('Item')
         rate = _RateRow.model_validate(previous, strict=False) if previous else None
-        times = [t for t in rate.times if t > threshold] if rate else []
+        times = [t for t in rate.times if (t if isinstance(t, int) else int(t['at'])) > threshold] if rate else []
         if len(times) >= limit:
             word = 'Nudge' if kind is CommandKind.nudge else 'Peek'
             raise HTTPException(429, f'{word} limit reached ({limit} per hour).')
         revision = rate.revision if rate else 0
         try:
             table.put_item(
-                Item={**key, 'times': [*times, now_ms], 'revision': revision + 1,
+                Item={**key, 'times': [*times, {'at': now_ms, 'token': token}], 'revision': revision + 1,
                       'expires_at': int(at.timestamp()) + 86400},
                 ConditionExpression=Attr('revision').eq(revision) if previous else Attr('pk').not_exists(),
             )
+            return
+        except table.meta.client.exceptions.ConditionalCheckFailedException:
+            continue
+
+
+def _release(tables: Database, thing: str, kind: CommandKind, token: str) -> None:
+    table = tables.commands.table
+    key = {'pk': f'rate#{kind.value}#{thing}'}
+    while True:
+        previous = table.get_item(Key=key, ConsistentRead=True).get('Item')
+        if not previous:
+            return
+        rate = _RateRow.model_validate(previous, strict=False)
+        times = [t for t in rate.times if isinstance(t, int) or t.get('token') != token]
+        if len(times) == len(rate.times):
+            return
+        try:
+            table.update_item(Key=key, UpdateExpression='SET #times = :times, revision = :next',
+                              ExpressionAttributeNames={'#times': 'times'},
+                              ExpressionAttributeValues={':times': times, ':next': rate.revision + 1},
+                              ConditionExpression=Attr('revision').eq(rate.revision))
             return
         except table.meta.client.exceptions.ConditionalCheckFailedException:
             continue
@@ -80,15 +102,22 @@ def send_command(thingId: str, device: DeviceAccess, body: SendCommandRequest, t
         raise HTTPException(409, 'No assignment is running.')
     assignment = min(active, key=lambda row: (row.due_by, row.assignment_id))
     at = now()
-    _reserve(tables, thingId, body.kind, at)
     command = Command(cmd_id=str(uuid4()), kind=body.kind, issued_at=at,
                       expires_at=at + timedelta(seconds=30), message=body.message)
-    row = CommandRow(cmd_id=command.cmd_id, kind=command.kind, status='sent', issued_at=at,
-                     check_id=None, verdict=None, thing_id=thingId, household_id=device.household_id, expires_at=int(at.timestamp()) + 86400,
-                     assignment_id=assignment.assignment_id, attempt=assignment.attempt, deadline_at=timestamp(command.expires_at))
-    tables.commands.put(row, command.cmd_id)
-    iot_data(load_config().iot_data_endpoint).publish(topic=device_topic(thingId, 'cmd'),
-                                                       payload=command.model_dump_json().encode(), qos=1)
+    _reserve(tables, thingId, body.kind, at, command.cmd_id)
+    try:
+        row = CommandRow(cmd_id=command.cmd_id, kind=command.kind, status='sent', issued_at=at,
+                         check_id=None, verdict=None, thing_id=thingId, household_id=device.household_id, expires_at=int(at.timestamp()) + 86400,
+                         assignment_id=assignment.assignment_id, attempt=assignment.attempt, deadline_at=timestamp(command.expires_at))
+        tables.commands.put(row, command.cmd_id)
+        iot_data(load_config().iot_data_endpoint).publish(topic=device_topic(thingId, 'cmd'),
+                                                           payload=command.model_dump_json().encode(), qos=1)
+    except Exception:
+        try:
+            _release(tables, thingId, body.kind, command.cmd_id)
+        except Exception:
+            logging.exception('Could not release failed command reservation')
+        raise
     return CommandView.model_validate(row.model_dump())
 
 

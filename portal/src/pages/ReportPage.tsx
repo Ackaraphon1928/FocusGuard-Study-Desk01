@@ -64,7 +64,10 @@ function LedgerTable({ window }: { window: WindowSummary }) {
 export function ReportPage() {
   const { assignmentId = '' } = useParams();
   const { student, timezone } = useHousehold();
-  const report = useQuery(getReportOptions({ path: { assignmentId } }));
+  const report = useQuery({
+    ...getReportOptions({ path: { assignmentId } }),
+    refetchInterval: query => query.state.data && !query.state.data.narrative ? 5000 : false,
+  });
   if (isNotFound(report.error)) return <NotFoundPage />;
   if (report.isPending) return <LoadingState />;
   if (report.isError) {
