@@ -116,6 +116,31 @@ class AssignmentTests(CloudTestCase):
         desired, _ = self.shadows.get_assignments(self.thing)
         self.assertEqual(desired.decisions, {})
 
+    def test_report_queue_failure_does_not_block_the_decision(self):
+        from unittest.mock import patch
+        from parentsense_cloud.common.ddb import WindowRow, attempt_key
+        key = self.create()["assignment_id"]
+        row = self.tables.assignments.get(self.thing, key)
+        self.tables.assignments.put(row.model_copy(update={"state": AssignmentState.SUBMITTED}), self.thing, key)
+        self.tables.handins.put(HandinRow(assignment_id=key), "handin1")
+        now = datetime.now(UTC)
+        self.tables.windows.put(WindowRow.model_validate({
+            "assignment_id": key, "attempt": row.attempt, "started_at": now - timedelta(minutes=5), "ended_at": now,
+            "end_state": "SUBMITTED", "phone_parked_seconds": 0, "handin_id": None,
+            "clock_unsynced": False, "lock_violations": 0,
+            "conditions": {"temperature_c_avg": None, "humidity_percent_avg": None, "noise_dbfs_avg": None,
+                           "posture_good_ratio": None, "motion_episodes": None, "posture_warnings": 0},
+            "totals": {"seconds": dict.fromkeys(
+                ("on_task", "screen", "off_task", "break", "unverified", "paused", "offline"), 60,
+            ), "unverified_by_reason": {}},
+        }, strict=False), key, attempt_key(row.attempt))
+        with patch.dict("os.environ", {"REPORT_LAMBDA_NAME": "ps-test-report"}), \
+                patch("parentsense_cloud.report.invoke._client") as client:
+            client.return_value.invoke.side_effect = OSError("denied")
+            response = self.portal.post("/v1/handins/handin1/decision", json={"action": "ACCEPT"}, headers=self.guardian)
+        self.assertEqual(response.status_code, 204, response.text)
+        client.return_value.invoke.assert_called_once()
+
     def test_rejects_repeat(self):
         response = self.portal.post(
             "/v1/assignments", json=self.body | {"repeat": {"days": ["MON"]}}, headers=self.guardian,

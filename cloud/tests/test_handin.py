@@ -91,6 +91,25 @@ class HandinTests(CloudTestCase):
         from parentsense_cloud.handin.storage import attempt_handin
         self.assertEqual(attempt_handin(self.tables, 'a1', 1), job['handin_id'])
 
+    def test_report_queue_failure_does_not_block_the_result(self):
+        from parentsense_cloud.common.ddb import WindowRow, attempt_key
+        self.tables.windows.put(WindowRow.model_validate({
+            "assignment_id": "a1", "attempt": 1, "started_at": NOW - timedelta(minutes=5), "ended_at": NOW,
+            "end_state": "SUBMITTED", "phone_parked_seconds": 0, "handin_id": None,
+            "clock_unsynced": False, "lock_violations": 0,
+            "conditions": {"temperature_c_avg": None, "humidity_percent_avg": None, "noise_dbfs_avg": None,
+                           "posture_good_ratio": None, "motion_episodes": None, "posture_warnings": 0},
+            "totals": {"seconds": dict.fromkeys(
+                ("on_task", "screen", "off_task", "break", "unverified", "paused", "offline"), 60,
+            ), "unverified_by_reason": {}},
+        }, strict=False), "a1", attempt_key(1))
+        with patch.dict("os.environ", {"REPORT_LAMBDA_NAME": "ps-test-report"}), \
+                patch("parentsense_cloud.report.invoke._client") as client:
+            client.return_value.invoke.side_effect = OSError("denied")
+            self.create(0, "mark_done")
+        client.return_value.invoke.assert_called_once()
+        self.assertEqual(self.result().verdict.completion, "SELF_REPORTED")
+
     def test_legacy_submission_can_be_found_by_attempt(self):
         from parentsense_cloud.handin.storage import attempt_handin
         job = self.create(0, 'mark_done')
