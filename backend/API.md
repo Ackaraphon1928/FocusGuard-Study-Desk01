@@ -40,7 +40,7 @@ a trusted LAN with an authenticated reverse proxy. Broker credentials stay serve
 | WebSocket | `/api/vision/pc-camera` | Same-origin binary JPEG input; protocols `['focusguard-pc', browserToken]`, JSON snapshot acknowledgement per frame |
 | POST | `/api/vision/start` | `{ "camera_index": 0, "view": "front" }`; starts the camera attached to the backend |
 | POST | `/api/vision/stop` | `{}`; stops capture and clears vision availability without selecting fake vision |
-| POST | `/api/vision/calibrate` | `{}`; requests neutral calibration; 409 unless running |
+| POST | `/api/vision/calibrate` | `{}`; requests neutral calibration; 409 unless running. Not locked: it is allowed during an assignment and is never a violation |
 | POST | `/api/vision/view` | `{ "view": "front" \| "side" }`; resets the neutral baseline when changed |
 | POST | `/api/vision/preview` | `{ "enabled": true }`; explicit opt-in for local debug images, default false |
 | GET | `/api/vision/preview.mjpeg` | Optional in-memory MJPEG stream; 409 while preview disabled; same-origin only |
@@ -135,7 +135,7 @@ null before initialization. Observation is null when no current result exists;
 geometry is null when unusable, otherwise a derived numerical diagnostic object.
 No raw normalized/world landmark arrays are exposed (`landmarks` is always empty).
 The panel polls at 500 ms; inference and engine updates do not wait for a browser.
-Calibration runs in Python over at least 30 reliable frames. Changing view resets
+Posture is classified before calibration (zero-cal): a confident label reaches the engine with its confidence, and the model's 0.55 floor still turns a weak one into UNKNOWN. Calibration runs in Python over reliable upright frames and sharpens the result. Changing view resets
 that baseline. Confidence measures landmark reliability, not benchmark accuracy.
 
 Front upper-body geometry optionally adds `headLevelRatio`, `shoulderLevelRatio`, `neckDepthRatio`, `neckHeightRatio3d`, `neckInclinationDeg` and `neckDepthSource:world|normalized|null`. The camera-relative levels and shoulder-relative Z/Y neck geometry are compared against the same personal reference; they are not camera-distance measurements. Previously saved v1 calibrations still load but need fresh upright calibration to populate these fields. `result.subject` contains `{index,ambiguous,detected,reason}`; `observation.people` remains the raw detection count. Clear foreground selection can coexist with small/cropped background detections. Similar-size or large unreliable competing bodies remain ambiguous, and `ambiguous_people` reflects that selection uncertainty instead of simply the raw count. No coordinates are included in this selection diagnostic. See [camera logic and limits](../docs/PC_CAMERA.md).
@@ -483,10 +483,10 @@ the lock and the `ps_*` SQLite tables do not exist, and the engine routes behave
 | POST | `/api/admin/unlock` | 200 sets the `ps_admin` cookie (HttpOnly, SameSite=Strict, Path=/api, 10 minutes, no `Secure`: the Pi serves plain http on the LAN). 401 wrong PIN; 409 `No PIN set` (not a wrong try, not rate limited); 429 after 5 wrong PINs in 10 minutes; 423 during an assignment (no violation). Outcomes are logged at info, never the PIN |
 
 Errors are `{ "detail": "..." }`. **Window lock:** from ACTIVE through PAUSED and HANDIN_PENDING,
-`POST /api/mode`, `/api/vision/input`, `/api/vision/start`, `/api/vision/stop`, `/api/vision/calibrate`,
+`POST /api/mode`, `/api/vision/input`, `/api/vision/start`, `/api/vision/stop`,
 `/api/vision/view`, `/api/vision/preview`, `/api/demo`, `/api/demo/vision-source` and
 `PATCH /api/settings` with any key outside the comfort list return 423 `Locked during an assignment`, and the
-refusal counts as a `lock_violation` second in the ledger. A comfort-only settings patch passes. Cleanup is
+refusal counts as a `lock_violation` second in the ledger. `POST /api/vision/calibrate` is not locked: calibrating is not a settings change. A comfort-only settings patch passes. Cleanup is
 never punished: `POST /api/vision/preview {"enabled": false}` and `POST /api/mode` to the mode already in use
 pass, and `GET /api/vision/preview.mjpeg` is refused with 423 without a violation. Starting an assignment
 (or resuming one after a restart) turns the camera preview off. Outside a development build the runtime also

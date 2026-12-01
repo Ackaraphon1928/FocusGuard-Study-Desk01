@@ -375,16 +375,30 @@ class VisionMetadataTests(unittest.TestCase):
     def observation(self):
         return {"result": Classifier().update({}), "people": 1, "fps": 17, "inferenceMs": 14}
 
-    def test_confidence_is_zero_for_uncalibrated_unknown_and_ambiguous_results(self):
-        for change in ("uncalibrated", "UNKNOWN", "NO_PERSON", "multiple"):
+    def test_confidence_is_zero_for_unknown_and_ambiguous_results(self):
+        for change in ("UNKNOWN", "NO_PERSON", "multiple"):
             item = self.observation()
-            if change == "uncalibrated":
-                item["result"]["calibration"]["status"] = "collecting"
-            elif change == "multiple":
+            if change == "multiple":
                 item["people"] = 2
             else:
                 item["result"]["posture"] = change
             self.assertEqual(observation_metadata(item)["confidence"], 0)
+
+    def test_a_confident_label_passes_before_calibration_and_while_it_collects(self):
+        for status in ("needed", "collecting", "ready"):
+            for posture in ("GOOD", "SLOUCH"):
+                item = self.observation()
+                item["result"]["calibration"]["status"] = status
+                item["result"]["posture"] = posture
+                item["result"]["confidence"] = .83
+                metadata = observation_metadata(item)
+                self.assertEqual((metadata["posture"], metadata["confidence"]), (posture, .83), (status, posture))
+
+    def test_ambiguous_people_stay_at_zero_confidence_before_calibration(self):
+        item = self.observation()
+        item["result"]["calibration"]["status"] = "needed"
+        item["people"] = 2
+        self.assertEqual(observation_metadata(item)["confidence"], 0)
 
     def test_metadata_clamps_finite_measurements(self):
         item = self.observation()
