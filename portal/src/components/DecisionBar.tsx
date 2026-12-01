@@ -4,6 +4,7 @@ import { decideHandinMutation } from '../client/@tanstack/react-query.gen';
 import { toToast } from '../lib/api';
 import { useNow } from '../lib/now';
 import { zonedInputToUtc } from '../lib/time';
+import { notifySuccess } from '../lib/toast';
 import { Field, controlClasses } from './forms';
 import { Button, Card, ErrorNotice } from './ui';
 
@@ -26,6 +27,7 @@ export function DecisionBar({ handinId, timezone, studentName }: { handinId: str
     try {
       await decide.mutateAsync({ path: { handinId }, body });
       setSent(true);
+      notifySuccess(body.action === 'ACCEPT' ? 'Decision sent.' : 'Redo request sent.');
       await queryClient.invalidateQueries();
     } catch (error) {
       toToast(error);

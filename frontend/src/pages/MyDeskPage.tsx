@@ -15,7 +15,7 @@ export function MyDeskPage() {
   const state = desk.data;
   return <div className="grid gap-6">
     <h1 className="type-display-l">My desk</h1>
-    {!state ? <LoadingState message="Waiting for your desk…" /> : <>
+    {!state ? <LoadingState variant="desk" message="Waiting for your desk…" /> : <>
       <SessionBar state={state} busy={control.pending} onControl={action => { void control.run(action); }} />
       <div className="grid gap-6 lg:grid-cols-2">
         <PostureCard state={state} />

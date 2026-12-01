@@ -7,11 +7,12 @@ import { ConfirmDialog } from '../components/ConfirmDialog';
 import { LedgerBar } from '../components/LedgerBar';
 import { StateChip } from '../components/StateChip';
 import { Timeline } from '../components/Timeline';
-import { Button, Card, ErrorNotice, LoadingState } from '../components/ui';
+import { Button, Card, ErrorNotice, LoadingState, Skeleton } from '../components/ui';
 import { isNotFound, toToast } from '../lib/api';
 import { isRunning, kindLabel, workedSeconds } from '../lib/assignments';
 import { useHousehold } from '../lib/household';
 import { formatClock } from '../lib/time';
+import { notify } from '../lib/toast';
 import { NotFoundPage } from './NotFoundPage';
 
 export const LIVE_POLL_MS = 5000;
@@ -53,7 +54,7 @@ export function LivePage() {
 
 
   if (isNotFound(report.error)) return <NotFoundPage />;
-  if (report.isPending) return <LoadingState />;
+  if (report.isPending) return <LoadingState variant="live" />;
   if (report.isError) {
     return <ErrorNotice tone="danger" action={<Button variant="secondary" onClick={() => { void report.refetch(); }}>Try again</Button>}>We couldn’t load this assignment. Check your connection and try again.</ErrorNotice>;
   }
@@ -73,6 +74,7 @@ export function LivePage() {
     try {
       await cancel.mutateAsync({ path: { assignmentId } });
       await queryClient.invalidateQueries();
+      notify({ message: 'Assignment cancelled.', tone: 'info' });
       void navigate('/assignments');
     } catch (error) {
       setConfirming(false);
@@ -91,11 +93,21 @@ export function LivePage() {
     {state === 'PAUSED' && <ErrorNotice tone="info">{pausedAt ? `Paused at ${formatClock(pausedAt, timezone)}` : 'Paused'}</ErrorNotice>}
 
     <Card className="grid gap-4 p-4 sm:p-5">
-      <div className="flex flex-wrap items-baseline gap-x-3">
-        <span className="type-stat tabular-nums">{worked} min</span>
-        <span className="text-sm text-muted-strong">of {assignment.expected_minutes} · due {formatClock(assignment.due_by, timezone)}</span>
-      </div>
-      <LedgerBar totals={current?.totals} size="lg" />
+      {status.isPending && !status.data ? (
+        <div role="status" aria-busy="true" className="grid gap-3">
+          <span className="sr-only">Loading desk status…</span>
+          <Skeleton className="h-9 w-36" />
+          <Skeleton className="h-3.5 w-full rounded-full" />
+        </div>
+      ) : (
+        <>
+          <div className="flex flex-wrap items-baseline gap-x-3">
+            <span className="type-stat tabular-nums">{worked} min</span>
+            <span className="text-sm text-muted-strong">of {assignment.expected_minutes} · due {formatClock(assignment.due_by, timezone)}</span>
+          </div>
+          <LedgerBar totals={current?.totals} size="lg" />
+        </>
+      )}
     </Card>
 
     <Card className="grid gap-3 p-4 sm:p-5">
@@ -108,7 +120,7 @@ export function LivePage() {
         <p className="m-0">Choose a message or write your own.</p>
         {presets.data?.map(preset => <Button key={preset} variant="secondary" onClick={() => setMessage(preset)}>{preset}</Button>)}
         <label htmlFor="nudge-message">Message</label>
-        <textarea id="nudge-message" maxLength={80} value={message} onChange={event => setMessage(event.target.value)} className="rounded border border-line p-2" />
+        <textarea id="nudge-message" maxLength={80} rows={2} value={message} onChange={event => setMessage(event.target.value)} className="min-h-20 w-full rounded-lg border border-line bg-surface p-3 text-sm text-ink" />
         <Button disabled={!message.trim() || send.isPending} onClick={() => { void sendNow('nudge'); }}>Send nudge</Button>
       </div>}
       {commandId && <p role="status" className="m-0 text-sm text-muted-strong">

@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
-import { useMutation, useQuery, useQueryClient, type UseQueryResult } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ApiError } from './api';
+import { errorMessage } from './format';
 import {
   assignmentErrorMessage,
   isLockingState,
@@ -115,14 +116,15 @@ export function useVisionStatus() {
  * One error toast with Retry when a query starts failing (not on every failed poll).
  * The toast carries the message the API gave, falling back to `fallback`.
  */
-export function useQueryErrorToast(query: Pick<UseQueryResult, 'isError' | 'error' | 'refetch'>, fallback: string) {
+export function useQueryErrorToast(query: { isError: boolean; error: unknown; refetch: () => unknown }, fallback: string) {
   const latest = useRef(query);
   useEffect(() => { latest.current = query; });
   const failing = query.isError;
   useEffect(() => {
     if (!failing) return;
     const { error, refetch } = latest.current;
-    notifyError(error instanceof Error && error.message ? error.message : fallback, { label: 'Retry', onAction: () => { void refetch(); } });
+    const message = error instanceof Error && error.message ? error.message : error ? errorMessage(error) : fallback;
+    notifyError(message, { label: 'Retry', onAction: () => { void refetch(); } });
   }, [failing, fallback]);
 }
 

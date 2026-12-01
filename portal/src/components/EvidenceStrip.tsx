@@ -5,6 +5,7 @@ import type { EvidencePhotoView } from '../client';
 import { deleteEvidenceMutation, getReportQueryKey } from '../client/@tanstack/react-query.gen';
 import { toToast } from '../lib/api';
 import { formatClock } from '../lib/time';
+import { notify } from '../lib/toast';
 import { ConfirmDialog } from './ConfirmDialog';
 import { Button, Card, Modal } from './ui';
 
@@ -28,6 +29,7 @@ export function EvidenceStrip({ photos, timezone }: { photos: EvidencePhotoView[
       const photo = photos.find(item => item.evidence_id === request.path.evidenceId);
       setDeleteId(null);
       setPhotoId(null);
+      notify({ message: 'Photo deleted.', tone: 'info' });
       if (photo) void queryClient.invalidateQueries({
         queryKey: getReportQueryKey({ path: { assignmentId: photo.assignment_id } }),
       });

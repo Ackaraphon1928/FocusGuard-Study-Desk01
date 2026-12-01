@@ -57,7 +57,7 @@ describe('Home', () => {
     mockHomeFetch({ desk: makeDesk({ session: null }), assignments: [] });
     renderWorkspace(<HomePage />);
     expect(screen.getByRole('heading', { level: 1, name: 'Hi. This time is yours.' })).toBeInTheDocument();
-    expect(screen.getByText('No assignments right now. This time is yours.')).toBeInTheDocument();
+    expect(await screen.findByText('No assignments right now. This time is yours.')).toBeInTheDocument();
     expect(screen.getByText('Assignments appear here once your desk is paired with a guardian.')).toBeInTheDocument();
     expect(await screen.findByText('Not studying right now')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Start' })).toBeInTheDocument();

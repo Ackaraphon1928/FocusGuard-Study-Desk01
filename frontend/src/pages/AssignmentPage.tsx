@@ -854,7 +854,7 @@ export function AssignmentPage() {
   }, [assignmentId, seenAt, triggerSeen]);
 
   if (assignments.isLoading && !assignment) {
-    return <LoadingState message="Loading assignment…" />;
+    return <LoadingState variant="assignment" message="Loading assignment…" />;
   }
 
   if (!assignment) {

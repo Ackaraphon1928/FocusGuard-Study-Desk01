@@ -47,9 +47,10 @@ function Home({ thingId, name, timezone }: { thingId: string; name: string; time
   if (status.isError && !status.data) {
     return <ErrorNotice tone="danger" action={<Button variant="secondary" onClick={() => { void status.refetch(); }}>Try again</Button>}>We couldn’t load the desk. Check your connection and try again.</ErrorNotice>;
   }
-  if (!status.data) return <LoadingState />;
+  if (!status.data) return <LoadingState variant="home" />;
 
   return <div className="grid gap-5">
+    <h1 className="sr-only">{name}’s desk</h1>
     <DeskCard studentName={name} status={status.data} timezone={timezone}
       expectedMinutes={status.data.current ? expected.get(status.data.current.assignment_id) : undefined} />
     {review.length > 0 && <section className="grid gap-2.5">
@@ -60,7 +61,7 @@ function Home({ thingId, name, timezone }: { thingId: string; name: string; time
       <h2 className="m-0 text-base font-semibold">Later today</h2>
       {assignments.isError
         ? <ErrorNotice tone="danger" action={<Button variant="secondary" onClick={() => { void assignments.refetch(); }}>Try again</Button>}>We couldn’t load the assignments.</ErrorNotice>
-        : assignments.isPending ? <LoadingState />
+        : assignments.isPending ? <LoadingState variant="rows" />
         : later.length > 0 ? <Card>{later.map(item => <AssignmentRow key={item.assignment_id} item={item} timezone={timezone} now={now} />)}</Card>
         : <p className={cx('m-0 text-sm text-muted-strong')}>{(assignments.data ?? []).some(item => !isTerminal(stateOf(item))) ? 'Nothing else is scheduled for today.' : 'No assignments yet. Create one and the desk picks it up.'}</p>}
     </section>

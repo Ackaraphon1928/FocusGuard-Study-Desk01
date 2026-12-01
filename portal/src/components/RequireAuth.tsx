@@ -13,7 +13,7 @@ export function RequireAuth({ children }: { children: ReactNode }) {
     void auth.token().then(token => { if (current) setState(token ? 'in' : 'out'); });
     return () => { current = false; };
   }, [auth]);
-  if (state === 'checking') return <LoadingState message="Checking your sign-in…" />;
+  if (state === 'checking') return <LoadingState variant="shell" message="Checking your sign-in…" />;
   if (state === 'out') {
     return <Navigate replace to={`/sign-in?next=${encodeURIComponent(`${location.pathname}${location.search}`)}`} />;
   }

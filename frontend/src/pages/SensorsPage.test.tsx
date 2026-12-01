@@ -32,7 +32,7 @@ describe('Desk & sensors', () => {
     const chair = await row('Smart Chair');
     expect(chair.getByText('Not set up')).toBeInTheDocument();
     expect((await row('Cloud link')).getByText('Not set up')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Recalibrate posture' })).toHaveAttribute('href', '/settings/admin#camera');
+    expect(screen.getByRole('link', { name: 'Recalibrate posture' })).toHaveAttribute('href', '/calibrate');
     expect(screen.getByRole('link', { name: 'Camera setup' })).toHaveAttribute('href', '/settings/admin#camera');
   });
 

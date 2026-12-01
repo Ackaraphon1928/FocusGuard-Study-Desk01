@@ -13,7 +13,7 @@ import { HANDIN_LABELS, kindLabel, stateOf } from '../lib/assignments';
 import { useHousehold } from '../lib/household';
 import { useNow } from '../lib/now';
 import { formatClock, formatDay, utcToZonedInput, zonedInputToUtc } from '../lib/time';
-import { notifyError } from '../lib/toast';
+import { notify, notifyError, notifySuccess } from '../lib/toast';
 import { NotFoundPage } from './NotFoundPage';
 
 const SUBJECTS = ['Math', 'Science', 'Thai', 'English', 'Social studies', 'Other'];
@@ -81,13 +81,18 @@ export function EditAssignmentPage() {
   const { assignmentId = '' } = useParams();
   const { device, student, timezone } = useHousehold();
   const report = useQuery(getReportOptions({ path: { assignmentId } }));
-  if (report.isPending) return <LoadingState />;
+  if (report.isPending) return <LoadingState variant="form" />;
   if (isNotFound(report.error)) return <NotFoundPage />;
   if (report.isError) {
     return <ErrorNotice tone="danger" action={<Button variant="secondary" onClick={() => { void report.refetch(); }}>Try again</Button>}>We couldn’t load this assignment. Check your connection and try again.</ErrorNotice>;
   }
   const assignment = report.data.assignment;
-  if (stateOf(assignment) !== 'SCHEDULED' || !device) {
+  if (!device) {
+    return <ErrorNotice tone="info" action={<Link to="/pair" className={buttonClasses({ variant: 'secondary' })}>Pair a desk</Link>}>
+      Pair {student.display_name}’s desk first. Assignments go to the desk.
+    </ErrorNotice>;
+  }
+  if (stateOf(assignment) !== 'SCHEDULED') {
     return <ErrorNotice tone="info" action={<Link to={`/assignments/${assignmentId}`} className={buttonClasses({ variant: 'secondary' })}>Open the report</Link>}>
       The assignment has already started, so it can’t be edited here.
     </ErrorNotice>;
@@ -122,7 +127,7 @@ function AssignmentForm({ thingId, initial, existing, timezone, studentName }: {
     if (!valid || !check.start || !check.due) return;
     const fields = {
       title: draft.title.trim(), subject: draft.subject.trim(), start_after: check.start.toISOString(), due_by: check.due.toISOString(),
-      expected_minutes: draft.minutes, handin_methods: homework ? draft.methods : [], handin_default: effectiveDefault, allow_late: draft.allowLate,
+      expected_minutes: draft.minutes, handin_methods: homework ? draft.methods : [], handin_default: effectiveDefault, allow_late: homework ? draft.allowLate : false,
     };
     try {
       if (existing) {
@@ -143,6 +148,7 @@ function AssignmentForm({ thingId, initial, existing, timezone, studentName }: {
         await create.mutateAsync({ body });
       }
       await queryClient.invalidateQueries();
+      notifySuccess(editing ? 'Assignment updated.' : 'Assignment created.');
       void navigate('/assignments');
     } catch (error) {
       if (error instanceof ApiError && error.status === 401) return;
@@ -155,6 +161,7 @@ function AssignmentForm({ thingId, initial, existing, timezone, studentName }: {
     try {
       await cancel.mutateAsync({ path: { assignmentId: existing.assignment_id } });
       await queryClient.invalidateQueries();
+      notify({ message: 'Assignment cancelled.', tone: 'info' });
       void navigate('/assignments');
     } catch (error) {
       setConfirmCancel(false);
@@ -205,6 +212,8 @@ function AssignmentForm({ thingId, initial, existing, timezone, studentName }: {
       </select>
     </Field>
 
+    {check.error && draft.methods.length + (homework ? 0 : 1) > 0 && check.error !== 'Choose at least one hand-in method' && <ErrorNotice tone="warning">{check.error}</ErrorNotice>}
+
     {homework && <Card className="px-4 py-1">
       <fieldset className="m-0 border-0 p-0">
         <legend className="py-3 text-[13px] font-semibold">How {studentName} can hand in</legend>
@@ -224,16 +233,14 @@ function AssignmentForm({ thingId, initial, existing, timezone, studentName }: {
       {draft.methods.length === 0 && <p role="alert" className="m-0 pb-4 text-[13px] text-danger-ink">Choose at least one hand-in method</p>}
     </Card>}
 
-    <label className="flex min-h-11 items-center justify-between gap-3 text-[15px]">
+    {homework && <label className="flex min-h-11 items-center justify-between gap-3 text-[15px]">
       Allow late hand-in
       <input type="checkbox" className="size-[22px]" checked={draft.allowLate} onChange={event => set({ allowLate: event.target.checked })} />
-    </label>
-
-    {check.error && draft.methods.length + (homework ? 0 : 1) > 0 && check.error !== 'Choose at least one hand-in method' && <ErrorNotice tone="warning">{check.error}</ErrorNotice>}
+    </label>}
 
     {summary && check.start && check.due && <Card className="grid gap-1 p-4 text-sm leading-6">
       <b>{summary}</b>
-      <span className="text-muted-strong">{formatDay(check.start.toISOString(), timezone)} {formatClock(check.start.toISOString(), timezone)} to {formatDay(check.due.toISOString(), timezone)} {formatClock(check.due.toISOString(), timezone)} · {draft.minutes} min{homework ? ` · ${draft.methods.map(method => HANDIN_LABELS[method].toLowerCase()).join(' or ') || 'no hand-in'}` : ''}{draft.allowLate ? ' · late allowed' : ''}</span>
+      <span className="text-muted-strong">{formatDay(check.start.toISOString(), timezone)} {formatClock(check.start.toISOString(), timezone)} to {formatDay(check.due.toISOString(), timezone)} {formatClock(check.due.toISOString(), timezone)} · {draft.minutes} min{homework ? ` · ${draft.methods.map(method => HANDIN_LABELS[method].toLowerCase()).join(' or ') || 'no hand-in'}` : ''}{homework && draft.allowLate ? ' · late allowed' : ''}</span>
     </Card>}
 
     <Button type="submit" touch disabled={!valid || busy}>{editing ? 'Save changes' : 'Save assignment'}</Button>

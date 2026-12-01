@@ -11,6 +11,7 @@ import { SyncChip } from '../components/SyncChip';
 import { Button, Card, EmptyState, ErrorNotice, LoadingState, buttonClasses, cx } from '../components/ui';
 import { toToast } from '../lib/api';
 import { useHousehold } from '../lib/household';
+import { notifySuccess } from '../lib/toast';
 
 const SPOT_CHECKS: Array<{ value: SpotChecks; label: string }> = [
   { value: 'off', label: 'Off' }, { value: 'normal', label: 'Normal' }, { value: 'frequent', label: 'Frequent' },
@@ -42,7 +43,7 @@ function Rules({ thingId, studentName }: { thingId: string; studentName: string 
   // Edits the guardian has made and not saved yet. A saved response (or a persona preset) replaces them.
   const [edits, setEdits] = useState<UpdateSettingsRequest>({});
 
-  if (settings.isPending) return <LoadingState />;
+  if (settings.isPending) return <LoadingState variant="rules" />;
   if (settings.isError) {
     return <ErrorNotice tone="danger" action={<Button variant="secondary" onClick={() => { void settings.refetch(); }}>Try again</Button>}>
       We couldn’t load the family rules. Check your connection and try again.
@@ -74,6 +75,7 @@ function Rules({ thingId, studentName }: { thingId: string; studentName: string 
       const view = await update.mutateAsync({ path: { thingId }, body });
       queryClient.setQueryData(getSettingsQueryKey({ path: { thingId } }), view);
       setEdits({});
+      notifySuccess(running ? 'Rules saved. They apply from the next assignment.' : 'Rules saved.');
     } catch (error) {
       toToast(error, { label: 'Try again', onAction: () => { void send(body); } });
     }
@@ -89,7 +91,6 @@ function Rules({ thingId, studentName }: { thingId: string; studentName: string 
       <h1 className="type-display-m m-0">Family rules · {studentName}</h1>
       <SyncChip sync={sync} />
     </div>
-    {running && <ErrorNotice tone="info">Rules change from the next assignment.</ErrorNotice>}
 
     <PersonaPicker value={shown.report_persona} custom={custom} disabled={update.isPending} onChoose={choosePersona} />
 
@@ -131,6 +132,7 @@ function Rules({ thingId, studentName }: { thingId: string; studentName: string 
     </Card>
 
     <p className="m-0 text-[13px] leading-5 text-muted-strong">{studentName} sees these rules on the desk at all times.</p>
+    {running && <ErrorNotice tone="info">Rules change from the next assignment.</ErrorNotice>}
     <Button touch disabled={!dirty || cousinBlank || update.isPending} onClick={() => { void send(trimmed(edits)); }}>Save rules</Button>
   </div>;
 }

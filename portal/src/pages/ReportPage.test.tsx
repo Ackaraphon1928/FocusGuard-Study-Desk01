@@ -33,7 +33,7 @@ describe('ReportPage (P-08)', () => {
     expect(row('Paused')).toHaveTextContent('0 / 0 min');
     expect(row('Phone parked')).toHaveTextContent('41 min');
     expect(row('Room')).toHaveTextContent('29.6 °C');
-    expect(row('Posture')).toHaveTextContent('61 % good');
+    expect(row('Posture')).toHaveTextContent('61% good');
   });
 
   it('writes missing readings as "No reading", never 0', async () => {

@@ -5,7 +5,7 @@ import { LedgerBar, LockBanner, StateChip } from '../components/assignments';
 import { EvidencePhotoList } from '../components/assignments/EvidenceNotice';
 import { Badge, buttonClasses, Card, EmptyState, ErrorNotice, LoadingState } from '../components/console';
 import { isLockingState } from '../lib/assignments';
-import { useEvidencePhotos, useFamilyRules, useGuardianView } from '../lib/queries';
+import { useEvidencePhotos, useFamilyRules, useGuardianView, useQueryErrorToast } from '../lib/queries';
 
 interface RuleItem {
   text: string;
@@ -199,9 +199,24 @@ export function GuardianViewPage() {
 
   const guardianSettled = guardianView.data !== undefined || guardianView.disabled;
   const rulesSettled = familyRules.data !== undefined || familyRules.disabled;
+  const loading = (guardianView.isLoading || familyRules.isLoading) && !guardianSettled && !rulesSettled;
+  const queryError = guardianView.error ?? familyRules.error;
+  const hasLoadedData = guardianView.data !== undefined || familyRules.data !== undefined;
 
-  if ((guardianView.isLoading || familyRules.isLoading) && !guardianSettled && !rulesSettled) {
-    return <LoadingState message="Loading guardian view…" />;
+  useQueryErrorToast(
+    {
+      isError: !loading && hasLoadedData && Boolean(queryError),
+      error: queryError,
+      refetch: () => {
+        void guardianView.refetch();
+        return familyRules.refetch();
+      },
+    },
+    'Couldn’t refresh the guardian view.',
+  );
+
+  if (loading) {
+    return <LoadingState variant="guardian" message="Loading guardian view…" />;
   }
 
   const rules = guardianView.data?.rules ?? familyRules.data?.rules ?? null;
@@ -212,7 +227,6 @@ export function GuardianViewPage() {
   const disabled = guardianView.disabled && familyRules.disabled;
   const solo = rules?.age_profile === 'solo';
   const unpaired = disabled || rules === null;
-  const queryError = guardianView.error ?? familyRules.error;
 
   return (
     <div className="grid gap-5">
@@ -235,7 +249,7 @@ export function GuardianViewPage() {
         </p>
       </div>
 
-      {queryError && <ErrorNotice error={queryError} />}
+      {!hasLoadedData && queryError && <ErrorNotice error={queryError} />}
 
       {unpaired ? (
         <>

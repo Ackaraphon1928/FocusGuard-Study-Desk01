@@ -62,7 +62,7 @@ describe('My desk', () => {
     const chip = await screen.findByText('Not sure right now');
     expect(chip.closest('span')?.className).not.toMatch(/warning|danger/);
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Recalibrate' })).toHaveAttribute('href', '/settings/admin#camera');
+    expect(screen.getByRole('link', { name: 'Recalibrate' })).toHaveAttribute('href', '/calibrate');
   });
 
   it('gives the share of good posture this session', async () => {

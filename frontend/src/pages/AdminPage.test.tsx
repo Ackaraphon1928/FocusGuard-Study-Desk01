@@ -170,13 +170,11 @@ describe('Admin', () => {
     expect(screen.getByText('Sit upright, look at your work, hold still for a few seconds.')).toBeInTheDocument();
   });
 
-  it('turns an unready calibration (409) into a short toast', async () => {
-    const user = userEvent.setup();
-    mountPage({ calibrate409: true });
-    await user.click(await screen.findByRole('button', { name: 'Calibrate posture' }));
-    const toast = await screen.findByRole('alert');
-    expect(toast).toHaveTextContent('Start the camera first.');
-    expect(within(toast).queryByRole('button', { name: 'Try again' })).not.toBeInTheDocument();
+  it('links Calibrate posture to the dedicated /calibrate page without triggering calibration here', async () => {
+    const { calls } = mountPage();
+    const link = await screen.findByRole('link', { name: 'Calibrate posture' });
+    expect(link).toHaveAttribute('href', '/calibrate');
+    expect(calls('/api/vision/calibrate')).toHaveLength(0);
   });
 
   it('turns the local preview on by itself while the camera runs and off when leaving', async () => {

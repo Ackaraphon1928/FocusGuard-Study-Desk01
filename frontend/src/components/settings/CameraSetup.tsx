@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { Camera, CameraOff, Eye, EyeOff, ScanLine } from 'lucide-react';
+import { Link } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
-import { Badge, Button, ErrorNotice, type BadgeTone } from '../console';
+import { Badge, Button, buttonClasses, ErrorNotice, type BadgeTone } from '../console';
 import { ApiError } from '../../lib/api';
-import { calibrateVision, setVisionPreview, setVisionView, startVision, stopVision } from '../../lib/vision-api';
+import { setVisionPreview, setVisionView, startVision, stopVision } from '../../lib/vision-api';
 import { errorMessage, formatNumber } from '../../lib/format';
 import { deskKeys, useAssignments, useVisionStatus, visionStatusKey } from '../../lib/queries';
 import { notifyError } from '../../lib/toast';
@@ -127,10 +128,9 @@ export function CameraSetup() {
         <h3 className="text-base font-semibold">Calibrate posture</h3>
         <p className="mt-2 max-w-prose text-sm leading-6 text-muted-strong">Sit upright, look at your work, hold still for a few seconds.</p>
         <p className="mt-2 text-sm tabular-nums" role="status">{snapshot ? calibrationWords(snapshot) : ''}</p>
-        <Button className="mt-4" variant="secondary" touch disabled={busy !== null}
-          onClick={() => void run('calibrate', calibrateVision, error => error instanceof ApiError && error.status === 409 ? 'Start the camera first.' : errorMessage(error))}>
+        <Link to="/calibrate" state={{ from: '/settings/admin#camera' }} className={buttonClasses({ variant: 'secondary', touch: true, className: 'mt-4' })}>
           <ScanLine aria-hidden />Calibrate posture
-        </Button>
+        </Link>
       </div>
 
       <div className="border-t border-line pt-6">

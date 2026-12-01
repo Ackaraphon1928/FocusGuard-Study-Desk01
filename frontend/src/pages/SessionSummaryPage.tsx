@@ -39,7 +39,7 @@ export function SessionSummaryPage() {
     return <div className="space-y-6"><BackLink /><EmptyState title="This session isn’t on this desk." description="It may have been removed, or it was recorded on another desk." action={<Link to="/history" className={buttonClasses({ variant: 'secondary', touch: true })}>Back to My history</Link>} /></div>;
   }
   if (!query.data) {
-    return <div className="space-y-6"><BackLink />{query.isError ? <EmptyState title="This session didn’t load" description="Try again in a moment." action={<Button variant="secondary" touch onClick={() => void query.refetch()}>Try again</Button>} /> : <LoadingState />}</div>;
+    return <div className="space-y-6"><BackLink />{query.isError ? <EmptyState title="This session didn’t load" description="Try again in a moment." action={<Button variant="secondary" touch onClick={() => void query.refetch()}>Try again</Button>} /> : <LoadingState variant="session" />}</div>;
   }
   if (!isStudySession(query.data)) {
     return <div className="space-y-6"><BackLink /><EmptyState title="This older session can’t be displayed" description="It is still stored on the desk and can be exported from My history." /></div>;

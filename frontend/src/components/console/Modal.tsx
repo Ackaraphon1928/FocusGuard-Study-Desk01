@@ -3,7 +3,7 @@ import { X } from 'lucide-react';
 import { cx } from './cx';
 
 /** A native <dialog> with focus trap, Escape and backdrop click. Use only for tasks that need interruption. */
-export function Modal({ open, onClose, title, description, children, className, drawer = false }: { open: boolean; onClose: () => void; title: string; description?: string; children: ReactNode; className?: string; drawer?: boolean }) {
+export function Modal({ open, onClose, title, description, children, className, drawer = false, dismissible = true }: { open: boolean; onClose: () => void; title: string; description?: string; children: ReactNode; className?: string; drawer?: boolean; dismissible?: boolean }) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   const descriptionId = useId();
@@ -23,9 +23,10 @@ export function Modal({ open, onClose, title, description, children, className, 
   }, [open]);
 
   return <dialog ref={dialogRef} aria-labelledby={titleId} aria-describedby={description ? descriptionId : undefined}
-    onCancel={onClose} onClose={onClose}
+    onCancel={(event) => { event.preventDefault(); if (dismissible) onClose(); }}
+    onClose={() => { if (open) onClose(); }}
     onClick={(event) => {
-      if (event.target !== event.currentTarget) return;
+      if (!dismissible || event.target !== event.currentTarget) return;
       const rect = event.currentTarget.getBoundingClientRect();
       if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) onClose();
     }}
@@ -36,7 +37,7 @@ export function Modal({ open, onClose, title, description, children, className, 
     )}>
     <div className="mb-5 flex items-start justify-between gap-4">
       <div><h2 id={titleId} className="text-xl font-semibold tracking-tight">{title}</h2>{description && <p id={descriptionId} className="mt-3 text-sm leading-7 text-muted-strong">{description}</p>}</div>
-      <button type="button" aria-label={`Close ${title}`} onClick={onClose} className="-mt-1 -mr-2 grid size-11 shrink-0 place-items-center rounded-lg text-muted-strong hover:bg-sage-light"><X aria-hidden className="size-5" /></button>
+      <button type="button" aria-label={`Close ${title}`} disabled={!dismissible} onClick={onClose} className="-mt-1 -mr-2 grid size-11 shrink-0 place-items-center rounded-lg text-muted-strong hover:bg-sage-light disabled:cursor-not-allowed disabled:opacity-50"><X aria-hidden className="size-5" /></button>
     </div>
     {open ? children : null}
   </dialog>;

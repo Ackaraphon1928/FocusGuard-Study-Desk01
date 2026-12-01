@@ -16,7 +16,7 @@ import type { DataMode } from '../lib/types';
 export function HistoryPage() {
   const desk = useDesk();
   if (!desk.data) {
-    return <><h1 className="font-display text-3xl font-bold tracking-tight">My history</h1>{desk.isError ? <EmptyState title="Your history isn’t loading yet" description="The desk service can’t be reached. This page fills in once it is." /> : <LoadingState />}</>;
+    return <><h1 className="font-display text-3xl font-bold tracking-tight">My history</h1>{desk.isError ? <EmptyState title="Your history isn’t loading yet" description="The desk service can’t be reached. This page fills in once it is." /> : <LoadingState variant="history" />}</>;
   }
   return <HistoryView key={desk.data.mode} mode={desk.data.mode} autoSession={desk.data.settings.auto_session} now={desk.dataUpdatedAt} />;
 }
@@ -68,7 +68,7 @@ function HistoryView({ mode, autoSession, now }: { mode: DataMode; autoSession: 
         <h2 className="text-base font-semibold">Time at the desk</h2>
         <p className="mt-1 text-sm text-muted-strong">{range === 'hour' ? 'Minutes per 5 minutes' : range === 'today' ? 'Minutes per hour' : 'Minutes per day'}{sittingTotal != null && <> · <span className="tabular-nums">{durationWords(sittingTotal * 60)}</span> in total</>}</p>
         <div className="mt-4">
-          {history.isPending ? <LoadingState message="Loading readings…" /> : <SeriesChart title={`Time at the desk, ${rangeLabel}`} points={series.sitting} kind="bar" unit="min" digits={0} emptyText="No time at the desk recorded in this range." />}
+          {history.isPending ? <LoadingState variant="chart" message="Loading readings…" /> : <SeriesChart title={`Time at the desk, ${rangeLabel}`} points={series.sitting} kind="bar" unit="min" digits={0} emptyText="No time at the desk recorded in this range." />}
         </div>
       </Card>
       <ChartCard title="Condition score" subtitle="Condition score out of 100, average per bucket" loading={history.isPending} className="lg:col-span-2">
@@ -91,7 +91,7 @@ function HistoryView({ mode, autoSession, now }: { mode: DataMode; autoSession: 
     <section aria-labelledby="events-heading">
       <h2 id="events-heading" className="mb-3 font-display text-xl font-bold tracking-tight">Warnings and events{!eventsQuery.isPending && <span className="ml-2 text-base font-normal text-muted-strong tabular-nums">({rangeEvents.length.toLocaleString('en')}{eventsCutOff && '+'})</span>}</h2>
       <Card className="px-5">
-        {eventsQuery.isPending ? <LoadingState message="Loading events…" /> : <EventsList events={rangeEvents} limit={EVENT_LIST_LIMIT} showDay={range !== 'hour'} emptyText="No warnings or events in this range." />}
+        {eventsQuery.isPending ? <LoadingState variant="rows" message="Loading events…" /> : <EventsList events={rangeEvents} limit={EVENT_LIST_LIMIT} showDay={range !== 'hour'} emptyText="No warnings or events in this range." />}
       </Card>
       {eventsCutOff && <ErrorNotice tone="info">The desk sent its newest {EVENTS_LIMIT.toLocaleString('en')} events. Older events in this range are not shown.</ErrorNotice>}
       {rangeEvents.length > EVENT_LIST_LIMIT && <p className="mt-2 text-sm text-muted-strong">Showing the newest {EVENT_LIST_LIMIT} of {rangeEvents.length.toLocaleString('en')}{eventsCutOff && '+'}.</p>}
@@ -100,7 +100,7 @@ function HistoryView({ mode, autoSession, now }: { mode: DataMode; autoSession: 
     <section aria-labelledby="journal-heading">
       <h2 id="journal-heading" className="mb-3 font-display text-xl font-bold tracking-tight">Sessions</h2>
       <Card className="overflow-hidden">
-        {sessionsQuery.isPending ? <LoadingState message="Loading sessions…" />
+        {sessionsQuery.isPending ? <LoadingState variant="rows" message="Loading sessions…" />
           : inRange.length ? <ul className="divide-y divide-line">{inRange.map(session => <SessionRow key={session.id} session={session} />)}</ul>
           : <EmptyState title="No sessions yet" description={autoSession ? 'Sit down at the desk and one starts by itself.' : 'Press Start on My desk.'} />}
       </Card>
@@ -122,7 +122,7 @@ function ChartCard({ title, subtitle, note, loading, className, children }: { ti
     <h2 className="text-base font-semibold">{title}</h2>
     <p className="mt-1 text-sm text-muted-strong">{subtitle}</p>
     {note && <p className="mt-0.5 text-xs text-muted-strong">{note}</p>}
-    <div className="mt-4">{loading ? <LoadingState message="Loading readings…" /> : children}</div>
+    <div className="mt-4">{loading ? <LoadingState variant="chart" message="Loading readings…" /> : children}</div>
   </Card>;
 }
 

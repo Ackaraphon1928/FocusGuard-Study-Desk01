@@ -219,7 +219,7 @@ function HandinFlow({ assignment }: { assignment: AssignmentView }) {
       <ArrowLeft aria-hidden className="size-4" /> Back to assignment
     </Link>
     {pending && <LockBanner detail="hand-in in progress · settings locked" />}
-    {id && query.isPending ? <LoadingState message="Loading hand-in…" />
+    {id && query.isPending ? <LoadingState variant="card" message="Loading hand-in…" />
       : showForm ? <SelfReport title={assignment.title} busy={busy} onBack={() => {
         if (view?.method === 'mark_done' && view.status === 'capturing') navigate(`/assignments/${assignmentId}`);
         else setSelfReport(false);
@@ -241,7 +241,7 @@ export function HandinPage() {
   const { id } = useParams();
   const assignments = useAssignments();
   const assignment = assignments.items.find(item => item.assignment_id === id && item.kind === 'homework');
-  if (assignments.isLoading) return <LoadingState message="Loading assignment…" />;
+  if (assignments.isLoading) return <LoadingState variant="card" message="Loading assignment…" />;
   if (!assignment) return <ErrorNotice>This assignment is unavailable.</ErrorNotice>;
   return <HandinFlow key={assignment.assignment_id} assignment={assignment} />;
 }

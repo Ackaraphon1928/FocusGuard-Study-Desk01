@@ -86,6 +86,10 @@ describe('Student Console shell', () => {
     renderWorkspace(<App />, '/settings/admin');
     expect(await screen.findByRole('heading', { level: 1, name: 'Admin' }, { timeout: 5000 })).toBeInTheDocument();
     expect(document.title).toBe('Admin · ParentSense');
+    unmount();
+    renderWorkspace(<App />, '/calibrate');
+    expect(await screen.findByRole('heading', { level: 1, name: 'Calibrate posture' }, { timeout: 5000 })).toBeInTheDocument();
+    expect(document.title).toBe('Calibrate posture · ParentSense');
   });
 
   it('labels simulated data in demo mode only, and has no marketing chrome', async () => {
@@ -101,10 +105,11 @@ describe('Student Console shell', () => {
     expect(screen.queryByText('Simulated data')).not.toBeInTheDocument();
   });
 
-  it('says the desk service cannot be reached when no data has arrived', async () => {
+  it('says the desk service cannot be reached when no data has arrived and keeps a Retry action', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('Failed to fetch'); }));
     renderWorkspace(<App />, '/home');
     expect(await screen.findByText('Can’t reach the desk service. It reconnects by itself once it’s running.', undefined, { timeout: 6000 })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument();
     expect(screen.getByText('Reconnecting…')).toBeInTheDocument();
   });
 
