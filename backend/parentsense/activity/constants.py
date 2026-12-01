@@ -6,6 +6,8 @@ from typing import Final
 # Triggers
 T1_LEAN_SECONDS: Final = 8.0  # LEAN_FORWARD sustained before T1 opens
 T1_COOLDOWN_SECONDS: Final = 30.0
+T4_INITIAL_DELAY_SECONDS: Final = (5.0, 15.0)  # first T4 check after ACTIVE once gate opens
+T4_MAX_INTERVAL_SECONDS: Final = 110.0  # cap below the 120 s bracket gap; keeps no minimum gap
 T5_MIN_INTERVAL_SECONDS: Final = 60.0  # a student's "Check now"; a guardian's Peek has its own cap
 T6_DELAY_SECONDS: Final = (20.0, 30.0)  # confirmation after a first off-task verdict
 # A local phone-in-hand hint opens a cloud check at most this often. UNMEASURED: it bounds the
@@ -15,7 +17,7 @@ LOCAL_HINT_COOLDOWN_SECONDS: Final = 120.0
 # Verdicts
 VERDICT_FRESH: Final = timedelta(seconds=120)  # how long a verdict describes the desk
 TIER3_CONFIDENCE: Final = 0.8  # below this a tier-3 answer is UNCLEAR
-VISION_TIMEOUT_SECONDS: Final = 8.0  # the whole vision-check call, network included
+VISION_TIMEOUT_SECONDS: Final = 15.0  # the whole vision-check call, network included (matches 15 s Lambda timeout)
 
 # Enforcement
 ENFORCEMENT_GAP_SECONDS: Final = (20.0, 120.0)  # between the two agreeing off-task verdicts

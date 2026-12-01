@@ -234,6 +234,50 @@ class Bracketing(unittest.TestCase):
         ledger.record_verdict(verdict(ActivityLabel.WRITING, 40))
         self.assertEqual(ledger.totals().seconds[C.on_task], 20)
 
+    def test_writing_and_reading_bracket_together_as_on_task(self) -> None:
+        for first, second in (
+            (ActivityLabel.WRITING, ActivityLabel.READING),
+            (ActivityLabel.READING, ActivityLabel.WRITING),
+        ):
+            with self.subTest(first=first, second=second):
+                ledger = fresh()
+                ledger.record_verdict(verdict(first, 0))
+                feed(ledger, 0, 45)
+                ledger.record_verdict(verdict(second, 45))
+                self.assertEqual(ledger.totals().seconds[C.on_task], 45)
+                self.assertEqual(ledger.totals().seconds[C.unverified], 0)
+
+    def test_different_off_task_labels_do_not_bracket(self) -> None:
+        ledger = fresh()
+        ledger.record_verdict(verdict(ActivityLabel.PHONE_IN_USE, 0))
+        feed(ledger, 0, 45)
+        ledger.record_verdict(verdict(ActivityLabel.HEAD_DOWN, 45))
+        self.assertEqual(ledger.totals().seconds[C.off_task], 0)
+        self.assertEqual(ledger.totals().unverified_by_reason[R.no_check], 45)
+
+    def test_live_status_at_reflects_fresh_verdict_and_expires_after_120s(self) -> None:
+        ledger = fresh()
+        ledger.record_verdict(verdict(ActivityLabel.WRITING, 0))
+        feed(ledger, 0, 122)
+        self.assertEqual(ledger.live_status_at(at(60)), (C.on_task, None, at(0)))
+        self.assertEqual(ledger.live_status_at(at(120)), (C.on_task, None, at(0)))
+        self.assertEqual(ledger.live_status_at(at(121)), (C.unverified, R.no_check, at(0)))
+        self.assertEqual(ledger.totals().seconds[C.on_task], 0)
+
+    def test_live_status_at_merges_with_previous_run_and_preserves_unclear_reason_across_restore(self) -> None:
+        ledger = fresh()
+        ledger.record_verdict(verdict(ActivityLabel.WRITING, 0))
+        feed(ledger, 0, 30)
+        ledger.record_verdict(verdict(ActivityLabel.WRITING, 30))
+        feed(ledger, 30, 10)
+        self.assertEqual(ledger.live_status_at(at(40)), (C.on_task, None, at(0)))
+
+        unclear_ledger = fresh()
+        unclear_ledger.record_verdict(verdict(ActivityLabel.UNCLEAR, 0, R.ai_unavailable))
+        feed(unclear_ledger, 0, 10)
+        restored = EvidenceLedger.restore(snapshot_from_json(snapshot_to_json(unclear_ledger.snapshot())))
+        self.assertEqual(restored.live_status_at(at(10)), (C.unverified, R.ai_unavailable, at(0)))
+
 
 class CaptureOrder(unittest.TestCase):
     """Bracketing follows each verdict's capture time, not when it arrives (R24)."""

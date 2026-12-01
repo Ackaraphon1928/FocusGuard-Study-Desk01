@@ -1305,6 +1305,10 @@ export type LiveStatus = {
      * Elapsed Seconds
      */
     elapsed_seconds: number;
+    /**
+     * Gate Reason
+     */
+    gate_reason?: string | null;
     reason: UnverifiedReason | null;
     /**
      * Remaining Seconds

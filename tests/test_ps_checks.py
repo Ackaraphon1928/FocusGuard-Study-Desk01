@@ -10,6 +10,7 @@ from datetime import UTC, datetime, timedelta
 import httpx
 
 from backend.parentsense.activity.client import VisionClient, vision_context
+from backend.parentsense.activity.constants import T4_MAX_INTERVAL_SECONDS, VISION_TIMEOUT_SECONDS
 from backend.parentsense.activity.scheduler import (
     CheckBusy,
     CheckRateLimited,
@@ -47,7 +48,7 @@ def run(sched: CheckScheduler, seconds: int, *, posture: str = "GOOD", gate: boo
 
 class SchedulerTests(unittest.TestCase):
     def test_spot_checks_rate(self) -> None:
-        for spot, low, high in ((SpotChecks.normal, 30, 50), (SpotChecks.frequent, 65, 95), (SpotChecks.off, 0, 0)):
+        for spot, low, high in ((SpotChecks.normal, 45, 70), (SpotChecks.frequent, 72, 105), (SpotChecks.off, 0, 0)):
             with self.subTest(spot=spot):
                 opened = run(scheduler(spot), 3600)
                 self.assertTrue(low <= len(opened) <= high, len(opened))
@@ -57,6 +58,44 @@ class SchedulerTests(unittest.TestCase):
         seconds = [s for s, _ in run(scheduler(SpotChecks.frequent), 7200)]
         gaps = [b - a for a, b in zip(seconds, seconds[1:])]
         self.assertLessEqual(min(gaps), 5)  # an exponential gap is often short
+
+    def test_spot_checks_are_capped_at_110s_and_still_random(self) -> None:
+        sched = scheduler(SpotChecks.normal, seed=11)
+        draws = [sched._draw_t4(START) for _ in range(500)]  # pyright: ignore[reportPrivateUsage]
+        waits = [(d - START).total_seconds() for d in draws if d is not None]
+        self.assertEqual(len(waits), 500)
+        self.assertLessEqual(max(waits), T4_MAX_INTERVAL_SECONDS)
+        self.assertLessEqual(min(waits), 5.0)
+        self.assertGreater(len(set(round(w, 2) for w in waits)), 50)
+
+        seconds = [s for s, _ in run(scheduler(SpotChecks.normal, seed=11), 7200)]
+        gaps = [b - a for a, b in zip(seconds, seconds[1:])]
+        self.assertLessEqual(max(gaps), int(T4_MAX_INTERVAL_SECONDS))
+        self.assertGreater(len(set(gaps)), 5)
+
+    def test_first_t4_check_opens_5_to_15s_after_gate_opens(self) -> None:
+        for seed in range(1, 10):
+            with self.subTest(seed=seed):
+                opened = run(scheduler(SpotChecks.normal, seed=seed), 20)
+                self.assertTrue(opened)
+                first_s, first_req = opened[0]
+                self.assertIs(first_req.trigger, CheckTrigger.T4)
+                self.assertTrue(5 <= first_s <= 15, first_s)
+
+        sched = scheduler(SpotChecks.normal, seed=7)
+        for s in range(30):  # gate starts closed for 30 s
+            self.assertIsNone(sched.tick(START + timedelta(seconds=s), False, "GOOD", True))
+        after_open: list[tuple[int, CheckRequest]] = []
+        for s in range(30, 50):
+            req = sched.tick(START + timedelta(seconds=s), True, "GOOD", True)
+            if req is not None:
+                after_open.append((s - 30, req))
+                sched.closed(req.check_id)
+        self.assertTrue(after_open)
+        self.assertIs(after_open[0][1].trigger, CheckTrigger.T4)
+        self.assertTrue(5 <= after_open[0][0] <= 15, after_open[0][0])
+
+        self.assertEqual(run(scheduler(SpotChecks.off, seed=7), 60), [])
 
     def test_t1_lean(self) -> None:
         self.assertEqual(run(scheduler(SpotChecks.off), 8, posture="LEAN_FORWARD"), [])  # 7 s of lean so far
@@ -182,7 +221,7 @@ def answer(**changes: object) -> dict[str, object]:
 
 
 class ClientTests(unittest.TestCase):
-    def client(self, handler, *, timeout_s: float = 8.0) -> VisionClient:
+    def client(self, handler, *, timeout_s: float = VISION_TIMEOUT_SECONDS) -> VisionClient:
         api = AuthenticatedClient(
             base_url="https://device.example.test", token="", prefix="",
             httpx_args={"transport": httpx.MockTransport(handler)},
@@ -234,7 +273,8 @@ class ClientTests(unittest.TestCase):
         client = self.client(handler)
         verdict = self.check(client)
         self.assertEqual((verdict.label, verdict.reason), (ActivityLabel.UNCLEAR, UnverifiedReason.ai_unavailable))
-        self.assertEqual(client._api.get_httpx_client().timeout, httpx.Timeout(8.0))  # pyright: ignore[reportPrivateUsage]
+        self.assertEqual(VISION_TIMEOUT_SECONDS, 15.0)
+        self.assertEqual(client._api.get_httpx_client().timeout, httpx.Timeout(15.0))  # pyright: ignore[reportPrivateUsage]
 
     def test_the_whole_call_is_bounded(self) -> None:
         release = threading.Event()

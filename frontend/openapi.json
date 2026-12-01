@@ -2584,6 +2584,17 @@
             "title": "Elapsed Seconds",
             "type": "integer"
           },
+          "gate_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gate Reason"
+          },
           "reason": {
             "anyOf": [
               {

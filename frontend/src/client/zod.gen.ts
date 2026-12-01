@@ -1093,6 +1093,7 @@ export const zLedgerView = z.object({
 export const zLiveStatus = z.object({
     category: zLedgerCategory,
     elapsed_seconds: z.int(),
+    gate_reason: z.string().nullish(),
     reason: zUnverifiedReason.nullable(),
     remaining_seconds: z.int().nullable(),
     since: z.iso.datetime()

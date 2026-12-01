@@ -817,4 +817,51 @@ describe('Assignment running, paused and finished (C-03, C-04, C-13)', () => {
     expect(await screen.findByText('Your guardian cancelled History essay.')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Back to Home' })).toHaveAttribute('href', '/home');
   });
+
+  it('renders gate_reason on the assignment status card when present', async () => {
+    const totals = makeLedgerTotals({ break: 45 });
+    const active = makeAssignment({
+      assignment_id: 'a-gate',
+      state: 'ACTIVE',
+      seen_at: '2026-11-30T10:05:00Z',
+      expected_minutes: 45,
+      current: {
+        category: 'break',
+        reason: null,
+        elapsed_seconds: 45,
+        remaining_seconds: 2655,
+        since: checkSinceIso,
+        gate_reason: 'Chair says nobody is sitting',
+      },
+      ledger: totals,
+    });
+
+    const first = mountAssignment('/assignments/a-gate', (path) => {
+      if (path === '/api/assignments') return Response.json([active]);
+      if (path === '/api/assignments/a-gate/ledger') return Response.json(makeLedgerView('a-gate', totals));
+      if (path === '/api/family-rules') return Response.json(makeFamilyRulesView());
+      if (path === '/api/state') return Response.json(makeDesk());
+      return Response.json({});
+    });
+
+    expect(await screen.findByText('Chair says nobody is sitting')).toBeInTheDocument();
+    first.unmount();
+
+    mountAssignment('/assignments/a-gate', (path) => {
+      if (path === '/api/assignments') return Response.json([active]);
+      if (path === '/api/assignments/a-gate/ledger') return Response.json(makeLedgerView('a-gate', totals));
+      if (path === '/api/family-rules') {
+        return Response.json(makeFamilyRulesView({
+          rules: {
+            ...makeFamilyRulesView().rules!,
+            age_profile: 'elementary',
+          },
+        }));
+      }
+      if (path === '/api/state') return Response.json(makeDesk());
+      return Response.json({});
+    });
+
+    expect(await screen.findByText('Chair says nobody is sitting')).toBeInTheDocument();
+  });
 });
