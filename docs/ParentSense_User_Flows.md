@@ -612,7 +612,9 @@ During an assignment, C-17 is read-only and C-18 is locked (§3.3). The preview 
 
 ---
 
-## Flow 9 — Sharing self time and following desk conditions
+## Flow 9 — Sharing self time and following desk conditions *(not built)*
+
+> **Not built / out of scope:** Self-time sharing and P-11 Desk conditions are not implemented. The Settings self-sharing card was removed and cloud ingest rejects self-time messages.
 
 **Goal:** the student chooses what self-time data the guardian sees; the guardian sees room and posture conditions without a camera image.
 **Starts:** a paired desk.

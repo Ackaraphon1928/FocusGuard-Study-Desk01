@@ -1,4 +1,4 @@
-import { ChevronRight, Lock, ShieldCheck } from 'lucide-react';
+import { ChevronRight, ShieldCheck } from 'lucide-react';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useForm } from 'react-hook-form';
 import { Link } from 'react-router-dom';
@@ -16,12 +16,6 @@ const themeOptions: ReadonlyArray<{ value: ThemePreference; label: string }> = [
   { value: 'system', label: 'System' },
   { value: 'light', label: 'Light' },
   { value: 'dark', label: 'Dark' },
-];
-
-const sharing = [
-  { id: 'share-room', title: 'Room conditions', description: 'Room temperature and noise level.' },
-  { id: 'share-posture', title: 'Posture', description: 'Posture and chair readings.' },
-  { id: 'share-sessions', title: 'Session reports', description: 'A summary after each session.' },
 ];
 
 function pickComfort(settings: Settings): ComfortForm {
@@ -79,18 +73,10 @@ export function SettingsPage() {
       <SegmentedControl label="Theme" value={theme.preference} options={themeOptions} onChange={theme.setPreference} />
     </FormSection>
 
-    <FormSection title="Share during self time">
-      <div className="divide-y divide-line">
-        {sharing.map(item => <ToggleRow key={item.id} id={item.id} title={item.title} description={item.description} disabled checked={false} />)}
-      </div>
-      <p className="mt-3 flex items-center gap-2 text-sm text-muted-strong"><Lock aria-hidden className="size-4 shrink-0" />Coming in a later update.</p>
-    </FormSection>
-
     <FormSection title="Privacy on this desk">
       <div className="max-w-prose space-y-3 text-sm leading-7">
         <p className="flex items-start gap-3"><ShieldCheck aria-hidden className="mt-1 size-4 shrink-0 text-pine" /><span>Camera frames and audio stay on this desk. Nothing here records you.</span></p>
         <p>Only derived values are stored: your posture label, a sound level number and the room readings.</p>
-        <p>Nothing is uploaded unless a guardian turns it on later.</p>
       </div>
     </FormSection>
 

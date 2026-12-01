@@ -183,11 +183,7 @@ function OutsideAssignmentsCard() {
     <Card className="grid gap-2 p-6">
       <h2 className="text-base font-semibold">Outside assignments</h2>
       <p className="m-0 text-sm leading-6 text-muted-strong">
-        Outside assignments, your guardian only sees that the desk is online unless you choose to share more in{' '}
-        <Link to="/settings" className="font-semibold text-pine no-underline hover:underline">
-          Settings
-        </Link>
-        .
+        Outside assignments, your guardian only sees that the desk is online.
       </p>
     </Card>
   );
