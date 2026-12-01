@@ -1248,6 +1248,7 @@ export const zAssignmentView = z.object({
     assignment_id: z.string(),
     created_by: z.string(),
     current: zLiveStatus.nullable(),
+    description: z.string().max(500).nullish(),
     due_by: z.iso.datetime(),
     expected_minutes: z.int().gte(5).lte(240),
     handin_default: zHandinMethod.nullable(),

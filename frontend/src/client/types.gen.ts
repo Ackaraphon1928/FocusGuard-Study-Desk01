@@ -519,6 +519,10 @@ export type AssignmentView = {
     created_by: string;
     current: LiveStatus | null;
     /**
+     * Description
+     */
+    description?: string | null;
+    /**
      * Due By
      */
     due_by: string;
