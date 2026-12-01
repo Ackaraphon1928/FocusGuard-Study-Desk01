@@ -95,6 +95,38 @@ export interface RangeSeries {
   posture: SeriesPoint[];
   /** Average room temperature per bucket. null where no temperature was read. */
   temperature: SeriesPoint[];
+  /** Average condition score per bucket, 0 to 100. null where no score was computed. */
+  score: SeriesPoint[];
+  /** Average relative humidity per bucket, %. null where none was read. */
+  humidity: SeriesPoint[];
+  /** Average microphone level per bucket, dBFS (uncalibrated, 0 or below). null where the mic gave nothing. */
+  noise: SeriesPoint[];
+  /** Share of the recorded time someone was at the desk per bucket, 0 to 100. null where nothing was recorded. */
+  occupancy: SeriesPoint[];
+  /** Average share of the score inputs that were available per bucket, 0 to 100. */
+  coverage: SeriesPoint[];
+  /** Average gyroscope speed per axis per bucket, °/s, direction ignored (opposite turns would cancel out in a plain average). */
+  gyro: { x: SeriesPoint[]; y: SeriesPoint[]; z: SeriesPoint[] };
+  /** Average frames per second of the local vision per bucket. null where the camera wasn't running. */
+  fps: SeriesPoint[];
+}
+
+/** A finite number, or null: a missing or non-numeric field is a gap, never zero. */
+function finite(value: unknown): number | null {
+  return typeof value === 'number' && Number.isFinite(value) ? value : null;
+}
+
+/** Per-bucket mean of one field. Readings without it are skipped; a bucket with none stays null. */
+class Mean {
+  private readonly sum: number[];
+  private readonly count: number[];
+  constructor(size: number) { this.sum = Array<number>(size).fill(0); this.count = Array<number>(size).fill(0); }
+  add(index: number, value: number | null): void {
+    if (value == null) return;
+    this.sum[index]! += value;
+    this.count[index]! += 1;
+  }
+  values(): Array<number | null> { return this.sum.map((sum, index) => this.count[index]! > 0 ? sum / this.count[index]! : null); }
 }
 
 /** Charts from the history points. A bucket with no reading is null, so the chart leaves a gap. */
@@ -103,8 +135,10 @@ export function deriveSeries(points: HistoryChartPoint[], buckets: Bucket[]): Ra
   const seated = buckets.map(() => 0);
   const goodMs = buckets.map(() => 0);
   const observedMs = buckets.map(() => 0);
-  const tempSum = buckets.map(() => 0);
-  const tempCount = buckets.map(() => 0);
+  const mean = () => new Mean(buckets.length);
+  const temperature = mean(), score = mean(), humidity = mean(), noise = mean(), coverage = mean(), fps = mean();
+  const gyroX = mean(), gyroY = mean(), gyroZ = mean();
+  const absolute = (value: unknown) => { const number = finite(value); return number == null ? null : Math.abs(number); };
   for (const { time, weight, point } of weighted(points)) {
     const index = bucketIndex(buckets, time);
     if (index < 0) continue;
@@ -117,15 +151,27 @@ export function deriveSeries(points: HistoryChartPoint[], buckets: Bucket[]): Ra
         if (point.posture === 'GOOD') goodMs[index]! += weight;
       }
     }
-    if (point.temperature_c != null && Number.isFinite(point.temperature_c)) {
-      tempSum[index]! += point.temperature_c;
-      tempCount[index]! += 1;
-    }
+    temperature.add(index, finite(point.temperature_c));
+    score.add(index, finite(point.score));
+    humidity.add(index, finite(point.humidity_percent));
+    noise.add(index, finite(point.noise_dbfs));
+    coverage.add(index, finite(point.score_coverage_percent));
+    fps.add(index, finite(point.fps));
+    gyroX.add(index, absolute(point.gyro_x));
+    gyroY.add(index, absolute(point.gyro_y));
+    gyroZ.add(index, absolute(point.gyro_z));
   }
   return {
     sitting: inSeries(buckets, buckets.map((_, i) => covered[i]! > 0 ? seated[i]! / MINUTE : null)),
     posture: inSeries(buckets, buckets.map((_, i) => observedMs[i]! > 0 ? goodMs[i]! / observedMs[i]! * 100 : null)),
-    temperature: inSeries(buckets, buckets.map((_, i) => tempCount[i]! > 0 ? tempSum[i]! / tempCount[i]! : null)),
+    temperature: inSeries(buckets, temperature.values()),
+    score: inSeries(buckets, score.values()),
+    humidity: inSeries(buckets, humidity.values()),
+    noise: inSeries(buckets, noise.values()),
+    occupancy: inSeries(buckets, buckets.map((_, i) => covered[i]! > 0 ? seated[i]! / covered[i]! * 100 : null)),
+    coverage: inSeries(buckets, coverage.values()),
+    gyro: { x: inSeries(buckets, gyroX.values()), y: inSeries(buckets, gyroY.values()), z: inSeries(buckets, gyroZ.values()) },
+    fps: inSeries(buckets, fps.values()),
   };
 }
 

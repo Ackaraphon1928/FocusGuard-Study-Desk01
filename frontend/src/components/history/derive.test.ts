@@ -92,3 +92,46 @@ describe('sessions as the fallback for time at the desk', () => {
     expect(sessionInRange(session, start + 5 * 3600_000, start + 6 * 3600_000)).toBe(false);
   });
 });
+
+describe('derived sensor series', () => {
+  const buckets = makeBuckets('hour', NOON);
+  const filled = (series: { value: number | null }[]) => series.filter(item => item.value != null);
+
+  it('averages each sensor per bucket and leaves buckets without readings as gaps', () => {
+    const series = deriveSeries([
+      point(0, { score: 80, humidity_percent: 40, noise_dbfs: -30, fps: 10, score_coverage_percent: 100 }),
+      point(1, { score: 60, humidity_percent: 60, noise_dbfs: -50, fps: 20, score_coverage_percent: 50 }),
+    ], buckets);
+    expect(filled(series.score).map(item => item.value)).toEqual([70]);
+    expect(filled(series.humidity).map(item => item.value)).toEqual([50]);
+    expect(filled(series.noise).map(item => item.value)).toEqual([-40]);
+    expect(filled(series.fps).map(item => item.value)).toEqual([15]);
+    expect(filled(series.coverage).map(item => item.value)).toEqual([75]);
+    expect(series.score.filter(item => item.value == null)).toHaveLength(buckets.length - 1);
+  });
+
+  it('skips null, missing and non-finite readings instead of counting them as zero', () => {
+    const series = deriveSeries([
+      point(0, { score: null, noise_dbfs: null, humidity_percent: Number.NaN }),
+      point(1, { score: 40, noise_dbfs: -20 }),
+    ], buckets);
+    expect(filled(series.score).map(item => item.value)).toEqual([40]);
+    expect(filled(series.noise).map(item => item.value)).toEqual([-20]);
+    expect(filled(series.humidity).map(item => item.value)).toEqual([52]);
+    const none = deriveSeries([point(0, { score: null, fps: null, gyro_x: null })], buckets);
+    expect(filled(none.score)).toHaveLength(0);
+    expect(filled(none.fps)).toHaveLength(0);
+    expect(filled(none.gyro.x)).toHaveLength(0);
+  });
+
+  it('averages gyroscope speed without direction, so opposite turns do not cancel', () => {
+    const series = deriveSeries([point(0, { gyro_x: 4, gyro_y: -2 }), point(1, { gyro_x: -4, gyro_y: 2 })], buckets);
+    expect(filled(series.gyro.x).map(item => item.value)).toEqual([4]);
+    expect(filled(series.gyro.y).map(item => item.value)).toEqual([2]);
+  });
+
+  it('reports the share of recorded time someone was seated', () => {
+    const series = deriveSeries([point(0), point(1), point(2, { occupied: false }), point(3, { occupied: false })], buckets);
+    expect(filled(series.occupancy).map(item => item.value)).toEqual([50]);
+  });
+});

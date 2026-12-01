@@ -21,6 +21,9 @@ export type TrackerState = NonNullable<VisionSnapshot['trackerState']>;
 
 export type PartStatusValue = PartStatus['status'];
 
-export type HistoryChartPoint = Pick<import('../client/types.gen').SamplePoint, 'timestamp' | 'mode' | 'occupied' | 'posture' | 'temperature_c'>;
+type SampleFields = import('../client/types.gen').SamplePoint;
+/** What the history charts read. The first group is required of every record; older records can lack the sensors in the second. */
+export type HistoryChartPoint = Pick<SampleFields, 'timestamp' | 'mode' | 'occupied' | 'posture' | 'temperature_c'> &
+  Partial<Pick<SampleFields, 'score' | 'score_coverage_percent' | 'humidity_percent' | 'noise_dbfs' | 'gyro_x' | 'gyro_y' | 'gyro_z' | 'fps'>>;
 export type { SamplePoint as HistoryPoint, ObservedMetrics as Metrics } from '../client/types.gen';
 export type { HistorySession } from './history-records';

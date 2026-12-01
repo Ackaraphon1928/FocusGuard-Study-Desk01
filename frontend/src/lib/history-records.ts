@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import type { HistoryChartPoint } from './types';
+import type { DeskEvent, HistoryChartPoint } from './types';
 
 // History charts only need these fields; older samples can lack newer sensors.
 export function isHistoryPoint(value: unknown): value is HistoryChartPoint {
@@ -32,4 +32,12 @@ export type HistorySession = z.infer<typeof historySession>;
 
 export function isStudySession(value: unknown): value is HistorySession {
   return historySession.safeParse(value).success;
+}
+
+/** The events list shows these fields; the API may also return rows of another shape. */
+export function isDeskEvent(value: unknown): value is DeskEvent {
+  if (!value || typeof value !== 'object') return false;
+  const event = value as Record<string, unknown>;
+  return typeof event.id === 'string' && typeof event.event_type === 'string' && typeof event.timestamp === 'string' &&
+    typeof event.severity === 'string' && typeof event.message === 'string';
 }

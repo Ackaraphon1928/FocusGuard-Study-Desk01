@@ -1,7 +1,7 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { DeskState, HistoryPoint, StudySession } from '../lib/types';
+import type { DeskEvent, DeskState, HistoryPoint, StudySession } from '../lib/types';
 import { historyFixture, makeDesk } from '../test/fixtures';
 import { renderWorkspace } from '../test/render';
 import { HistoryPage } from './HistoryPage';
@@ -21,12 +21,17 @@ function recentPoints(count = 5): HistoryPoint[] {
   return Array.from({ length: count }, (_, index) => ({ ...historyFixture[0]!, timestamp: new Date(start + index * 1000).toISOString() }));
 }
 
-function mountPage({ state = makeDesk(), sessions = [session()], points = recentPoints(), route = '/history' }: { state?: DeskState; sessions?: Array<StudySession | Record<string, unknown>>; points?: Array<HistoryPoint | Record<string, unknown>>; route?: string } = {}) {
+function event(minutesAgo: number, overrides: Partial<DeskEvent> = {}): DeskEvent {
+  return { id: `e-${minutesAgo}`, event_type: 'POSTURE_WARNING', severity: 'warning', message: `Warning ${minutesAgo} minutes ago`, timestamp: new Date(Date.now() - minutesAgo * 60_000).toISOString(), mode: 'demo', ...overrides };
+}
+
+function mountPage({ state = makeDesk(), sessions = [session()], points = recentPoints(), events = [], route = '/history' }: { state?: DeskState; sessions?: Array<StudySession | Record<string, unknown>>; points?: Array<HistoryPoint | Record<string, unknown>>; events?: Array<DeskEvent | Record<string, unknown>>; route?: string } = {}) {
   const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
     const [path] = String(input).split('?');
     if (path === '/api/state') return Response.json(state);
     if (path === '/api/history') return Response.json(points);
     if (path === '/api/sessions') return Response.json(sessions);
+    if (path === '/api/events') return Response.json(events);
     throw new Error(`Unexpected request: ${String(input)}`);
   });
   vi.stubGlobal('fetch', fetchMock);
@@ -146,5 +151,99 @@ describe('My history', () => {
     const points = Array.from({ length: 10000 }, (_, index) => ({ ...historyFixture[0]!, timestamp: new Date(Date.now() - (10000 - index) * 1000).toISOString() }));
     mountPage({ points });
     expect(await screen.findByText(/loads the newest 10,000/)).toBeInTheDocument();
+  });
+
+  describe('condition, humidity, noise and the events list', () => {
+    function readings(overrides: Array<Partial<HistoryPoint>>): HistoryPoint[] {
+      const start = Date.now() - 20_000;
+      return overrides.map((override, index) => ({ ...historyFixture[0]!, timestamp: new Date(start + index * 1000).toISOString(), ...override }));
+    }
+
+    it('draws the condition score, humidity and noise from the readings, labelling the microphone as uncalibrated', async () => {
+      mountPage({ points: readings([{ score: 80, humidity_percent: 50, noise_dbfs: -40 }, { score: 60, humidity_percent: 60, noise_dbfs: -50 }]) });
+      for (const name of ['Condition score', 'Humidity', 'Noise']) expect(await screen.findByRole('heading', { level: 2, name })).toBeInTheDocument();
+      expect(within(await screen.findByRole('table', { name: 'Condition score, Today' })).getByText('70 / 100')).toBeInTheDocument();
+      expect(within(screen.getByRole('table', { name: 'Humidity, Today' })).getByText('55 %')).toBeInTheDocument();
+      expect(within(screen.getByRole('table', { name: 'Noise, Today' })).getByText('-45 dBFS')).toBeInTheDocument();
+      expect(screen.getByText(/Uncalibrated/)).toBeInTheDocument();
+    });
+
+    it('leaves gaps for readings the desk did not have, never zeros', async () => {
+      mountPage({ route: '/history?range=hour', points: readings([
+        { score: null, humidity_percent: null, noise_dbfs: null },
+        { score: 90, humidity_percent: null, noise_dbfs: -30 },
+      ]) });
+      const noise = await screen.findByRole('table', { name: 'Noise, Last hour' });
+      // The null reading is skipped, not averaged in as 0: the bucket holds -30 only, and the other 11 say "No reading".
+      expect(within(noise).getByText('-30 dBFS')).toBeInTheDocument();
+      expect(within(noise).getAllByText('No reading')).toHaveLength(11);
+      expect(within(screen.getByRole('table', { name: 'Condition score, Last hour' })).getByText('90 / 100')).toBeInTheDocument();
+      expect(screen.getByText('No humidity readings in this range.')).toBeInTheDocument();
+    });
+
+    it('treats records that lack the newer sensors as gaps', async () => {
+      const old: Record<string, unknown> = { ...readings([{}])[0] };
+      for (const key of ['score', 'humidity_percent', 'noise_dbfs', 'fps', 'gyro_x']) delete old[key];
+      mountPage({ points: [old] });
+      expect(await screen.findByText('No humidity readings in this range.')).toBeInTheDocument();
+      expect(screen.getByText('No microphone readings in this range.')).toBeInTheDocument();
+      expect(screen.getByText('No condition score in this range.')).toBeInTheDocument();
+    });
+
+    it('lists the warnings and events of the range, newest first, with a count', async () => {
+      mountPage({ events: [
+        event(90, { event_type: 'NOISE_WARNING', message: 'Too loud for a while' }),
+        event(5, { event_type: 'POSTURE_WARNING', message: 'Slouching for 30 seconds', beep: true }),
+        event(30, { event_type: 'SESSION_STARTED', severity: 'info', message: 'Study session started.' }),
+        event(3 * 24 * 60, { message: 'From three days ago' }),
+      ] });
+      const heading = await screen.findByRole('heading', { level: 2, name: /Warnings and events/ });
+      await waitFor(() => expect(heading).toHaveTextContent('(3)'));
+      const items = within(heading.parentElement!).getAllByRole('listitem');
+      expect(items.map(item => item.textContent)).toEqual([
+        expect.stringContaining('Slouching for 30 seconds'),
+        expect.stringContaining('Study session started.'),
+        expect.stringContaining('Too loud for a while'),
+      ]);
+      expect(items[0]).toHaveTextContent('Posture warning');
+      expect(items[0]).toHaveTextContent('Buzzer');
+      expect(items[1]).not.toHaveTextContent('Buzzer');
+      expect(screen.queryByText('From three days ago')).not.toBeInTheDocument();
+    });
+
+    it('widens the events list with the range and says so when nothing happened', async () => {
+      const user = userEvent.setup();
+      mountPage({ events: [event(3 * 24 * 60, { message: 'From three days ago' })] });
+      expect(await screen.findByText('No warnings or events in this range.')).toBeInTheDocument();
+      await user.click(screen.getByRole('radio', { name: '7 days' }));
+      expect(await screen.findByText('From three days ago')).toBeInTheDocument();
+    });
+  });
+
+  describe('Details', () => {
+    it('is closed by default and draws nothing until opened', async () => {
+      mountPage();
+      await screen.findByRole('heading', { level: 2, name: 'Noise' });
+      const summary = screen.getByText('Details', { selector: 'summary' });
+      const details = summary.closest('details')!;
+      expect(details).not.toHaveAttribute('open');
+      expect(screen.queryByRole('heading', { name: 'Gyroscope X' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('heading', { name: 'Score coverage' })).not.toBeInTheDocument();
+    });
+
+    it('shows occupancy, score coverage, the three gyroscope axes and camera speed once opened', async () => {
+      const user = userEvent.setup();
+      const start = Date.now() - 20_000;
+      const points = [{ gyro_x: 3, gyro_y: -4, gyro_z: null, fps: 12, score_coverage_percent: 80, occupied: true }, { gyro_x: -1, gyro_y: 0, gyro_z: null, fps: 8, score_coverage_percent: 60, occupied: false }]
+        .map((override, index) => ({ ...historyFixture[0]!, timestamp: new Date(start + index * 1000).toISOString(), ...override }));
+      mountPage({ points });
+      await user.click(await screen.findByText('Details', { selector: 'summary' }));
+      for (const name of ['At the desk', 'Score coverage', 'Gyroscope X', 'Gyroscope Y', 'Gyroscope Z', 'Camera speed']) expect(await screen.findByRole('heading', { level: 2, name })).toBeInTheDocument();
+      expect(within(screen.getByRole('table', { name: 'Gyroscope X, Today' })).getByText('2.0 °/s')).toBeInTheDocument();
+      expect(within(screen.getByRole('table', { name: 'Score coverage, Today' })).getByText('70 %')).toBeInTheDocument();
+      expect(within(screen.getByRole('table', { name: 'Camera speed, Today' })).getByText('10.0 fps')).toBeInTheDocument();
+      expect(within(screen.getByRole('table', { name: 'At the desk, Today' })).getByText('50 %')).toBeInTheDocument();
+      expect(screen.getByText('No chair movement readings in this range.')).toBeInTheDocument();
+    });
   });
 });
