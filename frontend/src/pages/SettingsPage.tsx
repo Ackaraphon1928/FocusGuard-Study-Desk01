@@ -83,7 +83,7 @@ export function SettingsPage() {
       <div className="divide-y divide-line">
         {sharing.map(item => <ToggleRow key={item.id} id={item.id} title={item.title} description={item.description} disabled checked={false} />)}
       </div>
-      <p className="mt-3 flex items-center gap-2 text-sm text-muted-strong"><Lock aria-hidden className="size-4 shrink-0" />Available once your desk is paired with a guardian.</p>
+      <p className="mt-3 flex items-center gap-2 text-sm text-muted-strong"><Lock aria-hidden className="size-4 shrink-0" />Coming in a later update.</p>
     </FormSection>
 
     <FormSection title="Privacy on this desk">
