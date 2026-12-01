@@ -83,7 +83,7 @@ describe('assignment helpers', () => {
       unclear: "Couldn't tell",
       budget_exhausted: 'Daily AI checks used up',
       ai_unavailable: 'AI check unavailable',
-      chair_unavailable: 'Chair not reporting',
+      chair_unavailable: 'Chair says nobody is sitting',
     };
 
     for (const [reason, text] of Object.entries(expected)) {

@@ -32,6 +32,7 @@ from ..engine import FocusGuardEngine
 from ..events import EventType
 from ..models import RuntimeState
 from ..storage import Store
+from .activity.constants import VERDICT_FRESH
 from .activity.enforcement import EnforcementPolicy
 from .activity.scheduler import CheckScheduler
 from .activity.service import ActivityService
@@ -386,8 +387,8 @@ class ParentSenseRuntime:
         return view.model_copy(update={"description": self.briefs.description(a.assignment_id) or a.description})
 
     def _live_status(self, a: Assignment, ledger: EvidenceLedger, totals: LedgerTotals | None) -> LiveStatus | None:
-        runs = ledger.runs()
-        if not runs or totals is None:
+        live = ledger.live_status_at(self.now(), fresh_window=VERDICT_FRESH)
+        if live is None or totals is None:
             return None
         counted = LedgerCategory.paused, LedgerCategory.offline
         elapsed = sum(seconds for category, seconds in totals.seconds.items() if category not in counted)
@@ -395,10 +396,13 @@ class ParentSenseRuntime:
             remaining = max(0, a.expected_minutes * 60 - elapsed)
         else:
             remaining = max(0, int((a.due_by - self.now()).total_seconds()))
-        last = runs[-1]
+        if a.state is AssignmentState.ACTIVE:
+            _, gate_reason = self.activity.gate(self._state())
+        else:
+            gate_reason = None
         return LiveStatus(
-            category=last.category, reason=last.reason, since=last.start,
-            elapsed_seconds=elapsed, remaining_seconds=remaining,
+            category=live[0], reason=live[1], since=live[2],
+            elapsed_seconds=elapsed, remaining_seconds=remaining, gate_reason=gate_reason,
         )
 
     def ledger_view(self, assignment_id: str) -> LedgerView:

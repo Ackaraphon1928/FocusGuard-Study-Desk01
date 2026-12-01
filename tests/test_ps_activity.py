@@ -27,6 +27,7 @@ from parentsense_contracts.ledger import LedgerCategory, UnverifiedReason
 from tests import test_ps_api, test_ps_lifecycle, test_ps_runtime
 from tests.test_engine import observed_desk
 from tests.test_ps_ledger import make_input
+from tests.test_ps_ledger import state as ps_state
 
 WRITING = {
     "activity": "WRITING", "activity_confidence": 0.9, "activity_tier": 3, "activity_check_id": "check-1",
@@ -546,6 +547,42 @@ class CheckApiTests(test_ps_api.ApiCase):
                      "last": None, "ai_images": True, "budget_left_today": None},
         )
 
+    def test_chair_vacant_with_camera_person_exposes_gate_reason_and_blocks_checks(self) -> None:
+        self.start()
+        self.ps.activity._scheduler._rules = lambda: default_rules(AgeProfile.lower_secondary).model_copy(  # pyright: ignore[reportPrivateUsage]
+            update={"spot_checks": SpotChecks.frequent},
+        )
+        chair_snap = {"status": "connected", "last_fact": {"occupied": False}}
+        with patch.object(self.runtime.chair, "snapshot", return_value=chair_snap):
+            for _ in range(25):
+                self.now += 1
+                for source, payload in observed_desk(occupied=0).items():
+                    self.runtime.engine.step(self.now, {source: payload})
+                self.client.portal.call(self.runtime.tick)
+
+            assignments = self.client.get("/api/assignments").json()
+            active = next(a for a in assignments if a["assignment_id"] == test_ps_api.READ)
+            self.assertEqual(active["current"]["gate_reason"], "Chair says nobody is sitting")
+
+            refused = self.client.post("/api/checks/now")
+            self.assertEqual((refused.status_code, refused.json()["detail"]), (409, "Chair says nobody is sitting"))
+            self.assertFalse(self.sent.is_set())
+            self.assertIsNone(self.ps.activity.open_check_id())
+
+
+    def test_gate_says_the_chair_message_whatever_the_chair_link_status(self) -> None:
+        for status in ("connected", "connecting", "unreachable", "disabled"):
+            with self.subTest(status=status):
+                state = ps_state(
+                    sensors={"occupied": 0, "person_detected": True, "posture": "GOOD", "vision_available": True},
+                    chair={"status": status, "last_fact": None},
+                )
+                self.assertEqual(ActivityService.gate(state), (False, "Chair says nobody is sitting"))
+
+    def test_gate_without_a_camera_person_keeps_the_desk_message(self) -> None:
+        state = ps_state(sensors={"occupied": 0, "person_detected": False, "posture": "NO_PERSON", "vision_available": True})
+        self.assertEqual(ActivityService.gate(state), (False, "Nobody is at the desk"))
+
 
 class RuntimeChecks(test_ps_runtime.RuntimeCase):
     def occupied_desk(self, luma: float | None):
@@ -613,6 +650,27 @@ class RuntimeChecks(test_ps_runtime.RuntimeCase):
         self.assertEqual(
             (stored[0]["severity"], stored[0]["beep"], stored[0]["beep_pattern"]), ("warning", True, "enforcement"),
         )
+
+    async def test_fresh_verdict_sets_live_status_on_task_and_expires_after_120s(self) -> None:
+        ps = self.occupied_desk(120.0)
+        await self.feed(ps, 3)
+        ps.activity._router.on_verdict(  # pyright: ignore[reportPrivateUsage]
+            verdict(ActivityLabel.WRITING, test_ps_runtime.utc(self.wall)),
+            test_ps_runtime.utc(self.wall),
+        )
+        await self.feed(ps, 5)
+        assignment = ps.store.get("a1")
+        assert assignment is not None
+        view = ps.assignment_view(assignment)
+        assert view.current is not None
+        self.assertEqual(view.current.category, LedgerCategory.on_task)
+        self.assertIsNone(view.current.reason)
+
+        await self.feed(ps, 120)
+        expired = ps.assignment_view(assignment)
+        assert expired.current is not None
+        self.assertEqual(expired.current.category, LedgerCategory.unverified)
+        self.assertEqual(expired.current.reason, UnverifiedReason.no_check)
 
 
 class EnforcementTests(unittest.TestCase):

@@ -306,7 +306,7 @@ A check opens only when the **gates** hold: fused `present = true`, the pan trac
 | T1 (phone hint) | The camera's tier-1 phone-in-hand signal holds over a full window of samples (§5.3: uncalibrated, so a hint, never a verdict); cooldown 120 s (unmeasured). A source of T1, not a new trigger: T2 stays the hands-up hold. `CheckScheduler.tick(..., phone_hint=…)`; the check goes to tier 3 | Assignment only, with a cloud client |
 | T2 Hands-up hold | Both wrist keypoints raised and close together ≥ 5 s; cooldown 30 s (keypoint models only) | Assignment; self time if `self_checks` |
 | T3 Restless + noisy | Chair motion episode overlapping `noise_dbfs` above the room baseline; cooldown 60 s | Assignment; self time if `self_checks` |
-| **T4 Random spot check** | Random interval (exponential; mean ~90 s for `spot_checks: normal`, ~45 s for `frequent`; none for `off`), **no minimum gap**, so a check that just happened says nothing about when the next one comes | Assignment only |
+| **T4 Random spot check** | First check 5–15 s after start once the gate opens, then random interval (exponential; mean ~90 s for `spot_checks: normal`, ~45 s for `frequent`, capped at 110 s; none for `off`), **no minimum gap**, so a check that just happened says nothing about when the next one comes | Assignment only |
 | T5 On demand | Student "Check now"; guardian "Peek" (§7.4) | As stated |
 | T6 Confirmation | 20–30 s after a first off-task verdict (§5.6) | Assignment |
 
@@ -466,9 +466,9 @@ Every second of `ACTIVE`/`PAUSED` time lands in exactly one category:
 
 **Attempts.** Redo starts a new attempt. The ledger is keyed by `(assignment_id, attempt)`, where `attempt = redo_count + 1`; each attempt has its own window summary (§6.5) carrying `attempt`. The report shows the latest attempt in full and earlier attempts as one summary line each.
 
-**Bracketing.** The time between two consecutive checks counts as their label only if:
+**Bracketing.** The time between two consecutive checks counts as their category/label only if:
 
-- both checks returned the **same** label;
+- both checks returned the **same** label, or both returned an `on_task` label (`WRITING` ↔ `READING`, which bracket together as `on_task`; off-task labels `PHONE_IN_USE`, `HEAD_DOWN`, `OTHER` still require the same label on both sides);
 - there was no presence change and no posture of `NO_PERSON` / `UNKNOWN` in between;
 - the gap is at most **2 min** (initial).
 

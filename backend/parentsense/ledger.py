@@ -25,12 +25,13 @@ import logging
 import math
 from bisect import bisect_left
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 from parentsense_contracts.activity import ACTIVITY_CATEGORY, ActivityLabel, Verdict
 from parentsense_contracts.assignment import AssignmentState
 from parentsense_contracts.ledger import LedgerCategory, LedgerRun, LedgerTotals, UnverifiedReason
 
+from .activity.constants import VERDICT_FRESH
 from .inputs import LedgerInput
 from .types import LedgerSnapshot
 
@@ -77,6 +78,16 @@ class _Run:
 class _Span:
     since: int
     label: ActivityLabel
+    reason: UnverifiedReason | None = None
+
+
+def _brackets_with(a: ActivityLabel, b: ActivityLabel) -> bool:
+    """Two consecutive verdicts bracket if identical or both on-task (WRITING <-> READING)."""
+    if a is b:
+        return True
+    if a is ActivityLabel.UNCLEAR or b is ActivityLabel.UNCLEAR:
+        return False
+    return ACTIVITY_CATEGORY[a] is _C.on_task and ACTIVITY_CATEGORY[b] is _C.on_task
 
 
 class EvidenceLedger:
@@ -108,7 +119,7 @@ class EvidenceLedger:
         category, reason = self._classify(inp, state, violated)
         self._append(category, reason, sec)
         self._horizon = sec if self._horizon is None else max(self._horizon, sec)
-        if category in {_C.paused, _C.break_} or inp.posture in _CLOSING_POSTURES:
+        if category in {_C.paused, _C.break_} or reason is _R.chair_unavailable or inp.posture in _CLOSING_POSTURES:
             self._mark_close(sec, sec)
         return category, reason
 
@@ -118,7 +129,13 @@ class EvidenceLedger:
     ) -> tuple[LedgerCategory, UnverifiedReason | None]:
         if state is AssignmentState.PAUSED:
             return _C.paused, None
-        if not inp.present or inp.on_break:
+        if inp.on_break:
+            return _C.break_, None
+        if not inp.present:
+            # The chair says nobody sits but the camera sees a person: they disagree, so the second
+            # is unverified (not a break), though it still closes any bracketing span.
+            if inp.seat_vacant and inp.person_seen:
+                return _C.unverified, _R.chair_unavailable
             return _C.break_, None
         # A present second no verdict covers yet: the first reason that applies.
         if violated:
@@ -160,7 +177,7 @@ class EvidenceLedger:
             if t < span.since:
                 _log.debug("verdict %s captured before the open span: not used for bracketing", v.check_id)
                 return
-            if v.label is span.label and t - span.since <= self._gap and not self._closed_in(span.since, t):
+            if _brackets_with(span.label, v.label) and t - span.since <= self._gap and not self._closed_in(span.since, t):
                 if v.label is ActivityLabel.UNCLEAR:
                     self._reclassify(span.since, t, _C.unverified, v.reason or _R.unclear)
                 else:
@@ -169,7 +186,8 @@ class EvidenceLedger:
         # A verdict beyond the newest second opens its span at t; seconds added later in the
         # gap before t fall outside any span and stay no_check (accepted edge case).
         dead = self._horizon is not None and self._closed_in(t, self._horizon + 1)
-        self._span = None if dead else _Span(t, v.label)
+        span_reason = v.reason if v.label is ActivityLabel.UNCLEAR else None
+        self._span = None if dead else _Span(t, v.label, span_reason)
         if self._span is not None:
             del self._closes[: bisect_left(self._closes, t, key=_last)]
         else:
@@ -199,6 +217,33 @@ class EvidenceLedger:
     def runs(self) -> list[LedgerRun]:
         return [LedgerRun(category=r.category, reason=r.reason, start=_moment(r.start), seconds=r.seconds) for r in self._runs]
 
+    def live_status_at(
+        self, now: datetime, *, fresh_window: timedelta = VERDICT_FRESH
+    ) -> tuple[LedgerCategory, UnverifiedReason | None, datetime] | None:
+        if not self._runs:
+            return None
+        last = self._runs[-1]
+        if last.is_no_check() and self._span is not None:
+            now_sec = _sec(now)
+            if 0 <= now_sec - self._span.since <= fresh_window.total_seconds() and not self._closed_in(
+                self._span.since, now_sec + 1
+            ):
+                cat, reason = (
+                    (_C.unverified, self._span.reason or _R.unclear)
+                    if self._span.label is ActivityLabel.UNCLEAR
+                    else (ACTIVITY_CATEGORY[self._span.label], None)
+                )
+                since = (
+                    _moment(self._runs[-2].start)
+                    if len(self._runs) >= 2
+                    and self._runs[-2].category is cat
+                    and self._runs[-2].reason == reason
+                    and self._runs[-2].end == last.start
+                    else _moment(self._span.since)
+                )
+                return (cat, reason, since)
+        return (last.category, last.reason, _moment(last.start))
+
     def provisional_seconds(self) -> int:
         """Seconds of the open span still waiting for a bracketing verdict."""
         if self._span is None or self._horizon is None:
@@ -221,7 +266,13 @@ class EvidenceLedger:
             attempt=self.attempt,
             started_at=self.started_at,
             runs=tuple(self.runs()),
-            pending=None if span is None else {"since": _moment(span.since).isoformat(), "label": span.label.value},
+            pending=None
+            if span is None
+            else {
+                "since": _moment(span.since).isoformat(),
+                "label": span.label.value,
+                "reason": None if span.reason is None else span.reason.value,
+            },
             lock_violations=self._violation_count,
             clock_unsynced=self.clock_unsynced,
             unconsumed_violations=tuple(_moment(v) for v in self._violations),
@@ -239,7 +290,9 @@ class EvidenceLedger:
         ledger._horizon = max([r.end - 1 for r in ledger._runs] + known, default=None)
         if s.pending is not None:  # first: with no span open only the newest interval is kept
             since = datetime.fromisoformat(str(s.pending["since"]))
-            ledger._span = _Span(_sec(since), ActivityLabel(str(s.pending["label"])))
+            raw_reason = s.pending.get("reason")
+            reason = None if raw_reason is None else UnverifiedReason(str(raw_reason))
+            ledger._span = _Span(_sec(since), ActivityLabel(str(s.pending["label"])), reason)
         for first, last in s.closing_intervals:
             ledger._mark_close(_sec(first), _sec(last))
         ledger._violations = [_sec(v) for v in s.unconsumed_violations]

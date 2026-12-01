@@ -84,6 +84,29 @@ class Categories(unittest.TestCase):
             ],
         )
 
+    def test_vacant_chair_with_a_camera_person_is_unverified_not_a_break(self) -> None:
+        ledger = fresh()
+        disagree = make_input(present=False, seat_vacant=True, person_seen=True)
+        agree = make_input(present=False, seat_vacant=True, person_seen=False)
+        self.assertEqual(ledger.add_second(at(0), disagree, ACTIVE), (C.unverified, R.chair_unavailable))
+        self.assertEqual(ledger.add_second(at(1), agree, ACTIVE), (C.break_, None))
+        # An unknown occupancy with no person is still a break (nothing contradicts it).
+        self.assertEqual(ledger.add_second(at(2), make_input(present=False, person_seen=False), ACTIVE), (C.break_, None))
+        # A student on break stays on break whatever the camera sees.
+        self.assertEqual(ledger.add_second(at(3), replace(disagree, on_break=True), ACTIVE), (C.break_, None))
+
+    def test_vacant_chair_with_a_camera_person_closes_the_span(self) -> None:
+        ledger = fresh()
+        ledger.record_verdict(verdict(ActivityLabel.WRITING, 0))
+        feed(ledger, 0, 10)
+        ledger.add_second(at(10), make_input(present=False, seat_vacant=True, person_seen=True), ACTIVE)
+        feed(ledger, 11, 10)
+        ledger.record_verdict(verdict(ActivityLabel.WRITING, 21))
+        totals = ledger.totals()
+        self.assertEqual(totals.seconds[C.on_task], 0)
+        self.assertEqual(totals.seconds[C.break_], 0)
+        self.assertEqual(totals.unverified_by_reason[R.chair_unavailable], 1)
+
     def test_reason_priority_after_camera_moving(self) -> None:
         ledger = fresh()
         dark = make_input(camera_dark=True, chair_occupied=True, person_seen=False)
@@ -233,6 +256,50 @@ class Bracketing(unittest.TestCase):
         feed(ledger, 30, 10)
         ledger.record_verdict(verdict(ActivityLabel.WRITING, 40))
         self.assertEqual(ledger.totals().seconds[C.on_task], 20)
+
+    def test_writing_and_reading_bracket_together_as_on_task(self) -> None:
+        for first, second in (
+            (ActivityLabel.WRITING, ActivityLabel.READING),
+            (ActivityLabel.READING, ActivityLabel.WRITING),
+        ):
+            with self.subTest(first=first, second=second):
+                ledger = fresh()
+                ledger.record_verdict(verdict(first, 0))
+                feed(ledger, 0, 45)
+                ledger.record_verdict(verdict(second, 45))
+                self.assertEqual(ledger.totals().seconds[C.on_task], 45)
+                self.assertEqual(ledger.totals().seconds[C.unverified], 0)
+
+    def test_different_off_task_labels_do_not_bracket(self) -> None:
+        ledger = fresh()
+        ledger.record_verdict(verdict(ActivityLabel.PHONE_IN_USE, 0))
+        feed(ledger, 0, 45)
+        ledger.record_verdict(verdict(ActivityLabel.HEAD_DOWN, 45))
+        self.assertEqual(ledger.totals().seconds[C.off_task], 0)
+        self.assertEqual(ledger.totals().unverified_by_reason[R.no_check], 45)
+
+    def test_live_status_at_reflects_fresh_verdict_and_expires_after_120s(self) -> None:
+        ledger = fresh()
+        ledger.record_verdict(verdict(ActivityLabel.WRITING, 0))
+        feed(ledger, 0, 122)
+        self.assertEqual(ledger.live_status_at(at(60)), (C.on_task, None, at(0)))
+        self.assertEqual(ledger.live_status_at(at(120)), (C.on_task, None, at(0)))
+        self.assertEqual(ledger.live_status_at(at(121)), (C.unverified, R.no_check, at(0)))
+        self.assertEqual(ledger.totals().seconds[C.on_task], 0)
+
+    def test_live_status_at_merges_with_previous_run_and_preserves_unclear_reason_across_restore(self) -> None:
+        ledger = fresh()
+        ledger.record_verdict(verdict(ActivityLabel.WRITING, 0))
+        feed(ledger, 0, 30)
+        ledger.record_verdict(verdict(ActivityLabel.WRITING, 30))
+        feed(ledger, 30, 10)
+        self.assertEqual(ledger.live_status_at(at(40)), (C.on_task, None, at(0)))
+
+        unclear_ledger = fresh()
+        unclear_ledger.record_verdict(verdict(ActivityLabel.UNCLEAR, 0, R.ai_unavailable))
+        feed(unclear_ledger, 0, 10)
+        restored = EvidenceLedger.restore(snapshot_from_json(snapshot_to_json(unclear_ledger.snapshot())))
+        self.assertEqual(restored.live_status_at(at(10)), (C.unverified, R.ai_unavailable, at(0)))
 
 
 class CaptureOrder(unittest.TestCase):
@@ -488,6 +555,20 @@ class Adapter(unittest.TestCase):
         self.assertTrue(ledger_input_from_state(state()).present)
         gone = state(sensors={"occupied": 0, "person_detected": True, "posture": "GOOD", "vision_available": True})
         self.assertFalse(ledger_input_from_state(gone).present)
+
+    def test_seat_vacant_is_an_occupancy_of_exactly_zero(self) -> None:
+        def sensors(occupied: object) -> RuntimeState:
+            return state(sensors={"occupied": occupied, "person_detected": True, "posture": "GOOD", "vision_available": True})
+
+        # Held while the chair link is reconnecting: chair_occupied is None but the seat is still vacant.
+        reconnecting = state(
+            sensors={"occupied": 0, "person_detected": True, "posture": "GOOD", "vision_available": True},
+            chair={"status": "connecting", "last_fact": None},
+        )
+        inp = ledger_input_from_state(reconnecting)
+        self.assertEqual((inp.seat_vacant, inp.chair_occupied, inp.person_seen, inp.present), (True, None, True, False))
+        self.assertFalse(ledger_input_from_state(sensors(1)).seat_vacant)
+        self.assertFalse(ledger_input_from_state(sensors(None)).seat_vacant)
 
     def test_present_falls_back_to_a_detected_person_when_occupancy_is_unknown(self) -> None:
         seen = state(sensors={"occupied": None, "person_detected": True, "posture": "GOOD", "vision_available": True})

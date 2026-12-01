@@ -19,7 +19,9 @@ class LedgerInput:
 
     ``chair_occupied`` and ``vision_available`` are tri-state facts reduced to what the ledger
     needs: ``None`` means the chair has no usable reading; ``vision_available`` is False when the
-    camera reading is missing or stale, never "assumed fine".
+    camera reading is missing or stale, never "assumed fine". ``seat_vacant`` is the engine's
+    occupancy reading being exactly ``0`` (held while the chair link reconnects, unlike
+    ``chair_occupied``); with ``person_seen`` it means the chair and the camera disagree.
     """
 
     present: bool
@@ -30,7 +32,7 @@ class LedgerInput:
     chair_occupied: bool | None
     vision_available: bool
     on_break: bool
-
+    seat_vacant: bool = False
 
 def _section(state: RuntimeState, key: str) -> Mapping[str, object]:
     value = cast("Mapping[str, object]", state).get(key)
@@ -84,4 +86,5 @@ def ledger_input_from_state(state: RuntimeState, *, camera_dark: bool = False) -
         chair_occupied=_chair_occupied(state, occupied),
         vision_available=sensors.get("vision_available") is True,
         on_break=session is not None and session.get("state") == "BREAK",
+        seat_vacant=occupied == 0,
     )

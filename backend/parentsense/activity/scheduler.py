@@ -20,6 +20,8 @@ from .constants import (
     LOCAL_HINT_COOLDOWN_SECONDS,
     T1_COOLDOWN_SECONDS,
     T1_LEAN_SECONDS,
+    T4_INITIAL_DELAY_SECONDS,
+    T4_MAX_INTERVAL_SECONDS,
     T5_MIN_INTERVAL_SECONDS,
     T6_DELAY_SECONDS,
 )
@@ -58,6 +60,7 @@ class CheckScheduler:
         self._rng = rng
         self._open: str | None = None
         self._next_t4: datetime | None = None
+        self._first_t4_done: bool = False
         self._t6_at: datetime | None = None
         self._lean_since: datetime | None = None
         self._last_t1: datetime | None = None
@@ -89,7 +92,8 @@ class CheckScheduler:
         spot = self._spot_checks()
         if spot is SpotChecks.off:
             return None
-        return now + _seconds(self._rng.expovariate(1.0 / SPOT_CHECK_MEAN_SECONDS[spot]))
+        wait = min(self._rng.expovariate(1.0 / SPOT_CHECK_MEAN_SECONDS[spot]), T4_MAX_INTERVAL_SECONDS)
+        return now + _seconds(wait)
 
     # -- the tick ---------------------------------------------------------------------------
 
@@ -111,7 +115,13 @@ class CheckScheduler:
         ``gate_open`` is the caller's gate (present, tracker settled or tracking off); a check opens
         only in an ACTIVE assignment and only while the family rules allow desk images.
         """
-        if not (gate_open and assignment_active and self._images_allowed()):
+        if not assignment_active:
+            self._first_t4_done = False
+            self._lean_since = None
+            self._t6_at = None
+            self._next_t4 = None
+            return None
+        if not (gate_open and self._images_allowed()):
             # Timers describe time at the desk: closing the gate drops them rather than letting a
             # check fire the moment the student sits down again.
             self._lean_since = None
@@ -120,7 +130,10 @@ class CheckScheduler:
             return None
         self._lean_since = (self._lean_since or now) if posture == "LEAN_FORWARD" else None
         if self._next_t4 is None:
-            self._next_t4 = self._draw_t4(now)
+            if not self._first_t4_done and self._spot_checks() is not SpotChecks.off:
+                self._next_t4 = now + _seconds(self._rng.uniform(*T4_INITIAL_DELAY_SECONDS))
+            else:
+                self._next_t4 = self._draw_t4(now)
         if self._open is not None:
             return None
         if self._t6_at is not None and now >= self._t6_at:
@@ -141,6 +154,7 @@ class CheckScheduler:
             self._last_t1 = now
             return self._open_request(CheckTrigger.T1, now)
         if self._next_t4 is not None and now >= self._next_t4:
+            self._first_t4_done = True
             self._next_t4 = self._draw_t4(now)  # no minimum gap: the next one is independent of this one
             return self._open_request(CheckTrigger.T4, now)
         return None

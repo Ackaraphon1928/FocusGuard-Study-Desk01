@@ -122,7 +122,7 @@ class ApiContractTests(unittest.TestCase):
     def test_view_fields(self):
         schemas = self.document["components"]["schemas"]
         expected = {
-            "LiveStatus": {"category", "reason", "since", "elapsed_seconds", "remaining_seconds"},
+            "LiveStatus": {"category", "reason", "since", "elapsed_seconds", "remaining_seconds", "gate_reason"},
             "LedgerView": {"assignment_id", "attempt", "totals", "runs", "provisional_seconds"},
             "FamilyRulesView": {"rules", "locked", "paired"},
             "GuardianView": {"rules", "active", "sharing_paused", "shares"},

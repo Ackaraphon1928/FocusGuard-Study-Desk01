@@ -76,15 +76,19 @@ class ActivityService:
     # -- opening ----------------------------------------------------------------------------
 
     @staticmethod
-    def _gate(state: RuntimeState) -> tuple[bool, str | None]:
+    def gate(state: RuntimeState) -> tuple[bool, str | None]:
         """Whether a check may look at the desk now, and if not, why (words for the Console)."""
         inp = ledger_input_from_state(state)
         runtime = state.get("vision_runtime", {})
         if not inp.present:
+            if inp.seat_vacant and inp.person_seen:
+                return False, "Chair says nobody is sitting"
             return False, "Nobody is at the desk"
         if inp.camera_moving or runtime.get("trackerState") not in _SETTLED:
             return False, "The camera is moving; try again in a moment"
         return True, None
+
+    _gate = gate
 
     def tick(self, now: datetime, state: RuntimeState) -> None:
         """Once per second: open the check the scheduler asks for, if any. Cheap.

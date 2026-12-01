@@ -32,6 +32,7 @@ class LiveStatus(_View):
     elapsed_seconds: int
     # Study block: expected_minutes * 60 - elapsed. Homework: seconds until due_by.
     remaining_seconds: int | None
+    gate_reason: str | None = None
 
 
 class AssignmentView(Assignment):

@@ -423,6 +423,8 @@ function RunningAssignmentView({
   const unverifiedReason = category === 'unverified'
     ? reasonText(assignment.current?.reason ?? (assignment.current ? null : 'no_check'))
     : '';
+  const rawGateReason = assignment.current?.gate_reason?.trim() ?? '';
+  const gateReason = rawGateReason && rawGateReason !== unverifiedReason ? rawGateReason : '';
   const remainingLine = assignment.kind === 'study_block' && elapsed >= goalSeconds
     ? `Goal reached · ${Math.floor(elapsed / 60)} of ${assignment.expected_minutes} min`
     : remainingText(assignment.current);
@@ -476,6 +478,7 @@ function RunningAssignmentView({
             <div className="grid gap-0.5">
               <span className="font-display text-xl font-bold text-ink">{categoryLabel}</span>
               {unverifiedReason && <p className="m-0 text-sm text-muted-strong">{unverifiedReason}</p>}
+              {gateReason && <p className="m-0 text-sm text-muted-strong">{gateReason}</p>}
               {assignment.current?.since && (
                 <p className="m-0 text-xs tabular-nums text-muted-strong">Since {formatTime(assignment.current.since)}</p>
               )}
@@ -564,6 +567,7 @@ function RunningAssignmentView({
             <span className="text-base font-semibold text-ink">{categoryLabel}</span>
           </div>
           {unverifiedReason && <p className="m-0 text-sm text-muted-strong">{unverifiedReason}</p>}
+          {gateReason && <p className="m-0 text-sm text-muted-strong">{gateReason}</p>}
           {assignment.current?.since && (
             <p className="m-0 text-xs tabular-nums text-muted-strong">Since {formatTime(assignment.current.since)}</p>
           )}
