@@ -1,4 +1,5 @@
 from datetime import UTC, datetime, timedelta
+from unittest.mock import patch
 
 from base import CloudTestCase
 from parentsense_cloud.common.ddb import AssignmentRow, HandinRow, WindowRow, attempt_key
@@ -111,3 +112,30 @@ class StatusReportTests(CloudTestCase):
         self.assertEqual(data["evidence"], [])
         outsider = self.portal.get("/v1/assignments/a1/report", headers={"X-Test-User": "outsider"})
         self.assertEqual(outsider.status_code, 404)
+
+    @patch.dict("os.environ", {"REPORT_LAMBDA_NAME": "report"})
+    @patch("parentsense_cloud.report.invoke.invoke_report")
+    @patch("parentsense_cloud.report.invoke.datetime")
+    def test_missing_report_is_retried_at_most_once_per_cooldown(self, clock, invoke):
+        self.tables.assignments.put(self.assignment, self.thing, "a1")
+        window = self.window(1).model_copy(update={"handin_id": None})
+        self.tables.windows.put(window, "a1", attempt_key(1))
+
+        def poll():
+            response = self.portal.get("/v1/assignments/a1/report", headers=self.guardian)
+            self.assertEqual(response.status_code, 200, response.text)
+            self.assertIsNone(response.json()["narrative"])
+
+        clock.now.return_value = self.now + timedelta(seconds=29)
+        poll()
+        invoke.assert_not_called()
+
+        clock.now.return_value = self.now + timedelta(seconds=30)
+        poll()
+        poll()
+        invoke.assert_called_once()
+        self.assertEqual(invoke.call_args.args[1:], ("a1", 1))
+
+        clock.now.return_value = self.now + timedelta(seconds=60)
+        poll()
+        self.assertEqual(invoke.call_count, 2)

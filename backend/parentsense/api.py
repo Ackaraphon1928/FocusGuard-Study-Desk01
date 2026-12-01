@@ -31,7 +31,7 @@ from .pin import ADMIN_COOKIE, ADMIN_SESSION_TTL, TooManyTries
 from .views import (
     AdminSession, AssignmentView, BeginHandinRequest, CheckStatus, DisputeEvidenceRequest,
     ErrorDetail, EvidenceView, FamilyRulesView, GuardianView, HandinView, LedgerView,
-    PairingView, PinRequest, SubmitHandinRequest,
+    NudgeView, PairingView, PinRequest, SubmitHandinRequest,
 )
 
 if TYPE_CHECKING:
@@ -228,6 +228,11 @@ def build_router() -> APIRouter:
         response.headers["Cache-Control"] = "no-store"
         rotate = request.headers.get("X-ParentSense-New-Code") == "true"
         return _required(request).pairing_view(rotate=rotate)
+
+    @router.get("/api/nudges/latest", response_model=NudgeView | None, operation_id="getLatestNudge")
+    async def get_latest_nudge(request: Request, response: Response):
+        response.headers["Cache-Control"] = "no-store"
+        return _required(request).latest_nudge()
 
     @router.post("/api/checks/now", status_code=202, response_model=CheckStatus, operation_id="checkNow")
     async def check_now(request: Request):

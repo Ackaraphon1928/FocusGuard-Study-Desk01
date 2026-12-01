@@ -118,6 +118,11 @@ class EvidenceView(EvidencePhoto):
     notice_seconds_left: int = Field(default=0, ge=0)
 
 
+class NudgeView(_View):
+    message: str
+    at: AwareDatetime
+
+
 class CheckStatus(_View):
     """The activity check in flight, and the last verdict (spec v3 section 5; Console D12-D14)."""
 

@@ -27,7 +27,7 @@ class OpenAPITests(unittest.TestCase):
                 "getDeviceStatus", "listAssignments", "createAssignment", "updateAssignment",
                 "cancelAssignment", "getReport", "getHandin", "decideHandin", "listEvidence",
                 "deleteEvidence", "getSettings", "updateSettings", "sendCommand", "getCommand",
-                "getWeekly",
+                "listNudgePresets", "getWeekly",
             },
         )
         self.assertIn("Report", schema["components"]["schemas"])

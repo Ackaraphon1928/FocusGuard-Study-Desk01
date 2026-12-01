@@ -16,6 +16,8 @@ from parentsense_cloud.common.config import CloudConfig
 from parentsense_cloud.common.ddb import Repository, Tables, timestamp
 from parentsense_cloud.device.views import HandinFile
 from parentsense_cloud.portal.views import TimelineItem
+from parentsense_cloud.common.ddb import attempt_key
+from parentsense_cloud.report.invoke import invoke_report
 from parentsense_contracts.assignment import AssignmentState, HandinMethod, WorkType
 from parentsense_contracts.handin import HandinVerdict
 from parentsense_contracts.mqtt import HandinResultMessage, device_topic
@@ -78,9 +80,35 @@ def photo_batch_id(thing: str, assignment: str, attempt: int, names: list[str]) 
     return sha256("\0".join((thing, assignment, str(attempt), *names)).encode()).hexdigest()
 
 
+def attempt_handin(tables: Tables, assignment_id: str, attempt: int) -> str | None:
+    """Find the published hand-in for an attempt, including pre-index records."""
+    key = f"attempt#{assignment_id}#{attempt}"
+    item = tables.handins.table.get_item(Key={"pk": key}, ConsistentRead=True).get("Item")
+    if item is not None:
+        return str(item["handin_id"])
+    # Older submissions predate the per-attempt lookup. The existing index is
+    # eventually consistent, but preserves the attempt and submission time.
+    rows = tables.handins.rows(assignment_id, index="by_assignment", partition="assignment_id")
+    candidates = [row for row in rows if row.get("attempt") == attempt and row.get("verdict") is not None
+                  and isinstance(row.get("handin_id"), str) and isinstance(row.get("submitted_at"), str)]
+    if not candidates:
+        return None
+    return str(max(candidates, key=lambda row: str(row["submitted_at"]))["handin_id"])
+
+
 def publish(tables: Tables, config: CloudConfig, submission: Submission) -> None:
     verdict = submission.verdict
     assert verdict is not None
+    # Keep this separate from window summaries, which can be replaced by later
+    # edge messages that do not contain a hand-in ID.
+    try:
+        tables.handins.table.put_item(
+            Item={"pk": f"attempt#{submission.assignment_id}#{submission.attempt}",
+                  "handin_id": submission.handin_id, "submitted_at": timestamp(submission.submitted_at)},
+            ConditionExpression=Attr("submitted_at").not_exists() | Attr("submitted_at").lte(timestamp(submission.submitted_at)),
+        )
+    except tables.handins.table.meta.client.exceptions.ConditionalCheckFailedException:
+        pass
     message = HandinResultMessage(
         event_id=submission.event_id, thing_id=submission.thing_id, ts=submission.submitted_at,
         source="hardware", clock_synced=True, assignment_id=submission.assignment_id,
@@ -106,6 +134,8 @@ def publish(tables: Tables, config: CloudConfig, submission: Submission) -> None
         )
     except assignments.meta.client.exceptions.ConditionalCheckFailedException:
         pass
+    if tables.windows.get(submission.assignment_id, attempt_key(submission.attempt)) is not None:
+        invoke_report(config, submission.assignment_id, submission.attempt)
     iot_data(config.iot_data_endpoint).publish(
         topic=device_topic(submission.thing_id, "handin/result"),
         payload=message.model_dump_json().encode(),

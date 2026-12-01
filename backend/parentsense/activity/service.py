@@ -154,11 +154,12 @@ class ActivityService:
         except Exception as exc:  # never the exception text: it could echo a request
             _log.error("check %s failed: %s", request.check_id, type(exc).__name__)
         finally:
-            self._scheduler.closed(request.check_id)
             with self._lock:
-                self._current = None
-                self._state = "idle"
-                self._opened_at = None
+                self._scheduler.closed(request.check_id)
+                if self._current is request:
+                    self._current = None
+                    self._state = "idle"
+                    self._opened_at = None
 
     def _decide(self, request: CheckRequest, assignment_id: str, sensors: SensorSnapshot) -> Verdict:
         captured_at = self._now()
@@ -202,6 +203,10 @@ class ActivityService:
                 ai_images=rules is None or rules.ai_images,
                 budget_left_today=0 if budget_out is not None and budget_out == self._now().date() else None,
             )
+
+    def open_check_id(self) -> str | None:
+        """Return the scheduler's current check, including one being opened."""
+        return self._scheduler.open_check
 
     def close(self) -> None:
         self._closed = True

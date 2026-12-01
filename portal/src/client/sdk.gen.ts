@@ -2,7 +2,7 @@
 
 import type { Client, ClientMeta, Options as Options2, RequestResult, TDataShape } from './client';
 import { client } from './client.gen';
-import type { CancelAssignmentData, CancelAssignmentErrors, CancelAssignmentResponses, CreateAssignmentData, CreateAssignmentErrors, CreateAssignmentResponses, CreateHouseholdData, CreateHouseholdErrors, CreateHouseholdResponses, CreateStudentData, CreateStudentErrors, CreateStudentResponses, DecideHandinData, DecideHandinErrors, DecideHandinResponses, DeleteEvidenceData, DeleteEvidenceErrors, DeleteEvidenceResponses, GetCommandData, GetCommandErrors, GetCommandResponses, GetDeviceStatusData, GetDeviceStatusErrors, GetDeviceStatusResponses, GetHandinData, GetHandinErrors, GetHandinResponses, GetMeData, GetMeResponses, GetReportData, GetReportErrors, GetReportResponses, GetSettingsData, GetSettingsErrors, GetSettingsResponses, GetWeeklyData, GetWeeklyErrors, GetWeeklyResponses, ListAssignmentsData, ListAssignmentsErrors, ListAssignmentsResponses, ListEvidenceData, ListEvidenceErrors, ListEvidenceResponses, ListStudentsData, ListStudentsErrors, ListStudentsResponses, PairDeviceData, PairDeviceErrors, PairDeviceResponses, SendCommandData, SendCommandErrors, SendCommandResponses, UpdateAssignmentData, UpdateAssignmentErrors, UpdateAssignmentResponses, UpdateSettingsData, UpdateSettingsErrors, UpdateSettingsResponses } from './types.gen';
+import type { CancelAssignmentData, CancelAssignmentErrors, CancelAssignmentResponses, CreateAssignmentData, CreateAssignmentErrors, CreateAssignmentResponses, CreateHouseholdData, CreateHouseholdErrors, CreateHouseholdResponses, CreateStudentData, CreateStudentErrors, CreateStudentResponses, DecideHandinData, DecideHandinErrors, DecideHandinResponses, DeleteEvidenceData, DeleteEvidenceErrors, DeleteEvidenceResponses, GetCommandData, GetCommandErrors, GetCommandResponses, GetDeviceStatusData, GetDeviceStatusErrors, GetDeviceStatusResponses, GetHandinData, GetHandinErrors, GetHandinResponses, GetMeData, GetMeResponses, GetReportData, GetReportErrors, GetReportResponses, GetSettingsData, GetSettingsErrors, GetSettingsResponses, GetWeeklyData, GetWeeklyErrors, GetWeeklyResponses, ListAssignmentsData, ListAssignmentsErrors, ListAssignmentsResponses, ListEvidenceData, ListEvidenceErrors, ListEvidenceResponses, ListNudgePresetsData, ListNudgePresetsErrors, ListNudgePresetsResponses, ListStudentsData, ListStudentsErrors, ListStudentsResponses, PairDeviceData, PairDeviceErrors, PairDeviceResponses, SendCommandData, SendCommandErrors, SendCommandResponses, UpdateAssignmentData, UpdateAssignmentErrors, UpdateAssignmentResponses, UpdateSettingsData, UpdateSettingsErrors, UpdateSettingsResponses } from './types.gen';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
     /**
@@ -168,6 +168,11 @@ export const createStudent = <ThrowOnError extends boolean = false>(options: Opt
  * Get Me
  */
 export const getMe = <ThrowOnError extends boolean = false>(options?: Options<GetMeData, ThrowOnError>): RequestResult<GetMeResponses, unknown, ThrowOnError> => (options?.client ?? client).get<GetMeResponses, unknown, ThrowOnError>({ url: '/v1/me', ...options });
+
+/**
+ * List Nudge Presets
+ */
+export const listNudgePresets = <ThrowOnError extends boolean = false>(options: Options<ListNudgePresetsData, ThrowOnError>): RequestResult<ListNudgePresetsResponses, ListNudgePresetsErrors, ThrowOnError> => (options.client ?? client).get<ListNudgePresetsResponses, ListNudgePresetsErrors, ThrowOnError>({ url: '/v1/nudge-presets', ...options });
 
 /**
  * Get Weekly
