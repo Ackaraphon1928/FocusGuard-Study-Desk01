@@ -167,6 +167,10 @@ describe('Toast', () => {
     });
     expect(await screen.findAllByRole('alert')).toHaveLength(1);
 
+    act(() => { notifyError('Boom', { label: 'Retry', onAction }); });
+    act(() => { vi.advanceTimersByTime(0); });
+    expect(screen.getAllByRole('alert')).toHaveLength(1);
+
     act(() => {
       notifyError('First.');
       notifyError('Second.');
