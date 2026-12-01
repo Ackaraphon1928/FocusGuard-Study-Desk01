@@ -6,11 +6,11 @@ import { Card, EmptyState, ErrorNotice, LoadingState, buttonClasses, cx } from '
 import { SeriesChart } from '../components/charts/SeriesChart';
 import { SegmentedControl } from '../components/settings/SegmentedControl';
 import { SessionRow } from '../components/history/SessionRow';
-import { HISTORY_POINT_LIMIT, deriveSeries, makeBuckets, parseRange, rangeMinutes, ranges, sessionInRange, sittingFromSessions, totalMinutes, type RangeKey, type RangeSeries } from '../components/history/derive';
+import { bucketSeconds, deriveSeries, makeBuckets, parseRange, rangeMinutes, ranges, sessionInRange, totalMinutes, type RangeKey, type RangeSeries } from '../components/history/derive';
 import { exportUrl } from '../lib/api';
-import { durationWords, formatDay, formatTime } from '../lib/format';
-import { isDeskEvent, isHistoryPoint, isStudySession } from '../lib/history-records';
-import { useDesk, useEvents, useHistory, useQueryErrorToast, useSessions } from '../lib/queries';
+import { durationWords } from '../lib/format';
+import { isDeskEvent, isStudySession } from '../lib/history-records';
+import { EVENTS_LIMIT, useDesk, useEvents, useHistoryBuckets, useQueryErrorToast, useSessions } from '../lib/queries';
 import type { DataMode } from '../lib/types';
 
 export function HistoryPage() {
@@ -27,42 +27,34 @@ function HistoryView({ mode, autoSession }: { mode: DataMode; autoSession: boole
   // The time the page opened. Today's request length and the buckets are built from it (and from the newest reading).
   const [openedAt] = useState(() => Date.now());
   const minutes = rangeMinutes(range, openedAt);
-  const history = useHistory(mode, minutes);
+  // The intervals line up with the range's own buckets as they were when the page opened, so the request stays the same while it is open.
+  const openedStart = makeBuckets(range, openedAt)[0]?.start ?? openedAt;
+  const history = useHistoryBuckets(mode, minutes, bucketSeconds(range), openedStart / 1000);
   const sessionsQuery = useSessions(mode);
-  const eventsQuery = useEvents(mode);
+  const eventsQuery = useEvents(mode, Math.floor(openedStart / 1000));
   useQueryErrorToast(history, 'Couldn’t load your readings.');
   useQueryErrorToast(eventsQuery, 'Couldn’t load your events.');
   useQueryErrorToast(sessionsQuery, 'Couldn’t load your sessions.');
 
-  const [points, hasOlderPoints] = useMemo(() => {
-    const rows = history.data ?? [];
-    const valid = rows.filter(isHistoryPoint);
-    return [valid.filter(point => point.mode === mode), valid.length !== rows.length] as const;
-  }, [history.data, mode]);
+  const rows = useMemo(() => history.data ?? [], [history.data]);
   const [validSessions, hasOlderSessions] = useMemo(() => {
-    const rows = sessionsQuery.data ?? [];
-    const valid = rows.filter(isStudySession);
-    return [valid, valid.length !== rows.length] as const;
+    const sessions = sessionsQuery.data ?? [];
+    const valid = sessions.filter(isStudySession);
+    return [valid, valid.length !== sessions.length] as const;
   }, [sessionsQuery.data]);
-  const newest = points.reduce((latest, point) => Math.max(latest, Date.parse(point.timestamp) || 0), 0);
+  const newest = rows.reduce((latest, row) => Math.max(latest, row.start * 1000), 0);
   const now = Math.max(openedAt, newest);
   const buckets = useMemo(() => makeBuckets(range, now), [range, now]);
   const rangeStart = buckets[0]?.start ?? now;
-  const truncated = (history.data?.length ?? 0) >= HISTORY_POINT_LIMIT;
   const inRange = useMemo(() => validSessions.filter(session => session.mode === mode && sessionInRange(session, rangeStart, now)), [validSessions, mode, rangeStart, now]);
-  const olderRecords = hasOlderPoints || hasOlderSessions;
-  const series = useMemo(() => {
-    const derived = deriveSeries(points, buckets);
-    // The newest 10,000 readings cover under three hours; for longer ranges saved sessions carry time at the desk.
-    return truncated ? { ...derived, sitting: sittingFromSessions(inRange, buckets) } : derived;
-  }, [points, buckets, truncated, inRange]);
-  // /api/events has no time filter: it returns the newest events, so the range is applied here.
+  const series = useMemo(() => deriveSeries(rows, buckets), [rows, buckets]);
+  // The desk returns the newest events since the page opened, up to a limit. A full response may have left older ones out.
   const rangeEvents = useMemo(() => (eventsQuery.data ?? []).filter(isDeskEvent)
     .map(event => ({ event, time: Date.parse(event.timestamp) }))
     .filter(({ time }) => Number.isFinite(time) && time >= rangeStart)
     .sort((a, b) => b.time - a.time)
     .map(({ event }) => event), [eventsQuery.data, rangeStart]);
-  const loadedFrom = points[0]?.timestamp;
+  const eventsCutOff = (eventsQuery.data?.length ?? 0) >= EVENTS_LIMIT;
   const sittingTotal = totalMinutes(series.sitting);
   const setRange = (next: RangeKey) => setParams(previous => { const copy = new URLSearchParams(previous); copy.set('range', next); return copy; }, { replace: true });
   const rangeLabel = ranges.find(item => item.value === range)?.label ?? '';
@@ -73,8 +65,7 @@ function HistoryView({ mode, autoSession }: { mode: DataMode; autoSession: boole
       <SegmentedControl label="Time range" value={range} options={ranges} onChange={setRange} />
     </div>
 
-    {truncated && <ErrorNotice tone="info">The desk keeps a reading every second and this page loads the newest {HISTORY_POINT_LIMIT.toLocaleString('en')}, from {formatDay(loadedFrom)} {formatTime(loadedFrom)}. The charts are blank before that. Time at the desk comes from your saved sessions.</ErrorNotice>}
-    {olderRecords && <ErrorNotice tone="info">Some older records cannot be shown here because they lack fields this view needs. They remain stored and can be exported below.</ErrorNotice>}
+    {hasOlderSessions && <ErrorNotice tone="info">Some older sessions cannot be shown here because they lack fields this view needs. They remain stored and can be exported below.</ErrorNotice>}
 
     <div className="grid gap-4 lg:grid-cols-2">
       <Card className="min-w-0 p-5 lg:col-span-2">
@@ -94,19 +85,20 @@ function HistoryView({ mode, autoSession }: { mode: DataMode; autoSession: boole
         <SeriesChart title={`Temperature, ${rangeLabel}`} points={series.temperature} kind="line" unit="°C" digits={1} emptyText="No temperature readings in this range." />
       </ChartCard>
       <ChartCard title="Humidity" subtitle="Room humidity, average per bucket" loading={history.isPending}>
-        <SeriesChart title={`Humidity, ${rangeLabel}`} points={series.humidity} kind="line" unit="%" digits={0} domain={[0, 100]} emptyText="No humidity readings in this range." />
+        <SeriesChart title={`Humidity, ${rangeLabel}`} points={series.humidity} kind="line" unit="%" digits={0} emptyText="No humidity readings in this range." />
       </ChartCard>
-      <ChartCard title="Noise" subtitle="Microphone level, average per bucket" note="Uncalibrated: dBFS is relative to the microphone’s maximum, so 0 is the loudest it can hear." loading={history.isPending}>
+      <ChartCard title="Noise" subtitle="Loudest moment per interval, uncalibrated dBFS" note="Uncalibrated: dBFS is relative to the microphone’s maximum, so 0 is the loudest it can hear." loading={history.isPending}>
         <SeriesChart title={`Noise, ${rangeLabel}`} points={series.noise} kind="line" unit="dBFS" digits={0} emptyText="No microphone readings in this range." />
       </ChartCard>
     </div>
 
     <section aria-labelledby="events-heading">
-      <h2 id="events-heading" className="mb-3 font-display text-xl font-bold tracking-tight">Warnings and events{!eventsQuery.isPending && <span className="ml-2 text-base font-normal text-muted-strong tabular-nums">({rangeEvents.length})</span>}</h2>
+      <h2 id="events-heading" className="mb-3 font-display text-xl font-bold tracking-tight">Warnings and events{!eventsQuery.isPending && <span className="ml-2 text-base font-normal text-muted-strong tabular-nums">({rangeEvents.length.toLocaleString('en')}{eventsCutOff && '+'})</span>}</h2>
       <Card className="px-5">
         {eventsQuery.isPending ? <LoadingState message="Loading events…" /> : <EventsList events={rangeEvents} limit={EVENT_LIST_LIMIT} showDay={range !== 'hour'} emptyText="No warnings or events in this range." />}
       </Card>
-      {rangeEvents.length > EVENT_LIST_LIMIT && <p className="mt-2 text-sm text-muted-strong">Showing the newest {EVENT_LIST_LIMIT} of {rangeEvents.length}.</p>}
+      {eventsCutOff && <ErrorNotice tone="info">The desk sent its newest {EVENTS_LIMIT.toLocaleString('en')} events. Older events in this range are not shown.</ErrorNotice>}
+      {rangeEvents.length > EVENT_LIST_LIMIT && <p className="mt-2 text-sm text-muted-strong">Showing the newest {EVENT_LIST_LIMIT} of {rangeEvents.length.toLocaleString('en')}{eventsCutOff && '+'}.</p>}
     </section>
 
     <section aria-labelledby="journal-heading">
@@ -150,7 +142,7 @@ function DiagnosticDetails({ series, rangeLabel, loading }: { series: RangeSerie
       <ChartCard title="Score coverage" subtitle="How much of the score had data behind it" loading={loading}>
         <SeriesChart title={`Score coverage, ${rangeLabel}`} points={series.coverage} kind="line" unit="%" digits={0} domain={[0, 100]} emptyText="No score coverage in this range." />
       </ChartCard>
-      {(['x', 'y', 'z'] as const).map(axis => <ChartCard key={axis} title={`Gyroscope ${axis.toUpperCase()}`} subtitle="Chair turning speed, average per bucket, direction ignored" loading={loading}>
+      {(['x', 'y', 'z'] as const).map(axis => <ChartCard key={axis} title={`Gyroscope ${axis.toUpperCase()}`} subtitle="Chair movement while someone sits, average per bucket" loading={loading}>
         <SeriesChart title={`Gyroscope ${axis.toUpperCase()}, ${rangeLabel}`} points={series.gyro[axis]} kind="line" unit="°/s" digits={1} emptyText="No chair movement readings in this range." />
       </ChartCard>)}
       <ChartCard title="Camera speed" subtitle="Frames per second the local vision ran at, average per bucket" loading={loading}>

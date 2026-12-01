@@ -1,8 +1,9 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { DeskEvent, DeskState, HistoryPoint, StudySession } from '../lib/types';
-import { historyFixture, makeDesk } from '../test/fixtures';
+import type { HistoryBucket } from '../client';
+import type { DeskEvent, DeskState, StudySession } from '../lib/types';
+import { makeDesk } from '../test/fixtures';
 import { renderWorkspace } from '../test/render';
 import { HistoryPage } from './HistoryPage';
 
@@ -16,28 +17,33 @@ function session(overrides: Partial<StudySession> = {}): StudySession {
   };
 }
 
-function recentPoints(count = 5): HistoryPoint[] {
-  const start = Date.now() - 20_000;
-  return Array.from({ length: count }, (_, index) => ({ ...historyFixture[0]!, timestamp: new Date(start + index * 1000).toISOString() }));
+/** One interval of the desk's bucketed history, five minutes before "now" so it falls in the last hour and in today's buckets. */
+function bucket(overrides: Partial<HistoryBucket> = {}, minutesAgo = 5): HistoryBucket {
+  return {
+    start: Math.floor((Date.now() - minutesAgo * 60_000) / 300_000) * 300, samples: 300, covered_seconds: 300, occupied_seconds: 300,
+    occupied_share: 1, posture_samples: 300, good_posture_share: 0.8, score: 99.8, temperature_c: 25.2, humidity_percent: 52,
+    score_coverage_percent: 100, fps: 10, noise_dbfs_max: -49.8, gyro_x: 0.8, gyro_y: 0.4, gyro_z: 1.2, ...overrides,
+  };
 }
 
 function event(minutesAgo: number, overrides: Partial<DeskEvent> = {}): DeskEvent {
   return { id: `e-${minutesAgo}`, event_type: 'POSTURE_WARNING', severity: 'warning', message: `Warning ${minutesAgo} minutes ago`, timestamp: new Date(Date.now() - minutesAgo * 60_000).toISOString(), mode: 'demo', ...overrides };
 }
 
-function mountPage({ state = makeDesk(), sessions = [session()], points = recentPoints(), events = [], route = '/history' }: { state?: DeskState; sessions?: Array<StudySession | Record<string, unknown>>; points?: Array<HistoryPoint | Record<string, unknown>>; events?: Array<DeskEvent | Record<string, unknown>>; route?: string } = {}) {
+function mountPage({ state = makeDesk(), sessions = [session()], buckets = [bucket()], events = [], route = '/history' }: { state?: DeskState; sessions?: Array<StudySession | Record<string, unknown>>; buckets?: HistoryBucket[]; events?: Array<DeskEvent | Record<string, unknown>>; route?: string } = {}) {
   const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
     const [path] = String(input).split('?');
     if (path === '/api/state') return Response.json(state);
-    if (path === '/api/history') return Response.json(points);
+    if (path === '/api/history/buckets') return Response.json(buckets);
     if (path === '/api/sessions') return Response.json(sessions);
     if (path === '/api/events') return Response.json(events);
     throw new Error(`Unexpected request: ${String(input)}`);
   });
   vi.stubGlobal('fetch', fetchMock);
   const view = renderWorkspace(<HistoryPage />, route);
-  const historyRequests = () => fetchMock.mock.calls.map(([input]) => new URL(String(input), 'http://desk')).filter(url => url.pathname === '/api/history');
-  return { ...view, fetchMock, historyRequests };
+  const requests = (path: string) => fetchMock.mock.calls.map(([input]) => new URL(String(input), 'http://desk')).filter(url => url.pathname === path);
+  const historyRequests = () => requests('/api/history/buckets');
+  return { ...view, fetchMock, historyRequests, eventRequests: () => requests('/api/events') };
 }
 
 describe('My history', () => {
@@ -51,25 +57,21 @@ describe('My history', () => {
   afterEach(() => { vi.useRealTimers(); });
 
   it('explains when old records cannot be displayed and keeps exports available', async () => {
-    mountPage({ sessions: [{ id: 'old-session', mode: 'demo' }], points: [{ mode: 'demo' }] });
-    expect(await screen.findByText(/Some older records cannot be shown here/)).toBeInTheDocument();
+    mountPage({ sessions: [{ id: 'old-session', mode: 'demo' }] });
+    expect(await screen.findByText(/Some older sessions cannot be shown here/)).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Export sessions as CSV' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Export readings as CSV' })).toBeInTheDocument();
   });
 
-  it('shows legacy sessions and samples without newer fields, including sitting totals', async () => {
+  it('shows legacy sessions without newer fields', async () => {
     const legacySession: Record<string, unknown> = { ...session() };
     for (const key of ['camera_fallback_seconds', 'confirmed_break_seconds', 'disagreement_seconds', 'reportable', 'last_present_at', 'last_present_epoch', 'vision_input', 'structured_summary']) delete legacySession[key];
-    const legacyPoint: Record<string, unknown> = { ...recentPoints(1)[0] };
-    delete legacyPoint.lux_estimate;
-    const points = Array.from({ length: 10000 }, () => legacyPoint);
-    mountPage({ sessions: [legacySession], points, route: '/history?range=week' });
+    mountPage({ sessions: [legacySession], route: '/history?range=week' });
     expect(await screen.findByRole('link', { name: /1 h/ })).toHaveAttribute('href', '/history/s-1');
-    expect(screen.queryByText(/Some older records cannot be shown here/)).not.toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'Time at the desk' }).nextElementSibling).toHaveTextContent('55 min in total');
+    expect(screen.queryByText(/Some older sessions cannot be shown here/)).not.toBeInTheDocument();
   });
 
-  it('shows the three charts, the session journal and the exports', async () => {
+  it('shows the charts, the session journal and the exports', async () => {
     mountPage();
     expect(await screen.findByRole('heading', { level: 1, name: 'My history' })).toBeInTheDocument();
     for (const name of ['Time at the desk', 'Good posture', 'Temperature']) expect(await screen.findByRole('heading', { level: 2, name })).toBeInTheDocument();
@@ -128,7 +130,7 @@ describe('My history', () => {
   });
 
   it('leaves gaps and says so when there are no readings', async () => {
-    mountPage({ points: [], sessions: [] });
+    mountPage({ buckets: [], sessions: [] });
     expect(await screen.findByText('Posture wasn’t read in this range.')).toBeInTheDocument();
     expect(screen.getByText('No temperature readings in this range.')).toBeInTheDocument();
     expect(screen.getByText('No time at the desk recorded in this range.')).toBeInTheDocument();
@@ -147,54 +149,56 @@ describe('My history', () => {
     expect(screen.getAllByRole('link', { name: /breaks?/ })).toHaveLength(1);
   });
 
-  it('says honestly when the history list was cut off', async () => {
-    const points = Array.from({ length: 10000 }, (_, index) => ({ ...historyFixture[0]!, timestamp: new Date(Date.now() - (10000 - index) * 1000).toISOString() }));
-    mountPage({ points });
-    expect(await screen.findByText(/loads the newest 10,000/)).toBeInTheDocument();
+  it('covers the whole range from the desk\'s intervals, however many readings it holds', async () => {
+    // Five hours ago is further back than the newest 10,000 raw readings (under three hours) reach.
+    mountPage({ buckets: [bucket({ temperature_c: 21 }, 5 * 60), bucket({ temperature_c: 25 })] });
+    const table = await screen.findByRole('table', { name: 'Temperature, Today' });
+    expect(within(table).getByText('21.0 °C')).toBeInTheDocument();
+    expect(within(table).getByText('25.0 °C')).toBeInTheDocument();
+    expect(screen.queryByText(/loads the newest/)).not.toBeInTheDocument();
+  });
+
+  it('asks the desk for intervals that line up with the range', async () => {
+    const user = userEvent.setup();
+    const { historyRequests } = mountPage({ route: '/history?range=hour' });
+    await waitFor(() => expect(historyRequests()).toHaveLength(1));
+    expect(historyRequests()[0]!.searchParams.get('bucket_seconds')).toBe('300');
+    expect(Number(historyRequests()[0]!.searchParams.get('origin')) % 300).toBe(0);
+    await user.click(screen.getByRole('radio', { name: 'Today' }));
+    await waitFor(() => expect(historyRequests().at(-1)!.searchParams.get('bucket_seconds')).toBe('3600'));
+    const midnight = new Date();
+    midnight.setHours(0, 0, 0, 0);
+    expect(Number(historyRequests().at(-1)!.searchParams.get('origin'))).toBe(midnight.getTime() / 1000);
   });
 
   describe('condition, humidity, noise and the events list', () => {
-    function readings(overrides: Array<Partial<HistoryPoint>>): HistoryPoint[] {
-      const start = Date.now() - 20_000;
-      return overrides.map((override, index) => ({ ...historyFixture[0]!, timestamp: new Date(start + index * 1000).toISOString(), ...override }));
-    }
-
-    it('draws the condition score, humidity and noise from the readings, labelling the microphone as uncalibrated', async () => {
-      mountPage({ points: readings([{ score: 80, humidity_percent: 50, noise_dbfs: -40 }, { score: 60, humidity_percent: 60, noise_dbfs: -50 }]) });
+    it('draws the condition score, humidity and the loudest noise, labelling the microphone as uncalibrated', async () => {
+      mountPage({ buckets: [bucket({ score: 70, humidity_percent: 55, noise_dbfs_max: -15 })] });
       for (const name of ['Condition score', 'Humidity', 'Noise']) expect(await screen.findByRole('heading', { level: 2, name })).toBeInTheDocument();
       expect(within(await screen.findByRole('table', { name: 'Condition score, Today' })).getByText('70 / 100')).toBeInTheDocument();
       expect(within(screen.getByRole('table', { name: 'Humidity, Today' })).getByText('55 %')).toBeInTheDocument();
-      expect(within(screen.getByRole('table', { name: 'Noise, Today' })).getByText('-45 dBFS')).toBeInTheDocument();
-      expect(screen.getByText(/Uncalibrated/)).toBeInTheDocument();
+      expect(within(screen.getByRole('table', { name: 'Noise, Today' })).getByText('-15 dBFS')).toBeInTheDocument();
+      expect(screen.getByText(/Loudest moment per interval, uncalibrated dBFS/)).toBeInTheDocument();
+      expect(screen.getByText(/Uncalibrated: dBFS is relative/)).toBeInTheDocument();
     });
 
-    it('leaves gaps for readings the desk did not have, never zeros', async () => {
-      mountPage({ route: '/history?range=hour', points: readings([
-        { score: null, humidity_percent: null, noise_dbfs: null },
-        { score: 90, humidity_percent: null, noise_dbfs: -30 },
-      ]) });
+    it('leaves gaps for values the desk did not have, never zeros', async () => {
+      mountPage({ route: '/history?range=hour', buckets: [
+        bucket({ score: null, humidity_percent: null, noise_dbfs_max: null }, 10),
+        bucket({ score: 90, humidity_percent: null, noise_dbfs_max: -30 }),
+      ] });
       const noise = await screen.findByRole('table', { name: 'Noise, Last hour' });
-      // The null reading is skipped, not averaged in as 0: the bucket holds -30 only, and the other 11 say "No reading".
       expect(within(noise).getByText('-30 dBFS')).toBeInTheDocument();
       expect(within(noise).getAllByText('No reading')).toHaveLength(11);
       expect(within(screen.getByRole('table', { name: 'Condition score, Last hour' })).getByText('90 / 100')).toBeInTheDocument();
       expect(screen.getByText('No humidity readings in this range.')).toBeInTheDocument();
     });
 
-    it('treats records that lack the newer sensors as gaps', async () => {
-      const old: Record<string, unknown> = { ...readings([{}])[0] };
-      for (const key of ['score', 'humidity_percent', 'noise_dbfs', 'fps', 'gyro_x']) delete old[key];
-      mountPage({ points: [old] });
-      expect(await screen.findByText('No humidity readings in this range.')).toBeInTheDocument();
-      expect(screen.getByText('No microphone readings in this range.')).toBeInTheDocument();
-      expect(screen.getByText('No condition score in this range.')).toBeInTheDocument();
-    });
-
     it('lists the warnings and events of the range, newest first, with a count', async () => {
-      mountPage({ events: [
+      const { eventRequests } = mountPage({ events: [
         event(90, { event_type: 'NOISE_WARNING', message: 'Too loud for a while' }),
-        event(5, { event_type: 'POSTURE_WARNING', message: 'Slouching for 30 seconds', beep: true }),
-        event(30, { event_type: 'SESSION_STARTED', severity: 'info', message: 'Study session started.' }),
+        event(5, { event_type: 'POSTURE_WARNING', message: 'Slouching for 30 seconds', beep: true, mode: 'hardware' }),
+        event(30, { event_type: 'SESSION_STARTED', severity: 'info', message: 'Study session started.', beep: true }),
         event(3 * 24 * 60, { message: 'From three days ago' }),
       ] });
       const heading = await screen.findByRole('heading', { level: 2, name: /Warnings and events/ });
@@ -206,17 +210,34 @@ describe('My history', () => {
         expect.stringContaining('Too loud for a while'),
       ]);
       expect(items[0]).toHaveTextContent('Posture warning');
+      // The buzzer only sounds in hardware mode: a demo-mode beep request is not labelled as a buzzer.
       expect(items[0]).toHaveTextContent('Buzzer');
       expect(items[1]).not.toHaveTextContent('Buzzer');
       expect(screen.queryByText('From three days ago')).not.toBeInTheDocument();
+      expect(screen.queryByText(/Older events in this range are not shown/)).not.toBeInTheDocument();
+      // The desk filters by time, so the range's start is sent along with the limit.
+      const midnight = new Date();
+      midnight.setHours(0, 0, 0, 0);
+      expect(eventRequests()[0]!.searchParams.get('since')).toBe(String(midnight.getTime() / 1000));
+      expect(eventRequests()[0]!.searchParams.get('limit')).toBe('1000');
     });
 
     it('widens the events list with the range and says so when nothing happened', async () => {
       const user = userEvent.setup();
-      mountPage({ events: [event(3 * 24 * 60, { message: 'From three days ago' })] });
+      const { eventRequests } = mountPage({ events: [event(3 * 24 * 60, { message: 'From three days ago' })] });
       expect(await screen.findByText('No warnings or events in this range.')).toBeInTheDocument();
       await user.click(screen.getByRole('radio', { name: '7 days' }));
       expect(await screen.findByText('From three days ago')).toBeInTheDocument();
+      expect(Number(eventRequests().at(-1)!.searchParams.get('since'))).toBeLessThan(Date.now() / 1000 - 5 * 86400);
+    });
+
+    it('counts "1,000+" and says older events are not shown when the desk sent a full page', async () => {
+      const events = Array.from({ length: 1000 }, (_, index) => event(index / 10 + 1, { id: `many-${index}`, message: `Event ${index}` }));
+      mountPage({ events });
+      const heading = await screen.findByRole('heading', { level: 2, name: /Warnings and events/ });
+      await waitFor(() => expect(heading).toHaveTextContent('(1,000+)'));
+      expect(screen.getByText(/The desk sent its newest 1,000 events. Older events in this range are not shown./)).toBeInTheDocument();
+      expect(screen.getByText(/Showing the newest 50 of 1,000\+/)).toBeInTheDocument();
     });
   });
 
@@ -225,21 +246,17 @@ describe('My history', () => {
       mountPage();
       await screen.findByRole('heading', { level: 2, name: 'Noise' });
       const summary = screen.getByText('Details', { selector: 'summary' });
-      const details = summary.closest('details')!;
-      expect(details).not.toHaveAttribute('open');
+      expect(summary.closest('details')).not.toHaveAttribute('open');
       expect(screen.queryByRole('heading', { name: 'Gyroscope X' })).not.toBeInTheDocument();
       expect(screen.queryByRole('heading', { name: 'Score coverage' })).not.toBeInTheDocument();
     });
 
     it('shows occupancy, score coverage, the three gyroscope axes and camera speed once opened', async () => {
       const user = userEvent.setup();
-      const start = Date.now() - 20_000;
-      const points = [{ gyro_x: 3, gyro_y: -4, gyro_z: null, fps: 12, score_coverage_percent: 80, occupied: true }, { gyro_x: -1, gyro_y: 0, gyro_z: null, fps: 8, score_coverage_percent: 60, occupied: false }]
-        .map((override, index) => ({ ...historyFixture[0]!, timestamp: new Date(start + index * 1000).toISOString(), ...override }));
-      mountPage({ points });
+      mountPage({ buckets: [bucket({ gyro_x: 3, gyro_y: 4, gyro_z: null, fps: 10, score_coverage_percent: 70, covered_seconds: 200, occupied_seconds: 100 })] });
       await user.click(await screen.findByText('Details', { selector: 'summary' }));
       for (const name of ['At the desk', 'Score coverage', 'Gyroscope X', 'Gyroscope Y', 'Gyroscope Z', 'Camera speed']) expect(await screen.findByRole('heading', { level: 2, name })).toBeInTheDocument();
-      expect(within(screen.getByRole('table', { name: 'Gyroscope X, Today' })).getByText('2.0 °/s')).toBeInTheDocument();
+      expect(within(screen.getByRole('table', { name: 'Gyroscope X, Today' })).getByText('3.0 °/s')).toBeInTheDocument();
       expect(within(screen.getByRole('table', { name: 'Score coverage, Today' })).getByText('70 %')).toBeInTheDocument();
       expect(within(screen.getByRole('table', { name: 'Camera speed, Today' })).getByText('10.0 fps')).toBeInTheDocument();
       expect(within(screen.getByRole('table', { name: 'At the desk, Today' })).getByText('50 %')).toBeInTheDocument();

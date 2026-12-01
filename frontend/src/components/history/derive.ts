@@ -1,4 +1,5 @@
-import type { HistoryChartPoint, HistorySession } from '../../lib/types';
+import type { HistoryBucket } from '../../client';
+import type { HistorySession } from '../../lib/types';
 import { formatDay, formatTime } from '../../lib/format';
 import type { SeriesPoint } from '../charts/SeriesChart';
 
@@ -14,12 +15,8 @@ export function parseRange(value: string | null): RangeKey {
   return value === 'hour' || value === 'today' || value === 'week' ? value : 'today';
 }
 
-/** The backend returns at most this many points (the newest ones); see backend/API.md. */
-export const HISTORY_POINT_LIMIT = 10000;
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
-/** Readings further apart than this are not joined: the gap is real. */
-const MAX_READING_GAP_MS = 5_000;
 
 export interface Bucket { start: number; end: number; label: string; fullLabel: string }
 
@@ -73,21 +70,6 @@ function inSeries(buckets: Bucket[], values: Array<number | null>): SeriesPoint[
   return buckets.map((bucket, index) => ({ key: String(bucket.start), label: bucket.label, fullLabel: bucket.fullLabel, value: values[index] ?? null }));
 }
 
-interface Sorted { time: number; weight: number; point: HistoryChartPoint }
-
-/** Points in time order with the time each one stands for: until the next reading, up to 5 s; the last one counts 1 s. */
-function weighted(points: HistoryChartPoint[]): Sorted[] {
-  const sorted = points
-    .map(point => ({ time: Date.parse(point.timestamp), point }))
-    .filter(entry => Number.isFinite(entry.time))
-    .sort((a, b) => a.time - b.time);
-  return sorted.map((entry, index) => {
-    const next = sorted[index + 1]?.time;
-    const weight = next == null ? 1000 : Math.min(Math.max(next - entry.time, 0), MAX_READING_GAP_MS);
-    return { ...entry, weight };
-  });
-}
-
 export interface RangeSeries {
   /** Minutes someone was at the desk per bucket. null where the desk recorded nothing. */
   sitting: SeriesPoint[];
@@ -99,79 +81,79 @@ export interface RangeSeries {
   score: SeriesPoint[];
   /** Average relative humidity per bucket, %. null where none was read. */
   humidity: SeriesPoint[];
-  /** Average microphone level per bucket, dBFS (uncalibrated, 0 or below). null where the mic gave nothing. */
+  /** The loudest microphone reading per bucket, dBFS (uncalibrated, 0 or below). null where the mic gave nothing. */
   noise: SeriesPoint[];
   /** Share of the recorded time someone was at the desk per bucket, 0 to 100. null where nothing was recorded. */
   occupancy: SeriesPoint[];
   /** Average share of the score inputs that were available per bucket, 0 to 100. */
   coverage: SeriesPoint[];
-  /** Average gyroscope speed per axis per bucket, °/s, direction ignored (opposite turns would cancel out in a plain average). */
+  /** Average chair gyroscope speed (RMS per axis) per bucket, °/s. The chair only reports while someone sits and moves. */
   gyro: { x: SeriesPoint[]; y: SeriesPoint[]; z: SeriesPoint[] };
   /** Average frames per second of the local vision per bucket. null where the camera wasn't running. */
   fps: SeriesPoint[];
 }
+
+type MeanField = 'score' | 'temperature_c' | 'humidity_percent' | 'score_coverage_percent' | 'fps' | 'gyro_x' | 'gyro_y' | 'gyro_z';
 
 /** A finite number, or null: a missing or non-numeric field is a gap, never zero. */
 function finite(value: unknown): number | null {
   return typeof value === 'number' && Number.isFinite(value) ? value : null;
 }
 
-/** Per-bucket mean of one field. Readings without it are skipped; a bucket with none stays null. */
-class Mean {
-  private readonly sum: number[];
-  private readonly count: number[];
-  constructor(size: number) { this.sum = Array<number>(size).fill(0); this.count = Array<number>(size).fill(0); }
-  add(index: number, value: number | null): void {
-    if (value == null) return;
-    this.sum[index]! += value;
-    this.count[index]! += 1;
-  }
-  values(): Array<number | null> { return this.sum.map((sum, index) => this.count[index]! > 0 ? sum / this.count[index]! : null); }
+/** How wide the server's intervals are for a range. Hour: 5 min (the chart's own buckets). Today and 7 days: 1 h. */
+export function bucketSeconds(range: RangeKey): number {
+  return range === 'hour' ? 300 : 3600;
 }
 
-/** Charts from the history points. A bucket with no reading is null, so the chart leaves a gap. */
-export function deriveSeries(points: HistoryChartPoint[], buckets: Bucket[]): RangeSeries {
-  const covered = buckets.map(() => 0);
-  const seated = buckets.map(() => 0);
-  const goodMs = buckets.map(() => 0);
-  const observedMs = buckets.map(() => 0);
-  const mean = () => new Mean(buckets.length);
-  const temperature = mean(), score = mean(), humidity = mean(), noise = mean(), coverage = mean(), fps = mean();
-  const gyroX = mean(), gyroY = mean(), gyroZ = mean();
-  const absolute = (value: unknown) => { const number = finite(value); return number == null ? null : Math.abs(number); };
-  for (const { time, weight, point } of weighted(points)) {
-    const index = bucketIndex(buckets, time);
+/**
+ * Charts from the server's history intervals (`/api/history/buckets`), regrouped into the range's buckets
+ * (one hour holds 12 five-minute buckets; a day holds 24 one-hour intervals). A bucket with no reading is null,
+ * so the chart leaves a gap. Means are weighted by each interval's sample count.
+ */
+export function deriveSeries(rows: HistoryBucket[], buckets: Bucket[]): RangeSeries {
+  const size = buckets.length;
+  const zeros = () => Array<number>(size).fill(0);
+  const sums = new Map<MeanField, { sum: number[]; weight: number[] }>();
+  const fields: MeanField[] = ['score', 'temperature_c', 'humidity_percent', 'score_coverage_percent', 'fps', 'gyro_x', 'gyro_y', 'gyro_z'];
+  for (const field of fields) sums.set(field, { sum: zeros(), weight: zeros() });
+  const loudest = Array<number | null>(size).fill(null);
+  const covered = zeros(), seated = zeros(), goodPosture = zeros(), postureSamples = zeros();
+  for (const row of rows) {
+    const index = bucketIndex(buckets, row.start * 1000);
     if (index < 0) continue;
-    covered[index]! += weight;
-    if (point.occupied) {
-      seated[index]! += weight;
-      // Posture counts only while someone sits and the camera could read it: UNKNOWN and NO_PERSON are not observations.
-      if (point.posture !== 'UNKNOWN' && point.posture !== 'NO_PERSON') {
-        observedMs[index]! += weight;
-        if (point.posture === 'GOOD') goodMs[index]! += weight;
-      }
+    const samples = finite(row.samples) ?? 0;
+    for (const field of fields) {
+      const value = finite(row[field]);
+      if (value == null || samples <= 0) continue;
+      const total = sums.get(field)!;
+      total.sum[index]! += value * samples;
+      total.weight[index]! += samples;
     }
-    temperature.add(index, finite(point.temperature_c));
-    score.add(index, finite(point.score));
-    humidity.add(index, finite(point.humidity_percent));
-    noise.add(index, finite(point.noise_dbfs));
-    coverage.add(index, finite(point.score_coverage_percent));
-    fps.add(index, finite(point.fps));
-    gyroX.add(index, absolute(point.gyro_x));
-    gyroY.add(index, absolute(point.gyro_y));
-    gyroZ.add(index, absolute(point.gyro_z));
+    const noise = finite(row.noise_dbfs_max);
+    if (noise != null) loudest[index] = Math.max(loudest[index] ?? -Infinity, noise);
+    covered[index]! += finite(row.covered_seconds) ?? 0;
+    seated[index]! += finite(row.occupied_seconds) ?? 0;
+    const share = finite(row.good_posture_share), observed = finite(row.posture_samples) ?? 0;
+    if (share != null && observed > 0) {
+      goodPosture[index]! += share * observed;
+      postureSamples[index]! += observed;
+    }
   }
+  const mean = (field: MeanField) => {
+    const total = sums.get(field)!;
+    return inSeries(buckets, total.sum.map((sum, i) => total.weight[i]! > 0 ? sum / total.weight[i]! : null));
+  };
   return {
-    sitting: inSeries(buckets, buckets.map((_, i) => covered[i]! > 0 ? seated[i]! / MINUTE : null)),
-    posture: inSeries(buckets, buckets.map((_, i) => observedMs[i]! > 0 ? goodMs[i]! / observedMs[i]! * 100 : null)),
-    temperature: inSeries(buckets, temperature.values()),
-    score: inSeries(buckets, score.values()),
-    humidity: inSeries(buckets, humidity.values()),
-    noise: inSeries(buckets, noise.values()),
+    sitting: inSeries(buckets, buckets.map((_, i) => covered[i]! > 0 ? seated[i]! / 60 : null)),
+    posture: inSeries(buckets, buckets.map((_, i) => postureSamples[i]! > 0 ? goodPosture[i]! / postureSamples[i]! * 100 : null)),
+    temperature: mean('temperature_c'),
+    score: mean('score'),
+    humidity: mean('humidity_percent'),
+    noise: inSeries(buckets, loudest),
     occupancy: inSeries(buckets, buckets.map((_, i) => covered[i]! > 0 ? seated[i]! / covered[i]! * 100 : null)),
-    coverage: inSeries(buckets, coverage.values()),
-    gyro: { x: inSeries(buckets, gyroX.values()), y: inSeries(buckets, gyroY.values()), z: inSeries(buckets, gyroZ.values()) },
-    fps: inSeries(buckets, fps.values()),
+    coverage: mean('score_coverage_percent'),
+    gyro: { x: mean('gyro_x'), y: mean('gyro_y'), z: mean('gyro_z') },
+    fps: mean('fps'),
   };
 }
 
@@ -187,27 +169,6 @@ function sessionWindow(session: HistorySession): { start: number; end: number } 
 export function sessionInRange(session: HistorySession, from: number, to: number): boolean {
   const window = sessionWindow(session);
   return window != null && window.end >= from && window.start <= to;
-}
-
-/**
- * Minutes at the desk per bucket from saved sessions: a session's sitting time is spread over its
- * start–end window in proportion to the overlap. Used when the history list was cut off at its point limit.
- * null where no session touched the bucket.
- */
-export function sittingFromSessions(sessions: HistorySession[], buckets: Bucket[]): SeriesPoint[] {
-  const minutes: Array<number | null> = buckets.map(() => null);
-  for (const session of sessions) {
-    const window = sessionWindow(session);
-    if (!window) continue;
-    const span = Math.max(window.end - window.start, 1);
-    buckets.forEach((bucket, index) => {
-      const overlap = Math.min(window.end, bucket.end) - Math.max(window.start, bucket.start);
-      if (overlap <= 0 && !(window.start === window.end && window.start >= bucket.start && window.start < bucket.end)) return;
-      const share = Math.max(overlap, 0) / span;
-      minutes[index] = (minutes[index] ?? 0) + session.sitting_seconds * share / 60;
-    });
-  }
-  return inSeries(buckets, minutes);
 }
 
 export function totalMinutes(points: SeriesPoint[]): number | null {
