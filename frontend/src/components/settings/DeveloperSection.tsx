@@ -81,7 +81,7 @@ export function DeveloperSection({ state }: { state: DeskState }) {
 
       <div className="border-t border-line pt-6">
         <h3 className="text-base font-semibold">Diagnostics</h3>
-        {metrics.isPending ? <LoadingState message="Loading diagnostics…" /> : <dl className="mt-4 grid gap-x-8 gap-y-5 sm:grid-cols-2">
+        {metrics.isPending ? <LoadingState variant="diagnostics" message="Loading diagnostics…" /> : <dl className="mt-4 grid gap-x-8 gap-y-5 sm:grid-cols-2">
           <Diagnostic label="Accepted readings" value={formatNumber(data?.telemetry_messages)} />
           <Diagnostic label="Rejected readings" value={formatNumber(data?.invalid_messages)} />
           <Diagnostic label="Camera frames per second" value={data?.observed_fps == null ? 'No reading' : formatNumber(data.observed_fps, 1)} note={demo && state.vision_source !== 'pc_camera' ? 'Simulated; run the PC camera or the Pi camera to measure it.' : undefined} />

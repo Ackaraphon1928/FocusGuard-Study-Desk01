@@ -49,7 +49,7 @@ it('preselects the allowed default photo method', async () => {
   expect(screen.getByRole('radio', { name: /Mark as done/ })).not.toBeChecked();
 });
 
-it('shows a page rejection inline', async () => {
+it('shows a page rejection as a warning toast', async () => {
   const user = userEvent.setup();
   mount('/assignments/a1/handin/capture?draft=draft');
   await user.click(await screen.findByRole('button', { name: 'Capture' }));

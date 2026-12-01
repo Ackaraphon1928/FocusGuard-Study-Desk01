@@ -12,7 +12,7 @@ const variants: Record<ButtonVariant, string> = {
 /** Class names of a Button, for links that must look like one: <Link className={buttonClasses({ variant: 'secondary' })}>. */
 export function buttonClasses({ variant = 'primary', touch = false, className }: { variant?: ButtonVariant; touch?: boolean; className?: string } = {}): string {
   return cx(
-    'inline-flex items-center justify-center gap-2 rounded-lg border font-semibold no-underline transition-colors disabled:cursor-not-allowed disabled:opacity-50 [&_svg]:size-4 [&_svg]:shrink-0',
+    'inline-flex items-center justify-center gap-2 rounded-lg border font-semibold no-underline transition-colors active:translate-y-px disabled:cursor-not-allowed disabled:opacity-50 disabled:active:translate-y-0 [&_svg]:size-4 [&_svg]:shrink-0',
     touch ? 'min-h-12 px-5 py-2 text-sm' : 'min-h-11 px-4 py-2 text-sm',
     variants[variant],
     className,

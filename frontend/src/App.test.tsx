@@ -86,6 +86,10 @@ describe('Student Console shell', () => {
     renderWorkspace(<App />, '/settings/admin');
     expect(await screen.findByRole('heading', { level: 1, name: 'Admin' }, { timeout: 5000 })).toBeInTheDocument();
     expect(document.title).toBe('Admin · ParentSense');
+    unmount();
+    renderWorkspace(<App />, '/calibrate');
+    expect(await screen.findByRole('heading', { level: 1, name: 'Calibrate posture' }, { timeout: 5000 })).toBeInTheDocument();
+    expect(document.title).toBe('Calibrate posture · ParentSense');
   });
 
   it('labels simulated data in demo mode only, and has no marketing chrome', async () => {

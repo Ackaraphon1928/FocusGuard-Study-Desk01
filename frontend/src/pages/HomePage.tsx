@@ -4,7 +4,7 @@ import { elapsedSecondsFromTotals, formatTimer, kindLabel } from '../lib/assignm
 import { useAssignments, useDesk } from '../lib/queries';
 import { breakLine, liveSession, sessionHeadline, useDeskControl } from '../lib/desk';
 import { AssignmentCard, StateChip } from '../components/assignments';
-import { Button, buttonClasses, Card, EmptyState } from '../components/console';
+import { Button, buttonClasses, Card, EmptyState, LoadingState, Skeleton } from '../components/console';
 
 export function HomePage() {
   const desk = useDesk();
@@ -42,23 +42,37 @@ export function HomePage() {
       </Card>
     )}
     <Card className="flex flex-wrap items-center justify-between gap-x-6 gap-y-4 p-5 sm:p-6">
-      <div className="grid gap-1">
-        <h2 className="type-display-m tabular-nums">{state ? sessionHeadline(state.session) : 'Connecting to your desk…'}</h2>
-        {state && <p className="m-0 text-sm text-muted-strong">{line ?? 'No checks run in self time.'}</p>}
-      </div>
-      {state && (session
-        ? <Link to="/desk" className={buttonClasses({ touch: true })}><Sofa aria-hidden />Open My desk</Link>
-        : <Button touch disabled={control.pending} onClick={() => { void control.run('start'); }}><Play aria-hidden />Start</Button>)}
+      {!state && desk.isPending ? (
+        <>
+          <div className="grid gap-2">
+            <Skeleton className="h-7 w-52" />
+            <Skeleton className="h-4 w-40" />
+          </div>
+          <Skeleton className="h-12 w-28" />
+        </>
+      ) : (
+        <>
+          <div className="grid gap-1">
+            <h2 className="type-display-m tabular-nums">{state ? sessionHeadline(state.session) : 'Waiting for your desk'}</h2>
+            <p className="m-0 text-sm text-muted-strong">{state ? (line ?? 'No checks run in self time.') : 'Reconnecting to the desk service…'}</p>
+          </div>
+          {state && (session
+            ? <Link to="/desk" className={buttonClasses({ touch: true })}><Sofa aria-hidden />Open My desk</Link>
+            : <Button touch disabled={control.pending} onClick={() => { void control.run('start'); }}><Play aria-hidden />Start</Button>)}
+        </>
+      )}
     </Card>
     <section aria-labelledby="up-next" className="grid gap-3">
       <h2 id="up-next" className="type-display-m">Up next</h2>
-      {showUpcoming
-        ? <div className="grid gap-3">
-            {assignments.upcoming.map(item => <AssignmentCard key={item.assignment_id} assignment={item} />)}
-          </div>
-        : isLocked
-          ? <Card><EmptyState title="Nothing else is scheduled." description="More assignments appear here when your guardian schedules them." /></Card>
-          : <Card><EmptyState title="No assignments right now. This time is yours." description="Assignments appear here once your desk is paired with a guardian." /></Card>}
+      {assignments.isLoading && !assignments.disabled
+        ? <Card className="overflow-hidden"><LoadingState variant="rows" message="Loading assignments…" /></Card>
+        : showUpcoming
+          ? <div className="grid gap-3">
+              {assignments.upcoming.map(item => <AssignmentCard key={item.assignment_id} assignment={item} />)}
+            </div>
+          : isLocked
+            ? <Card><EmptyState title="Nothing else is scheduled." description="More assignments appear here when your guardian schedules them." /></Card>
+            : <Card><EmptyState title="No assignments right now. This time is yours." description="Assignments appear here once your desk is paired with a guardian." /></Card>}
     </section>
     <div className="flex flex-wrap gap-3">
       <Link to="/desk" className={buttonClasses({ variant: 'secondary' })}><Sofa aria-hidden />My desk</Link>

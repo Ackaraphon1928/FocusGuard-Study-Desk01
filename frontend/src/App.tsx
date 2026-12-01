@@ -1,11 +1,12 @@
-import { Component, Suspense, lazy, useEffect, type ReactNode } from 'react';
+import { Component, Suspense, lazy, useEffect, useRef, type ReactNode } from 'react';
 import { Link, NavLink, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { Cpu, History, House, Settings, Sofa, type LucideIcon } from 'lucide-react';
 import { useAssignments, useDesk, usePairing } from './lib/queries';
+import { dismissToast, getCurrentToast, notify } from './lib/toast';
 import { LockBanner } from './components/assignments';
 import { EvidenceNotice } from './components/assignments/EvidenceNotice';
 import { NudgeOverlay } from './components/assignments/NudgeOverlay';
-import { Badge, Button, Card, ErrorNotice, LoadingState } from './components/console';
+import { Badge, Button, Card, LoadingState } from './components/console';
 import { CalibrationPrompt } from './components/CalibrationPrompt';
 import { EnforcementAlert } from './components/EnforcementAlert';
 import { ReminderHost } from './components/ReminderHost';
@@ -22,6 +23,7 @@ const SessionSummaryPage = lazy(() => import('./pages/SessionSummaryPage').then(
 const SensorsPage = lazy(() => import('./pages/SensorsPage').then(module => ({ default: module.SensorsPage })));
 const SettingsPage = lazy(() => import('./pages/SettingsPage').then(module => ({ default: module.SettingsPage })));
 const AdminPage = lazy(() => import('./pages/AdminPage').then(module => ({ default: module.AdminPage })));
+const CalibratePage = lazy(() => import('./pages/CalibratePage').then(module => ({ default: module.CalibratePage })));
 
 const navigation: Array<{ path: string; label: string; icon: LucideIcon }> = [
   { path: '/home', label: 'Home', icon: House },
@@ -36,6 +38,7 @@ function pageTitle(pathname: string): string {
   if (pathname === '/guardian-view') return 'What my guardian sees';
   if (pathname.startsWith('/assignments/')) return 'Assignment';
   if (pathname.startsWith('/history/')) return 'Session';
+  if (pathname.startsWith('/calibrate') || pathname === '/settings/calibrate') return 'Calibrate posture';
   if (pathname.startsWith('/settings/admin')) return 'Admin';
   return navigation.find(item => pathname === item.path || pathname.startsWith(`${item.path}/`))?.label ?? 'Home';
 }
@@ -75,6 +78,25 @@ export function App() {
   }, [title]);
   useEffect(() => { window.scrollTo({ top: 0, behavior: 'instant' }); }, [location.pathname]);
 
+  const unreachableMessage = state
+    ? 'Can’t reach the desk service. Showing the last readings.'
+    : 'Can’t reach the desk service. It reconnects by itself once it’s running.';
+  const lastUnreachableRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (unreachable) {
+      if (lastUnreachableRef.current !== unreachableMessage) {
+        lastUnreachableRef.current = unreachableMessage;
+        notify({ message: unreachableMessage, tone: 'warning' });
+      }
+      return;
+    }
+    if (lastUnreachableRef.current !== null) {
+      const shown = lastUnreachableRef.current;
+      lastUnreachableRef.current = null;
+      if (getCurrentToast()?.message === shown) dismissToast();
+    }
+  }, [unreachable, unreachableMessage]);
+
   return <>
     <a href="#main-content" onClick={event => { event.preventDefault(); document.getElementById('main-content')?.focus(); }} className="fixed top-2 left-2 z-100 -translate-y-24 rounded-lg bg-surface p-3 text-pine focus:translate-y-0">Skip to content</a>
     <header className="sticky top-0 z-40 flex h-14 items-center gap-4 border-b border-line bg-surface px-4 sm:h-16 sm:gap-6 sm:px-6">
@@ -88,7 +110,6 @@ export function App() {
       </div>
     </header>
     <main id="main-content" tabIndex={-1} className="mx-auto max-w-4xl px-4 pt-6 pb-28 outline-none sm:px-6 sm:pt-8 sm:pb-12">
-      {unreachable && <ErrorNotice className="mb-6">{state ? 'Can’t reach the desk service. Showing the last readings.' : 'Can’t reach the desk service. It reconnects by itself once it’s running.'}</ErrorNotice>}
       {shellLocking && (
         <LockBanner
           className="mb-6"
@@ -122,6 +143,8 @@ export function App() {
               <Route path="/sensors" element={<SensorsPage />} />
               <Route path="/settings" element={<SettingsPage />} />
               <Route path="/settings/admin" element={<AdminPage />} />
+              <Route path="/calibrate" element={<CalibratePage />} />
+              <Route path="/settings/calibrate" element={<Navigate to="/calibrate" replace />} />
               <Route path="/overview" element={<Navigate to="/desk" replace />} />
               <Route path="/sessions" element={<Navigate to="/history" replace />} />
               <Route path="/analytics" element={<Navigate to="/history" replace />} />

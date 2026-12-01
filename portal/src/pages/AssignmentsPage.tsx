@@ -54,7 +54,7 @@ export function AssignmentsPage() {
   return <div className="grid gap-5">
     <div className="flex items-center gap-3">
       <h1 className="type-display-m m-0 grow">Assignments</h1>
-      <Link to="/assignments/new" className={buttonClasses({ variant: 'secondary' })}>New</Link>
+      {device && <Link to="/assignments/new" className={buttonClasses({ variant: 'secondary' })}>New</Link>}
     </div>
     {!device
       ? <Card><EmptyState title={`Pair ${student.display_name}’s desk to begin`} description="Assignments go to the desk, so it needs pairing first."
@@ -66,9 +66,23 @@ export function AssignmentsPage() {
           </div>
           {list.isError
             ? <ErrorNotice tone="danger" action={<Button variant="secondary" onClick={() => { void list.refetch(); }}>Try again</Button>}>We couldn’t load the assignments. Check your connection and try again.</ErrorNotice>
-            : list.isPending ? <LoadingState />
+            : list.isPending ? <LoadingState variant="assignments" />
             : groups.length === 0
-              ? <Card><EmptyState title="Nothing here" description={filter === 'review' ? 'Nothing is waiting for your review.' : 'No assignments in this list yet.'} /></Card>
+              ? <Card>
+                  {filter === 'review' ? (
+                    <EmptyState
+                      title="All caught up"
+                      description="Nothing is waiting for your review."
+                      action={<Button variant="secondary" onClick={() => setFilter('week')}>Show this week</Button>}
+                    />
+                  ) : (
+                    <EmptyState
+                      title="No assignments yet"
+                      description="Create an assignment and the desk picks it up."
+                      action={<Link to="/assignments/new" className={buttonClasses({ touch: true })}>New assignment</Link>}
+                    />
+                  )}
+                </Card>
               : groups.map(group => <section key={group.title} className="grid gap-2.5">
                   <h2 className="m-0 text-base font-semibold">{group.title}</h2>
                   <Card>{group.items.map(item => <AssignmentRow key={item.assignment_id} item={item} timezone={timezone} now={now} showDay={!group.title.startsWith('Today')} />)}</Card>

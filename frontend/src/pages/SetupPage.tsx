@@ -59,7 +59,7 @@ export function SetupPage() {
   }
 
   if (pairing.isLoading && !pairing.disabled && !pairing.data) {
-    return <LoadingState message="Checking desk setup…" />;
+    return <LoadingState variant="card" message="Checking desk setup…" />;
   }
 
   if (pairing.disabled) {

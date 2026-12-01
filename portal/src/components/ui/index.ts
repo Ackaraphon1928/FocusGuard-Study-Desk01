@@ -5,6 +5,7 @@ export { Card } from './Card';
 export { cx } from './cx';
 export { EmptyState } from './EmptyState';
 export { ErrorNotice, type NoticeTone } from './ErrorNotice';
-export { LoadingState } from './LoadingState';
+export { LoadingState, type LoadingVariant } from './LoadingState';
 export { Modal } from './Modal';
+export { Skeleton } from './Skeleton';
 export { Toast, ToastProvider } from './Toast';

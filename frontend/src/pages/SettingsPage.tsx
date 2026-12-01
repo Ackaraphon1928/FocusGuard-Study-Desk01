@@ -73,7 +73,7 @@ export function SettingsPage() {
 
   return <div className="space-y-6">
     <h1 className="font-display text-3xl font-bold tracking-tight">Settings</h1>
-    {settings ? <ComfortSettings key={desk.data?.mode} settings={settings} /> : desk.isError ? <EmptyState title="Settings aren’t loading" description="The desk service can’t be reached. Your settings appear once it is." /> : <LoadingState message="Loading settings…" />}
+    {settings ? <ComfortSettings key={desk.data?.mode} settings={settings} /> : desk.isError ? <EmptyState title="Settings aren’t loading" description="The desk service can’t be reached. Your settings appear once it is." /> : <LoadingState variant="settings" message="Loading settings…" />}
 
     <FormSection title="Theme" description="Applies at once on this screen and is remembered in this browser.">
       <SegmentedControl label="Theme" value={theme.preference} options={themeOptions} onChange={theme.setPreference} />

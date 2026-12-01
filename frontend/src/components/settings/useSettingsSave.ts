@@ -1,7 +1,7 @@
 import { saveSettings } from '../../lib/settings-api';
 import { errorMessage } from '../../lib/format';
 import { useDeskMutation } from '../../lib/queries';
-import { notify, notifyError } from '../../lib/toast';
+import { notifySuccess, notifyError } from '../../lib/toast';
 import type { Settings } from '../../lib/types';
 
 /**
@@ -14,7 +14,7 @@ export function useSettingsSave() {
   async function save(values: Partial<Settings>, current: Settings): Promise<Settings | null> {
     try {
       const saved = await mutation.mutateAsync({ ...current, ...values });
-      notify({ message: 'Settings saved', tone: 'info' });
+      notifySuccess('Settings saved');
       return saved;
     } catch (error) {
       notifyError(`${errorMessage(error)} Your changes are still here.`, { label: 'Retry', onAction: () => { void save(values, current); } });

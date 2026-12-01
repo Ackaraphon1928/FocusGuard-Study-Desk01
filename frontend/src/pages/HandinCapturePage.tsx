@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Camera, Plus } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import type { HandinView } from '../client';
 import {
@@ -11,7 +11,7 @@ import { LockBanner } from '../components/assignments';
 import { Button, buttonClasses, Card, ErrorNotice, LoadingState } from '../components/console';
 import { ApiError } from '../lib/api';
 import { useHandin } from '../lib/queries';
-import { notifyError } from '../lib/toast';
+import { notify, notifyError } from '../lib/toast';
 import { HandinCancel } from './HandinPage';
 
 // A preview is refused (422) while a face is in view and unavailable (503) while the camera warms up.
@@ -19,7 +19,6 @@ import { HandinCancel } from './HandinPage';
 const previewEnded = (error: unknown) => error instanceof ApiError && (error.status === 404 || error.status === 409);
 
 function LivePreview() {
-  const image = useRef<HTMLImageElement>(null);
   const preview = useQuery({
     ...getHandinPreviewOptions({ parseAs: 'blob' }),
     retry: false,
@@ -28,18 +27,20 @@ function LivePreview() {
   });
   // A failed refresh keeps the last good frame in the query; never show it as if it were live.
   const frame = preview.isError ? undefined : preview.data;
-  useEffect(() => {
-    if (!frame || !image.current || !URL.createObjectURL) return;
-    const url = URL.createObjectURL(frame);
-    image.current.src = url;
-    return () => URL.revokeObjectURL(url);
+  const previewUrl = useMemo(() => {
+    if (!frame || typeof URL.createObjectURL !== 'function') return null;
+    return URL.createObjectURL(frame);
   }, [frame]);
+  useEffect(() => {
+    if (!previewUrl) return;
+    return () => URL.revokeObjectURL(previewUrl);
+  }, [previewUrl]);
   const hint = preview.error instanceof ApiError && preview.error.status === 422
     ? `Move the page into the frame. ${preview.error.message}`
     : 'Waiting for the camera preview…';
   return <div className="grid place-items-center overflow-hidden rounded-xl border border-line bg-neutral-bg">
-    {frame
-      ? <img ref={image} alt="Live preview of the desk area" className="h-auto w-full" />
+    {previewUrl
+      ? <img src={previewUrl} alt="Live preview of the desk area" className="h-auto w-full" />
       : <p role="status" className="my-8 text-center text-sm text-muted-strong">{hint}</p>}
   </div>;
 }
@@ -52,7 +53,6 @@ function Capture({ handin }: { handin: HandinView }) {
   const navigate = useNavigate();
   const [review, setReview] = useState<number | null>(null);
   const [shooting, setShooting] = useState(true);
-  const [frameError, setFrameError] = useState<string | null>(null);
   const capture = useMutation(captureHandinPageMutation());
   const remove = useMutation(deleteHandinPageMutation());
   const submit = useMutation(submitHandinMutation());
@@ -65,13 +65,12 @@ function Capture({ handin }: { handin: HandinView }) {
   }
 
   async function take() {
-    setFrameError(null);
     try {
       const captured = await capture.mutateAsync({ path: { handin_id: id } });
       queryClient.setQueryData(key, captured);
       setReview(captured.pages);
     } catch (error) {
-      if (error instanceof ApiError && error.status === 422) setFrameError(error.message);
+      if (error instanceof ApiError && error.status === 422) notify({ message: error.message, tone: 'warning' });
       else reportError(error);
     }
   }
@@ -112,7 +111,6 @@ function Capture({ handin }: { handin: HandinView }) {
     {canCapture && review === null && <p className="m-0 text-sm leading-6 text-muted-strong">
       The camera is paused at its current angle. Move the page into view. The preview stays on this desk.
     </p>}
-    {frameError && <ErrorNotice tone="warning">{frameError}</ErrorNotice>}
     <p className="m-0 text-sm tabular-nums text-muted-strong">{handin.pages} of up to 5 pages</p>
     <div className="flex flex-wrap items-center gap-2">
       {review !== null ? <>
@@ -135,7 +133,7 @@ export function HandinCapturePage() {
   const [search] = useSearchParams();
   const draft = search.get('draft');
   const handin = useHandin(draft);
-  if (draft && handin.isPending) return <LoadingState message="Opening camera…" />;
+  if (draft && handin.isPending) return <LoadingState variant="capture" message="Opening camera…" />;
   const view = handin.data;
   if (view?.assignment_id === id && view.method === 'photo' && view.status === 'capturing') {
     return <Capture key={view.handin_id} handin={view} />;

@@ -13,7 +13,7 @@ const tones: Record<BadgeTone, string> = {
 
 /** A short status word. Always a word, never colour alone. */
 export function Badge({ children, tone = 'good', dot = false, className }: { children: ReactNode; tone?: BadgeTone; dot?: boolean; className?: string }) {
-  return <span className={cx('inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-[10px] leading-[14px] font-medium', tones[tone], className)}>
+  return <span className={cx('inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-[11px] leading-4 font-medium', tones[tone], className)}>
     {dot && <span aria-hidden className="size-1.5 rounded-full bg-current" />}{children}
   </span>;
 }

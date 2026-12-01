@@ -5,6 +5,7 @@ import type { CreateStudentRequest, Household } from '../client';
 import {
   createHouseholdMutation, createStudentMutation, getMeOptions, getMeQueryKey, listStudentsOptions,
 } from '../client/@tanstack/react-query.gen';
+import { useAuth } from '../components/AuthProvider';
 import { Field, controlClasses } from '../components/forms';
 import { Button, ErrorNotice, LoadingState } from '../components/ui';
 import { toToast } from '../lib/api';
@@ -19,6 +20,7 @@ function timeZones(): string[] {
 
 /** P-01: name the household and add the student who uses the desk. */
 export function SetupHouseholdPage() {
+  const auth = useAuth();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const me = useQuery(getMeOptions());
@@ -35,7 +37,19 @@ export function SetupHouseholdPage() {
   const createStudent = useMutation(createStudentMutation());
   const busy = createHousehold.isPending || createStudent.isPending;
 
-  if (me.isPending || (existing && students.isPending)) return <LoadingState />;
+  if (me.isPending || (existing && students.isPending)) return <LoadingState variant="setup" />;
+  if (me.isError || students.isError) {
+    const retry = () => { void me.refetch(); if (existing) void students.refetch(); };
+    return <main className="mx-auto grid min-h-dvh w-full max-w-md content-start gap-5 px-5 py-10">
+      <div className="flex items-center justify-between gap-3">
+        <Wordmark />
+        <Button variant="ghost" onClick={() => { auth.signOut(); queryClient.clear(); void navigate('/sign-in', { replace: true }); }}>Sign out</Button>
+      </div>
+      <ErrorNotice tone="danger" action={<Button variant="secondary" onClick={retry}>Try again</Button>}>
+        We couldn’t load your household. Check your connection and try again.
+      </ErrorNotice>
+    </main>;
+  }
   if (existing && (students.data?.length ?? 0) > 0) return <Navigate replace to={existing.devices?.length ? '/' : '/pair'} />;
 
   const householdId = createdId ?? existing?.household_id ?? null;
@@ -60,7 +74,10 @@ export function SetupHouseholdPage() {
   }
 
   return <main className="mx-auto grid min-h-dvh w-full max-w-md content-start gap-5 px-5 py-10">
-    <Wordmark />
+    <div className="flex items-center justify-between gap-3">
+      <Wordmark />
+      <Button variant="ghost" onClick={() => { auth.signOut(); queryClient.clear(); void navigate('/sign-in', { replace: true }); }}>Sign out</Button>
+    </div>
     <h1 className="type-display-m m-0">Your household</h1>
     <form onSubmit={submit} className="grid gap-5" noValidate>
       {householdId === null

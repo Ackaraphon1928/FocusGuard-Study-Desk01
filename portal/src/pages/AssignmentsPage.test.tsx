@@ -56,6 +56,6 @@ describe('AssignmentsPage (P-06)', () => {
 
   it('says so when the list is empty', async () => {
     renderList([]);
-    expect(await screen.findByText('Nothing here')).toBeInTheDocument();
+    expect(await screen.findByText('No assignments yet')).toBeInTheDocument();
   });
 });

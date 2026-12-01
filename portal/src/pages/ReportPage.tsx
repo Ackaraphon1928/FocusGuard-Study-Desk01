@@ -25,7 +25,7 @@ function ReportHandin({ handinId, verdict }: { handinId: string; verdict: Handin
     enabled: verdict.method !== 'mark_done',
     staleTime: 8 * 60_000,
   });
-  return <HandinPanel verdict={verdict} files={download.data?.files} />;
+  return <HandinPanel verdict={verdict} files={download.data?.files} loadingFiles={verdict.method !== 'mark_done' && download.isPending} />;
 }
 
 function Row({ label, swatch, value, note }: { label: string; swatch?: LedgerCategory; value: string; note?: string }) {
@@ -56,7 +56,7 @@ function LedgerTable({ window }: { window: WindowSummary }) {
     <Row label="Paused / offline" value={`${Math.round(seconds.paused / 60)} / ${Math.round(seconds.offline / 60)} min`} />
     <Row label="Phone parked" value={minutes(window.phone_parked_seconds)} />
     <Row label="Room" value={room} note={noise} />
-    <Row label="Posture" value={conditions.posture_good_ratio == null ? NO_READING : `${Math.round(conditions.posture_good_ratio * 100)} % good`} note={conditions.posture_good_ratio == null ? undefined : 'of the time posture could be read'} />
+    <Row label="Posture" value={conditions.posture_good_ratio == null ? NO_READING : `${Math.round(conditions.posture_good_ratio * 100)}% good`} note={conditions.posture_good_ratio == null ? undefined : 'of the time posture could be read'} />
   </tbody></table>;
 }
 
@@ -69,7 +69,7 @@ export function ReportPage() {
     refetchInterval: query => query.state.data && !query.state.data.narrative ? 5000 : false,
   });
   if (isNotFound(report.error)) return <NotFoundPage />;
-  if (report.isPending) return <LoadingState />;
+  if (report.isPending) return <LoadingState variant="report" />;
   if (report.isError) {
     return <ErrorNotice tone="danger" action={<Button variant="secondary" onClick={() => { void report.refetch(); }}>Try again</Button>}>We couldn’t load this report. Check your connection and try again.</ErrorNotice>;
   }
@@ -97,6 +97,7 @@ export function ReportPage() {
       : assignment.kind === 'homework' && <HandinPanel verdict={null} />}
 
     <Card className="grid gap-4 p-4 sm:p-5">
+      <h2 className="m-0 text-base font-semibold">Time breakdown</h2>
       {latest
         ? <><LedgerBar totals={latest.totals} showLegend={false} /><LedgerTable window={latest} /></>
         : <p className="m-0 text-sm text-muted-strong">No time was recorded for this assignment.</p>}

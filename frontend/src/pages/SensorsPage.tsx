@@ -14,12 +14,12 @@ export function SensorsPage() {
       <h1 className="type-display-l">Desk &amp; sensors</h1>
       {state && <p className="m-0 text-sm text-muted-strong">{deviceSummary(rows)}</p>}
     </div>
-    {!state ? <LoadingState message="Waiting for your desk…" /> : <>
+    {!state ? <LoadingState variant="sensors" message="Waiting for your desk…" /> : <>
       <Card className="px-5"><ul aria-label="Parts of the desk" className="m-0 list-none p-0">
         {rows.map(({ id, ...row }) => <li key={id}><DeviceRow {...row} /></li>)}
       </ul></Card>
       <div className="flex flex-wrap gap-3">
-        <Link to="/settings/admin#camera" className={buttonClasses({ variant: 'secondary' })}><Crosshair aria-hidden />Recalibrate posture</Link>
+        <Link to="/calibrate" state={{ from: '/sensors' }} className={buttonClasses({ variant: 'secondary' })}><Crosshair aria-hidden />Recalibrate posture</Link>
         <Link to="/settings/admin#camera" className={buttonClasses({ variant: 'secondary' })}><Camera aria-hidden />Camera setup</Link>
       </div>
     </>}

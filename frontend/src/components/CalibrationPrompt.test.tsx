@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { Route, Routes, useLocation } from 'react-router-dom';
 import { CalibrationPrompt } from './CalibrationPrompt';
 import { visionStatusKey } from '../lib/queries';
 import { initialVisionSnapshot, type VisionSnapshot } from '../lib/vision/protocol';
@@ -15,29 +16,36 @@ function snapshot(status: VisionSnapshot['status'], calibration: Calibration, vi
 
 const TITLE = 'Calibrate your posture first';
 
+function RouteProbe() {
+  const location = useLocation();
+  return <p>route {location.pathname}</p>;
+}
+
 function setup(initial: VisionSnapshot, route = '/home') {
   let current = initial;
-  let calibrateReply: VisionSnapshot | null = null;
-  const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+  const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
     const path = String(input).split('?')[0];
     if (path === '/api/vision/status') return Response.json(current);
-    if (path === '/api/vision/calibrate') {
-      if (init?.method !== 'POST') throw new Error('calibrate must be a POST');
-      current = calibrateReply ?? current;
-      return Response.json(current);
-    }
     if (path === '/api/state') return Response.json({});
     throw new Error(`Unexpected request: ${path}`);
   });
   vi.stubGlobal('fetch', fetchMock);
-  const view = renderWorkspace(<CalibrationPrompt />, route);
+  const view = renderWorkspace(
+    <>
+      <CalibrationPrompt />
+      <Routes>
+        <Route path="*" element={<RouteProbe />} />
+      </Routes>
+    </>,
+    route,
+  );
   // Query observers are notified on a timer, so wait one tick for the page to see this poll.
   const push = (next: VisionSnapshot) => {
     current = next;
     return act(async () => { view.queryClient.setQueryData(visionStatusKey, next); await new Promise(resolve => setTimeout(resolve, 10)); });
   };
   const calls = (path: string) => fetchMock.mock.calls.filter(([input]) => String(input).split('?')[0] === path);
-  return { ...view, push, calls, replyToCalibrate: (next: VisionSnapshot) => { calibrateReply = next; } };
+  return { ...view, push, calls };
 }
 
 const uncalibrated = { status: 'needs_calibration', frames: 0, required: 18 };
@@ -50,7 +58,7 @@ describe('CalibrationPrompt', () => {
   it('shows when the camera runs and posture is not calibrated', async () => {
     setup(snapshot('running', uncalibrated));
     expect(await screen.findByText(TITLE)).toBeInTheDocument();
-    expect(screen.getByText(/Sit upright, look ahead and press Calibrate/)).toBeInTheDocument();
+    expect(screen.getByText(/Open the calibrate page to enter the desk PIN/)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Calibrate now' })).toBeEnabled();
     expect(screen.getByRole('button', { name: 'Later' })).toBeInTheDocument();
   });
@@ -85,47 +93,22 @@ describe('CalibrationPrompt', () => {
     expect(screen.queryByText(TITLE)).not.toBeInTheDocument();
   });
 
-  it('stays off the admin screen, which has its own calibrate control', async () => {
-    const { calls } = setup(snapshot('running', uncalibrated), '/settings/admin');
+  it.each([
+    '/settings/admin',
+    '/calibrate',
+  ])('stays off %s, which has its own calibration controls', async (route) => {
+    const { calls } = setup(snapshot('running', uncalibrated), route);
     await waitFor(() => expect(calls('/api/vision/status').length).toBeGreaterThan(0));
     await act(async () => {});
     expect(screen.queryByText(TITLE)).not.toBeInTheDocument();
   });
 
-  it('"Calibrate now" calls the API, shows progress, then closes when ready', async () => {
-    const { calls, push, replyToCalibrate } = setup(snapshot('running', uncalibrated));
-    replyToCalibrate(snapshot('running', collecting(0)));
+  it('"Calibrate now" navigates to /calibrate without triggering calibration', async () => {
+    const { calls } = setup(snapshot('running', uncalibrated));
     await userEvent.click(await screen.findByRole('button', { name: 'Calibrate now' }));
-    await waitFor(() => expect(calls('/api/vision/calibrate')).toHaveLength(1));
-    expect(await screen.findByText('Collecting: 0 of 18 good frames')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Calibrate now' })).toBeDisabled();
-    await push(snapshot('running', collecting(7)));
-    expect(await screen.findByText('Collecting: 7 of 18 good frames')).toBeInTheDocument();
-    await push(snapshot('running', ready));
-    await waitFor(() => expect(screen.queryByText(TITLE)).not.toBeInTheDocument());
-  });
-
-  it('keeps "Calibrate now" disabled until the camera reports the new calibration, so a second click cannot restart it', async () => {
-    const { calls, replyToCalibrate, push } = setup(snapshot('running', uncalibrated));
-    replyToCalibrate(snapshot('running', null)); // the reply carries no observation yet
-    await userEvent.click(await screen.findByRole('button', { name: 'Calibrate now' }));
-    await waitFor(() => expect(calls('/api/vision/calibrate')).toHaveLength(1));
-    expect(await screen.findByRole('button', { name: 'Calibrate now' })).toBeDisabled();
-    await push(snapshot('running', collecting(1)));
-    expect(await screen.findByText('Collecting: 1 of 18 good frames')).toBeInTheDocument();
-  });
-
-  it('shows an error toast and stays usable when calibrating fails', async () => {
-    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
-      const path = String(input).split('?')[0];
-      if (path === '/api/vision/calibrate') return Response.json({ detail: 'Camera is not running' }, { status: 409 });
-      return Response.json(snapshot('running', uncalibrated));
-    });
-    vi.stubGlobal('fetch', fetchMock);
-    renderWorkspace(<CalibrationPrompt />);
-    await userEvent.click(await screen.findByRole('button', { name: 'Calibrate now' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent('Start the camera first.');
-    expect(screen.getByRole('button', { name: 'Calibrate now' })).toBeEnabled();
+    expect(await screen.findByText('route /calibrate')).toBeInTheDocument();
+    expect(calls('/api/vision/calibrate')).toHaveLength(0);
+    expect(screen.queryByText(TITLE)).not.toBeInTheDocument();
   });
 
   it('"Later" hides it for the rest of that camera run', async () => {

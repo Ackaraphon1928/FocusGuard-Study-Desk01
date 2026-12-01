@@ -17,9 +17,9 @@ export function HouseholdGate() {
       We couldn’t load your household. Check your connection and try again.
     </ErrorNotice></main>;
   }
-  if (me.isPending) return <LoadingState />;
+  if (me.isPending) return <LoadingState variant="shell" />;
   if (!household) return <Navigate replace to="/setup" />;
-  if (students.isPending) return <LoadingState />;
+  if (students.isPending) return <LoadingState variant="shell" />;
   const first = students.data[0];
   if (!first) return <Navigate replace to="/setup" />;
 

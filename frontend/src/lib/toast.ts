@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react';
 
-export type ToastTone = 'danger' | 'warning' | 'info';
+export type ToastTone = 'danger' | 'warning' | 'info' | 'success';
 
 export interface ToastOptions {
   /** One sentence: what happened and what to do. */
@@ -35,6 +35,15 @@ export function notifyError(message: string, action?: { label: string; onAction:
   notify({ message, tone: 'danger', actionLabel: action?.label, onAction: action?.onAction });
 }
 
+/** Positive confirmation for completed actions. */
+export function notifySuccess(message: string): void {
+  notify({ message, tone: 'success' });
+}
+
+export function getCurrentToast(): ToastItem | null {
+  return current;
+}
+
 export function dismissToast(id?: number): void {
   if (current && (id === undefined || current.id === id)) { current = null; emit(); }
 }
@@ -49,5 +58,5 @@ export function useCurrentToast(): ToastItem | null {
 
 /** Same functions as the module exports; handy for components that prefer a hook. */
 export function useToast() {
-  return { notify, notifyError, dismiss: dismissToast };
+  return { notify, notifyError, notifySuccess, dismiss: dismissToast };
 }

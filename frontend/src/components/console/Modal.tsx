@@ -23,7 +23,7 @@ export function Modal({ open, onClose, title, description, children, className, 
   }, [open]);
 
   return <dialog ref={dialogRef} aria-labelledby={titleId} aria-describedby={description ? descriptionId : undefined}
-    onCancel={onClose} onClose={onClose}
+    onCancel={(event) => { event.preventDefault(); onClose(); }}
     onClick={(event) => {
       if (event.target !== event.currentTarget) return;
       const rect = event.currentTarget.getBoundingClientRect();
