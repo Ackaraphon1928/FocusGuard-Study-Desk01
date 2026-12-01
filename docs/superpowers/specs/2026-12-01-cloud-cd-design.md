@@ -218,6 +218,7 @@ PR #37 (Gemini) merges before this work. The first CI deploy may combine three c
 ## Human steps (cannot be done by an agent)
 
 1. Apply the extended bootstrap with SSO.
-2. The repo owner creates the three environments, variables and secrets, or grants the user admin.
-3. The first CI deploy contains the desk-file removal, so the user approves it in GitHub.
-4. Run `write-desk-credentials.sh desk001` once to confirm the Pi files can be regenerated.
+2. The repo owner creates the three environments, variables and secrets, or grants the user admin. `dev-approve` must have its required reviewer before the first merge.
+3. The repo owner protects `master` (PR with an approving review, code owners required, no direct or force pushes, admins included). `.github/CODEOWNERS` covers the workflows, `cloud/infra/`, `cloud/scripts/`, `cloud/Makefile` and `contracts/`. The approval click only protects what the deployed commit's own code enforces.
+4. The first CI deploy contains the desk-file removal, so the user approves it in GitHub.
+5. Run `write-desk-credentials.sh desk001` once to confirm the Pi files can be regenerated.

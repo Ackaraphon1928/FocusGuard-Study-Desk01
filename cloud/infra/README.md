@@ -237,7 +237,9 @@ To approve a run:
 1. Open the run in the Actions tab and read the table in the `plan` job's summary.
 2. When `apply` shows "Waiting", choose "Review deployments", tick `dev-approve` and choose "Approve and deploy".
 
-An approval only applies the plan you read. After approval, `apply` plans again and compares the set of changes (addresses and actions) with the one you approved. If they differ, or the new plan is riskier, the job fails with "Plan changed since approval". Re-run the workflow and read the new plan.
+An approval only applies the plan you read. After approval, `apply` plans again and compares the set of changes (addresses and actions) with the one you approved. If they differ, or the new plan is riskier, the job fails with "Plan changed since approval". Start a new run and read the new plan: Actions, "Deploy cloud", "Run workflow" (deploys the branch tip), or "Re-run all jobs" on the failed run (deploys the same commit again). Both rebuild the archive, plan again and check again. Do not use "Re-run failed jobs": it reruns only `apply`, which compares against the old `plan` job's outputs, so it fails the same way every time.
+
+A deploy that is waiting for approval holds the `deploy-cloud-dev` group. Later deploys queue behind it (GitHub keeps only the newest pending one) and do not start until the waiting one is approved, rejected or times out. If the waiting plan is stale, choose "Reject" on it to release the group.
 
 #### One-time setup
 
@@ -250,7 +252,7 @@ Order matters. Do these steps before the workflow reaches `master`, because GitH
    |---|---|---|
    | `dev-plan` | `master` only | none |
    | `dev-auto` | `master` only | none |
-   | `dev-approve` | `master` only | the user; leave "Prevent self-review" off so they can approve their own merge |
+   | `dev-approve` | `master` only | the user (required before the first merge); leave "Prevent self-review" off so they can approve their own merge |
 
    The master-only rule on all three is what stops a manual run of the workflow from another branch from reaching AWS. The roles also trust only these environment names.
 3. **Add variables and secrets.** Set them on the environments, not at repo level, so other workflows cannot read them.
@@ -268,7 +270,14 @@ Order matters. Do these steps before the workflow reaches `master`, because GitH
    | `AWS_ACCOUNT_ID` | secret | all three | the account ID; used only to mask it in logs |
 
    `plan` and `apply` stop with an error if `AWS_ACCOUNT_ID`, `TF_VAR_portal_origin`, `TF_VAR_desks`, `TF_VAR_alert_email` or `TF_VAR_handin_gemini` is empty. An empty value would otherwise plan as a change that strips configuration. An empty optional secret counts as unset.
-4. **Merge.** Prefer merge commits (squash is fine too). The path filter looks only at the pushed commit's first-parent diff, so a rebase-merge of several commits can skip a deploy. If a deploy is skipped, run it by hand with "Run workflow".
+4. **Protect `master` and set code owners.** Do this before the first merge, and set the `dev-approve` reviewer (step 2) first: the workflow cannot check that a reviewer exists. Settings, Branches, add a rule for `master` (or a ruleset) with:
+   - require a pull request before merging, with at least 1 approving review;
+   - require review from Code Owners (`.github/CODEOWNERS` makes `Ackaraphon1928` and `Okumans` the owners of `.github/workflows/`, `cloud/infra/`, `cloud/scripts/`, `cloud/Makefile` and `contracts/`);
+   - require the `Checks` workflow to pass;
+   - block force pushes and deletion, and apply the rules to administrators too ("Do not allow bypassing the above settings").
+
+   Why: the approval click only protects what the deployed commit's own code enforces. The classifier, the Terraform code (which runs inside `terraform plan`), `cloud/Makefile` and the workflow all come from the commit being deployed. Whoever can push or merge to `master` without review can ship a change that makes the classifier print `auto`, or runs code under the deploy role in the `dev-auto` apply, with no click. Review of these paths is what closes that gap. The author of a pull request cannot approve it, so a change by one owner needs the other.
+5. **Merge.** Prefer merge commits (squash is fine too). The path filter looks only at the pushed commit's first-parent diff, so a rebase-merge of several commits can skip a deploy. If a deploy is skipped, run it by hand with "Run workflow".
 
 #### The first deploy needs approval
 
@@ -296,8 +305,8 @@ Local runs, and the manual steps in this README, still use your git-ignored `out
 
 #### Risks
 
-- **The plan role can read Terraform state.** State contains the desk private keys. The `dev-plan` environment is master-only for this reason. It also runs Terraform code from the commit being deployed, so protect `master`.
-- **The deploy role is admin behind a boundary.** The boundary protects the CI roles, the OIDC provider and the state bucket policy. The role could still create a new unbounded role. The controls are the master-only environments and the approval click, so keep the reviewer list short.
+- **The plan role can read Terraform state.** State contains the desk private keys. The `dev-plan` environment is master-only for this reason. It also runs Terraform code from the commit being deployed, so protect `master` (setup step 4).
+- **The deploy role is admin behind a boundary.** The boundary protects the CI roles, the OIDC provider and the state bucket policy. The role could still create a new unbounded role. The controls are the master-only environments, the approval click and the protection of `master` (setup step 4), so keep the reviewer list short.
 - **Redaction is best-effort.** Error output from failed runs has the account ID, email addresses and PEM blocks removed. Other text is not scrubbed.
 - **The repo is public.** Actions logs are readable by anyone. Environment variables (not secrets) are not masked, so they are visible in logs if a step prints them. That is why the email and Gemini settings are secrets, and only the portal URL, desk names, role ARNs and state bucket name are variables. The account ID is masked from the first step of each AWS job.
 

@@ -1,0 +1,9 @@
+# Code that decides what the cloud deploy does. The deploy approval only protects
+# what the deployed commit's own code enforces, so changes here need an owner's
+# review. Needs "Require review from Code Owners" in the master branch rule.
+/.github/workflows/ @Ackaraphon1928 @Okumans
+/cloud/infra/ @Ackaraphon1928 @Okumans
+/cloud/scripts/ @Ackaraphon1928 @Okumans
+/cloud/Makefile @Ackaraphon1928 @Okumans
+/contracts/ @Ackaraphon1928 @Okumans
+/.github/CODEOWNERS @Ackaraphon1928 @Okumans
