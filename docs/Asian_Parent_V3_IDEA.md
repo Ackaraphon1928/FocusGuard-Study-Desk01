@@ -75,8 +75,8 @@ Reports and nudges come in two tones: **Supportive** (default) and **Asian Paren
 | Gaps in data | Shown as coverage | Not addressed | Counted as **unverified**, listed with a reason |
 | Tamper resistance | n/a | n/a | Window lock on the Pi during assignments |
 | Activity inference | Forbidden | Cloud VLM on every trigger | Tier 2 on-device detector for the easy cases; cloud VLM for the rest |
-| Images leaving the Pi | Never | Full frames on every trigger + periodic | Desk crops on tier-3 escalation (in memory only); hand-in photos/files; opt-in evidence photos (§6.7) |
-| Images stored in the cloud | None | Latest ~20 thumbnails | Hand-in photos/files and opt-in evidence photos (30-day TTL); desk crops never |
+| Images leaving the Pi | Never | Full frames on every trigger + periodic | The whole camera frame, head included, on tier-3 escalation (in memory only; §5.4); hand-in photos/files; opt-in evidence photos (§6.7) |
+| Images stored in the cloud | None | Latest ~20 thumbnails | Hand-in photos/files and opt-in evidence photos (30-day TTL); tier-3 check images never |
 | Who decides the buzzer | Edge | Cloud publishes `/cmd` | Edge, using the verdict returned to it |
 | Activity labels | n/a | `PHONE_DISTRACTION`, `SLEEPING_ON_DESK`, … | Observable labels: `PHONE_IN_USE`, `HEAD_DOWN`, … plus `UNCLEAR` |
 | Pi dashboard | Local only | Removed (headless) | Kept as the **Student Console**, with a local API (§9.5) |
@@ -207,7 +207,7 @@ flowchart TB
 
   subgraph AWS["Cloud (AWS)"]
     CBR <-->|"telemetry, shadows, cmd, handin result"| IOT["AWS IoT Core + Device Shadows"]
-    VC -->|"crop + context"| VAPI["API GW (IAM) → vision-check Lambda"]
+    VC -->|"frame + context"| VAPI["API GW (IAM) → vision-check Lambda"]
     VAPI <--> GEMINI["Google Cloud Gemini (image understanding)"]
     CBR -->|"hand-in: presigned PUT"| OBJ["S3 (hand-ins; 30-day TTL)"]
     OBJ -->|"object created"| HL["hand-in Lambda"]
@@ -262,7 +262,7 @@ class PosturePrediction:
     confidence: float
     person_detected: bool                   # feeds presence fusion (backend/core/presence.py)
     person_count: int                       # > 1 → ambiguous_people
-    person_box: Box | None                  # pan tracking, desk crop
+    person_box: Box | None                  # pan tracking, person-in-view test for the check image
     keypoints: Mapping[str, Point] | None   # wrists/shoulders, if available
     calibrating: bool
     model: str                              # recorded with every posture sample
@@ -273,7 +273,7 @@ class PosturePrediction:
 | Missing capability | Effect |
 |---|---|
 | `keypoints` | No T2 hands-up trigger; "phone in hand" in tier 2 uses the lower part of `person_box` instead of hand positions |
-| `person_box` and `keypoints` | Pan tracking needs a separate lightweight person detector; desk crop falls back to the calibrated region |
+| `person_box` and `keypoints` | Pan tracking needs a separate lightweight person detector; without it a check is sent whenever the posture model reports a person |
 | `calibration` | No personal calibration; labels come from the model alone |
 
 Rules for any model:
@@ -292,7 +292,7 @@ Tier 2 uses the same idea: any COCO-class detector (EfficientDet-Lite, a YOLO va
 |---|---|---|---|---|
 | **1. Body + context** | Pi: posture model, chair, mic | Continuously | No | Posture labels, tamper signals; *whether* to look closer |
 | **2. Desk detector** | Pi: COCO-class detector | ~1 FPS while a check is open | No | Only the cases in §5.3: phone in hand, phone parked, screen in use |
-| **3. Cloud VLM** | Gemini image understanding via the vision-check API | When tier 2 can't decide, within a daily budget | Yes: one desk crop, processed in memory | Writing vs reading vs head down, paper vs screen, subject/material tags |
+| **3. Cloud VLM** | Gemini image understanding via the vision-check API | When tier 2 can't decide, within a daily budget | Yes: one whole frame (head included), processed in memory | Writing vs reading vs head down, paper vs screen, subject/material tags |
 
 Tier-1 and tier-2 FPS, accuracy, and Pi CPU/temperature cost are **unmeasured**; benchmark them in `pi_hub/bench` before relying on them.
 
@@ -318,24 +318,27 @@ The cloud budget is capped separately (daily per device). Spot checks run tier 2
 
 Tier 2 only asserts what an object detector can actually support. Everything else escalates to tier 3 (or becomes `UNCLEAR` without `ai_images`/budget).
 
-| Detection in the desk crop | Tier 2 result |
+| Detection in the check image | Tier 2 result |
 |---|---|
 | `cell phone` overlapping the hand region (keypoints, else lower part of `person_box`) in ≥ 2 of 3 frames | `PHONE_IN_USE` |
 | `cell phone` inside the **phone parking zone** | `phone_parked = true` (a flag on the verdict, not a label) |
 | `laptop`, `keyboard` or `tv` (COCO's class for monitors), no phone in hand | `SCREEN_WORK` (safe because screen time is never counted as verified) |
 | `book` or paper | **Never** `READING`/`WRITING`; escalate |
-| No person in the crop while presence is true | No label; ledger reason `no_person_seen` |
+| No person in the image while presence is true | No label; ledger reason `no_person_seen` |
 | Anything else | Escalate |
 
 Tier-2 confidence is a rule-level score calibrated in E2, not the raw detection score.
 
 **Phone parking zone:** a fixed rectangle in the camera's calibrated home view, set during desk setup. It's checked only while the camera is at its home position.
 
-### 5.4 Desk-region crop
+### 5.4 Check image (whole frame)
 
-- **Region:** from just below the shoulder line to the bottom of the frame, covering both hands plus a margin and the phone parking zone. From keypoints when available; otherwise from the lower part of `person_box`; otherwise a fixed calibrated region. Never the full frame.
-- **Size:** long side at most 640 px, JPEG quality around 75, target ≤ 40 KB.
-- Crops live in RAM only and are discarded after the check.
+**Owner decision (2026-12-02), a deliberate privacy trade-off.** The check image is the **whole camera frame, head and face included**. The camera must face the student, because posture and pan tracking need the face. A below-the-shoulders crop therefore showed mostly torso, not the desk, and the cloud model answered `UNCLEAR` (about 0.2 confidence) almost every time. The head and gaze direction are strong evidence for the activity (looking down at paper, at a screen, at a phone), so the image now includes them.
+
+- **Image:** the whole frame whenever the posture model sees a person; no person gives no image (ledger reason `no_person_seen`). No region crop.
+- **Size:** long side at most 640 px, JPEG quality around 75 (one retry at 60 if over the target), target about 60 KB (a 640×360 frame is expected to be about 30–60 KB; not yet measured on the Pi).
+- The image lives in RAM only and is discarded after the check. It is never written to disk, logged or stored, on the Pi or in the cloud. The student is still told about every check, and the prompt still asks for the activity only and never to identify the person.
+- **Limitation:** the cloud AI sees the student's face and whatever else is in view (room, passers-by) for each tier-3 check. A higher or vertical camera mount might allow desk-only crops again later; until then this is an accepted limitation, listed with the evidence-photo one in §8.3.
 
 ### 5.5 Activity labels
 
@@ -693,8 +696,8 @@ This is a course project, so legal review is out of scope. A real deployment wou
 
 | Image | Where it goes | Kept |
 |---|---|---|
-| Desk crop for tier 2 | Pi RAM | Never written to disk; discarded after the detector returns |
-| Desk crop for tier 3 | Vision-check Lambda, in memory | Never stored; request-body and model-invocation logging off |
+| Check image for tier 2 (whole frame) | Pi RAM | Never written to disk; discarded after the detector returns |
+| Check image for tier 3 (whole frame, head included; §5.4) | Vision-check Lambda, in memory | Never stored; request-body and model-invocation logging off |
 | Hand-in capture preview | Pi → Student Console, local only | Not stored |
 | Hand-in photo or file | Pi disk queue until uploaded → S3 | Pi copy deleted after upload; S3 30-day TTL |
 | Evidence photo (§6.7), full frame | Pi disk queue until uploaded → S3; shown to the student on the Console and to the guardian in the Portal | Only for kinds the family turned on; Pi copy deleted after upload; S3 30-day TTL; the guardian can delete early |
@@ -702,7 +705,9 @@ This is a course project, so legal review is out of scope. A real deployment wou
 
 Keypoints, landmarks, embeddings and audio never leave the Pi. The workspace `CLAUDE.md` records this boundary.
 
-**Demo simplification and hardening path.** Evidence photos are full frames, so they can show the student's face, room and anyone passing by. That is accepted for the course demo. A real deployment would, in order: crop to the desk region (§5.4) for `off_task`; keep photos on the Pi (encrypted at rest) instead of S3, and let the Portal pull one on demand through IoT Core, encrypted end to end for the guardian's browser, with no IoT Rule on that topic; show the guardian a view log the student can see.
+**Limitation (owner decision, 2026-12-02).** Tier-3 check images are whole frames, so the cloud AI sees the student's face and room for each check (RAM only, never stored, never logged). This replaces the earlier below-the-shoulders crop, which was too uninformative with a front-facing camera. A real deployment would narrow it (higher or vertical mount for desk-only crops, or an on-device model).
+
+**Demo simplification and hardening path.** Evidence photos are full frames, so they can show the student's face, room and anyone passing by. That is accepted for the course demo. A real deployment would, in order: crop to the desk region for `off_task` (and for tier-3 check images, once a camera mount allows it); keep photos on the Pi (encrypted at rest) instead of S3, and let the Portal pull one on demand through IoT Core, encrypted end to end for the guardian's browser, with no IoT Rule on that topic; show the guardian a view log the student can see.
 
 ### 8.4 Student Console (Pi, local)
 
@@ -1022,7 +1027,7 @@ Decided:
 - [x] Target: elementary (P1–P6) and lower secondary (M1–M3).
 - [x] Assignment kinds: study block (no hand-in) and homework (hand-in).
 - [x] Hand-in methods: photo / file / mark as done, shown as evidence strength. Retention 30 days.
-- [x] Desk crops for AI checks are never stored. Evidence photos (§6.7) are full frames, opt-in per kind by the guardian, assignments only, 30-day S3 TTL, shown to the student at capture with a dispute button. Full frames are a demo simplification; §8.3 lists the hardening path. Boundary recorded in `CLAUDE.md`.
+- [x] Tier-3 check images (whole frames, head included, by owner decision; §5.4) are never stored. Evidence photos (§6.7) are full frames, opt-in per kind by the guardian, assignments only, 30-day S3 TTL, shown to the student at capture with a dispute button. Full frames are a demo simplification; §8.3 lists the hardening path. Boundary recorded in `CLAUDE.md`.
 - [x] `SCREEN_WORK` shown separately, never counted as verified.
 - [x] Out of scope: identifying who sits, rewards, grading correctness. Notifications are an optional extra.
 - [x] Legal review out of scope for the course project.

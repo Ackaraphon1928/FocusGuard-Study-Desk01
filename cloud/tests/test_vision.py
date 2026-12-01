@@ -86,6 +86,14 @@ class VisionTests(CloudTestCase):
         self.assertIn("Never identify", SYSTEM_PROMPT)
         self.assertIn("UNCLEAR", SYSTEM_PROMPT)
 
+    def test_the_prompt_describes_the_whole_frame_and_uses_the_head(self):
+        from parentsense_cloud.vision.prompt import SYSTEM_PROMPT
+
+        self.assertNotIn("below the shoulders", SYSTEM_PROMPT)
+        self.assertIn("head, upper body, hands", SYSTEM_PROMPT)
+        self.assertIn("direction of the head", SYSTEM_PROMPT)
+        self.assertIn("never identify, name or describe who", SYSTEM_PROMPT.lower().replace("\n", " "))
+
     def test_prose_answer_is_unclear(self):
         self.answer("It looks like the student is writing.")
         status, body = self.post()

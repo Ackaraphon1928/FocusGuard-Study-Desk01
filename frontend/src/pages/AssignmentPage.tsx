@@ -251,7 +251,7 @@ function WhileItRunsCard({ rules }: { rules: FamilyRules | null }) {
   const rows: Array<[string, string]> | null = rules
     ? [
         ['Random checks', spotChecksLabel(rules.spot_checks)],
-        ['Desk-area photo to cloud AI when the desk can’t tell (below the shoulders, never stored)', rules.ai_images ? 'On' : 'Off'],
+        ['Camera photo to cloud AI when the desk can’t tell (face included, never stored)', rules.ai_images ? 'On' : 'Off'],
         ['Buzzer when off-task is confirmed twice', rules.enforcement_buzzer ? 'On' : 'Off'],
         ['Photos of off-task moments', rules.evidence_photos?.off_task ? 'On' : 'Off'],
         ['Photos of posture warnings', rules.evidence_photos?.posture ? 'On' : 'Off'],

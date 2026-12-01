@@ -99,7 +99,7 @@ New modules in the same edge program, so all real-time decisions stay on the des
 | **EvidenceLedger** | `ledger.py`, `inputs.py` | Puts every second of an assignment into one bucket: on task, screen, off task, break, unverified (with a reason), paused or offline. A verdict opens a span that runs until the next verdict ("bracketing") |
 | **Window summary** | `summary.py` | When a window closes, joins the ledger with the desk's conditions (room, posture, chair) into the summary the report is made of |
 | **Window lock and PIN** | `lock.py`, `pin.py` | During an assignment, engine settings are fixed and demo mode is blocked; attempts are recorded. A 6-digit Console PIN (scrypt hash only) guards admin changes; unlocking mid-assignment makes the rest of the window `lock_violation` |
-| **Activity checks** | `activity/` | The scheduler opens a check on T1 (sustained lean or a phone-in-hand hint), T4 (random spot check), T5 (guardian Peek) or T6 (confirmation). The check takes a desk-region crop (below the shoulders, RAM only) and, if `ai_images` allows, sends it to the vision-check API (tier 3). Two agreeing off-task verdicts 20–120 s apart sound the enforcement buzzer when the family turned it on |
+| **Activity checks** | `activity/` | The scheduler opens a check on T1 (sustained lean or a phone-in-hand hint), T4 (random spot check), T5 (guardian Peek) or T6 (confirmation). The check takes the whole camera frame (head included, downscaled, RAM only) and, if `ai_images` allows, sends it to the vision-check API (tier 3). Two agreeing off-task verdicts 20–120 s apart sound the enforcement buzzer when the family turned it on |
 | **Hand-in** | `handin/`, `uploads/` | Photo hand-in from the desk camera (lower desk area, up to 5 pages, each confirmed on the Console) or mark as done. Pages wait in a private on-disk queue with a retry journal until uploaded |
 | **Evidence photos** | `evidence/` | When the family turned a kind on, latches the frame at the moment an off-task episode or posture warning is confirmed, within the assignment's photo limits; the Console shows it with "That's not right" |
 | **Family rules** | `family.py` | The household's rules and persona, from the `settings` Shadow, shown to the student on "What my guardian sees" |
@@ -135,7 +135,7 @@ Overlays: reminder cards, the calibration prompt, nudge messages, the enforcemen
 | **pairing Lambda** | Records the desk's pairing code hash and expiry so `POST /v1/households/{id}/devices/pair` can match it |
 | **Portal API Lambda** | One FastAPI app behind API Gateway and the Cognito JWT authorizer; checks household → desk on every call. Households, students, pairing, family rules, assignments, live status, reports, hand-in review, evidence photos, commands. Its OpenAPI document (`cloud/openapi/portal.json`) generates the Portal's client |
 | **device API Lambda** | Behind API Gateway IAM auth; each desk may call only its own `/v1/devices/<thing>/*` path. Hand-in and evidence registration, presigned S3 upload URLs, disputes, and the assignment brief (the description the Shadow has no room for) |
-| **vision-check Lambda** | Tier-3 activity checks: desk crop → Gemini → strict JSON verdict, within a daily budget per desk; stores nothing |
+| **vision-check Lambda** | Tier-3 activity checks: whole-frame photo → Gemini → strict JSON verdict, within a daily budget per desk; stores nothing |
 | **hand-in Lambda** | Started by S3 when every page is uploaded; asks Gemini whether the work matches the subject and how complete it is (judged against the assignment's description, and the guardian's redo note on a second attempt, when given), stores the verdict and publishes `handin/result` to the desk |
 | **report Lambda** | Computes the report numbers deterministically, then asks Gemini for a narrative in the household's persona (Supportive or Asian Parent Mode, with the fictional cousin); falls back to a fixed template. If a narrative is missing, the Portal API retries it (at most once per 30 s) |
 | **Gemini** | Vertex AI on Google Cloud. The three AI Lambdas reach it through workload identity federation (their AWS role is trusted by a Google service account), so no Google key is stored |
@@ -176,7 +176,7 @@ The Pi is updated by hand: pull, sync the backend environment, build the Console
 | Edge program ↔ AWS IoT Core | MQTT/TLS, X.509 | Topics `parentsense/v1/{thingId}/chair\|environment\|posture\|activity\|assignment\|session\|health`; Shadows `settings`, `assignments`; `cmd` / `cmd/ack`; `handin/result` |
 | Edge program → device API | HTTPS, SigV4 (IoT role alias credentials) | Vision checks, hand-in and evidence registration, disputes |
 | Edge program → S3 | HTTPS, presigned PUT | Hand-in pages, evidence photos |
-| AI Lambdas → Gemini | HTTPS, Google workload identity federation | Desk crop, hand-in pages, report numbers |
+| AI Lambdas → Gemini | HTTPS, Google workload identity federation | Check photo, hand-in pages, report numbers |
 | Portal ↔ Portal API | HTTPS REST, Cognito JWT, polling | Households, rules, assignments, status, reports, hand-in review, commands |
 
 ## 5. Interactions, step by step
@@ -241,7 +241,7 @@ sequenceDiagram
 
 1. A trigger opens a check: a sustained lean or a phone-in-hand hint (T1), a random spot check (T4), a guardian **Peek** (T5), or a confirmation after an off-task verdict (T6).
 2. Tier 1 is the posture model. Tier-2 local detectors are reserved and decide nothing yet, so the check falls through.
-3. If `ai_images` is on, **tier 3** sends a desk-region crop (below the shoulders, RAM only) to the vision-check Lambda → Gemini, which returns one label (writing, reading, screen work, phone in use, head down, other, unclear) and a confidence; below 0.8 it counts as unclear. Nothing is stored. With `ai_images` off, the check is **unverified**.
+3. If `ai_images` is on, **tier 3** sends the whole frame, head included (downscaled to 640 px, RAM only), to the vision-check Lambda → Gemini, which returns one label (writing, reading, screen work, phone in use, head down, other, unclear) and a confidence; below 0.8 it counts as unclear. Nothing is stored. With `ai_images` off, the check is **unverified**.
 4. The verdict lands in the evidence ledger and goes to the cloud on the `activity` topic. Two agreeing off-task verdicts 20–120 s apart sound the buzzer when `enforcement_buzzer` is on (at most every 300 s).
 5. If off-task photos are on, the desk latches a frame, shows it to the student with "That's not right", and queues it for upload.
 
@@ -266,13 +266,15 @@ Everything keeps working at the desk. Messages wait in the outbox on disk and re
 |---|---|---|
 | Readings, sessions, events, settings | Pi SQLite | Until deleted |
 | Assignments, ledger checkpoints, transitions, PIN hash, outbox | Pi SQLite | Until delivered (outbox) or deleted |
-| Camera frames, pose landmarks, desk crops, audio | Pi memory only | Never stored (except hand-in pages and evidence photos below) |
+| Camera frames, pose landmarks, check images, audio | Pi memory only | Never stored (except hand-in pages and evidence photos below) |
 | Hand-in pages and evidence photos waiting to upload | Pi private upload queue | Deleted after upload |
 | Chair facts | Chair bridge SQLite outbox | Until delivered |
 | Households, assignments, timeline, windows, hand-ins, reports, commands | DynamoDB | Household lifetime |
 | Readings copy | InfluxDB on EC2 | Retention policy |
 | Hand-in pages and evidence photos | S3 | 30 days |
-| Desk crops for AI checks | Lambda memory | Never stored |
+| Check photos for AI checks | Lambda memory | Never stored |
+
+Check photos are whole frames too, by owner decision (2026-12-02): the camera faces the student, so a below-the-shoulders crop showed mostly torso and the model could rarely decide. The cloud AI therefore sees the student's face for each tier-3 check; nothing is stored or logged. This is a stated limitation (a higher or vertical mount might allow desk-only crops later).
 
 Evidence photos are full camera frames, saved only during assignments for the kinds the guardian turned on, and always shown to the student first. Full frames are a deliberate simplification for the demo; the spec (§8.3) lists how a real product would narrow them.
 

@@ -24,7 +24,7 @@ function buildRuleItems(rules: FamilyRules, solo: boolean): RuleItem[] {
     rules.ai_images
       ? {
           text: 'Desk-area photo to cloud AI when the desk can’t tell: on',
-          note: 'Below the shoulders only, never stored.',
+          note: 'A camera photo, your face included. Never stored.',
         }
       : { text: 'Desk-area photo to cloud AI when the desk can’t tell: off' },
     {

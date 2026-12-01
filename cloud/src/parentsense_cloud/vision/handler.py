@@ -1,8 +1,8 @@
-"""``POST /v1/devices/{thingId}/vision-check``: classify one desk crop within a daily budget.
+"""``POST /v1/devices/{thingId}/vision-check``: classify one camera photo within a daily budget.
 
 Behind API Gateway IAM auth: the device role only allows ``execute-api:Invoke`` on its own
 ``/v1/devices/<ThingName>/*`` path, so a request for another ``thingId`` never reaches this code.
-The crop is decoded in memory, sent to Gemini and dropped. Request-body logging stays off,
+The photo is decoded in memory, sent to Gemini and dropped. Request-body logging stays off,
 and the metadata log line carries only ids, the outcome and the latency.
 """
 
