@@ -48,8 +48,13 @@ class BeepPatternTests(unittest.TestCase):
         sink.handle(event("enforcement"))
         self.assertEqual(buzzer.calls, [(3, 0.15, 0.10)])
 
+    def test_guardian_nudge_ignores_buzzer_enabled(self) -> None:
+        sink, buzzer = self.sink(enabled=False)
+        sink.handle(event("nudge"))
+        self.assertEqual(buzzer.calls, [(1, 0.08, 0.0)])
+
     def test_the_other_patterns_respect_buzzer_enabled(self) -> None:
-        for pattern in (None, "warning", "gentle", "nudge"):
+        for pattern in (None, "warning", "gentle"):
             with self.subTest(pattern=pattern):
                 sink, buzzer = self.sink(enabled=False)
                 sink.handle(event(pattern))

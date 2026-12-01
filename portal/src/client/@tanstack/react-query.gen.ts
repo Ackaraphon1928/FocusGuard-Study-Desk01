@@ -3,8 +3,8 @@
 import { type DefaultError, queryOptions, type UseMutationOptions } from '@tanstack/react-query';
 
 import { client } from '../client.gen';
-import { cancelAssignment, createAssignment, createHousehold, createStudent, decideHandin, deleteEvidence, getCommand, getDeviceStatus, getHandin, getMe, getReport, getSettings, getWeekly, listAssignments, listEvidence, listStudents, type Options, pairDevice, sendCommand, updateAssignment, updateSettings } from '../sdk.gen';
-import type { CancelAssignmentData, CancelAssignmentError, CancelAssignmentResponse, CreateAssignmentData, CreateAssignmentError, CreateAssignmentResponse, CreateHouseholdData, CreateHouseholdError, CreateHouseholdResponse, CreateStudentData, CreateStudentError, CreateStudentResponse, DecideHandinData, DecideHandinError, DecideHandinResponse, DeleteEvidenceData, DeleteEvidenceError, DeleteEvidenceResponse, GetCommandData, GetCommandError, GetCommandResponse, GetDeviceStatusData, GetDeviceStatusError, GetDeviceStatusResponse, GetHandinData, GetHandinError, GetHandinResponse, GetMeData, GetMeResponse, GetReportData, GetReportError, GetReportResponse, GetSettingsData, GetSettingsError, GetSettingsResponse, GetWeeklyData, GetWeeklyError, ListAssignmentsData, ListAssignmentsError, ListAssignmentsResponse, ListEvidenceData, ListEvidenceError, ListEvidenceResponse, ListStudentsData, ListStudentsError, ListStudentsResponse, PairDeviceData, PairDeviceError, PairDeviceResponse, SendCommandData, SendCommandError, SendCommandResponse, UpdateAssignmentData, UpdateAssignmentError, UpdateAssignmentResponse, UpdateSettingsData, UpdateSettingsError, UpdateSettingsResponse } from '../types.gen';
+import { cancelAssignment, createAssignment, createHousehold, createStudent, decideHandin, deleteEvidence, getCommand, getDeviceStatus, getHandin, getMe, getReport, getSettings, getWeekly, listAssignments, listEvidence, listNudgePresets, listStudents, type Options, pairDevice, sendCommand, updateAssignment, updateSettings } from '../sdk.gen';
+import type { CancelAssignmentData, CancelAssignmentError, CancelAssignmentResponse, CreateAssignmentData, CreateAssignmentError, CreateAssignmentResponse, CreateHouseholdData, CreateHouseholdError, CreateHouseholdResponse, CreateStudentData, CreateStudentError, CreateStudentResponse, DecideHandinData, DecideHandinError, DecideHandinResponse, DeleteEvidenceData, DeleteEvidenceError, DeleteEvidenceResponse, GetCommandData, GetCommandError, GetCommandResponse, GetDeviceStatusData, GetDeviceStatusError, GetDeviceStatusResponse, GetHandinData, GetHandinError, GetHandinResponse, GetMeData, GetMeResponse, GetReportData, GetReportError, GetReportResponse, GetSettingsData, GetSettingsError, GetSettingsResponse, GetWeeklyData, GetWeeklyError, ListAssignmentsData, ListAssignmentsError, ListAssignmentsResponse, ListEvidenceData, ListEvidenceError, ListEvidenceResponse, ListNudgePresetsData, ListNudgePresetsError, ListNudgePresetsResponse, ListStudentsData, ListStudentsError, ListStudentsResponse, PairDeviceData, PairDeviceError, PairDeviceResponse, SendCommandData, SendCommandError, SendCommandResponse, UpdateAssignmentData, UpdateAssignmentError, UpdateAssignmentResponse, UpdateSettingsData, UpdateSettingsError, UpdateSettingsResponse } from '../types.gen';
 
 export type QueryKey<TOptions extends Options> = [
     Pick<TOptions, 'baseUrl' | 'body' | 'headers' | 'path' | 'query'> & {
@@ -369,6 +369,24 @@ export const getMeOptions = (options?: Options<GetMeData>) => queryOptions<GetMe
         return data;
     },
     queryKey: getMeQueryKey(options)
+});
+
+export const listNudgePresetsQueryKey = (options: Options<ListNudgePresetsData>) => createQueryKey('listNudgePresets', options);
+
+/**
+ * List Nudge Presets
+ */
+export const listNudgePresetsOptions = (options: Options<ListNudgePresetsData>) => queryOptions<ListNudgePresetsResponse, ListNudgePresetsError, ListNudgePresetsResponse, ReturnType<typeof listNudgePresetsQueryKey>>({
+    queryFn: async ({ queryKey, signal }) => {
+        const { data } = await listNudgePresets({
+            ...options,
+            ...queryKey[0],
+            signal,
+            throwOnError: true
+        });
+        return data;
+    },
+    queryKey: listNudgePresetsQueryKey(options)
 });
 
 export const getWeeklyQueryKey = (options: Options<GetWeeklyData>) => createQueryKey('getWeekly', options);

@@ -79,3 +79,12 @@ variable "vision_gemini" {
   })
   default = null
 }
+
+variable "report_gemini" {
+  description = "Google Cloud project and AWS federation configuration for text-only report narratives."
+  type = object({
+    project_id             = string
+    aws_credentials_config = string
+  })
+  default = null
+}

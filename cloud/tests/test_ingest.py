@@ -91,6 +91,24 @@ class IngestTests(CloudTestCase):
         self.assertEqual(window.end_state, "SUBMITTED")
         self.assertEqual(len(self.tables.windows.query("a1")), 1)
 
+    def test_summary_and_late_activity_regenerate_report(self):
+        summary = self.assignment_event(45, "SUBMITTED", self.summary(45, "SUBMITTED"))
+        with patch("parentsense_cloud.ingest.handler.invoke_report") as invoke:
+            handler(summary, None)
+            handler(self.activity(), None)
+        self.assertEqual(invoke.call_count, 2)
+        self.assertEqual(invoke.call_args.args[1:], ("a1", 1))
+
+    def test_report_queue_failure_retries_the_event(self):
+        event = self.assignment_event(45, "SUBMITTED", self.summary(45, "SUBMITTED"))
+        with patch("parentsense_cloud.ingest.handler.invoke_report", side_effect=OSError("unavailable")):
+            with self.assertRaises(RuntimeError):
+                handler(event, None)
+        self.assertIsNone(self.tables.ingest_dedupe.get(event["event_id"]))
+        with patch("parentsense_cloud.ingest.handler.invoke_report") as invoke:
+            handler(event, None)
+        invoke.assert_called_once()
+
     def environment(self, minutes, **fields):
         event = self.event(
             "environment", minutes, temperature_c=None, humidity_percent=65.0, noise_dbfs=None,

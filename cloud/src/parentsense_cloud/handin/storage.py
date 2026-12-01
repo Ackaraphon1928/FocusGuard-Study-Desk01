@@ -16,6 +16,8 @@ from parentsense_cloud.common.config import CloudConfig
 from parentsense_cloud.common.ddb import Repository, Tables, timestamp
 from parentsense_cloud.device.views import HandinFile
 from parentsense_cloud.portal.views import TimelineItem
+from parentsense_cloud.common.ddb import attempt_key
+from parentsense_cloud.report.invoke import invoke_report
 from parentsense_contracts.assignment import AssignmentState, HandinMethod, WorkType
 from parentsense_contracts.handin import HandinVerdict
 from parentsense_contracts.mqtt import HandinResultMessage, device_topic
@@ -106,6 +108,8 @@ def publish(tables: Tables, config: CloudConfig, submission: Submission) -> None
         )
     except assignments.meta.client.exceptions.ConditionalCheckFailedException:
         pass
+    if tables.windows.get(submission.assignment_id, attempt_key(submission.attempt)) is not None:
+        invoke_report(config, submission.assignment_id, submission.attempt)
     iot_data(config.iot_data_endpoint).publish(
         topic=device_topic(submission.thing_id, "handin/result"),
         payload=message.model_dump_json().encode(),

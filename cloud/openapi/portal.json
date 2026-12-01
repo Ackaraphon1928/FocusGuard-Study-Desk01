@@ -3284,6 +3284,48 @@
         "summary": "Get Me"
       }
     },
+    "/v1/nudge-presets": {
+      "get": {
+        "operationId": "listNudgePresets",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "persona",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ReportPersona"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "title": "Response Listnudgepresets",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Nudge Presets"
+      }
+    },
     "/v1/students/{studentId}/weekly": {
       "get": {
         "operationId": "getWeekly",

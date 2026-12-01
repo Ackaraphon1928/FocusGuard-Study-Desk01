@@ -1756,6 +1756,35 @@ export type GetMeResponses = {
 
 export type GetMeResponse = GetMeResponses[keyof GetMeResponses];
 
+export type ListNudgePresetsData = {
+    body?: never;
+    path?: never;
+    query: {
+        persona: ReportPersona;
+    };
+    url: '/v1/nudge-presets';
+};
+
+export type ListNudgePresetsErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type ListNudgePresetsError = ListNudgePresetsErrors[keyof ListNudgePresetsErrors];
+
+export type ListNudgePresetsResponses = {
+    /**
+     * Response Listnudgepresets
+     *
+     * Successful Response
+     */
+    200: Array<string>;
+};
+
+export type ListNudgePresetsResponse = ListNudgePresetsResponses[keyof ListNudgePresetsResponses];
+
 export type GetWeeklyData = {
     body?: never;
     path: {

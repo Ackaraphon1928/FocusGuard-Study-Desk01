@@ -56,7 +56,9 @@ def report_numbers(window: WindowSummary, timeline: Sequence[TimelineItem], hand
         if label in episodes and label != previous:
             episodes[label] += 1
         previous = label
-    elapsed = sum(seconds.values())
+    # Paused and offline time does not count toward the desk's expected work duration.
+    elapsed = sum(value for category, value in seconds.items()
+                  if category not in (LedgerCategory.paused, LedgerCategory.offline))
     conditions = window.conditions
     return ReportNumbers(
         on_task_min=round(seconds[LedgerCategory.on_task] / 60),

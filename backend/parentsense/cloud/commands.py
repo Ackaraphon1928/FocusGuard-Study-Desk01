@@ -43,7 +43,7 @@ class CommandRouter:
         else:
             handler = self._handlers.get(command.kind) if known else None
             status, check_id = AckStatus.rejected, None
-            if command.expires_at < now:
+            if command.expires_at <= now:
                 status = AckStatus.expired
             elif handler is not None:
                 try:

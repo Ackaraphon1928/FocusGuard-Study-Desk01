@@ -15,7 +15,7 @@ import { useHousehold } from '../lib/household';
 import { formatClock, formatDay } from '../lib/time';
 import { NotFoundPage } from './NotFoundPage';
 
-const LATER = 'Arrives in a later update';
+const REPORT_PENDING = 'Your report is being prepared.';
 const NO_READING = 'No reading';
 const minutes = (seconds: number) => `${Math.round(seconds / 60)} min`;
 
@@ -110,7 +110,7 @@ export function ReportPage() {
             {narrative.cousin_line && <p className="m-0 text-sm leading-7">{narrative.cousin_line}</p>}
             {narrative.footnote && <p className="m-0 text-xs text-muted-strong">{narrative.footnote}</p>}
           </>
-        : <p className="m-0 text-sm text-muted-strong">{LATER}</p>}
+        : <p className="m-0 text-sm text-muted-strong">{REPORT_PENDING}</p>}
     </Card></section>
 
     {state === 'SUBMITTED' && handinId && <DecisionBar key={handinId} handinId={handinId} timezone={timezone} studentName={student.display_name} />}

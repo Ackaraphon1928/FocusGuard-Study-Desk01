@@ -23,7 +23,7 @@ LEGACY = {
     "WARM_WARNING", "HUMIDITY_WARNING", "BREAK_REMINDER", "EYE_BREAK_REMINDER",
 }
 # Event types added after the legacy names; the rule table does not own them.
-ADDED = {"ENFORCEMENT_ALERT"}
+ADDED = {"ENFORCEMENT_ALERT", "GUARDIAN_NUDGE"}
 
 
 def score(total: float | None) -> ScoreResult:

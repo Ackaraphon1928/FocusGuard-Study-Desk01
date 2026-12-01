@@ -2515,6 +2515,26 @@
         "title": "MovementSummary",
         "type": "object"
       },
+      "NudgeView": {
+        "additionalProperties": false,
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "title": "At",
+            "type": "string"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          }
+        },
+        "required": [
+          "message",
+          "at"
+        ],
+        "title": "NudgeView",
+        "type": "object"
+      },
       "ObservedMetrics": {
         "properties": {
           "ingestion_latency_ms": {
@@ -7156,6 +7176,72 @@
           }
         },
         "summary": "Mode Change"
+      }
+    },
+    "/api/nudges/latest": {
+      "get": {
+        "operationId": "getLatestNudge",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/NudgeView"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "title": "Response Getlatestnudge"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "Unknown assignment"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "Not allowed in the assignment's current state"
+          },
+          "423": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "Locked while an assignment is running"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "Too many wrong PIN tries"
+          }
+        },
+        "summary": "Get Latest Nudge"
       }
     },
     "/api/pairing": {

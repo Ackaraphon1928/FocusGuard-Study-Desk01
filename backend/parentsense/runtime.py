@@ -22,6 +22,7 @@ from typing import TYPE_CHECKING, Final, cast
 
 from fastapi import APIRouter
 from parentsense_contracts.assignment import Assignment, AssignmentKind, AssignmentState
+from parentsense_contracts.cmd import CommandKind
 from parentsense_contracts.family import EvidencePhotoRules, FamilyRules
 from parentsense_contracts.ledger import LedgerCategory, LedgerTotals
 from parentsense_contracts.mqtt import Source, device_topic
@@ -38,6 +39,7 @@ from .activity.wiring import vision_client_from_env
 from .api import build_router
 from .clock import ClockStatus
 from .cloud.publishers import PublishContext
+from .cloud.handlers import capture_now_handler, nudge_handler
 from .cloud.runtime import CloudRuntime
 from .cloud.sharing import SharingFilter
 from .evidence.capture import EvidenceCapture
@@ -53,7 +55,7 @@ from .pin import AdminSessions, PinStore
 from .store import AssignmentStore, bangkok_today, load_fixture
 from .summary import conditions_from_store
 from .uploads.queue import UploadQueue
-from .views import AssignmentView, CheckStatus, GuardianView, LedgerView, LiveStatus, PairingView
+from .views import AssignmentView, CheckStatus, GuardianView, LedgerView, LiveStatus, NudgeView, PairingView
 
 if TYPE_CHECKING:
     from ..vision.contract import BGRImage
@@ -167,6 +169,18 @@ class ParentSenseRuntime:
                 context=self._publish_context,
             ),
         )
+
+        self._latest_nudge: NudgeView | None = None
+        if self.cloud is not None:
+            self.cloud.commands.register(CommandKind.nudge, nudge_handler(self._manager, self._guardian_nudge))
+            self.cloud.commands.register(CommandKind.capture_now, capture_now_handler(self._manager, self.activity, self._state))
+
+    def _guardian_nudge(self, message: str, at: datetime) -> None:
+        self._latest_nudge = NudgeView(message=message, at=at)
+        self._engine.emit_event(EventType.GUARDIAN_NUDGE, message, at.timestamp(), beep=True, beep_pattern="nudge")
+
+    def latest_nudge(self) -> NudgeView | None:
+        return self._latest_nudge
 
     def _evidence_rules(self) -> EvidencePhotoRules:
         family = self._family.get()

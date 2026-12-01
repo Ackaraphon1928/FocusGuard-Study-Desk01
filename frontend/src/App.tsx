@@ -4,6 +4,7 @@ import { Cpu, History, House, Settings, Sofa, type LucideIcon } from 'lucide-rea
 import { useAssignments, useDesk, usePairing } from './lib/queries';
 import { LockBanner } from './components/assignments';
 import { EvidenceNotice } from './components/assignments/EvidenceNotice';
+import { NudgeOverlay } from './components/assignments/NudgeOverlay';
 import { Badge, Button, Card, ErrorNotice, LoadingState } from './components/console';
 import { EnforcementAlert } from './components/EnforcementAlert';
 import { ReminderHost } from './components/ReminderHost';
@@ -132,6 +133,7 @@ export function App() {
     </main>
     <ReminderHost />
     <EnforcementAlert />
+    <NudgeOverlay />
     <EvidenceNotice enabled={assignments.active?.state === 'ACTIVE'} />
   </>;
 }

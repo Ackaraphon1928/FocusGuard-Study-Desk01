@@ -50,7 +50,7 @@ describe('ReportPage (P-08)', () => {
     expect(await screen.findByText('Phone in use, checked on desk')).toBeInTheDocument();
     expect(screen.getByText('Reading, cloud AI')).toBeInTheDocument();
     expect(screen.getByRole('region', { name: 'Hand-in' })).toHaveTextContent('No hand-in was recorded.');
-    expect(screen.getByRole('region', { name: 'Summary' })).toHaveTextContent('Arrives in a later update');
+    expect(screen.getByRole('region', { name: 'Summary' })).toHaveTextContent('Your report is being prepared.');
   });
 
   it('shows the narrative when the API has one, with its footnote', async () => {

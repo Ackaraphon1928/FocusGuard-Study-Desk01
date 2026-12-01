@@ -45,6 +45,17 @@ class ReportNumbersTests(unittest.TestCase):
         self.assertTrue(result.finished_early)
         self.assertFalse(report_numbers(self.window, [], None, self.assignment).finished_early)
 
+    def test_paused_and_offline_time_does_not_hide_an_early_finish(self):
+        from parentsense_contracts.ledger import LedgerCategory
+        seconds = dict(self.window.totals.seconds)
+        seconds[LedgerCategory.on_task] = 22 * 60
+        seconds[LedgerCategory.paused] = 5 * 60
+        seconds[LedgerCategory.offline] = 5 * 60
+        window = self.window.model_copy(update={'totals': self.window.totals.model_copy(update={'seconds': seconds})})
+        result = report_numbers(window, [], None, self.assignment)
+        self.assertEqual(result.elapsed_min, 22)
+        self.assertTrue(result.finished_early)
+
     def test_cousin_is_stable_and_in_range_after_rounding(self):
         result = report_numbers(self.window, [], None, self.assignment)
         for i in range(200):
