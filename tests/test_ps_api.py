@@ -113,6 +113,19 @@ class Lifecycle(ApiCase):
         self.assertEqual(view["current"]["elapsed_seconds"], 5)
         self.assertEqual(view["current"]["remaining_seconds"], 30 * 60 - 5)
 
+    def test_assignment_view_carries_the_fetched_description(self) -> None:
+        def description(assignment_id: str) -> object:
+            listed = self.client.get("/api/assignments").json()
+            return next(a for a in listed if a["assignment_id"] == assignment_id)["description"]
+
+        self.assertIsNone(description(READ))
+        self.ps.store.set_kv(f"assignment_brief:{READ}", '{"description": "Read pages 3 to 9."}')
+        self.assertEqual(description(READ), "Read pages 3 to 9.")
+        self.assertIsNone(description(MATH))
+        self.assertEqual(self.start().json()["description"], "Read pages 3 to 9.")
+        self.ps.store.set_kv(f"assignment_brief:{READ}", '{"description": null}')
+        self.assertIsNone(description(READ))
+
     def test_two_tabs_start(self) -> None:
         self.assertEqual(self.start(READ).status_code, 200)
         self.assertEqual(self.start(MATH).status_code, 409)

@@ -1,6 +1,7 @@
 """Contains all the data models used in inputs/outputs"""
 
 from .activity_label import ActivityLabel
+from .assignment_brief import AssignmentBrief
 from .check_trigger import CheckTrigger
 from .create_evidence_request import CreateEvidenceRequest
 from .create_evidence_response import CreateEvidenceResponse
@@ -24,6 +25,7 @@ from .vision_context_posture_type_0 import VisionContextPostureType0
 
 __all__ = (
     "ActivityLabel",
+    "AssignmentBrief",
     "CheckTrigger",
     "CreateEvidenceRequest",
     "CreateEvidenceResponse",

@@ -49,6 +49,18 @@
             "title": "Created By",
             "type": "string"
           },
+          "description": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
           "due_by": {
             "format": "date-time",
             "title": "Due By",
@@ -181,6 +193,18 @@
           "created_by": {
             "title": "Created By",
             "type": "string"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
           },
           "due_by": {
             "format": "date-time",
@@ -698,6 +722,18 @@
           "allow_late": {
             "title": "Allow Late",
             "type": "boolean"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
           },
           "due_by": {
             "format": "date-time",
@@ -2075,6 +2111,18 @@
               }
             ],
             "title": "Allow Late"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
           },
           "due_by": {
             "anyOf": [

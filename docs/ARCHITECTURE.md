@@ -134,9 +134,9 @@ Overlays: reminder cards, the calibration prompt, nudge messages, the enforcemen
 | **ingest Lambda** | Validates every message (schema, registered desk, inside the assignment's time range), writes assignments, timeline and window rows to DynamoDB, copies readings to InfluxDB, and queues the report when a window summary arrives |
 | **pairing Lambda** | Records the desk's pairing code hash and expiry so `POST /v1/households/{id}/devices/pair` can match it |
 | **Portal API Lambda** | One FastAPI app behind API Gateway and the Cognito JWT authorizer; checks household → desk on every call. Households, students, pairing, family rules, assignments, live status, reports, hand-in review, evidence photos, commands. Its OpenAPI document (`cloud/openapi/portal.json`) generates the Portal's client |
-| **device API Lambda** | Behind API Gateway IAM auth; each desk may call only its own `/v1/devices/<thing>/*` path. Hand-in and evidence registration, presigned S3 upload URLs, disputes |
+| **device API Lambda** | Behind API Gateway IAM auth; each desk may call only its own `/v1/devices/<thing>/*` path. Hand-in and evidence registration, presigned S3 upload URLs, disputes, and the assignment brief (the description the Shadow has no room for) |
 | **vision-check Lambda** | Tier-3 activity checks: desk crop → Gemini → strict JSON verdict, within a daily budget per desk; stores nothing |
-| **hand-in Lambda** | Started by S3 when every page is uploaded; asks Gemini whether the work matches the subject and how complete it is, stores the verdict and publishes `handin/result` to the desk |
+| **hand-in Lambda** | Started by S3 when every page is uploaded; asks Gemini whether the work matches the subject and how complete it is (judged against the assignment's description, and the guardian's redo note on a second attempt, when given), stores the verdict and publishes `handin/result` to the desk |
 | **report Lambda** | Computes the report numbers deterministically, then asks Gemini for a narrative in the household's persona (Supportive or Asian Parent Mode, with the fictional cousin); falls back to a fixed template. If a narrative is missing, the Portal API retries it (at most once per 30 s) |
 | **Gemini** | Vertex AI on Google Cloud. The three AI Lambdas reach it through workload identity federation (their AWS role is trusted by a Google service account), so no Google key is stored |
 | **DynamoDB** | Households, members, students, desks, assignments, timeline, windows, hand-ins, evidence, reports, commands |
@@ -248,7 +248,7 @@ sequenceDiagram
 ### 5.7 Hand-in and report
 
 1. The student taps **Hand in** and photographs the work at the desk (up to 5 pages, each confirmed), or marks it done.
-2. The edge registers the hand-in with the device API, uploads the pages to S3 with presigned URLs, and submits. When every page is there, S3 starts the hand-in Lambda, which asks Gemini whether it matches the subject and how complete it looks, then publishes `handin/result` to the desk.
+2. The edge registers the hand-in with the device API, uploads the pages to S3 with presigned URLs, and submits. When every page is there, S3 starts the hand-in Lambda, which asks Gemini whether it matches the subject and how complete it looks (given the assignment's description and, on a redo, the guardian's last note), then publishes `handin/result` to the desk.
 3. When the window closes, the desk publishes the window summary (ledger totals, conditions, posture).
 4. The ingest Lambda stores it and queues the report Lambda, which computes the numbers and writes the narrative in the household's persona. The Portal shows the numbers from data (never from the AI's text), the timeline with evidence photos, the hand-in pages and verdict, and **Accept / Redo**; the decision reaches the desk through the `assignments` Shadow.
 

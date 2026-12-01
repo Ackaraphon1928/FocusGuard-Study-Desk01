@@ -36,6 +36,10 @@ export type Assignment = {
      */
     created_by: string;
     /**
+     * Description
+     */
+    description?: string | null;
+    /**
      * Due By
      */
     due_by: string;
@@ -110,6 +114,10 @@ export type AssignmentListItem = {
      * Created By
      */
     created_by: string;
+    /**
+     * Description
+     */
+    description?: string | null;
     /**
      * Due By
      */
@@ -338,6 +346,10 @@ export type CreateAssignmentRequest = {
      * Allow Late
      */
     allow_late: boolean;
+    /**
+     * Description
+     */
+    description?: string | null;
     /**
      * Due By
      */
@@ -1028,6 +1040,10 @@ export type UpdateAssignmentRequest = {
      * Allow Late
      */
     allow_late?: boolean | null;
+    /**
+     * Description
+     */
+    description?: string | null;
     /**
      * Due By
      */

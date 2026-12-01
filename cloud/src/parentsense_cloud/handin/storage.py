@@ -41,6 +41,8 @@ class Submission(BaseModel):
     title: str
     subject: str
     work_type: WorkType
+    description: str | None = None
+    redo_note: str | None = None
     method: HandinMethod
     files: list[HandinFile]
     note: str | None
@@ -94,6 +96,19 @@ def attempt_handin(tables: Tables, assignment_id: str, attempt: int) -> str | No
     if not candidates:
         return None
     return str(max(candidates, key=lambda row: str(row["submitted_at"]))["handin_id"])
+
+
+def redo_note(tables: Tables, assignment_id: str, attempt: int) -> str | None:
+    """The guardian's note on the previous attempt's decision, for a redo."""
+    if attempt < 2:
+        return None
+    previous = attempt_handin(tables, assignment_id, attempt - 1)
+    if previous is None:
+        return None
+    item = tables.handins.table.get_item(Key={"pk": previous}, ConsistentRead=True).get("Item")
+    decision = item.get("decision") if item is not None else None
+    note = decision.get("note") if isinstance(decision, dict) else None
+    return note.strip() or None if isinstance(note, str) else None
 
 
 def publish(tables: Tables, config: CloudConfig, submission: Submission) -> None:

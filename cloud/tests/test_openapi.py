@@ -37,7 +37,7 @@ class OpenAPITests(unittest.TestCase):
         schema = json.loads(render_openapi(create_device_app()))
         self.assertEqual(
             operation_ids(schema),
-            {"visionCheck", "createHandin", "submitHandin", "createEvidence", "disputeEvidence"},
+            {"visionCheck", "getAssignmentBrief", "createHandin", "submitHandin", "createEvidence", "disputeEvidence"},
         )
         self.assertEqual(
             schema["paths"]["/v1/devices/{thingId}/handins/{handin_id}/submit"]

@@ -474,7 +474,7 @@ the lock and the `ps_*` SQLite tables do not exist, and the engine routes behave
 
 | Method | Path | Notes |
 | --- | --- | --- |
-| GET | `/api/assignments` | `AssignmentView[]`: the assignment plus `ledger` totals and, while ACTIVE/PAUSED, `current` |
+| GET | `/api/assignments` | `AssignmentView[]`: the assignment plus `ledger` totals and, while ACTIVE/PAUSED, `current`. `description` (`string \| null`, at most 500 characters) is what the guardian wrote about the finished work. It is `null` until the desk has fetched it from the cloud (`GET /v1/devices/{thingId}/assignments/{id}/brief`, cached in `ps_kv` as `assignment_brief:<id>`, retried with backoff while offline) or when there is none. It is not in the assignments Shadow |
 | POST | `/api/assignments/{id}/seen` `/start` `/pause` `/resume` `/finish` | The updated `AssignmentView`. 404 unknown id; 409 not allowed from the current state (a second start, `finish` on homework, another assignment running) |
 | GET | `/api/assignments/{id}/ledger` | `LedgerView`: totals, runs, provisional seconds |
 | GET | `/api/family-rules`, `/api/guardian-view` | Applied family rules and the desk's sharing policy |

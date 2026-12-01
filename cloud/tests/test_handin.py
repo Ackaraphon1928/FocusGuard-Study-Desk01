@@ -148,6 +148,80 @@ class HandinTests(CloudTestCase):
         self.assertEqual(verdict.completion, "UNCLEAR")
         self.assertEqual(verdict.evidence, "The automatic check was unavailable. Review the photos.")
 
+    def test_brief_returns_the_description_for_its_own_desk(self):
+        url = f"/v1/devices/{self.thing}/assignments/a1/brief"
+        self.assertEqual(self.device_api.get(url).json(), {"assignment_id": "a1", "description": None})
+        self.tables.assignments.put(
+            self.assignment.model_copy(update={"description": "Exercises 1-12."}), self.thing, "a1",
+        )
+        response = self.device_api.get(url)
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertEqual(response.json(), {"assignment_id": "a1", "description": "Exercises 1-12."})
+
+    def test_brief_is_not_found_for_unknown_or_foreign_assignments(self):
+        other = self.assignment.model_copy(update={"assignment_id": "b1", "thing_id": "desk2", "household_id": "h2"})
+        self.tables.assignments.put(other, "desk2", "b1")
+        for thing, assignment in ((self.thing, "nope"), (self.thing, "b1"), ("desk2", "a1"), ("ghost", "a1")):
+            with self.subTest(thing=thing, assignment=assignment):
+                response = self.device_api.get(f"/v1/devices/{thing}/assignments/{assignment}/brief")
+                self.assertEqual(response.status_code, 404, response.text)
+
+    def test_brief_is_not_served_to_an_unpaired_desk(self):
+        self.tables.devices.put(self.device.model_copy(update={"pairing_pending": True}), self.thing)
+        self.assertEqual(self.device_api.get(f"/v1/devices/{self.thing}/assignments/a1/brief").status_code, 404)
+
+    def submission(self, handin_id):
+        from parentsense_cloud.handin.storage import submissions
+        return submissions(self.tables).get(handin_id)
+
+    def decide(self, handin_id, note):
+        self.tables.handins.table.update_item(
+            Key={"pk": handin_id}, UpdateExpression="SET decision = :d",
+            ExpressionAttributeValues={":d": {"action": "REDO", "due_by": NOW.isoformat(), "note": note}},
+        )
+
+    def test_submission_copies_the_description_and_has_no_redo_note_on_a_first_attempt(self):
+        self.tables.assignments.put(
+            self.assignment.model_copy(update={"description": "Exercises 1-12."}), self.thing, "a1",
+        )
+        stored = self.submission(self.create()["handin_id"])
+        self.assertEqual((stored.description, stored.redo_note), ("Exercises 1-12.", None))
+
+    def test_redo_attempt_carries_the_guardians_note_from_the_previous_decision(self):
+        self.decide(self.create(0, "mark_done")["handin_id"], "Show your working")
+        self.tables.assignments.put(
+            self.assignment.model_copy(update={"redo_count": 1, "description": "Exercises 1-12."}), self.thing, "a1",
+        )
+        stored = self.submission(self.create(0, "mark_done")["handin_id"])
+        self.assertEqual(stored.attempt, 2)
+        self.assertEqual((stored.description, stored.redo_note), ("Exercises 1-12.", "Show your working"))
+
+    def test_redo_without_a_note_has_no_redo_note(self):
+        self.decide(self.create(0, "mark_done")["handin_id"], None)
+        self.tables.assignments.put(self.assignment.model_copy(update={"redo_count": 1}), self.thing, "a1")
+        self.assertIsNone(self.submission(self.create(0, "mark_done")["handin_id"]).redo_note)
+
+    def sent_context(self, **updates):
+        self.tables.assignments.put(self.assignment.model_copy(update=updates), self.thing, "a1")
+        self.stub_answer(json.dumps({
+            "matches_subject": "YES", "completion": "COMPLETE", "confidence": 0.9, "material": None, "evidence": None,
+        }))
+        handler(self.upload(self.create(), 0), None)
+        parts = self.session.request.call_args.kwargs["json"]["contents"][0]["parts"]
+        return json.loads(parts[0]["text"])
+
+    def test_the_model_context_leaves_out_missing_description_and_redo_note(self):
+        self.assertEqual(
+            self.sent_context(),
+            {"title": "Fractions worksheet", "subject": "Math", "work_type": "paper"},
+        )
+
+    def test_the_model_context_carries_description_and_redo_note(self):
+        self.decide(self.create(0, "mark_done")["handin_id"], "Show your working")
+        context = self.sent_context(redo_count=1, description="Exercises 1-12.")
+        self.assertEqual(context["description"], "Exercises 1-12.")
+        self.assertEqual(context["redo_note"], "Show your working")
+
     def test_late_flag(self):
         late = self.assignment.model_copy(update={"due_by": NOW - timedelta(hours=1)})
         self.tables.assignments.put(late, self.thing, "a1")

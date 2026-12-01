@@ -159,6 +159,7 @@ class CreateAssignmentRequest(RequestBody):
     handin_default: HandinMethod | None = None
     allow_late: bool
     repeat: None = None
+    description: str | None = Field(default=None, max_length=500)
 
 
 class UpdateAssignmentRequest(RequestBody):
@@ -170,6 +171,8 @@ class UpdateAssignmentRequest(RequestBody):
     handin_methods: tuple[HandinMethod, ...] | None = None
     handin_default: HandinMethod | None = None
     allow_late: bool | None = None
+    # Send null to clear it.
+    description: str | None = Field(default=None, max_length=500)
 
 
 class HandinDecisionRequest(RequestBody):
