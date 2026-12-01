@@ -108,6 +108,8 @@ jobs:
           path: cloud/infra/out/lambda.zip
           if-no-files-found: error
           retention-days: 7
+          # A re-run of all jobs uploads again under the same name.
+          overwrite: true
 
   # Read-only role. Prints only the classifier's address/action table.
   plan:
@@ -305,11 +307,11 @@ jobs:
             esac
           }
           if [ "$(rank "$NEW_CLASSIFICATION")" -gt "$(rank "$OLD_CLASSIFICATION")" ]; then
-            echo "::error::Plan changed since approval: it is now '$NEW_CLASSIFICATION', was '$OLD_CLASSIFICATION'. Re-run the workflow."
+            echo "::error::Plan changed since approval: it is now '$NEW_CLASSIFICATION', was '$OLD_CLASSIFICATION'. Start a new run with Run workflow, or choose Re-run all jobs (not Re-run failed jobs)."
             exit 1
           fi
           if [ "$OLD_CLASSIFICATION" != "auto" ] && [ "$NEW_FINGERPRINT" != "$OLD_FINGERPRINT" ]; then
-            echo "::error::Plan changed since approval: the set of changes is different. Re-run the workflow."
+            echo "::error::Plan changed since approval: the set of changes is different. Start a new run with Run workflow, or choose Re-run all jobs (not Re-run failed jobs)."
             exit 1
           fi
       - name: Terraform apply
@@ -430,6 +432,8 @@ jobs:
           path: portal/dist
           if-no-files-found: error
           retention-days: 7
+          # A re-run of all jobs uploads again under the same name.
+          overwrite: true
 
   # Publishes the built Portal. A newer run's publish may replace a pending older
   # one: it builds from a later commit that contains it.

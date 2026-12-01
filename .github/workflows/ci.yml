@@ -110,6 +110,7 @@ jobs:
         run: |
           terraform init -backend=false
           terraform validate
+          terraform test
       - name: Lint shell scripts
         run: shellcheck cloud/infra/scripts/*.sh
       - name: Lint workflows
