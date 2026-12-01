@@ -3,7 +3,7 @@ import { Link, NavLink, Navigate, Route, Routes, useLocation } from 'react-route
 import { Cpu, History, House, Settings, Sofa, type LucideIcon } from 'lucide-react';
 import { useAssignments, useDesk, usePairing } from './lib/queries';
 import { dismissToast, notify } from './lib/toast';
-import { LockBanner } from './components/assignments';
+import { CheckToastHost, LockBanner } from './components/assignments';
 import { EvidenceNotice } from './components/assignments/EvidenceNotice';
 import { NudgeOverlay } from './components/assignments/NudgeOverlay';
 import { Badge, Button, Card, LoadingState } from './components/console';
@@ -181,5 +181,6 @@ export function App() {
     <NudgeOverlay />
     <CalibrationPrompt />
     <EvidenceNotice enabled={assignments.active?.state === 'ACTIVE'} />
+    <CheckToastHost enabled={assignments.active?.state === 'ACTIVE'} />
   </>;
 }
