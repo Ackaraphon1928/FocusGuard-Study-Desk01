@@ -12,7 +12,7 @@ import { getVisionStatus } from './vision-api';
 import type { VisionSnapshot } from './vision/protocol';
 import {
   events as eventsRequest,
-  history_ as historyRequest,
+  historyBuckets as historyBucketsRequest,
   metrics as metricsRequest,
   sessionDetail,
   sessions as sessionsRequest,
@@ -47,9 +47,9 @@ import type { DataMode, DeskState } from './types';
 export const deskKeys = {
   all: ['focusguard'] as const,
   state: ['focusguard', 'state'] as const,
-  history: (mode: DataMode, minutes: number) => ['focusguard', 'history', mode, minutes] as const,
+  historyBuckets: (mode: DataMode, edges: number[]) => ['focusguard', 'history-buckets', mode, edges] as const,
   sessions: (mode: DataMode) => ['focusguard', 'sessions', mode] as const,
-  events: (mode: DataMode) => ['focusguard', 'events', mode] as const,
+  events: (mode: DataMode, since?: number) => ['focusguard', 'events', mode, since ?? null] as const,
   metrics: ['focusguard', 'metrics'] as const,
   session: (id: string) => ['focusguard', 'session', id] as const,
 };
@@ -67,11 +67,11 @@ export function useDesk() {
   });
 }
 
-export function useHistory(mode: DataMode, minutes = 60) {
+export function useHistoryBuckets(mode: DataMode, edges: number[], refreshInterval: number) {
   return useQuery({
-    queryKey: deskKeys.history(mode, minutes),
-    queryFn: async ({ signal }) => (await historyRequest({ query: { mode, minutes, limit: 10000 }, signal, throwOnError: true })).data,
-    refetchInterval: 7000,
+    queryKey: deskKeys.historyBuckets(mode, edges),
+    queryFn: async ({ signal }) => (await historyBucketsRequest({ query: { mode, edges }, signal, throwOnError: true })).data,
+    refetchInterval: refreshInterval,
     staleTime: 5000,
   });
 }
@@ -126,10 +126,14 @@ export function useQueryErrorToast(query: Pick<UseQueryResult, 'isError' | 'erro
   }, [failing, fallback]);
 }
 
-export function useEvents(mode: DataMode) {
+/** The most events one request returns; a response this long may have left older ones out. */
+export const EVENTS_LIMIT = 1000;
+
+/** The newest events, newest first. `since` (epoch seconds) leaves out older ones. */
+export function useEvents(mode: DataMode, since?: number) {
   return useQuery({
-    queryKey: deskKeys.events(mode),
-    queryFn: async ({ signal }) => (await eventsRequest({ query: { mode, limit: 1000 }, signal, throwOnError: true })).data,
+    queryKey: deskKeys.events(mode, since),
+    queryFn: async ({ signal }) => (await eventsRequest({ query: { mode, limit: EVENTS_LIMIT, since }, signal, throwOnError: true })).data,
     refetchInterval: 5000,
     staleTime: 3000,
   });

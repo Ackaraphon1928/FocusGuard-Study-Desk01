@@ -9,7 +9,7 @@ import os
 from pathlib import Path
 import time
 from datetime import UTC, datetime
-from typing import Awaitable, Callable, Literal, cast, get_args
+from typing import Annotated, Awaitable, Callable, Literal, cast, get_args
 from urllib.parse import urlsplit
 
 from anyio import CancelScope
@@ -18,7 +18,7 @@ from fastapi import Depends, FastAPI, HTTPException, Query, Request, WebSocket, 
 from fastapi.responses import HTMLResponse, JSONResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from parentsense_contracts.family import AgeProfile
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, FiniteFloat
 
 from .chair import ChairAdapter
 from .config import BACKEND_DIR, configured_path, database_path, load_backend_env, parentsense_dev, parentsense_enabled
@@ -35,7 +35,7 @@ from .parentsense.api import (
 from .parentsense.clock import clock_from_env
 from .parentsense.runtime import ParentSenseRuntime
 from .models import (
-    ApiRuntimeState, EngineState, EventRecord, JsonObject, ObservedMetrics, RuntimeHealthState,
+    ApiRuntimeState, EngineState, EventRecord, HistoryBucket, JsonObject, ObservedMetrics, RuntimeHealthState,
     RuntimeState, SamplePoint, SessionEndedResponse, SessionRecord, Settings,
     SummaryResponse, TrackerState, VisionSnapshot,
 )
@@ -477,6 +477,18 @@ def create_app(db_path: str | Path | None = None, mode: str | None = None, backg
         # stored JSON unchanged instead of filtering it through today's model.
         return JSONResponse(runtime().store.history(time.time() - minutes * 60, limit, mode=mode))
 
+    @application.get("/api/history/buckets", response_model=list[HistoryBucket])
+    def history_buckets(
+        edges: Annotated[list[FiniteFloat], Query(min_length=2, max_length=32)],
+        mode: Literal["demo", "hardware"] | None = None,
+    ):
+        """Aggregate samples between consecutive epoch-second edges, including the start and excluding the end."""
+        if edges[0] < 0 or any(start >= end for start, end in zip(edges, edges[1:])):
+            raise HTTPException(422, "History edges must be nonnegative and strictly increasing.")
+        if edges[-1] - edges[0] > 31 * 86400:
+            raise HTTPException(422, "History edges must span at most 31 days.")
+        return JSONResponse(runtime().store.history_buckets(edges, time.time(), mode=mode))
+
     @application.get("/api/sessions", response_model=list[SessionRecord | JsonObject])
     async def sessions(limit: int = Query(200, ge=1, le=1000), mode: Literal["demo", "hardware"] | None = None, reportable_only: bool = False):
         """Read stored sessions, including older records with incomplete or additional fields."""
@@ -492,9 +504,12 @@ def create_app(db_path: str | Path | None = None, mode: str | None = None, backg
         return JSONResponse(result)
 
     @application.get("/api/events", response_model=list[EventRecord | JsonObject])
-    async def events(limit: int = Query(200, ge=1, le=5000), mode: Literal["demo", "hardware"] | None = None):
-        """Read stored events, including older records with incomplete or additional fields."""
-        return JSONResponse(runtime().store.events(limit, mode=mode))
+    async def events(limit: int = Query(200, ge=1, le=5000), mode: Literal["demo", "hardware"] | None = None, since: float | None = Query(None, ge=0, allow_inf_nan=False)):
+        """Read stored events, newest first, including older records with incomplete or additional fields.
+
+        ``since`` (epoch seconds) keeps only events at or after that time; ``limit`` then caps what remains.
+        """
+        return JSONResponse(runtime().store.events(limit, mode=mode, since=since))
 
     @application.get("/api/settings", response_model=Settings)
     async def settings():

@@ -2238,6 +2238,172 @@
         "title": "HealthState",
         "type": "object"
       },
+      "HistoryBucket": {
+        "description": "One interval of stored samples. A field with no value in the interval is null, never 0.",
+        "properties": {
+          "covered_seconds": {
+            "title": "Covered Seconds",
+            "type": "number"
+          },
+          "fps": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fps"
+          },
+          "good_posture_share": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Good Posture Share"
+          },
+          "gyro_x": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gyro X"
+          },
+          "gyro_y": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gyro Y"
+          },
+          "gyro_z": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gyro Z"
+          },
+          "humidity_percent": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Humidity Percent"
+          },
+          "noise_dbfs_max": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Noise Dbfs Max"
+          },
+          "occupied_seconds": {
+            "title": "Occupied Seconds",
+            "type": "number"
+          },
+          "occupied_share": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Occupied Share"
+          },
+          "posture_samples": {
+            "title": "Posture Samples",
+            "type": "integer"
+          },
+          "samples": {
+            "title": "Samples",
+            "type": "integer"
+          },
+          "score": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Score"
+          },
+          "score_coverage_percent": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Score Coverage Percent"
+          },
+          "start": {
+            "title": "Start",
+            "type": "number"
+          },
+          "temperature_c": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Temperature C"
+          }
+        },
+        "required": [
+          "start",
+          "samples",
+          "covered_seconds",
+          "occupied_seconds",
+          "occupied_share",
+          "posture_samples",
+          "good_posture_share",
+          "score",
+          "temperature_c",
+          "humidity_percent",
+          "score_coverage_percent",
+          "fps",
+          "noise_dbfs_max",
+          "gyro_x",
+          "gyro_y",
+          "gyro_z"
+        ],
+        "title": "HistoryBucket",
+        "type": "object"
+      },
       "IngestionLatency": {
         "properties": {
           "mean": {
@@ -6035,7 +6201,7 @@
     },
     "/api/events": {
       "get": {
-        "description": "Read stored events, including older records with incomplete or additional fields.",
+        "description": "Read stored events, newest first, including older records with incomplete or additional fields.\n\n``since`` (epoch seconds) keeps only events at or after that time; ``limit`` then caps what remains.",
         "operationId": "events",
         "parameters": [
           {
@@ -6068,6 +6234,23 @@
                 }
               ],
               "title": "Mode"
+            }
+          },
+          {
+            "in": "query",
+            "name": "since",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "minimum": 0,
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Since"
             }
           }
         ],
@@ -7110,6 +7293,75 @@
           }
         },
         "summary": "History"
+      }
+    },
+    "/api/history/buckets": {
+      "get": {
+        "description": "Aggregate samples between consecutive epoch-second edges, including the start and excluding the end.",
+        "operationId": "history_buckets",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "edges",
+            "required": true,
+            "schema": {
+              "items": {
+                "type": "number"
+              },
+              "maxItems": 32,
+              "minItems": 2,
+              "title": "Edges",
+              "type": "array"
+            }
+          },
+          {
+            "in": "query",
+            "name": "mode",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "demo",
+                    "hardware"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Mode"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/HistoryBucket"
+                  },
+                  "title": "Response History Buckets",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "History Buckets"
       }
     },
     "/api/metrics": {

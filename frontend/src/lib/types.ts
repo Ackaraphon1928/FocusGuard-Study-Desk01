@@ -21,6 +21,5 @@ export type TrackerState = NonNullable<VisionSnapshot['trackerState']>;
 
 export type PartStatusValue = PartStatus['status'];
 
-export type HistoryChartPoint = Pick<import('../client/types.gen').SamplePoint, 'timestamp' | 'mode' | 'occupied' | 'posture' | 'temperature_c'>;
 export type { SamplePoint as HistoryPoint, ObservedMetrics as Metrics } from '../client/types.gen';
 export type { HistorySession } from './history-records';

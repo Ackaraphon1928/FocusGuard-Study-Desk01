@@ -8,7 +8,7 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import cast
 
-from .models import EventRecord, JsonObject, SamplePoint, SessionRecord
+from .models import EventRecord, HistoryBucket, JsonObject, SamplePoint, SessionRecord
 
 SCHEMA_VERSION = 1
 
@@ -95,9 +95,54 @@ class Store:
             row = self.connection.execute("SELECT data FROM sessions WHERE id=?", (session_id,)).fetchone()
         return cast(SessionRecord, json.loads(row[0])) if row else None
 
-    def events(self, limit: int = 200, mode: str | None = None) -> list[EventRecord]:
+    def history_buckets(self, edges: list[float], now: float, mode: str | None = None) -> list[HistoryBucket]:
+        """Return nonempty buckets defined by adjacent edges, oldest first."""
+        query = """
+            WITH next_sample AS (
+                SELECT MIN(ts) AS ts FROM samples
+                WHERE ts >= :end AND ts < :last AND ts <= :now AND (:mode IS NULL OR mode = :mode)
+            ), s AS (
+                SELECT data, MIN(COALESCE(
+                    LEAD(ts, 1, (SELECT ts FROM next_sample)) OVER (ORDER BY ts, id) - ts, 1.0
+                ), 5.0) AS weight
+                FROM samples
+                WHERE ts >= :start AND ts < :end AND ts <= :now AND (:mode IS NULL OR mode = :mode)
+            ), b AS (
+                SELECT *, json_extract(data, '$.occupied') AS occupied, json_extract(data, '$.posture') AS posture
+                FROM s
+            )
+            SELECT :start AS start, COUNT(*) AS samples, SUM(weight) AS covered_seconds,
+                   SUM(CASE WHEN occupied = 1 THEN weight ELSE 0.0 END) AS occupied_seconds,
+                   AVG(occupied) AS occupied_share,
+                   SUM(CASE WHEN occupied = 1 AND posture NOT IN ('UNKNOWN', 'NO_PERSON') THEN 1 ELSE 0 END) AS posture_samples,
+                   AVG(CASE WHEN occupied = 1 AND posture NOT IN ('UNKNOWN', 'NO_PERSON') THEN (posture = 'GOOD') END) AS good_posture_share,
+                   AVG(json_extract(data, '$.score')) AS score,
+                   AVG(json_extract(data, '$.temperature_c')) AS temperature_c,
+                   AVG(json_extract(data, '$.humidity_percent')) AS humidity_percent,
+                   AVG(json_extract(data, '$.score_coverage_percent')) AS score_coverage_percent,
+                   AVG(json_extract(data, '$.fps')) AS fps,
+                   MAX(json_extract(data, '$.noise_dbfs')) AS noise_dbfs_max,
+                   AVG(json_extract(data, '$.gyro_x')) AS gyro_x,
+                   AVG(json_extract(data, '$.gyro_y')) AS gyro_y,
+                   AVG(json_extract(data, '$.gyro_z')) AS gyro_z
+            FROM b HAVING COUNT(*) > 0
+        """
+        buckets: list[HistoryBucket] = []
+        for start, end in zip(edges, edges[1:]):
+            with self.lock:
+                row = self.connection.execute(
+                    query, {"start": start, "end": end, "last": edges[-1], "now": now, "mode": mode},
+                ).fetchone()
+            if row is not None:
+                buckets.append(cast(HistoryBucket, dict(row)))
+        return buckets
+
+    def events(self, limit: int = 200, mode: str | None = None, since: float | None = None) -> list[EventRecord]:
         with self.lock:
-            rows = self.connection.execute("SELECT data FROM events WHERE (? IS NULL OR json_extract(data,'$.mode')=?) ORDER BY ts DESC, rowid DESC LIMIT ?", (mode, mode, limit)).fetchall()
+            rows = self.connection.execute(
+                "SELECT data FROM events WHERE ts>=? AND (? IS NULL OR json_extract(data,'$.mode')=?) ORDER BY ts DESC, rowid DESC LIMIT ?",
+                (since if since is not None else float("-inf"), mode, mode, limit),
+            ).fetchall()
         return [cast(EventRecord, json.loads(row[0])) for row in rows]
 
     def latest_event_cursor(self) -> int:

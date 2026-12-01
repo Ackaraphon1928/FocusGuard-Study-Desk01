@@ -1,13 +1,17 @@
 import { describe, expect, it } from 'vitest';
-import type { HistoryPoint, StudySession } from '../../lib/types';
-import { historyFixture } from '../../test/fixtures';
-import { deriveSeries, makeBuckets, parseRange, rangeMinutes, sittingFromSessions, sessionInRange } from './derive';
+import type { HistoryBucket } from '../../client';
+import type { StudySession } from '../../lib/types';
+import { deriveSeries, makeBuckets, parseRange, sessionInRange } from './derive';
 
 const NOON = new Date(2026, 10, 30, 12, 22, 30).getTime();
 
-function point(offsetSeconds: number, overrides: Partial<HistoryPoint> = {}): HistoryPoint {
-  const base = historyFixture[0]!;
-  return { ...base, timestamp: new Date(NOON + offsetSeconds * 1000).toISOString(), ...overrides };
+/** One server interval, `offsetSeconds` from the start of the bucket containing NOON. */
+function row(offsetSeconds: number, overrides: Partial<HistoryBucket> = {}): HistoryBucket {
+  return {
+    start: Math.floor(NOON / 300_000) * 300 + offsetSeconds, samples: 10, covered_seconds: 10, occupied_seconds: 10, occupied_share: 1,
+    posture_samples: 10, good_posture_share: 1, score: 80, temperature_c: 25, humidity_percent: 50, score_coverage_percent: 100,
+    fps: 10, noise_dbfs_max: -40, gyro_x: 1, gyro_y: 2, gyro_z: 3, ...overrides,
+  };
 }
 
 describe('history ranges', () => {
@@ -18,74 +22,50 @@ describe('history ranges', () => {
     expect(parseRange('week')).toBe('week');
   });
 
-  it('asks for 60 minutes, minutes since local midnight, and 10080 minutes', () => {
-    expect(rangeMinutes('hour', NOON)).toBe(60);
-    expect(rangeMinutes('today', NOON)).toBe(12 * 60 + 23);
-    expect(rangeMinutes('week', NOON)).toBe(10080);
-  });
-
-  it('never asks for less than a minute just after midnight', () => {
-    expect(rangeMinutes('today', new Date(2026, 10, 30, 0, 0, 10).getTime())).toBe(1);
-  });
-
   it('buckets: 12 five-minute slots, hours since midnight, 7 local days', () => {
     expect(makeBuckets('hour', NOON)).toHaveLength(12);
     expect(makeBuckets('hour', NOON).at(-1)!.end - makeBuckets('hour', NOON)[0]!.start).toBe(60 * 60_000);
     expect(makeBuckets('today', NOON)).toHaveLength(13);
     expect(makeBuckets('week', NOON)).toHaveLength(7);
   });
+
+  it('includes the current interval at an exact five-minute boundary', () => {
+    const now = new Date(2026, 10, 30, 12, 0).getTime();
+    expect(makeBuckets('hour', now).at(-1)!.start).toBe(now);
+  });
 });
 
-describe('derived series', () => {
+describe('derived series from server intervals', () => {
   const buckets = makeBuckets('hour', NOON);
+  const filled = (series: { value: number | null }[]) => series.filter(item => item.value != null).map(item => item.value);
 
-  it('counts time at the desk from occupied readings and leaves unrecorded buckets empty', () => {
-    const points = [point(0), point(1), point(2), point(3, { occupied: false })];
-    const series = deriveSeries(points, buckets);
-    expect(series.sitting[0]!.value).toBeNull();
-    const bucket = series.sitting.find(item => item.value != null)!;
-    expect(bucket.value).toBeCloseTo(3 / 60 + 0, 1); // three readings of 1 s, one empty
+  it('counts time at the desk from occupied seconds and leaves unrecorded buckets empty', () => {
+    const series = deriveSeries([row(0, { covered_seconds: 300, occupied_seconds: 90 })], buckets);
+    expect(filled(series.sitting)).toEqual([1.5]);
+    expect(series.sitting.filter(item => item.value == null)).toHaveLength(buckets.length - 1);
   });
 
-  it('reports the share of observed posture that was GOOD and ignores unknown or absent readings', () => {
-    const points = [
-      point(0, { posture: 'GOOD' }), point(1, { posture: 'GOOD' }), point(2, { posture: 'SLOUCH' }),
-      point(3, { posture: 'UNKNOWN' }), point(4, { posture: 'NO_PERSON' }), point(5, { posture: 'GOOD', occupied: false }),
-    ];
-    const bucket = deriveSeries(points, buckets).posture.find(item => item.value != null)!;
-    expect(bucket.value).toBeCloseTo(66.7, 0);
+  it('uses the exact daily aggregates and keeps fields missing from a bucket as gaps', () => {
+    const days = makeBuckets('week', NOON);
+    const series = deriveSeries([
+      row(0, { start: days[0]!.start / 1000, score: null, good_posture_share: null }),
+      row(0, { start: days[1]!.start / 1000, score: 92.5, good_posture_share: 0.875, noise_dbfs_max: -15, occupied_seconds: 30, covered_seconds: 60 }),
+    ], days);
+    expect(series.score.map(point => point.value)).toEqual([null, 92.5, null, null, null, null, null]);
+    expect(filled(series.posture)).toEqual([87.5]);
+    expect(series.noise[1]!.value).toBe(-15);
+    expect(series.occupancy[1]!.value).toBe(50);
   });
 
-  it('keeps a bucket with only unobserved posture as a gap, not 0 %', () => {
-    const series = deriveSeries([point(0, { posture: 'UNKNOWN' }), point(1, { posture: 'NO_PERSON' })], buckets);
-    expect(series.posture.every(item => item.value === null)).toBe(true);
-    expect(series.sitting.some(item => item.value != null)).toBe(true);
-  });
-
-  it('averages temperature and skips missing readings', () => {
-    const series = deriveSeries([point(0, { temperature_c: 24 }), point(1, { temperature_c: 26 }), point(2, { temperature_c: null })], buckets);
-    expect(series.temperature.find(item => item.value != null)!.value).toBe(25);
-    expect(series.temperature.filter(item => item.value != null)).toHaveLength(1);
-  });
-
-  it('ignores readings outside the range', () => {
-    const series = deriveSeries([point(-3 * 3600)], buckets);
+  it('ignores intervals outside the range', () => {
+    const series = deriveSeries([row(-3 * 3600)], buckets);
     expect(series.sitting.every(item => item.value === null)).toBe(true);
   });
 });
 
-describe('sessions as the fallback for time at the desk', () => {
+describe('sessions in a range', () => {
   const start = new Date(2026, 10, 29, 22, 0, 0).getTime();
   const session = { id: 's1', started_at: new Date(start).toISOString(), started_epoch: start / 1000, ended_at: new Date(start + 4 * 3600_000).toISOString(), elapsed_seconds: 4 * 3600, sitting_seconds: 3600 } as StudySession;
-
-  it('spreads sitting time over the days a session touched and leaves other days blank', () => {
-    const buckets = makeBuckets('week', NOON);
-    const series = sittingFromSessions([session], buckets);
-    const filled = series.filter(item => item.value != null);
-    expect(filled).toHaveLength(2);
-    expect(filled.reduce((sum, item) => sum + item.value!, 0)).toBeCloseTo(60, 5);
-    expect(series.filter(item => item.value == null)).toHaveLength(5);
-  });
 
   it('finds sessions that overlap a range', () => {
     expect(sessionInRange(session, start - 1000, start + 1000)).toBe(true);
