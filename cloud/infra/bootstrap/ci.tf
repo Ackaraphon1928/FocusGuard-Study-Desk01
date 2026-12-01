@@ -5,7 +5,7 @@
 variable "github_repo" {
   description = "GitHub repository (owner/name) whose Actions workflows may assume the CI roles."
   type        = string
-  default     = "Ackaraphon1928/FocusGuard-Study-Desk01"
+  default     = "Okumans/FocusGuard-Study-Desk01"
 
   validation {
     condition     = can(regex("^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$", var.github_repo))
