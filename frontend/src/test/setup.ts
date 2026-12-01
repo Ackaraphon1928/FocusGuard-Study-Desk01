@@ -43,3 +43,9 @@ Object.defineProperty(window, 'matchMedia', {
   value: (query: string) => ({ matches: false, media: query, onchange: null, addListener() {}, removeListener() {}, addEventListener() {}, removeEventListener() {}, dispatchEvent: () => false }),
 });
 Object.defineProperty(window, 'scrollTo', { configurable: true, value: () => {} });
+if (!Element.prototype.setPointerCapture) {
+  Object.defineProperty(Element.prototype, 'setPointerCapture', { configurable: true, value: () => {} });
+}
+if (!Element.prototype.releasePointerCapture) {
+  Object.defineProperty(Element.prototype, 'releasePointerCapture', { configurable: true, value: () => {} });
+}

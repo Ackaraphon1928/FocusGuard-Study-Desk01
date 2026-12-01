@@ -128,6 +128,53 @@ describe('Student Console shell', () => {
     await waitFor(() => expect(screen.getByText('Reconnecting…')).toBeInTheDocument());
   }, 12000);
 
+  it('manages the desk unreachable toast lifecycle across retry, message swap, and recovery', async () => {
+    const user = userEvent.setup();
+    let fail = true;
+    let stateCalls = 0;
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
+      const path = String(input).split('?')[0]!;
+      if (path === '/api/state') {
+        stateCalls += 1;
+        if (fail) throw new TypeError('Failed to fetch');
+        return Response.json(makeDesk());
+      }
+      return Response.json([]);
+    }));
+
+    const { queryClient } = renderWorkspace(<App />, '/home');
+    const noStateMessage = 'Can’t reach the desk service. It reconnects by itself once it’s running.';
+    const hasStateMessage = 'Can’t reach the desk service. Showing the last readings.';
+
+    expect(await screen.findByText(noStateMessage, undefined, { timeout: 6000 })).toBeInTheDocument();
+    expect(screen.getAllByText(/Can’t reach the desk service/)).toHaveLength(1);
+    expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument();
+
+    const callsBeforeRetry = stateCalls;
+    await user.click(screen.getByRole('button', { name: 'Retry' }));
+    await waitFor(() => expect(stateCalls).toBeGreaterThanOrEqual(callsBeforeRetry + 2), { timeout: 6000 });
+    expect(await screen.findByText(noStateMessage, undefined, { timeout: 6000 })).toBeInTheDocument();
+    expect(screen.getAllByText(/Can’t reach the desk service/)).toHaveLength(1);
+    expect(screen.getAllByRole('button', { name: 'Retry' })).toHaveLength(1);
+
+    // Recovering dismisses the unreachable toast automatically.
+    fail = false;
+    await queryClient.invalidateQueries({ queryKey: deskKeys.state });
+    await screen.findByText('Desk online', undefined, { timeout: 6000 });
+    await waitFor(() => expect(screen.queryByText(/Can’t reach the desk service/)).not.toBeInTheDocument());
+
+    // Dropping after readings arrived shows the has-state message as a single toast, and recovering dismisses it.
+    fail = true;
+    await queryClient.invalidateQueries({ queryKey: deskKeys.state });
+    expect(await screen.findByText(hasStateMessage, undefined, { timeout: 6000 })).toBeInTheDocument();
+    expect(screen.getAllByText(/Can’t reach the desk service/)).toHaveLength(1);
+
+    fail = false;
+    await queryClient.invalidateQueries({ queryKey: deskKeys.state });
+    await screen.findByText('Desk online', undefined, { timeout: 6000 });
+    await waitFor(() => expect(screen.queryByText(/Can’t reach the desk service/)).not.toBeInTheDocument());
+  }, 20000);
+
   it('shows LockBanner in the shell on /home when an assignment is ACTIVE, and does not duplicate it on /assignments/:id', async () => {
     const active = makeAssignment({ assignment_id: 'a-live', state: 'ACTIVE' });
     vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
