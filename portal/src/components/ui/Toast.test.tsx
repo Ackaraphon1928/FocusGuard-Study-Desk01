@@ -103,4 +103,22 @@ describe('Portal Toast', () => {
     const rulesList = rulesToast.closest('ol');
     expect(rulesList?.style.getPropertyValue('--offset-bottom')).toBe('var(--toast-bottom)');
   });
+
+  it('deduplicates identical toasts while stacking distinct messages', async () => {
+    render(<ToastProvider />);
+    const onAction = vi.fn();
+    act(() => {
+      notifyError('Boom', { label: 'Retry', onAction });
+      notifyError('Boom', { label: 'Retry', onAction });
+    });
+    expect(await screen.findAllByRole('alert')).toHaveLength(1);
+
+    act(() => {
+      notifyError('First.');
+      notifyError('Second.');
+    });
+    await waitFor(() => expect(screen.getByText('First.')).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText('Second.')).toBeInTheDocument());
+    expect(screen.getAllByRole('alert')).toHaveLength(3);
+  });
 });

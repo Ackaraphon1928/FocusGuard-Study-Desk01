@@ -13,6 +13,7 @@ export { TOAST_DURATION_MS, type ToastId, type ToastItem, type ToastOptions, typ
 
 export function notify(options: ToastOptions): ToastId {
   const tone: ToastTone = options.tone ?? 'danger';
+  const id = options.id ?? `${tone}:${options.message}`;
   return sonnerToast.custom(
     toastId =>
       createElement(Toast, {
@@ -25,7 +26,7 @@ export function notify(options: ToastOptions): ToastId {
         onDismiss: () => sonnerToast.dismiss(toastId),
       }),
     {
-      id: options.id,
+      id,
       duration: options.actionLabel ? Infinity : TOAST_DURATION_MS,
     },
   );
