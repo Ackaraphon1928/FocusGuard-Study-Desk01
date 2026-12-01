@@ -125,7 +125,7 @@ The latest edge-case rules compare the head/shoulder level and reliable upper-bo
 | Frontend tooling | Node.js 24 LTS, npm lockfile, Vite 8, ESLint | Reproducible builds, hot reload, static analysis |
 | Frontend data and forms | TanStack Query 5, React Router 7, React Hook Form + Zod | Server-state caching, live updates, navigation and validated settings |
 | Charts and UI | Recharts 3, Lucide React | Time-series charts and consistent icons |
-| Camera processing | Python MediaPipe Tasks, OpenCV / Picamera2, shared calibrated classifier | Capture, inference, posture labels and terminal diagnostics on backend PC or Pi |
+| Camera processing | [Mode 6 desk vision](docs/PC_CAMERA.md#mode-6-adapted-posture-and-phone-detection), OpenCV / Picamera2 | Capture, inference, posture labels and terminal diagnostics on backend PC or Pi |
 | Local service | Python with uv, FastAPI, Pydantic, Uvicorn, pyright (strict) | Locked backend environment, validated HTTP API, WebSocket feed, deterministic decision engine, strictly typed backend |
 | Local journal | SQLite with timestamped records | Zero-service demo, settings/sessions/history persistence |
 | IoT transport | Mosquitto MQTT 3.1.1, Paho | Outbound `focusguard/system/event` events (hardware mode only); the chair uses its own MQTT 5 library traffic |

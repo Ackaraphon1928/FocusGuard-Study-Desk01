@@ -2,9 +2,9 @@
 
 MediaPipe landmark extraction, calibration, posture classification and temporal stabilization run in **Python on the backend machine**. Today that machine can be your PC; the same pipeline can run on a Raspberry Pi 5. The default **Python backend** input captures the camera attached to that machine. Optional **PC camera mode**, available in Demo workspace, captures the webcam of the computer opening the browser and transports its frames to Python.
 
-The canonical classifier is `backend/vision/posture.py`. The Pi runs this same classifier inside the backend (there is no separate gateway). The frontend's `posture.ts` contains display types only. The browser's optional camera capture does not perform MediaPipe inference or classify posture; no browser SDK/WASM is needed.
+The FocusGuard backend uses the [adapted desk model from research demo mode 6](#mode-6-adapted-posture-and-phone-detection). The Pi runs the model inside the backend. The browser handles capture and display.
 
-**After the edge-case logic update, recalibrate upright once for each camera/person.** Previously saved v1 profiles remain readable, but profiles created before this update lack the new camera-relative levels and upper-body Z reference. These features become active after fresh calibration. Keep camera angle and chair height fixed.
+Calibrate upright for each person and camera setup. Keep the face and both shoulders in frame during calibration.
 
 ## Install and start on the PC
 
@@ -22,7 +22,7 @@ uv installs the vision extra in `backend/.venv`. From another directory, add `--
 1. Open <http://127.0.0.1:8000/#/overview> and find **Python camera · pose lab**. Choose the **Backend camera index**, normally Camera 0, and **Front** or **Side**. Close other applications that hold that camera. The camera must be attached to the backend PC or Pi.
 2. Click **Start backend camera**. Python opens the device and loads MediaPipe. No browser camera permission is needed. The panel reports the actual CPU/GPU delegate, FPS and inference time received from Python.
 3. In Front view, frame one person with the **head and both shoulders visible**. Hips may stay behind the desk. A Side view benefits from a visible shoulder and hip. Keep the camera fixed with even lighting.
-4. Sit upright at your usual desk distance, look ahead and click **Calibrate upright posture**. Hold still until **Calibrated** appears. Python requires at least 30 reliable frames over an observation interval; short tracking interruptions need not discard all progress. Recalibrate after changing the view, camera position or normal seating position.
+4. Sit upright at your usual desk distance, look ahead and click **Calibrate upright posture**. Hold still until **Calibrated** appears. The desk model collects 18 reliable frames. Recalibrate after changing the view, camera position or normal seating position.
 5. Try sustained lateral tilt, moving your upper body forward, lowering your head and reclining. **Python tracking diagnostics** shows the candidate, reason code, upper/full-body tracking, processed frame count and reliability. The backend terminal provides the same state transitions and performance details.
 6. Optionally enable **Enable local debug preview** to see an MJPEG image with a skeleton drawn by Python. The preview is **off by default**. Without it, the dashboard receives labels and derived diagnostics without camera images or body landmark arrays. Mirror preview changes display orientation only.
 7. Click **Stop camera** to release it. A capture started from this panel also stops when the page is hidden or left. A pre-existing headless Python pipeline is only observed and is not stopped merely by leaving this dashboard. Stopping does not silently replace observed vision with generated posture; in demo mode, use **Use simulated vision** explicitly.
@@ -79,12 +79,26 @@ The `focusguard.vision` logger reports startup, requested/actual delegate, camer
 
 Set `FOCUSGUARD_LOG_LEVEL=DEBUG` in `backend/.env` and restart the backend. Return to `INFO` for normal use. Check the terminal when the panel reports a camera, missing dependency, model, or GPU initialization failure. An unavailable GPU falls back to CPU and reports that actual delegate.
 
-## Adapted posture and phone model
+## Mode 6 adapted posture and phone detection
 
-The backend uses the adapted desk model for native and browser cameras. Pose Lite
-provides landmarks to the neural posture classifier, and YOLOX-Nano provides a
-local phone indicator. An existing POSTURE_MODEL=mediapipe setting selects the
-adapted model on upgrade. Calibrate upright again for the selected camera profile.
+FocusGuard selects `desk_camera` for native and browser cameras. It uses the
+same model weights as **Adapted upper-body posture and phone detection**
+(mode 6) in the standalone research demo. An existing `POSTURE_MODEL=mediapipe`
+setting maps to `desk_camera`.
+
+| Stage | What FocusGuard uses |
+|---|---|
+| Landmarks | MediaPipe Pose Lite finds the face and upper-body keypoints. |
+| Posture | OmniGeoLifter and the trained residual adapter classify posture. FocusGuard applies subject selection, a confidence floor and a 600 ms stability window. |
+| Phones | YOLOX-Nano supplies local phone detections. |
+| Pan servo | FocusGuard uses the selected person's shoulder midpoint as the tracking target. |
+
+Start the camera from the FocusGuard dashboard. The standalone demo has its
+own preview and calibration. Calibrate in FocusGuard for the active camera setup.
+
+The integration landed in [PR #34](https://github.com/Okumans/FocusGuard-Study-Desk01/pull/34).
+[Draft PR #42](https://github.com/Okumans/FocusGuard-Study-Desk01/pull/42)
+evaluates RTMPose-t as an alternative landmark detector.
 
 A phone held in hand also feeds ParentSense activity checks, but only as a hint: after
 about 3 s of agreement it opens a cloud check, and only the cloud verdict reaches the
