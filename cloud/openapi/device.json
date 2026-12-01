@@ -14,6 +14,31 @@
         "title": "ActivityLabel",
         "type": "string"
       },
+      "AssignmentBrief": {
+        "properties": {
+          "assignment_id": {
+            "title": "Assignment Id",
+            "type": "string"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          }
+        },
+        "required": [
+          "assignment_id",
+          "description"
+        ],
+        "title": "AssignmentBrief",
+        "type": "object"
+      },
       "CheckTrigger": {
         "enum": [
           "T1",
@@ -500,6 +525,57 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/v1/devices/{thingId}/assignments/{assignment_id}/brief": {
+      "get": {
+        "operationId": "getAssignmentBrief",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "thingId",
+            "required": true,
+            "schema": {
+              "title": "Thingid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "assignment_id",
+            "required": true,
+            "schema": {
+              "title": "Assignment Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssignmentBrief"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "Unknown assignment"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Assignment Brief"
+      }
+    },
     "/v1/devices/{thingId}/evidence": {
       "post": {
         "operationId": "createEvidence",

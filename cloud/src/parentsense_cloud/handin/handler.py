@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 import logging
 import time
 from typing import Any, cast
@@ -16,7 +15,7 @@ from pydantic import BaseModel, Field, ValidationError
 from parentsense_cloud.common.config import CloudConfig, load_config
 from parentsense_cloud.common.ddb import Tables, get_tables, model_item
 from parentsense_cloud.common.gemini import GeminiUnavailable, generate
-from parentsense_cloud.handin.prompt import Answer, SYSTEM_PROMPT, UNCLEAR, UNAVAILABLE
+from parentsense_cloud.handin.prompt import Answer, SYSTEM_PROMPT, UNCLEAR, UNAVAILABLE, build_context
 from parentsense_cloud.handin.storage import MAX_PHOTO_BYTES, Submission, media, publish, submissions
 from parentsense_contracts.assignment import HandinMethod
 from parentsense_contracts.handin import Completion, HandinVerdict
@@ -92,7 +91,10 @@ def _evaluate(tables: Tables, config: CloudConfig, job: Submission) -> None:
 
     began = time.monotonic()
     try:
-        details = json.dumps({"title": job.title, "subject": job.subject, "work_type": job.work_type})
+        details = build_context(
+            title=job.title, subject=job.subject, work_type=job.work_type.value,
+            description=job.description, redo_note=job.redo_note,
+        )
         answer = UNCLEAR
         if pages and all(pages):
             try:

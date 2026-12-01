@@ -147,6 +147,9 @@ def update_assignment(
     if state != AssignmentState.SCHEDULED and "start_after" in body.model_fields_set:
         if body.start_after != assignment.start_after:
             raise HTTPException(409, "The assignment has already started.")
+    if state != AssignmentState.SCHEDULED and "description" in body.model_fields_set:
+        if ((body.description or "").strip() or None) != assignment.description:
+            raise HTTPException(409, "The assignment has already started.")
     changes = body.model_dump(exclude_unset=True)
     for field in ("start_after", "due_by"):
         value = changes.get(field)

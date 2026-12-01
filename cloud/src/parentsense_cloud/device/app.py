@@ -1,7 +1,8 @@
 from fastapi import FastAPI, HTTPException, Response
 
-from parentsense_cloud.device import routes_evidence, routes_handin
+from parentsense_cloud.device import routes_assignments, routes_evidence, routes_handin
 from parentsense_cloud.device.views import (
+    AssignmentBrief,
     CreateEvidenceRequest,
     CreateEvidenceResponse,
     CreateHandinRequest,
@@ -23,6 +24,13 @@ def create_device_app() -> FastAPI:
     )
     def vision_check(thingId: str, body: VisionCheckRequest) -> VisionCheckResponse:
         raise HTTPException(501)
+
+    @app.get(
+        f"{base}/assignments/{{assignment_id}}/brief", operation_id="getAssignmentBrief",
+        responses={404: {"description": "Unknown assignment"}},
+    )
+    def get_assignment_brief(thingId: str, assignment_id: str) -> AssignmentBrief:
+        return routes_assignments.get_brief(thingId, assignment_id)
 
     @app.post(f"{base}/handins", operation_id="createHandin")
     def create_handin(thingId: str, body: CreateHandinRequest) -> CreateHandinResponse:

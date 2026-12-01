@@ -68,6 +68,11 @@ class CreateHandinResponse(BaseModel):
     uploads: list[HandinUpload]
 
 
+class AssignmentBrief(BaseModel):
+    assignment_id: str
+    description: str | None
+
+
 class SubmitHandinResponse(BaseModel):
     status: Literal["CHECKING"]
 

@@ -14,7 +14,7 @@ from parentsense_cloud.device.views import (
     CreateHandinRequest, CreateHandinResponse, HandinUpload, SubmitHandinResponse,
 )
 from parentsense_cloud.handin.storage import (
-    MAX_PHOTO_BYTES, MEDIA_URL_SECONDS, Submission, media, photo_batch_id, publish, submissions,
+    MAX_PHOTO_BYTES, MEDIA_URL_SECONDS, Submission, media, photo_batch_id, publish, redo_note, submissions,
 )
 from parentsense_contracts.assignment import LATE_WINDOW, AssignmentKind, AssignmentState, HandinMethod
 from parentsense_contracts.handin import Completion, HandinVerdict
@@ -75,6 +75,7 @@ def create_handin(thing: str, body: CreateHandinRequest) -> CreateHandinResponse
             handin_id=handin_id, thing_id=thing, household_id=device.household_id,
             assignment_id=body.assignment_id, attempt=assignment.attempt, due_by=assignment.due_by,
             submitted_at=at, title=assignment.title, subject=assignment.subject, work_type=assignment.work_type,
+            description=assignment.description, redo_note=redo_note(tables, body.assignment_id, assignment.attempt),
             method=body.method, files=body.files, note=body.note, link=body.link, event_id=str(uuid4()),
             verdict=verdict,
         )

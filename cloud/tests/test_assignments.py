@@ -76,6 +76,63 @@ class AssignmentTests(CloudTestCase):
         self.assertEqual(response.json()["detail"], "The assignment has already started.")
         self.assertEqual(self.portal.patch(url, json={"title": "New title"}, headers=self.guardian).status_code, 200)
 
+    def test_description_is_optional_and_normalised(self):
+        self.assertIsNone(self.create()["description"])
+        self.assertIsNone(self.create(description="   ")["description"])
+        created = self.create(description="  Exercises 1-12 on page 47.  ")
+        self.assertEqual(created["description"], "Exercises 1-12 on page 47.")
+        self.assertEqual(self.tables.assignments.get(self.thing, created["assignment_id"]).description,
+                         "Exercises 1-12 on page 47.")
+        self.assertIn("Exercises 1-12 on page 47.", [item["description"] for item in self.list_items()])
+
+    def test_description_is_limited_to_500_characters(self):
+        self.assertEqual(len(self.create(description="x" * 500)["description"]), 500)
+        response = self.portal.post(
+            "/v1/assignments", json=self.body | {"description": "x" * 501}, headers=self.guardian,
+        )
+        self.assertEqual(response.status_code, 422)
+
+    def test_description_never_enters_the_shadow(self):
+        self.create(description="Exercises 1-12 on page 47.")
+        desired, _ = self.shadows.get_assignments(self.thing)
+        self.assertNotIn("description", desired.items[0].model_dump())
+        self.assertNotIn("Exercises", desired.model_dump_json())
+
+    def test_description_can_be_set_changed_and_cleared_while_scheduled(self):
+        key = self.create(start_after=(datetime.now(UTC) + timedelta(hours=1)).isoformat())["assignment_id"]
+        url = f"/v1/assignments/{key}"
+
+        def patch(body):
+            return self.portal.patch(url, json=body, headers=self.guardian)
+
+        self.assertEqual(patch({"description": "Show your working."}).json()["description"], "Show your working.")
+        self.assertEqual(patch({"title": "Other"}).json()["description"], "Show your working.")
+        self.assertEqual(patch({"description": "Page 47."}).json()["description"], "Page 47.")
+        cleared = patch({"description": None})
+        self.assertEqual(cleared.status_code, 200, cleared.text)
+        self.assertIsNone(cleared.json()["description"])
+        self.assertIsNone(self.tables.assignments.get(self.thing, key).description)
+        self.assertIsNone(patch({"description": "  "}).json()["description"])
+        self.assertEqual(patch({"description": "x" * 501}).status_code, 422)
+
+    def test_description_cannot_change_once_started(self):
+        assignment = self.create(description="Page 47.")
+        key = assignment["assignment_id"]
+        row = AssignmentRow.model_validate(assignment, strict=False)
+        self.tables.assignments.put(row.model_copy(update={"state": AssignmentState.ACTIVE}), self.thing, key)
+        url = f"/v1/assignments/{key}"
+        response = self.portal.patch(url, json={"description": "Page 48."}, headers=self.guardian)
+        self.assertEqual(response.status_code, 409, response.text)
+        self.assertEqual(self.portal.patch(url, json={"description": "Page 47."}, headers=self.guardian).status_code, 200)
+        self.assertEqual(self.tables.assignments.get(self.thing, key).description, "Page 47.")
+
+    def test_a_row_without_the_attribute_still_loads(self):
+        key = self.create()["assignment_id"]
+        self.tables.assignments.table.update_item(
+            Key={"pk": self.thing, "sk": key}, UpdateExpression="REMOVE description",
+        )
+        self.assertIsNone(self.list_items()[0]["description"])
+
     def test_cancels_via_shadow(self):
         key = self.create()["assignment_id"]
         response = self.portal.delete(f"/v1/assignments/{key}", headers=self.guardian)
