@@ -71,3 +71,7 @@ Record actual data before claiming quantitative results. Use [evaluation/README.
 For a five-minute video, allocate roughly 30 seconds to the problem, 45 seconds to hardware, 45 seconds to architecture, 90 seconds to sensor/vision/actuator scenarios, 45 seconds to historical views, 25 seconds to session interpretation, and 20 seconds to measured results, limitations, and SDG 3/4/9 motivations. The source design also calls for a commercial comparison; research current products and cite the evidence rather than asserting that no comparable products exist.
 
 The final presentation should distinguish: the runnable local software demo, configured external integrations, and measurements obtained from the assembled desk. See [REQUIREMENTS.md](REQUIREMENTS.md) for the scope mapping and remaining stretch features.
+
+## Reset the desk between runs
+
+To pair the desk again from scratch (new pairing code, and optionally a new Console PIN), follow [RESET_DESK.md](RESET_DESK.md). The order matters: the cloud record and the settings Shadow are cleared before the Pi.
