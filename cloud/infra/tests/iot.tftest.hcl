@@ -27,10 +27,13 @@ run "creates_things_certificates_policy_and_credentials_provider" {
   }
 
   assert {
-    condition = length(local_sensitive_file.desk_cert) == 2 && length(local_sensitive_file.desk_key) == 2 && alltrue([
-      for k, f in local_sensitive_file.desk_key : endswith(f.filename, "out/${k}/private.pem.key") && f.file_permission == "0600"
-    ])
-    error_message = "Expected cert and 0600 private key files under out/<thing>/."
+    condition = (
+      length(output.desk_credentials) == 2 &&
+      keys(output.desk_credentials) == ["desk001", "desk002"] &&
+      output.desk_credentials["desk001"].private_key != "" &&
+      output.desk_credentials["desk001"].certificate_pem != ""
+    )
+    error_message = "Expected desk_credentials output to carry a certificate and private key for each desk."
   }
 
   assert {

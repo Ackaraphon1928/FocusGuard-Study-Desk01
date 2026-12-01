@@ -44,4 +44,14 @@ run "hosts_portal_privately_on_s3_and_cloudfront_with_spa_fallback" {
     condition     = startswith(output.portal_url, "https://")
     error_message = "Expected portal_url output to be an HTTPS URL."
   }
+
+  assert {
+    condition     = output.portal_bucket == aws_s3_bucket.portal.bucket
+    error_message = "Expected portal_bucket output to be the Portal S3 bucket name."
+  }
+
+  assert {
+    condition     = output.portal_distribution_id == aws_cloudfront_distribution.portal.id
+    error_message = "Expected portal_distribution_id output to be the Portal CloudFront distribution id."
+  }
 }

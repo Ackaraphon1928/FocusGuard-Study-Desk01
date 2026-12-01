@@ -32,18 +32,25 @@ resource "aws_iot_thing_principal_attachment" "desk" {
   principal = aws_iot_certificate.desk[each.key].arn
 }
 
-resource "local_sensitive_file" "desk_cert" {
-  for_each        = toset(var.desks)
-  filename        = "${path.module}/out/${each.key}/certificate.pem.crt"
-  content         = aws_iot_certificate.desk[each.key].certificate_pem
-  file_permission = "0644"
+# Desk keys used to be written to out/ by the local provider. They now leave
+# Terraform only through the sensitive desk_credentials output, so CI runners
+# never hold key files. These blocks forget the old state entries without
+# deleting any files already on disk; keep the hashicorp/local provider
+# configured for as long as they exist.
+removed {
+  from = local_sensitive_file.desk_cert
+
+  lifecycle {
+    destroy = false
+  }
 }
 
-resource "local_sensitive_file" "desk_key" {
-  for_each        = toset(var.desks)
-  filename        = "${path.module}/out/${each.key}/private.pem.key"
-  content         = aws_iot_certificate.desk[each.key].private_key
-  file_permission = "0600"
+removed {
+  from = local_sensitive_file.desk_key
+
+  lifecycle {
+    destroy = false
+  }
 }
 
 resource "aws_iam_role" "device" {

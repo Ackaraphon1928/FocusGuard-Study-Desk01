@@ -114,6 +114,12 @@ resource "aws_instance" "influx" {
   tags = {
     Name = "${local.name_prefix}-influx"
   }
+
+  # The AL2023 "latest" SSM parameter moves; without this every new AMI (or an
+  # edited bootstrap script) would replace the instance and lose its data.
+  lifecycle {
+    ignore_changes = [ami, user_data]
+  }
 }
 
 resource "aws_eip_association" "influx" {
