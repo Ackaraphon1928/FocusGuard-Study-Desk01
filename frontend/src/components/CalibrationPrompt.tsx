@@ -1,5 +1,4 @@
 import { useState } from 'react';
-import { ScanLine } from 'lucide-react';
 import { useLocation } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import { ApiError } from '../lib/api';
@@ -7,12 +6,15 @@ import { errorMessage } from '../lib/format';
 import { deskKeys, useVisionStatus, visionStatusKey } from '../lib/queries';
 import { notifyError } from '../lib/toast';
 import { calibrateVision } from '../lib/vision-api';
-import { Button, Modal } from './console';
+import { ReminderCard } from './console';
+
+const BODY = 'Sit upright, look ahead and press Calibrate. Hold still for a few seconds. Posture works without it, but it’s more accurate after.';
 
 /**
- * A pop-up that recommends calibrating posture while the camera runs and no calibration exists.
- * Posture works without it, so "Later" hides it until the camera is stopped and started again or the view changes.
- * It is allowed during an assignment (calibrating is not a settings change) and stays off the admin screen, which has its own control.
+ * A card recommending a posture calibration while the camera runs and none exists. It is not a dialog: it sits under the header,
+ * below every alert, toast and evidence notice, and never takes focus or blocks the page. It is allowed during an assignment
+ * (calibrating is not a settings change) and stays off the admin screen, which has its own control.
+ * "Later" hides it until the camera is stopped and started again or the view changes.
  */
 export function CalibrationPrompt() {
   const queryClient = useQueryClient();
@@ -26,20 +28,22 @@ export function CalibrationPrompt() {
   const running = snapshot?.status === 'running';
   const calibration = snapshot?.observation?.result.calibration;
   const ready = calibration?.status === 'ready';
+  const collecting = calibration?.status === 'collecting';
 
   // Reset during render, like ReminderHost does for its baseline.
   if (!running && dismissedView !== null) setDismissedView(null);
   if ((!running || ready) && started) setStarted(false);
 
-  const collecting = calibration?.status === 'collecting';
-  const visible = running && !ready && pathname !== '/settings/admin'
+  // Wait for the first observation: a saved calibration is restored with it, and the card must not flash before then.
+  const known = calibration !== undefined || started;
+  const visible = running && known && !ready && pathname !== '/settings/admin'
     && dismissedView !== snapshot.view && (!collecting || started);
   if (!visible) return null;
 
   async function calibrate() {
     setBusy(true);
+    setStarted(true);
     try {
-      setStarted(true);
       queryClient.setQueryData(visionStatusKey, await calibrateVision());
       void queryClient.invalidateQueries({ queryKey: deskKeys.state });
     } catch (error) {
@@ -48,14 +52,11 @@ export function CalibrationPrompt() {
     } finally { setBusy(false); }
   }
 
-  return <Modal open onClose={() => setDismissedView(snapshot.view)} title="Calibrate your posture first"
-    description="Sit upright, look ahead and press Calibrate. Hold still for a few seconds. Posture works without it, but it’s more accurate after.">
-    <p className="mb-5 min-h-6 text-sm tabular-nums" role="status">
-      {collecting ? `Collecting: ${calibration.frames} of ${calibration.required} good frames` : ''}
-    </p>
-    <div className="flex flex-wrap justify-end gap-3">
-      <Button variant="secondary" touch onClick={() => setDismissedView(snapshot.view)}>Later</Button>
-      <Button touch disabled={busy || collecting} onClick={() => void calibrate()}><ScanLine aria-hidden />Calibrate now</Button>
-    </div>
-  </Modal>;
+  const waiting = started && calibration === undefined; // the camera has not reported the new calibration yet
+  return <div className="fixed inset-x-4 top-[3.75rem] z-30 flex justify-center sm:inset-x-auto sm:top-[4.5rem] sm:right-6 sm:w-[26rem] sm:justify-end">
+    <ReminderCard className="w-full" kind="calibrate" title="Calibrate your posture first"
+      body={collecting ? `Collecting: ${calibration.frames} of ${calibration.required} good frames` : BODY}
+      actionLabel="Calibrate now" actionDisabled={busy || collecting || waiting} onAction={() => void calibrate()}
+      secondaryLabel="Later" onSecondary={() => setDismissedView(snapshot.view)} />
+  </div>;
 }

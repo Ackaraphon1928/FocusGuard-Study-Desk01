@@ -49,15 +49,27 @@ afterEach(() => vi.unstubAllGlobals());
 describe('CalibrationPrompt', () => {
   it('shows when the camera runs and posture is not calibrated', async () => {
     setup(snapshot('running', uncalibrated));
-    expect(await screen.findByRole('heading', { name: TITLE })).toBeInTheDocument();
+    expect(await screen.findByText(TITLE)).toBeInTheDocument();
     expect(screen.getByText(/Sit upright, look ahead and press Calibrate/)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Calibrate now' })).toBeEnabled();
     expect(screen.getByRole('button', { name: 'Later' })).toBeInTheDocument();
   });
 
-  it('shows when there is no observation yet', async () => {
-    setup(snapshot('running', null));
-    expect(await screen.findByRole('heading', { name: TITLE })).toBeInTheDocument();
+  it('is a card on the page, not a dialog, so it cannot cover alerts, notices or toasts', async () => {
+    setup(snapshot('running', uncalibrated));
+    const title = await screen.findByText(TITLE);
+    expect(title.closest('dialog')).toBeNull();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(title.closest('.z-30')).not.toBeNull(); // under the toast, alert and evidence notice (z-40 and up)
+  });
+
+  it('waits for the first observation so a saved calibration does not make it flash', async () => {
+    const { calls, push } = setup(snapshot('running', null));
+    await waitFor(() => expect(calls('/api/vision/status').length).toBeGreaterThan(0));
+    await act(async () => {});
+    expect(screen.queryByText(TITLE)).not.toBeInTheDocument();
+    await push(snapshot('running', ready));
+    expect(screen.queryByText(TITLE)).not.toBeInTheDocument();
   });
 
   it.each([
@@ -65,6 +77,7 @@ describe('CalibrationPrompt', () => {
     ['collecting on its own', snapshot('running', collecting(4))],
     ['stopped', snapshot('stopped', uncalibrated)],
     ['starting', snapshot('loading', null)],
+    ['starting without an observation', snapshot('running', null)],
   ])('stays hidden when the camera is %s', async (_name, state) => {
     const { calls } = setup(state);
     await waitFor(() => expect(calls('/api/vision/status').length).toBeGreaterThan(0));
@@ -92,7 +105,17 @@ describe('CalibrationPrompt', () => {
     await waitFor(() => expect(screen.queryByText(TITLE)).not.toBeInTheDocument());
   });
 
-  it('shows a toast, not a pop-up message, when calibrating fails', async () => {
+  it('keeps "Calibrate now" disabled until the camera reports the new calibration, so a second click cannot restart it', async () => {
+    const { calls, replyToCalibrate, push } = setup(snapshot('running', uncalibrated));
+    replyToCalibrate(snapshot('running', null)); // the reply carries no observation yet
+    await userEvent.click(await screen.findByRole('button', { name: 'Calibrate now' }));
+    await waitFor(() => expect(calls('/api/vision/calibrate')).toHaveLength(1));
+    expect(await screen.findByRole('button', { name: 'Calibrate now' })).toBeDisabled();
+    await push(snapshot('running', collecting(1)));
+    expect(await screen.findByText('Collecting: 1 of 18 good frames')).toBeInTheDocument();
+  });
+
+  it('shows an error toast and stays usable when calibrating fails', async () => {
     const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
       const path = String(input).split('?')[0];
       if (path === '/api/vision/calibrate') return Response.json({ detail: 'Camera is not running' }, { status: 409 });
@@ -120,13 +143,13 @@ describe('CalibrationPrompt', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Later' }));
     await push(snapshot('stopped', null));
     await push(snapshot('running', uncalibrated));
-    expect(await screen.findByRole('heading', { name: TITLE })).toBeInTheDocument();
+    expect(await screen.findByText(TITLE)).toBeInTheDocument();
   });
 
   it('comes back when the view changes', async () => {
     const { push } = setup(snapshot('running', uncalibrated, 'front'));
     await userEvent.click(await screen.findByRole('button', { name: 'Later' }));
     await push(snapshot('running', uncalibrated, 'side'));
-    expect(await screen.findByRole('heading', { name: TITLE })).toBeInTheDocument();
+    expect(await screen.findByText(TITLE)).toBeInTheDocument();
   });
 });
