@@ -171,9 +171,10 @@ describe('What my guardian sees (C-10)', () => {
       ),
     ).toBeInTheDocument();
 
-    // Outside assignments card with Settings link
+    // Outside assignments card
     expect(screen.getByRole('heading', { level: 2, name: 'Outside assignments' })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Settings' })).toHaveAttribute('href', '/settings');
+    expect(screen.getByText('Outside assignments, your guardian only sees that the desk is online.')).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Settings' })).not.toBeInTheDocument();
   });
 
   it('renders normal spot checks, off evidence photos, unlocked status, and empty shares text', async () => {

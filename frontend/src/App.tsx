@@ -2,8 +2,8 @@ import { Component, Suspense, lazy, useEffect, useRef, type ReactNode } from 're
 import { Link, NavLink, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { Cpu, History, House, Settings, Sofa, type LucideIcon } from 'lucide-react';
 import { useAssignments, useDesk, usePairing } from './lib/queries';
-import { dismissToast, getCurrentToast, notify } from './lib/toast';
-import { LockBanner } from './components/assignments';
+import { dismissToast, notify } from './lib/toast';
+import { CheckToastHost, LockBanner } from './components/assignments';
 import { EvidenceNotice } from './components/assignments/EvidenceNotice';
 import { NudgeOverlay } from './components/assignments/NudgeOverlay';
 import { Badge, Button, Card, LoadingState } from './components/console';
@@ -86,10 +86,12 @@ export function App() {
   const unreachableMessage = state
     ? 'Can’t reach the desk service. Showing the last readings.'
     : 'Can’t reach the desk service. It reconnects by itself once it’s running.';
+  const UNREACHABLE_TOAST_ID = 'desk-unreachable';
   const lastUnreachableRef = useRef<string | null>(null);
   useEffect(() => {
     const showUnreachableToast = (message: string) => {
       notify({
+        id: UNREACHABLE_TOAST_ID,
         message,
         tone: 'warning',
         actionLabel: 'Retry',
@@ -111,9 +113,8 @@ export function App() {
       return;
     }
     if (lastUnreachableRef.current !== null) {
-      const shown = lastUnreachableRef.current;
       lastUnreachableRef.current = null;
-      if (getCurrentToast()?.message === shown) dismissToast();
+      dismissToast(UNREACHABLE_TOAST_ID);
     }
   }, [unreachable, unreachableMessage]);
 
@@ -180,5 +181,6 @@ export function App() {
     <NudgeOverlay />
     <CalibrationPrompt />
     <EvidenceNotice enabled={assignments.active?.state === 'ACTIVE'} />
+    <CheckToastHost enabled={assignments.active?.state === 'ACTIVE'} />
   </>;
 }

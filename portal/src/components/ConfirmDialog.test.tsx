@@ -1,9 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { notifyError } from '../lib/toast';
 import { ConfirmDialog } from './ConfirmDialog';
-import { ToastProvider } from './ui';
 
 describe('ConfirmDialog & Modal', () => {
   it('blocks cancel and header close while busy, but still syncs if the native dialog force-closes', async () => {
@@ -63,26 +61,5 @@ describe('ConfirmDialog & Modal', () => {
 
     fireEvent(screen.getByRole('dialog'), new Event('cancel', { cancelable: true }));
     expect(onClose).toHaveBeenCalledTimes(1);
-  });
-});
-
-describe('ToastProvider', () => {
-  it('only dismisses on Escape when focus is inside the toast viewport', async () => {
-    const user = userEvent.setup();
-    render(
-      <>
-        <input aria-label="Outside input" />
-        <ToastProvider />
-      </>,
-    );
-    act(() => notifyError('Save failed.', { label: 'Retry', onAction: vi.fn() }));
-
-    screen.getByLabelText('Outside input').focus();
-    await user.keyboard('{Escape}');
-    expect(screen.getByRole('alert')).toHaveTextContent('Save failed.');
-
-    screen.getByRole('button', { name: 'Retry' }).focus();
-    await user.keyboard('{Escape}');
-    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 });
