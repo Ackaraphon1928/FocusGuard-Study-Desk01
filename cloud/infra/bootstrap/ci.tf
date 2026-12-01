@@ -3,13 +3,13 @@
 # stack never manages these resources (the deploy role cannot change them).
 
 variable "github_repo" {
-  description = "GitHub repository (owner/name) whose Actions workflows may assume the CI roles."
+  description = "GitHub repository whose Actions workflows may assume the CI roles, as it appears in the OIDC sub claim. This repo uses GitHub's immutable subject (owner@owner_id/name@repo_id; see GET /repos/{owner}/{repo}/actions/oidc/customization/sub), which also survives renames and transfers. A plain owner/name works for repos without it."
   type        = string
-  default     = "Okumans/FocusGuard-Study-Desk01"
+  default     = "Okumans@69581854/FocusGuard-Study-Desk01@1431665392"
 
   validation {
-    condition     = can(regex("^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$", var.github_repo))
-    error_message = "github_repo must be a literal owner/name with no wildcards."
+    condition     = can(regex("^[A-Za-z0-9_.-]+(@[0-9]+)?/[A-Za-z0-9_.-]+(@[0-9]+)?$", var.github_repo))
+    error_message = "github_repo must be a literal owner/name or owner@id/name@id, with no wildcards."
   }
 }
 

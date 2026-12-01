@@ -48,7 +48,7 @@ The same bootstrap stack also creates the CI identity that GitHub Actions uses (
 - A GitHub OIDC provider (`token.actions.githubusercontent.com`, audience `sts.amazonaws.com`). An account can hold only one per issuer, so if `apply` reports it already exists, `terraform import aws_iam_openid_connect_provider.github arn:aws:iam::<account-id>:oidc-provider/token.actions.githubusercontent.com` first.
 - `ps-ci-plan`: read-only role for `terraform plan`, assumable only from the `dev-plan` GitHub environment. It reads infrastructure metadata and Terraform state, but is explicitly denied object reads on the media and Portal buckets, DynamoDB item reads, the account's SSM parameters, and Secrets Manager values.
 - `ps-ci-deploy`: `AdministratorAccess` capped by the permissions boundary `ps-ci-deploy-boundary`, assumable only from the `dev-auto` and `dev-approve` environments. The boundary denies changes to the two CI roles, the OIDC provider, the boundary itself and the state bucket policy, and denies `organizations:*` and `account:*`.
-- Variable `github_repo` (default `Ackaraphon1928/FocusGuard-Study-Desk01`): the repository the trust policies name. Wildcards are rejected.
+- Variable `github_repo` (default `Okumans@69581854/FocusGuard-Study-Desk01@1431665392`): the repository the trust policies name, exactly as GitHub writes it in the OIDC `sub` claim. This repo uses GitHub's immutable subject (`owner@owner_id/name@repo_id`), so a rename or transfer does not break the trust; `gh api repos/OWNER/REPO/actions/oidc/customization/sub` shows the prefix. Wildcards are rejected.
 - Outputs `ci_plan_role_arn` and `ci_deploy_role_arn`: copy them into the GitHub variables `AWS_PLAN_ROLE_ARN` and `AWS_DEPLOY_ROLE_ARN`.
 
 ```sh

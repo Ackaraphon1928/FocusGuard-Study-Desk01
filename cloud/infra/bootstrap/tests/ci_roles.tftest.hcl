@@ -64,7 +64,7 @@ run "plan_role_trusts_only_the_dev_plan_environment" {
   assert {
     condition = (
       jsondecode(aws_iam_role.ci_plan.assume_role_policy).Statement[0].Condition.StringEquals["token.actions.githubusercontent.com:sub"]
-      == ["repo:Okumans/FocusGuard-Study-Desk01:environment:dev-plan"]
+      == ["repo:Okumans@69581854/FocusGuard-Study-Desk01@1431665392:environment:dev-plan"]
     )
     error_message = "The plan role sub must be exactly the dev-plan environment."
   }
@@ -105,8 +105,8 @@ run "deploy_role_trusts_only_the_two_master_only_environments" {
     condition = (
       jsondecode(aws_iam_role.ci_deploy.assume_role_policy).Statement[0].Condition.StringEquals["token.actions.githubusercontent.com:sub"]
       == [
-        "repo:Okumans/FocusGuard-Study-Desk01:environment:dev-auto",
-        "repo:Okumans/FocusGuard-Study-Desk01:environment:dev-approve",
+        "repo:Okumans@69581854/FocusGuard-Study-Desk01@1431665392:environment:dev-auto",
+        "repo:Okumans@69581854/FocusGuard-Study-Desk01@1431665392:environment:dev-approve",
       ]
     )
     error_message = "The deploy role sub must be exactly dev-auto and dev-approve."
@@ -370,5 +370,21 @@ run "outputs_expose_both_role_arns" {
   assert {
     condition     = output.state_bucket == "ps-tfstate-123456789012"
     error_message = "The state bucket output must be unchanged."
+  }
+}
+
+run "github_repo_accepts_the_immutable_subject" {
+  command = plan
+
+  variables {
+    github_repo = "someone@1/else@2"
+  }
+
+  assert {
+    condition = (
+      jsondecode(aws_iam_role.ci_plan.assume_role_policy).Statement[0].Condition.StringEquals["token.actions.githubusercontent.com:sub"]
+      == ["repo:someone@1/else@2:environment:dev-plan"]
+    )
+    error_message = "The plan role sub must accept owner@id/name@id."
   }
 }
