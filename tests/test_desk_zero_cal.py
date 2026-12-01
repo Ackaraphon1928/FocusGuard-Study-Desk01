@@ -26,13 +26,15 @@ class _Engine:
         self.calibration_frames = 18
         self.fixed_camera = True
         self.collecting = False
+        self.posture = "GOOD"
+        self.probs = {"GOOD": .9, "SLOUCH": .1}
 
     @property
     def calibration_progress(self):
         return ("collecting" if self.collecting else "needed"), 0, self.calibration_frames
 
     def predict_pose(self, frame, pose):
-        return SimpleNamespace(posture="GOOD", label="GOOD", probs={"GOOD": .9, "SLOUCH": .1},
+        return SimpleNamespace(posture=self.posture, label=self.posture, probs=self.probs,
                                phone_in_hand_agreement=None)
 
     def reset_calibration(self):
@@ -74,6 +76,22 @@ class DeskZeroCalTests(unittest.TestCase):
         prediction = self._run(model)
         self.assertEqual(prediction.label, "GOOD")
         self.assertTrue(prediction.calibrating)
+
+    def test_a_confident_slouch_passes_before_and_while_calibrating(self):
+        for collecting in (False, True):
+            engine = _Engine(_pose())
+            engine.posture, engine.probs = "SLOUCH", {"SLOUCH": .8, "GOOD": .2}
+            model = DeskPostureModel("front", engine=engine)
+            if collecting:
+                model.start_calibration()
+            prediction = self._run(model)
+            self.assertEqual((prediction.label, prediction.confidence), ("SLOUCH", .8), collecting)
+
+    def test_a_candidate_under_the_floor_stays_unknown_with_zero_confidence(self):
+        engine = _Engine(_pose())
+        engine.posture, engine.probs = "GOOD", {"GOOD": .5, "SLOUCH": .5}
+        prediction = self._run(DeskPostureModel("front", engine=engine))
+        self.assertEqual((prediction.label, prediction.confidence), ("UNKNOWN", 0.0))
 
 
 if __name__ == "__main__":

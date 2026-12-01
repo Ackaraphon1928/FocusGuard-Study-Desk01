@@ -137,8 +137,8 @@ def observation_metadata(observation: JsonObject, extras: JsonObject | None = No
     result = _section(observation, "result")
     people = observation.get("people")
     ambiguous = bool(subject_ambiguous(result, people if isinstance(people, int) else 0))
-    reliable = (_section(result, "calibration").get("status") == "ready" and not ambiguous
-                and result["posture"] not in ("UNKNOWN", "NO_PERSON"))
+    # Zero-cal: a confident label counts before calibration too; the model's own floor guards low confidence.
+    reliable = not ambiguous and result["posture"] not in ("UNKNOWN", "NO_PERSON")
     return {"person_detected": bool(result["personDetected"]), "posture": result["posture"],
             "confidence": _bounded(result["confidence"], 1) if reliable else 0.0,
             "fps": _bounded(observation["fps"], 240), "vision_available": True,
