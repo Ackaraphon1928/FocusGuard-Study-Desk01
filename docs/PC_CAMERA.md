@@ -1,8 +1,8 @@
-﻿# Python camera and MediaPipe posture processing
+﻿# Python camera and posture processing
 
-MediaPipe landmark extraction, calibration, posture classification and temporal stabilization run in **Python on the backend machine**. Today that machine can be your PC; the same pipeline can run on a Raspberry Pi 5. The default **Python backend** input captures the camera attached to that machine. Optional **PC camera mode**, available in Demo workspace, captures the webcam of the computer opening the browser and transports its frames to Python.
+RTMPose-t landmark extraction, calibration, posture classification and temporal stabilization run in **Python on the backend machine**. Today that machine can be your PC; the same pipeline can run on a Raspberry Pi 5. The default **Python backend** input captures the camera attached to that machine. Optional **PC camera mode**, available in Demo workspace, captures the webcam of the computer opening the browser and transports its frames to Python.
 
-The canonical classifier is `backend/vision/posture.py`. The Pi runs this same classifier inside the backend (there is no separate gateway). The frontend's `posture.ts` contains display types only. The browser's optional camera capture does not perform MediaPipe inference or classify posture; no browser SDK/WASM is needed.
+The adapted classifier runs in `backend/vision/desk_runtime.py`. The Pi runs this same classifier inside the backend (there is no separate gateway). The frontend's `posture.ts` contains display types only. The browser's optional camera capture does not run model inference or classify posture; no browser SDK/WASM is needed.
 
 **After the edge-case logic update, recalibrate upright once for each camera/person.** Previously saved v1 profiles remain readable, but profiles created before this update lack the new camera-relative levels and upper-body Z reference. These features become active after fresh calibration. Keep camera angle and chair height fixed.
 
@@ -11,7 +11,7 @@ The canonical classifier is `backend/vision/posture.py`. The Pi runs this same c
 Build the dashboard once with `npm ci` and `npm run build` from `frontend/`. Then run these commands from `backend/`:
 
 ```sh
-uv run --locked --extra vision python -m backend.vision.model --download
+uv run --locked --extra vision python -m backend.vision.rtmpose_model --download
 uv run --locked --extra vision uvicorn backend.main:app --host 127.0.0.1 --port 8000
 ```
 
@@ -20,7 +20,7 @@ uv installs the vision extra in `backend/.venv`. From another directory, add `--
 ## Start and calibrate
 
 1. Open <http://127.0.0.1:8000/#/overview> and find **Python camera · pose lab**. Choose the **Backend camera index**, normally Camera 0, and **Front** or **Side**. Close other applications that hold that camera. The camera must be attached to the backend PC or Pi.
-2. Click **Start backend camera**. Python opens the device and loads MediaPipe. No browser camera permission is needed. The panel reports the actual CPU/GPU delegate, FPS and inference time received from Python.
+2. Click **Start backend camera**. Python opens the device and loads the desk vision models. No browser camera permission is needed. The panel reports the actual inference delegate, FPS and inference time received from Python.
 3. In Front view, frame one person with the **head and both shoulders visible**. Hips may stay behind the desk. A Side view benefits from a visible shoulder and hip. Keep the camera fixed with even lighting.
 4. Sit upright at your usual desk distance, look ahead and click **Calibrate upright posture**. Hold still until **Calibrated** appears. Python requires at least 30 reliable frames over an observation interval; short tracking interruptions need not discard all progress. Recalibrate after changing the view, camera position or normal seating position.
 5. Try sustained lateral tilt, moving your upper body forward, lowering your head and reclining. **Python tracking diagnostics** shows the candidate, reason code, upper/full-body tracking, processed frame count and reliability. The backend terminal provides the same state transitions and performance details.
@@ -53,7 +53,7 @@ startup posture automatically. Without `CALIBRATION_FILE`, calibration remains
 in memory and no baseline file is written. Recalibrate after changing the person,
 camera, zoom or seating position.
 
-Pose Lite extracts head and upper-body landmarks. The trained GeoLifter and
+RTMPose-t extracts head and upper-body landmarks. The trained GeoLifter and
 residual adapter produce the posture candidate, and FocusGuard stabilizes it
 against the selected camera's upright calibration. The front camera can track the
 upper body when the desk hides the hips.
@@ -64,7 +64,7 @@ With background people, Python selects a desk subject only when its reliable hea
 |---|---|
 | `GOOD` | Reliable geometry remains near the calibrated upright baseline. |
 | `SLOUCH` | Relative head/neck collapse or whole upper-body lowering/reclining, including an upright-looking face. |
-| `LEAN_FORWARD` | Relative approach/torso evidence, or corroborating large world neck change with raised shoulders at another apparent size. |
+| `LEAN_FORWARD` | Relative approach or torso evidence from 2D landmarks. |
 | `LEAN_LEFT_RIGHT` | Lateral head/shoulder or torso tilt; left and right are grouped. |
 | `NO_PERSON` | No person detected in a frame; distinct from unavailable camera input. |
 | `UNKNOWN` | Calibration incomplete, insufficient body/head-bow evidence, ambiguous competing people, or unusable geometry. Cropped hips alone do not block Front upper-body tracking. |
@@ -77,14 +77,14 @@ geometric-classifier landmark fixtures remain available for historical compariso
 
 The `focusguard.vision` logger reports startup, requested/actual delegate, camera backend/index, calibration, posture/candidate/reason changes, FPS, inference milliseconds, selected subject/raw person count, Z source/neck angle, errors and resource release. INFO output includes periodic reports about every two seconds and rate-limited transitions; DEBUG adds numerical geometry, including the new level/depth ratios, without frames or landmark arrays.
 
-Set `FOCUSGUARD_LOG_LEVEL=DEBUG` in `backend/.env` and restart the backend. Return to `INFO` for normal use. Check the terminal when the panel reports a camera, missing dependency, model, or GPU initialization failure. An unavailable GPU falls back to CPU and reports that actual delegate.
+Set `FOCUSGUARD_LOG_LEVEL=DEBUG` in `backend/.env` and restart the backend. Return to `INFO` for normal use. Check the terminal when the panel reports a camera, missing dependency, or model failure.
 
 ## Adapted posture and phone model
 
-The backend uses the adapted desk model for native and browser cameras. Pose Lite
-provides landmarks to the neural posture classifier, and YOLOX-Nano provides a
-local phone indicator. An existing POSTURE_MODEL=mediapipe setting selects the
-adapted model on upgrade. Calibrate upright again for the selected camera profile.
+The backend uses the adapted desk model for native and browser cameras. YOLOX-Nano
+finds person boxes, then RTMPose-t estimates 2D landmarks for posture and pan
+tracking. YOLOX-Nano also provides a local phone indicator. Calibrate upright
+again for the selected camera profile after upgrading from Pose Lite.
 
 A phone held in hand also feeds ParentSense activity checks, but only as a hint: after
 about 3 s of agreement it opens a cloud check, and only the cloud verdict reaches the
@@ -104,19 +104,19 @@ calibration pause during movement and settling.
 
 ## Raspberry Pi 5 deployment
 
-Raspberry Pi 5 has a VideoCore VII GPU, but MediaPipe delegate availability depends on its package build and graphics stack. CPU is the standard default. Set `VISION_DELEGATE=gpu` or `auto` to attempt GPU initialization with a logged CPU fallback; inspect the reported actual delegate and measure on the target Pi. See [Pi 5 specifications](https://www.raspberrypi.com/products/raspberry-pi-5/) and [MediaPipe's Python Pose Landmarker guide](https://developers.google.com/edge/mediapipe/solutions/vision/pose_landmarker/python).
+RTMPose-t, GeoLifter and YOLOX-Nano run with ONNX Runtime on the CPU. Measure throughput on the target Pi.
 
-Use the project-supported 64-bit Raspberry Pi OS Trixie / system Python 3.13 environment with `--extra vision --extra hardware` and its platform dependency pins. USB cameras use `HARDWARE_PROFILE=laptop`; CSI cameras use `HARDWARE_PROFILE=pi` with the OS-provided Picamera2/libcamera stack. The general Python setup supports Raspberry Pi OS 64-bit; package/wheel compatibility still needs the target environment. See [MediaPipe Python setup](https://developers.google.com/edge/mediapipe/solutions/setup_python) and [HARDWARE.md](HARDWARE.md) for installation and GPIO deployment.
+Use the project-supported 64-bit Raspberry Pi OS Trixie / system Python 3.13 environment with `--extra vision --extra hardware` and its platform dependency pins. USB cameras use `HARDWARE_PROFILE=laptop`; CSI cameras use `HARDWARE_PROFILE=pi` with the OS-provided Picamera2/libcamera stack. The general Python setup supports Raspberry Pi OS 64-bit; package/wheel compatibility still needs the target environment. See [HARDWARE.md](HARDWARE.md) for installation and GPIO deployment.
 
 For headless direct-backend capture, configure `FOCUSGUARD_MODE=hardware`, `VISION_AUTOSTART=true`, `CAMERA_INDEX=0` and `CAMERA_VIEW=front` before starting the API. Autostart is ignored in demo mode. This avoids requiring an open dashboard to keep camera processing running. The backend is the only camera owner. On the Pi with `PAN_TRACKING` on, the pan servo turns the camera toward the person; posture stays `UNKNOWN` while it moves, and the display-only `lux_estimate` is an estimate from the image, unavailable while moving or on an OpenCV camera.
 
 ## Model and privacy
 
-`python -m backend.vision.model --download` validates/reuses a project model or explicitly downloads the [official version-1 lite pose bundle](https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task). The SHA256 is `59929e1d1ee95287735ddd833b19cf4ac46d29bc7afddbbf6753c459690d574a`. Existing verified Pi/model files can be reused. `POSE_MODEL` selects another local path, which must match the pinned artifact. A mismatch fails rather than silently substituting a model.
+`python -m backend.vision.rtmpose_model --download` installs the pinned OpenMMLab RTMPose-t ONNX export. The installer verifies the archive and model SHA256 hashes. Set `RTMPOSE_MODEL` to use another local copy of the same export.
 
-Raw frames and landmarks exist in memory for inference; the normal status JSON contains `landmarks: []` and derived geometry/labels only. **PC camera mode sends browser JPEG frames to the configured local Python backend**, including over the local network when the browser and backend are on different machines. Its dedicated same-origin, token-bound WebSocket accepts complete JPEGs only, capped at 512 KiB and 1280×960 before native decoding. Frames are not saved, logged or forwarded to cloud AI. Keep the backend on your local machine/trusted local deployment. The explicitly enabled backend MJPEG preview transmits images in the opposite direction without saving them. Stop or disable preview to end that stream. SQLite, Influx, CSV and optional Gemini summaries contain derived/aggregate metadata, never image recordings, audio or landmark arrays. No microphone is opened. This project does not add analytics; Google's [MediaPipe Tasks privacy notice](https://developers.google.com/edge/mediapipe/solutions/tasks#mediapipe_tasks_privacy_notice) describes SDK metrics and on-device inputs. Review SDK behavior when upgrading.
+Raw frames and landmarks exist in memory for inference; the normal status JSON contains `landmarks: []` and derived geometry/labels only. **PC camera mode sends browser JPEG frames to the configured local Python backend**, including over the local network when the browser and backend are on different machines. Its dedicated same-origin, token-bound WebSocket accepts complete JPEGs only, capped at 512 KiB and 1280×960 before native decoding. Frames are not saved, logged or forwarded to cloud AI. Keep the backend on your local machine/trusted local deployment. The explicitly enabled backend MJPEG preview transmits images in the opposite direction without saving them. Stop or disable preview to end that stream. SQLite, Influx, CSV and optional Gemini summaries contain derived/aggregate metadata, never image recordings, audio or landmark arrays. No microphone is opened. This project does not add analytics.
 
-MediaPipe and the BlazePose GHUM model are Apache-2.0; see the [official model card](https://storage.googleapis.com/mediapipe-assets/Model%20Card%20BlazePose%20GHUM%203D.pdf) for the model family and limitations.
+Model sources and terms are recorded in [NOTICE.txt](../backend/vision/NOTICE.txt).
 
 ## Troubleshooting
 
@@ -125,8 +125,7 @@ MediaPipe and the BlazePose GHUM model are Apache-2.0; see the [official model c
 | Camera cannot open / device busy | Check backend camera index, connect the camera to the backend machine, close other camera applications, and check OS camera privacy permissions for Python/desktop apps. |
 | Browser is on another PC | Default controls operate the backend machine's camera. Enable PC camera mode in Demo workspace to use the browser computer's webcam; camera access requires a secure browser context. |
 | PC camera permission denied / connection lost | Allow browser camera permission and check the API connection. The previous backend profile is restored automatically; verify its status/terminal before retrying. |
-| Missing `mediapipe`, `cv2` or model | Run the model setup and server commands above with `--extra vision`. |
-| GPU initialization fails | Read the fallback reason in the terminal. Use CPU for compatibility and benchmark the target Pi separately. |
+| Missing `onnxruntime`, `cv2` or model | Run the model setup and server commands above with `--extra vision`. |
 | UNKNOWN / calibration never completes | Keep the head and both shoulders visible in Front view, improve lighting and hold still while calibrating. Check reason/candidate and reliable-frame progress. |
 | Panel detects a label but desk posture is UNKNOWN | Check engine confidence threshold, source/mode, staleness and API connection. Reliability must meet configured settings. |
 | Preview is blank | Start the Python camera, enable the local debug preview, and check the terminal. Preview is unavailable by default and does not control inference. |

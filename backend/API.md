@@ -70,9 +70,9 @@ History points, sessions and events also contain `vision_source` and `vision_inp
 ## Python camera processing
 
 The browser controls and views a Python pipeline. Default input captures the camera attached to the
-backend machine. Optional demo PC-camera input transports the browser webcam's JPEG frames to Python. Python runs MediaPipe, calibrates and classifies posture, then feeds
+backend machine. Optional demo PC-camera input transports the browser webcam's JPEG frames to Python. Python runs RTMPose-t, calibrates and classifies posture, then feeds
 derived metadata directly into the engine. From `backend/`, use
-`uv run --locked --extra vision python -m backend.vision.model --download` to
+`uv run --locked --extra vision python -m backend.vision.rtmpose_model --download` to
 install the optional stack and verify the model. Include `--extra vision` when
 running the API with camera support.
 Native dependencies are imported lazily; the normal simulator works without them.
@@ -340,8 +340,8 @@ bounded warning buzzer. These are configurable engineering rules, not universal 
 | MIC_DEVICE | Microphone name or index; default matches common I2S names |
 | CAMERA_INDEX / CAMERA_VIEW | `0` / `front` for headless autostart; dashboard Start supplies its own choices |
 | CAMERA_WIDTH / CAMERA_HEIGHT | `640` / `480` capture request; actual dimensions depend on the driver |
-| VISION_DELEGATE | `cpu` default; `gpu` or `auto` attempts GPU with logged CPU fallback |
-| POSE_MODEL | Optional local model path; checked against the pinned SHA256 |
+| VISION_DELEGATE | `cpu` default. The desk model runs on CPU. |
+| RTMPOSE_MODEL | Optional local RTMPose-t ONNX path, verified against the pinned SHA256 |
 | DESK_PHONE_IN_HAND_MIN_SCORE / DESK_PHONE_AGREEMENT_WINDOW / DESK_PHONE_AGREEMENT_MIN_HITS | `0.20` / `6` / `5`; the phone-in-hand hint for activity checks needs a full window of samples (at least 0.5 s apart, dropped when more than 1.5 s apart, so a Pi below about 0.7 samples/s never fires it), this many hits, and the latest two both hits. **Unmeasured defaults**: no false-positive rate exists yet |
 | FOCUSGUARD_LOG_LEVEL | `INFO`; `DEBUG` adds derived geometry; also accepts WARNING, ERROR, CRITICAL |
 | MQTT_ENABLED | `false`; true enables the outbound event bridge |

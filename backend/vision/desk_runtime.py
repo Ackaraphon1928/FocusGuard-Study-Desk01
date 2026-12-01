@@ -21,7 +21,7 @@ from .desk_geometry import (
     CanonicalCalibration,
     extract_omni_canonical_features,
     fit_canonical_calibration,
-    mediapipe33_to_omni15,
+    coco17_to_omni15,
 )
 from .desk_onnx import OmniGeoLifterONNX, OmniPrediction, make_ort_session
 from .desk_phone import PhoneEvidenceConfig, phone_in_hand_agreement
@@ -31,124 +31,60 @@ cv2 = importlib.import_module("cv2")
 PHONE_THRESHOLD = 0.09
 ADAPTER_MODEL = "desk_posture_adapter.npz"
 PHONE_MODEL = "yolox_nano_coco.onnx"
-MIRRORED_JOINTS = (0, 2, 1, 4, 3, 6, 5, 8, 7, 10, 9, 12, 11, 14, 13)
+_COCO_PERSON = 0
+_COCO_CELL_PHONE = 67
 
 
 @dataclass(frozen=True)
 class DeskPose:
     points: NDArray[Any]
     visibility: NDArray[Any]
-    world: NDArray[Any]
+    world: NDArray[Any] | None = None
 
 
 class DeskLandmarker:
-    def __init__(self, task: Path, video: bool = False) -> None:
-        mp = importlib.import_module("mediapipe")
-        python = importlib.import_module("mediapipe.tasks.python")
-        vision = importlib.import_module("mediapipe.tasks.python.vision")
+    """RTMPose-t on person boxes from the same YOLOX model used for phones."""
 
-        self._mp = mp
-        self._vision = vision
-        self._options = python.BaseOptions(model_asset_path=str(task))
-        self._video = video
-        self._timestamp = -1
-        self._detector = self._create(video, detection=0.40, presence=0.40)
-        self._padded_detector: Any = None
-        self._retry_at = 0.0
-        self.candidates: list[DeskPose] = []
+    _width, _height = 192, 256
+    _mean = np.array((123.675, 116.28, 103.53), dtype=np.float32)
+    _std = np.array((58.395, 57.12, 57.375), dtype=np.float32)
+
+    def __init__(self, model: Path, detector: PhoneDetector) -> None:
+        self._session = make_ort_session(model, num_threads=2)
+        self._input = self._session.get_inputs()[0].name
+        self._detector = detector
         self.select: Callable[[list[DeskPose]], DeskPose | None] | None = None
 
-    def _create(self, video: bool, detection: float, presence: float) -> Any:
-        vision = self._vision
-        return vision.PoseLandmarker.create_from_options(
-            vision.PoseLandmarkerOptions(
-                base_options=self._options,
-                running_mode=vision.RunningMode.VIDEO if video else vision.RunningMode.IMAGE,
-                num_poses=2,
-                min_pose_detection_confidence=detection,
-                min_pose_presence_confidence=presence,
-                min_tracking_confidence=0.45,
-            )
-        )
-
-    def _image(self, frame: NDArray[Any]):
-        height, width = frame.shape[:2]
-        if max(width, height) > 640:
-            scale = 640 / max(width, height)
-            frame = cv2.resize(frame, (round(width * scale), round(height * scale)), interpolation=cv2.INTER_AREA)
-        rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
-        return self._mp.Image(image_format=self._mp.ImageFormat.SRGB, data=rgb)
-
     def detect(self, frame: NDArray[Any], timestamp_ms: int | None = None) -> DeskPose | None:
-        image = self._image(frame)
-        now = time.monotonic()
-        if self._video:
-            self._timestamp = max(self._timestamp + 1, timestamp_ms if timestamp_ms is not None else int(now * 1000))
-            result = self._detector.detect_for_video(image, self._timestamp)
-        else:
-            result = self._detector.detect(image)
-        pose = self._select_subject(result)
-        if pose is not None or self.candidates:
-            self._retry_at = 0.0
-            return pose
-        if self._video and now < self._retry_at:
-            return None
-        self._retry_at = now + 0.35
-        # Give a head near the image edge more context, then map back to the
-        # original frame. Keep this pass out of the VIDEO detector's tracker.
+        # Both ONNX detectors operate on independent frames.
         height, width = frame.shape[:2]
-        left = round(0.1125 * width)
-        top = round(0.12 * height)
-        bottom = round(0.196 * height)
-        padded = cv2.copyMakeBorder(frame, top, bottom, left, left, cv2.BORDER_CONSTANT, value=(114, 114, 114))
-        if self._padded_detector is None:
-            self._padded_detector = self._create(video=False, detection=0.23, presence=0.28)
-        padded_height, padded_width = padded.shape[:2]
-        pose = self._select_subject(
-            self._padded_detector.detect(self._image(padded)),
-            x_scale=padded_width / width, y_scale=padded_height / height,
-            x_offset=left / width, y_offset=top / height,
-        )
-        if pose is None and not self.candidates:
-            pose = self._select_subject(self._padded_detector.detect(self._image(cv2.flip(frame, 1))), mirrored=True)
-        if pose is not None:
-            self._retry_at = 0.0
-        return pose
-
-    def _select_subject(
-        self, result: Any, x_scale: float = 1.0, y_scale: float = 1.0, x_offset: float = 0.0,
-        y_offset: float = 0.0, mirrored: bool = False,
-    ) -> DeskPose | None:
+        boxes = self._detector.person_boxes(frame)
         candidates: list[DeskPose] = []
-        for landmarks, world in zip(result.pose_landmarks, result.pose_world_landmarks, strict=True):
-            image_points = [
-                {"x": pt.x * x_scale - x_offset, "y": pt.y * y_scale - y_offset, "visibility": pt.visibility or 0.0,
-                 "presence": pt.presence if pt.presence is not None else 1.0}
-                for pt in landmarks
-            ]
-            world_points = np.array([(pt.x, pt.y, pt.z) for pt in world], dtype=np.float32)
-            points, visibility, world_points = mediapipe33_to_omni15(image_points, world_points)
-            if world_points is None or not np.isfinite(world_points).all():
-                continue
-            if mirrored:
-                points, visibility, world_points = mirror_landmarks(points, visibility, world_points)
-            candidates.append(DeskPose(points, visibility, world_points))
-        self.candidates = candidates
+        if len(boxes):
+            centers = (boxes[:, :2] + boxes[:, 2:]) * .5
+            size = (boxes[:, 2:] - boxes[:, :2]) * 1.25
+            scales = np.maximum(size[:, 0] / self._width, size[:, 1] / self._height)
+            crops: list[NDArray[Any]] = []
+            for center, scale in zip(centers, scales, strict=True):
+                matrix = np.array(((1 / scale, 0, self._width / 2 - center[0] / scale),
+                                   (0, 1 / scale, self._height / 2 - center[1] / scale)), dtype=np.float32)
+                crop = cv2.warpAffine(frame, matrix, (self._width, self._height), flags=cv2.INTER_LINEAR)
+                rgb = crop[..., ::-1].astype(np.float32)
+                crops.append(((rgb - self._mean) / self._std).transpose(2, 0, 1))
+            blob = np.ascontiguousarray(xp.stack(crops), dtype=np.float32)
+            outputs = self._session.run(None, {self._input: blob})
+            sx, sy = (np.asarray(output, dtype=np.float32)[:, :17] for output in outputs)
+            xy = xp.stack((sx.argmax(axis=-1), sy.argmax(axis=-1)), axis=-1).astype(np.float32) / 2
+            xy = (xy - (self._width / 2, self._height / 2)) * scales[:, None, None] + centers[:, None, :]
+            visibility = np.minimum(sx.max(axis=-1), sy.max(axis=-1))
+            for points, scores in zip(xy, visibility, strict=True):
+                p2, vis = coco17_to_omni15(points, scores, width, height)
+                candidates.append(DeskPose(p2, vis))
         return self.select(candidates) if self.select is not None else None
 
     def close(self) -> None:
-        self._detector.close()
-        if self._padded_detector is not None:
-            self._padded_detector.close()
-
-
-def mirror_landmarks(points: NDArray[Any], visibility: NDArray[Any], world: NDArray[Any]):
-    points = points[..., MIRRORED_JOINTS, :].copy()
-    visibility = visibility[..., MIRRORED_JOINTS].copy()
-    world = world[..., MIRRORED_JOINTS, :].copy()
-    points[..., 0] = 1.0 - points[..., 0]
-    world[..., 0] *= -1.0
-    return points, visibility, world
+        # ONNX Runtime releases the session with its owner.
+        pass
 
 
 class PhoneDetector:
@@ -167,7 +103,9 @@ class PhoneDetector:
         self._grid = xp.concatenate(grids).astype(np.float32)
         self._strides = np.asarray(strides, dtype=np.float32)[:, None]
 
-    def candidate_boxes(self, frame: NDArray[Any]) -> tuple[NDArray[Any], NDArray[Any]]:
+    def candidate_boxes(
+        self, frame: NDArray[Any], *, object_class: int = _COCO_CELL_PHONE, threshold: float = .025,
+    ) -> tuple[NDArray[Any], NDArray[Any]]:
         height, width = frame.shape[:2]
         ratio = self._size / max(height, width)
         resized = cv2.resize(frame, (round(width * ratio), round(height * ratio)), interpolation=cv2.INTER_LINEAR)
@@ -175,14 +113,29 @@ class PhoneDetector:
         padded[: resized.shape[0], : resized.shape[1]] = resized
         blob = np.ascontiguousarray(padded.transpose(2, 0, 1)[None], dtype=np.float32)
         output = np.asarray(self._session.run(None, {self._input: blob})[0], dtype=np.float32)[0]
-        # Cell phone is class 67 in the export's contiguous COCO label order.
-        scores = output[:, 4] * output[:, 5 + 67]
-        candidates = scores >= 0.025
+        scores = output[:, 4] * output[:, 5 + object_class]
+        candidates = scores >= threshold
         centers = (output[candidates, :2] + self._grid[candidates]) * self._strides[candidates]
         halves = np.exp(output[candidates, 2:4]) * self._strides[candidates] * 0.5
         boxes = xp.concatenate((centers - halves, centers + halves), axis=1) / ratio
         boxes /= np.array([width, height, width, height], dtype=np.float32)
         return boxes.clip(0.0, 1.0), scores[candidates]
+
+    def person_boxes(self, frame: NDArray[Any]) -> NDArray[Any]:
+        height, width = frame.shape[:2]
+        boxes, scores = self.candidate_boxes(frame, object_class=_COCO_PERSON, threshold=.20)
+        boxes = boxes * (width, height, width, height)
+        sizes = boxes[:, 2:] - boxes[:, :2]
+        valid = (sizes[:, 0] >= 16) & (sizes[:, 1] >= 16)
+        boxes, sizes, scores = boxes[valid], sizes[valid], scores[valid]
+        if not len(boxes):
+            return boxes
+        rects = xp.concatenate((boxes[:, :2], sizes), axis=1)
+        selected = cv2.dnn.NMSBoxes(rects.tolist(), scores.tolist(), .20, .45)
+        indices = np.asarray(selected, dtype=np.intp).reshape(-1)
+        # Cap the per-frame pose cost. Consider the largest retained people first.
+        areas = sizes[indices].prod(axis=1)
+        return boxes[indices[areas.argsort()[::-1][:3]]]
 
     def scores(self, frame: NDArray[Any], pose: DeskPose) -> tuple[float, float]:
         boxes, scores = self.candidate_boxes(frame)
@@ -223,7 +176,7 @@ class PhoneDetector:
 
 
 def desk_features(
-    points: NDArray[Any], visibility: NDArray[Any], world: NDArray[Any],
+    points: NDArray[Any], visibility: NDArray[Any], world: NDArray[Any] | None,
     width: float, height: float, calibration: CanonicalCalibration | None = None, *, fixed_camera: bool = True,
 ) -> tuple[NDArray[Any], dict[str, NDArray[Any]]]:
     features, diagnostics = extract_omni_canonical_features(points, visibility, world, width, height, calibration)
@@ -277,14 +230,14 @@ class DeskPrediction(OmniPrediction):
 
 class DeskCameraEngine:
     def __init__(
-        self, models: Path, pose_task: Path, video: bool = False,
+        self, models: Path, pose_model: Path, video: bool = False,
         phone_evidence: PhoneEvidenceConfig | None = None,
     ) -> None:
         self._phone_evidence = phone_evidence if phone_evidence is not None else PhoneEvidenceConfig()
         self._base = OmniGeoLifterONNX(models / "omni_geolifter.onnx", num_threads=1)
         self._adapter = DeskPostureAdapter(models / ADAPTER_MODEL)
         self._phone = PhoneDetector(models / PHONE_MODEL)
-        self.landmarker = DeskLandmarker(pose_task, video=video)
+        self.landmarker = DeskLandmarker(pose_model, self._phone)
         self.calibration_frames = 18
         self.fixed_camera = True
         self._video = video
@@ -327,10 +280,12 @@ class DeskCameraEngine:
         if self._collecting and np.min(pose.visibility[[0, 7, 8]]) >= 0.55:
             self._samples.append(pose)
             if len(self._samples) >= size:
+                worlds = [sample.world for sample in self._samples if sample.world is not None]
+                world = xp.stack(worlds) if len(worlds) == len(self._samples) else None
                 self.calibration = fit_canonical_calibration(
                     xp.stack([sample.points for sample in self._samples]),
                     xp.stack([sample.visibility for sample in self._samples]),
-                    xp.stack([sample.world for sample in self._samples]), width, height,
+                    world, width, height,
                 )
                 self._samples.clear()
                 self._collecting = False
