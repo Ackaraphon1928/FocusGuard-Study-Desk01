@@ -1,0 +1,520 @@
+name: Deploy cloud
+
+# After Checks pass on master: build the Lambda archive, plan with a read-only
+# role, then apply. A Lambda-only plan applies by itself (environment dev-auto);
+# anything else waits for approval (environment dev-approve). Then the Portal
+# is published. This repo is public, so no step may print Terraform plan, apply
+# or output text, or any TF_VAR_* value: Terraform runs through
+# cloud/infra/scripts/tf-quiet.sh and the plan is read only by classify_plan.py.
+#
+# Concurrency is set per job, not per workflow, so runs that `gate` skips never
+# enter a group: GitHub keeps one pending run per group and cancels an older
+# pending one, and a no-op run must not displace a pending real deploy. A real
+# deploy replaced by a newer real one is fine, since the newer commit contains it.
+# plan and apply share one group (state changes are serialized; a run's apply
+# starts only after its own plan has finished, so it never waits on itself).
+# portal-publish has its own group: every deploying run publishes the Portal
+# built from its own commit, so a newer publish may replace a pending older one,
+# but a plan or apply job must never displace a pending Portal publish. The
+# Portal is built in a job with no AWS credentials, because the build runs
+# dependency code.
+
+on:
+  workflow_run:
+    workflows: [Checks]
+    types: [completed]
+    branches: [master]
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: Commit on master to deploy (redeploy or roll back). Defaults to this run's commit.
+        required: false
+
+permissions:
+  contents: read
+
+env:
+  TF_IN_AUTOMATION: '1'
+  TF_INPUT: '0'
+
+jobs:
+  # No AWS here. Decides whether to deploy and which commit.
+  gate:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_repository.full_name == github.repository)
+    runs-on: ubuntu-latest
+    outputs:
+      sha: ${{ steps.decide.outputs.sha }}
+      deploy: ${{ steps.decide.outputs.deploy }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || inputs.ref || github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Decide what to deploy
+        id: decide
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          set -euo pipefail
+          sha="$(git rev-parse HEAD)"
+          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+            if ! git merge-base --is-ancestor "$sha" origin/master; then
+              echo "::error::The ref is not a commit on master, so it will not be deployed."
+              exit 1
+            fi
+            deploy=true
+          else
+            if git rev-parse --quiet --verify "${sha}^1" >/dev/null; then
+              changed="$(git diff --name-only "${sha}^1" "$sha")"
+            else
+              changed="first commit"
+            fi
+            deploy=false
+            if [ "$changed" = "first commit" ] ||
+              printf '%s\n' "$changed" | grep -qE '^(cloud/|contracts/|portal/|\.github/workflows/deploy-cloud\.yml)'; then
+              deploy=true
+            fi
+          fi
+          {
+            echo "sha=$sha"
+            echo "deploy=$deploy"
+          } >> "$GITHUB_OUTPUT"
+          echo "Deploying $sha: deploy=$deploy"
+
+  # No AWS here. The archive holds code only, so it may be an artifact.
+  build:
+    needs: gate
+    if: needs.gate.outputs.deploy == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ needs.gate.outputs.sha }}
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: '3.12'
+      - name: Build the deploy archive
+        run: make -C cloud deploy-archive
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: lambda-zip
+          path: cloud/infra/out/lambda.zip
+          if-no-files-found: error
+          retention-days: 7
+          # A re-run of all jobs uploads again under the same name.
+          overwrite: true
+
+  # Read-only role. Prints only the classifier's address/action table.
+  plan:
+    needs: [gate, build]
+    if: needs.gate.outputs.deploy == 'true'
+    runs-on: ubuntu-latest
+    concurrency:
+      group: deploy-cloud-dev
+      cancel-in-progress: false
+    environment: dev-plan
+    permissions:
+      contents: read
+      id-token: write
+    outputs:
+      classification: ${{ steps.classify.outputs.classification }}
+      fingerprint: ${{ steps.classify.outputs.fingerprint }}
+    steps:
+      - name: Check required settings
+        env:
+          AWS_ACCOUNT_ID: ${{ secrets.AWS_ACCOUNT_ID }}
+          TF_VAR_portal_origin: ${{ vars.TF_VAR_portal_origin }}
+          TF_VAR_desks: ${{ vars.TF_VAR_desks }}
+          TF_VAR_alert_email: ${{ secrets.TF_VAR_alert_email }}
+          TF_VAR_handin_gemini: ${{ secrets.TF_VAR_handin_gemini }}
+        run: |
+          set -euo pipefail
+          if [ -n "$AWS_ACCOUNT_ID" ]; then
+            echo "::add-mask::$AWS_ACCOUNT_ID"
+          fi
+          missing=0
+          for name in AWS_ACCOUNT_ID TF_VAR_portal_origin TF_VAR_desks TF_VAR_alert_email TF_VAR_handin_gemini; do
+            if [ -z "${!name}" ]; then
+              echo "::error::$name is empty. Set it in the dev-plan environment; an empty value would plan as a quiet change that strips configuration."
+              missing=1
+            fi
+          done
+          exit "$missing"
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ needs.gate.outputs.sha }}
+          persist-credentials: false
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_version: 1.15.x
+          terraform_wrapper: false
+      - uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
+        with:
+          role-to-assume: ${{ vars.AWS_PLAN_ROLE_ARN }}
+          aws-region: ap-southeast-1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: lambda-zip
+          path: cloud/infra/out
+      - name: Terraform init
+        working-directory: cloud/infra
+        env:
+          AWS_ACCOUNT_ID: ${{ secrets.AWS_ACCOUNT_ID }}
+          TF_STATE_BUCKET: ${{ vars.TF_STATE_BUCKET }}
+        run: |
+          set -euo pipefail
+          scripts/tf-quiet.sh init \
+            -backend-config="bucket=$TF_STATE_BUCKET" \
+            -backend-config="key=parentsense/dev.tfstate" \
+            -backend-config="region=ap-southeast-1"
+      - name: Terraform plan
+        working-directory: cloud/infra
+        env:
+          AWS_ACCOUNT_ID: ${{ secrets.AWS_ACCOUNT_ID }}
+          TF_VAR_lambda_zip: out/lambda.zip
+          TF_VAR_portal_origin: ${{ vars.TF_VAR_portal_origin }}
+          TF_VAR_desks: ${{ vars.TF_VAR_desks }}
+          TF_VAR_alert_email: ${{ secrets.TF_VAR_alert_email }}
+          TF_VAR_handin_gemini: ${{ secrets.TF_VAR_handin_gemini }}
+          TF_VAR_vision_gemini: ${{ secrets.TF_VAR_vision_gemini }}
+        run: |
+          set -euo pipefail
+          scripts/tf-quiet.sh plan -out=tfplan -input=false -lock-timeout=5m
+      - name: Classify the plan
+        id: classify
+        working-directory: cloud/infra
+        env:
+          AWS_ACCOUNT_ID: ${{ secrets.AWS_ACCOUNT_ID }}
+        run: |
+          set -euo pipefail
+          errfile="$RUNNER_TEMP/show.err"
+          if ! terraform show -json tfplan 2>"$errfile" |
+            python3 scripts/classify_plan.py classify >> "$GITHUB_OUTPUT"; then
+            python3 scripts/classify_plan.py redact --account-id "$AWS_ACCOUNT_ID" < "$errfile" >&2
+            exit 1
+          fi
+      - name: Delete the plan file
+        if: always()
+        run: rm -f cloud/infra/tfplan
+
+  # Plans again with the deploy role, then applies exactly that plan. The
+  # environment is the gate: dev-auto has no reviewer, dev-approve does.
+  apply:
+    needs: [gate, plan]
+    if: needs.plan.outputs.classification != 'none'
+    runs-on: ubuntu-latest
+    concurrency:
+      group: deploy-cloud-dev
+      cancel-in-progress: false
+    environment: ${{ needs.plan.outputs.classification == 'auto' && 'dev-auto' || 'dev-approve' }}
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Check required settings
+        env:
+          AWS_ACCOUNT_ID: ${{ secrets.AWS_ACCOUNT_ID }}
+          TF_VAR_portal_origin: ${{ vars.TF_VAR_portal_origin }}
+          TF_VAR_desks: ${{ vars.TF_VAR_desks }}
+          TF_VAR_alert_email: ${{ secrets.TF_VAR_alert_email }}
+          TF_VAR_handin_gemini: ${{ secrets.TF_VAR_handin_gemini }}
+        run: |
+          set -euo pipefail
+          if [ -n "$AWS_ACCOUNT_ID" ]; then
+            echo "::add-mask::$AWS_ACCOUNT_ID"
+          fi
+          missing=0
+          for name in AWS_ACCOUNT_ID TF_VAR_portal_origin TF_VAR_desks TF_VAR_alert_email TF_VAR_handin_gemini; do
+            if [ -z "${!name}" ]; then
+              echo "::error::$name is empty. Set it in this deploy environment; an empty value would plan as a quiet change that strips configuration."
+              missing=1
+            fi
+          done
+          exit "$missing"
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ needs.gate.outputs.sha }}
+          persist-credentials: false
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_version: 1.15.x
+          terraform_wrapper: false
+      - uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ap-southeast-1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: lambda-zip
+          path: cloud/infra/out
+      - name: Terraform init
+        working-directory: cloud/infra
+        env:
+          AWS_ACCOUNT_ID: ${{ secrets.AWS_ACCOUNT_ID }}
+          TF_STATE_BUCKET: ${{ vars.TF_STATE_BUCKET }}
+        run: |
+          set -euo pipefail
+          scripts/tf-quiet.sh init \
+            -backend-config="bucket=$TF_STATE_BUCKET" \
+            -backend-config="key=parentsense/dev.tfstate" \
+            -backend-config="region=ap-southeast-1"
+      - name: Terraform plan
+        working-directory: cloud/infra
+        env:
+          AWS_ACCOUNT_ID: ${{ secrets.AWS_ACCOUNT_ID }}
+          TF_VAR_lambda_zip: out/lambda.zip
+          TF_VAR_portal_origin: ${{ vars.TF_VAR_portal_origin }}
+          TF_VAR_desks: ${{ vars.TF_VAR_desks }}
+          TF_VAR_alert_email: ${{ secrets.TF_VAR_alert_email }}
+          TF_VAR_handin_gemini: ${{ secrets.TF_VAR_handin_gemini }}
+          TF_VAR_vision_gemini: ${{ secrets.TF_VAR_vision_gemini }}
+        run: |
+          set -euo pipefail
+          scripts/tf-quiet.sh plan -out=tfplan -input=false -lock-timeout=5m
+      - name: Classify the plan again
+        id: classify
+        working-directory: cloud/infra
+        env:
+          AWS_ACCOUNT_ID: ${{ secrets.AWS_ACCOUNT_ID }}
+        run: |
+          set -euo pipefail
+          errfile="$RUNNER_TEMP/show.err"
+          if ! terraform show -json tfplan 2>"$errfile" |
+            python3 scripts/classify_plan.py classify >> "$GITHUB_OUTPUT"; then
+            python3 scripts/classify_plan.py redact --account-id "$AWS_ACCOUNT_ID" < "$errfile" >&2
+            exit 1
+          fi
+      - name: Check the plan did not change since it was classified
+        env:
+          OLD_CLASSIFICATION: ${{ needs.plan.outputs.classification }}
+          OLD_FINGERPRINT: ${{ needs.plan.outputs.fingerprint }}
+          NEW_CLASSIFICATION: ${{ steps.classify.outputs.classification }}
+          NEW_FINGERPRINT: ${{ steps.classify.outputs.fingerprint }}
+        run: |
+          set -euo pipefail
+          rank() {
+            case "$1" in
+              none) echo 0 ;;
+              auto) echo 1 ;;
+              *) echo 2 ;;
+            esac
+          }
+          if [ "$(rank "$NEW_CLASSIFICATION")" -gt "$(rank "$OLD_CLASSIFICATION")" ]; then
+            echo "::error::Plan changed since approval: it is now '$NEW_CLASSIFICATION', was '$OLD_CLASSIFICATION'. Start a new run with Run workflow, or choose Re-run all jobs (not Re-run failed jobs)."
+            exit 1
+          fi
+          if [ "$OLD_CLASSIFICATION" != "auto" ] && [ "$NEW_FINGERPRINT" != "$OLD_FINGERPRINT" ]; then
+            echo "::error::Plan changed since approval: the set of changes is different. Start a new run with Run workflow, or choose Re-run all jobs (not Re-run failed jobs)."
+            exit 1
+          fi
+      - name: Terraform apply
+        working-directory: cloud/infra
+        env:
+          AWS_ACCOUNT_ID: ${{ secrets.AWS_ACCOUNT_ID }}
+        run: |
+          set -euo pipefail
+          scripts/tf-quiet.sh apply -input=false tfplan
+      - name: Delete the plan file
+        if: always()
+        run: rm -f cloud/infra/tfplan
+
+  # Reads the three public Portal settings from the stack. They are baked into
+  # the JavaScript bundle served from CloudFront, so they are not masked (GitHub
+  # drops masked values from job outputs). Nothing else leaves this job.
+  portal-config:
+    needs: [gate, plan, apply]
+    if: >-
+      !cancelled() && needs.plan.result == 'success' &&
+      (needs.apply.result == 'success' || needs.apply.result == 'skipped')
+    runs-on: ubuntu-latest
+    environment: dev-auto
+    permissions:
+      contents: read
+      id-token: write
+    outputs:
+      api_url: ${{ steps.read.outputs.api_url }}
+      user_pool_id: ${{ steps.read.outputs.user_pool_id }}
+      client_id: ${{ steps.read.outputs.client_id }}
+    steps:
+      - name: Mask the account ID
+        env:
+          AWS_ACCOUNT_ID: ${{ secrets.AWS_ACCOUNT_ID }}
+        run: |
+          set -euo pipefail
+          if [ -z "$AWS_ACCOUNT_ID" ]; then
+            echo "::error::AWS_ACCOUNT_ID is empty. Set it in the dev-auto environment."
+            exit 1
+          fi
+          echo "::add-mask::$AWS_ACCOUNT_ID"
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ needs.gate.outputs.sha }}
+          persist-credentials: false
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_version: 1.15.x
+          terraform_wrapper: false
+      - uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ap-southeast-1
+      - name: Terraform init
+        working-directory: cloud/infra
+        env:
+          AWS_ACCOUNT_ID: ${{ secrets.AWS_ACCOUNT_ID }}
+          TF_STATE_BUCKET: ${{ vars.TF_STATE_BUCKET }}
+        run: |
+          set -euo pipefail
+          scripts/tf-quiet.sh init \
+            -backend-config="bucket=$TF_STATE_BUCKET" \
+            -backend-config="key=parentsense/dev.tfstate" \
+            -backend-config="region=ap-southeast-1"
+      - name: Read the Portal settings
+        id: read
+        working-directory: cloud/infra
+        env:
+          AWS_ACCOUNT_ID: ${{ secrets.AWS_ACCOUNT_ID }}
+        run: |
+          set -euo pipefail
+          errfile="$RUNNER_TEMP/output.err"
+          read_output() {
+            local value
+            if ! value="$(terraform output -no-color -raw "$1" 2>"$errfile")"; then
+              python3 scripts/classify_plan.py redact --account-id "$AWS_ACCOUNT_ID" < "$errfile" >&2
+              return 1
+            fi
+            if [ -z "$value" ]; then
+              echo "::error::Stack output $1 is empty."
+              return 1
+            fi
+            if [[ "$value" == *[$'\r\n']* ]]; then
+              echo "::error::Stack output $1 contains a line break."
+              return 1
+            fi
+            printf '%s=%s\n' "$2" "$value" >> "$GITHUB_OUTPUT"
+          }
+          read_output portal_api_url api_url
+          read_output cognito_user_pool_id user_pool_id
+          read_output cognito_client_id client_id
+
+  # No AWS credentials and no environment: this job runs dependency code.
+  portal-build:
+    needs: [gate, portal-config]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ needs.gate.outputs.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24.15.0'
+      - name: Install Portal dependencies
+        run: npm --prefix portal ci --ignore-scripts
+      - name: Build the Portal
+        env:
+          VITE_PORTAL_API_URL: ${{ needs.portal-config.outputs.api_url }}
+          VITE_COGNITO_USER_POOL_ID: ${{ needs.portal-config.outputs.user_pool_id }}
+          VITE_COGNITO_CLIENT_ID: ${{ needs.portal-config.outputs.client_id }}
+        run: npm --prefix portal run build
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: portal-dist
+          path: portal/dist
+          if-no-files-found: error
+          retention-days: 7
+          # A re-run of all jobs uploads again under the same name.
+          overwrite: true
+
+  # Publishes the built Portal. A newer run's publish may replace a pending older
+  # one: it builds from a later commit that contains it.
+  portal-publish:
+    needs: [gate, portal-build]
+    runs-on: ubuntu-latest
+    concurrency:
+      group: deploy-cloud-dev-portal
+      cancel-in-progress: false
+    environment: dev-auto
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Mask the account ID
+        env:
+          AWS_ACCOUNT_ID: ${{ secrets.AWS_ACCOUNT_ID }}
+        run: |
+          set -euo pipefail
+          if [ -z "$AWS_ACCOUNT_ID" ]; then
+            echo "::error::AWS_ACCOUNT_ID is empty. Set it in the dev-auto environment."
+            exit 1
+          fi
+          echo "::add-mask::$AWS_ACCOUNT_ID"
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ needs.gate.outputs.sha }}
+          persist-credentials: false
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_version: 1.15.x
+          terraform_wrapper: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: portal-dist
+          path: portal/dist
+      - uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ap-southeast-1
+      - name: Terraform init
+        working-directory: cloud/infra
+        env:
+          AWS_ACCOUNT_ID: ${{ secrets.AWS_ACCOUNT_ID }}
+          TF_STATE_BUCKET: ${{ vars.TF_STATE_BUCKET }}
+        run: |
+          set -euo pipefail
+          scripts/tf-quiet.sh init \
+            -backend-config="bucket=$TF_STATE_BUCKET" \
+            -backend-config="key=parentsense/dev.tfstate" \
+            -backend-config="region=ap-southeast-1"
+      - name: Read the bucket and distribution
+        working-directory: cloud/infra
+        env:
+          AWS_ACCOUNT_ID: ${{ secrets.AWS_ACCOUNT_ID }}
+        run: |
+          set -euo pipefail
+          errfile="$RUNNER_TEMP/output.err"
+          # The bucket name contains the account ID, so each value is masked
+          # before it can reach a log or a later step.
+          read_output() {
+            local value
+            if ! value="$(terraform output -no-color -raw "$1" 2>"$errfile")"; then
+              python3 scripts/classify_plan.py redact --account-id "$AWS_ACCOUNT_ID" < "$errfile" >&2
+              return 1
+            fi
+            if [ -z "$value" ]; then
+              echo "::error::Stack output $1 is empty."
+              return 1
+            fi
+            if [[ "$value" == *[$'\r\n']* ]]; then
+              echo "::error::Stack output $1 contains a line break."
+              return 1
+            fi
+            echo "::add-mask::$value"
+            printf '%s=%s\n' "$2" "$value" >> "$GITHUB_ENV"
+          }
+          read_output portal_bucket PORTAL_BUCKET
+          read_output portal_distribution_id DIST_ID
+      - name: Publish the Portal
+        run: |
+          set -euo pipefail
+          aws s3 sync portal/dist "s3://$PORTAL_BUCKET" --delete --only-show-errors
+          aws cloudfront create-invalidation --distribution-id "$DIST_ID" --paths '/*' > /dev/null

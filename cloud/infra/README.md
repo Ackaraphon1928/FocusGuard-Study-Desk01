@@ -7,7 +7,7 @@ Terraform configuration for the ParentSense MVP AWS stack. Every resource is nam
 - **Budget alarm:** Created in the same apply (`var.monthly_budget_usd`, default **$20/month**) with email notifications at **50% ($10)** and **100% ($20)**.
 - **Idle cost.** Stop the InfluxDB `t4g.small` between demos to avoid EC2 compute charges. The EBS volume and Elastic IP still accrue charges while it is stopped. [AWS EC2 billing by instance state](https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/ec2-instance-lifecycle.html#lifecycle-billing)
 - **No expensive networking:** No NAT Gateway, no VPC Lambdas, no Timestream.
-- **Secrets:** Device certificates and private keys are written to `cloud/infra/out/<thing>/` (git-ignored). Never commit `out/` or `*.tfstate*`.
+- **Secrets:** Device certificates and private keys live in Terraform state and the sensitive `desk_credentials` output. `scripts/write-desk-credentials.sh` writes them to `cloud/infra/out/<desk>/` (git-ignored) on request. Never commit `out/` or `*.tfstate*`.
 
 ## Prerequisites
 
@@ -43,6 +43,21 @@ terraform apply
 
 Note the `state_bucket` output (it will be `ps-tfstate-<your-account-id>`).
 
+The same bootstrap stack also creates the CI identity that GitHub Actions uses (no long-lived AWS keys). It is **applied by hand, once**, by a human; CI never manages it, and the deploy role is denied any change to it.
+
+- A GitHub OIDC provider (`token.actions.githubusercontent.com`, audience `sts.amazonaws.com`). An account can hold only one per issuer, so if `apply` reports it already exists, `terraform import aws_iam_openid_connect_provider.github arn:aws:iam::<account-id>:oidc-provider/token.actions.githubusercontent.com` first.
+- `ps-ci-plan`: read-only role for `terraform plan`, assumable only from the `dev-plan` GitHub environment. It reads infrastructure metadata and Terraform state, but is explicitly denied object reads on the media and Portal buckets, DynamoDB item reads, the account's SSM parameters, and Secrets Manager values.
+- `ps-ci-deploy`: `AdministratorAccess` capped by the permissions boundary `ps-ci-deploy-boundary`, assumable only from the `dev-auto` and `dev-approve` environments. The boundary denies changes to the two CI roles, the OIDC provider, the boundary itself and the state bucket policy, and denies `organizations:*` and `account:*`.
+- Variable `github_repo` (default `Ackaraphon1928/FocusGuard-Study-Desk01`): the repository the trust policies name. Wildcards are rejected.
+- Outputs `ci_plan_role_arn` and `ci_deploy_role_arn`: copy them into the GitHub variables `AWS_PLAN_ROLE_ARN` and `AWS_DEPLOY_ROLE_ARN`.
+
+```sh
+terraform output ci_plan_role_arn
+terraform output ci_deploy_role_arn
+```
+
+Offline tests for the bootstrap stack (no AWS credentials): `cd cloud/infra/bootstrap && terraform init -backend=false && terraform test`.
+
 ## 2. Initialize the main stack
 
 From `cloud/infra/`, connect Terraform to the state bucket you just created (set `STAGE=dev` for development or `prod` for production):
@@ -73,7 +88,7 @@ Optional overrides:
 - `-var="region=ap-southeast-1"` (default `ap-southeast-1`)
 - `-var="monthly_budget_usd=20"` (default `20`)
 - `-var="desks=[\"desk001\"]"` (default `["desk001"]`)
-- `-var="lambda_zip=out/wp06-lambda.zip"` (after preparing the WP06 deployment package below)
+- `-var="lambda_zip=out/lambda.zip"` (after preparing the WP06 deployment package below)
 - `-var="portal_origin=https://<your-cloudfront-domain>"` (set after the first apply so CORS allows your Portal URL)
 
 After applying:
@@ -85,10 +100,10 @@ terraform apply -var="alert_email=you@example.com" -var="portal_origin=${PORTAL_
 ```
 
 2. Check your email (`alert_email`) and confirm any AWS Budgets notification if prompted.
-3. Download the AWS IoT Root CA and copy each desk's certificate bundle onto the Pi (`/etc/parentsense/`):
+3. Write each desk's certificate bundle and download the AWS IoT Root CA. The private keys live only in Terraform state and the sensitive `desk_credentials` output; this script writes them to `out/<desk>/` with `0600` permissions and never prints them:
 
 ```sh
-curl -fsSL https://www.amazontrust.com/repository/AmazonRootCA1.pem -o out/desk001/AmazonRootCA1.pem
+scripts/write-desk-credentials.sh desk001
 # Then copy cloud/infra/out/desk001/{AmazonRootCA1.pem,certificate.pem.crt,private.pem.key} to /etc/parentsense/ on the Pi
 # and set AWS_REGION=ap-southeast-1 (plus the terraform outputs) in backend/.env.
 ```
@@ -102,21 +117,13 @@ terraform output
 
 ### Deploy WP06 to the existing dev stack
 
-Terraform uses the same archive for all seven functions. The source archive includes the WP06 Portal, Device, Ingest, and Pairing handlers, the WP09 Vision handler, and the WP10 Hand-in handler. Include the existing Report stub so that function still has a handler.
+Terraform uses the same archive for all seven functions. The source archive includes the WP06 Portal, Device, Ingest, and Pairing handlers, the WP09 Vision handler, and the WP10 Hand-in handler. The build adds the Report stub so that function still has a handler.
 
-To build the archive again, run this from the repository root with WP05 and WP06 merged.
+To build the archive again, run this from the repository root. It writes `cloud/infra/out/lambda.zip`, adds the stub modules that have no real handler yet (currently `report`), and produces identical bytes for identical inputs.
 
 ```sh
-make -C cloud package
-mkdir -p cloud/infra/out
-cp cloud/dist/lambda.zip cloud/infra/out/wp06-lambda.zip
-unzip -qn cloud/infra/placeholder.zip -d cloud/build/placeholder
-(
-  cd cloud/build/placeholder &&
-  zip -qr ../../infra/out/wp06-lambda.zip \
-    parentsense_cloud/report
-)
-unzip -tq cloud/infra/out/wp06-lambda.zip
+make -C cloud deploy-archive
+unzip -tq cloud/infra/out/lambda.zip
 ```
 
 From the already initialized `cloud/infra/` directory for dev, verify the account and plan the update. Use the same budget alert email used for the original stack.
@@ -127,7 +134,7 @@ aws sts get-caller-identity
 read -r -p 'Existing budget alert email: ' TF_VAR_alert_email
 TF_VAR_portal_origin=$(terraform output -raw portal_url)
 export TF_VAR_alert_email TF_VAR_portal_origin
-export TF_VAR_lambda_zip=out/wp06-lambda.zip
+export TF_VAR_lambda_zip=out/lambda.zip
 terraform plan
 ```
 
@@ -189,6 +196,120 @@ curl -fsS -H "Authorization: Bearer $GUARDIAN_ID_TOKEN" "$PORTAL_API/v1/devices/
 
 Check that `last_seen` matches the published UTC timestamp and `online` is true. The health check writes to DynamoDB and can run with InfluxDB stopped. Run `unset ID_TOKEN GUARDIAN_ID_TOKEN` after checking.
 
+### Continuous deployment
+
+Merging to `master` deploys the `dev` stack. The workflow is `.github/workflows/deploy-cloud.yml` ("Deploy cloud"). It uses OIDC roles, so no AWS keys are stored in GitHub. It does not touch the desk (Raspberry Pi) or the Console; those stay manual. The manual steps in this README remain the fallback.
+
+#### What runs
+
+It starts after the `Checks` workflow succeeds on a push to `master`, or when someone starts it by hand (see "Roll back or redeploy"). A push that changes nothing under `cloud/`, `contracts/` or `portal/`, and not the workflow file, is skipped.
+
+| Job | Environment and role | What it does |
+|---|---|---|
+| `gate` | none | Decides which commit to deploy and whether to deploy at all. |
+| `build` | none | Builds `cloud/infra/out/lambda.zip` with `make -C cloud deploy-archive`. |
+| `plan` | `dev-plan`, role `ps-ci-plan` | Plans with a read-only role. The classifier prints a table of resource addresses and actions in the run summary. |
+| `apply` | `dev-auto` or `dev-approve`, role `ps-ci-deploy` | Plans again with the deploy role, checks the plan did not change, and applies that plan. |
+| `portal-config` | `dev-auto`, role `ps-ci-deploy` | Reads the three public Portal settings from the stack outputs. |
+| `portal-build` | none, no AWS | Builds the Portal with those settings. |
+| `portal-publish` | `dev-auto`, role `ps-ci-deploy` | Syncs the build to the Portal bucket and invalidates CloudFront. |
+
+`plan` and `apply` share the concurrency group `deploy-cloud-dev`, so two state changes never overlap. `portal-publish` has its own group, `deploy-cloud-dev-portal`. If a plan has no changes, `apply` is skipped and the Portal is still published.
+
+The log is public, so no step prints Terraform plan, apply or output text. Terraform runs through `scripts/tf-quiet.sh`, which discards stdout and prints only a redacted error if the command fails.
+
+#### What applies by itself and what waits
+
+`cloud/infra/scripts/classify_plan.py` reads the plan and gives one verdict.
+
+| Verdict | When | What happens |
+|---|---|---|
+| `none` | The plan has no resource or output changes. | `apply` is skipped. |
+| `auto` | Every resource change is an in-place update of a Lambda function that touches only code, version or environment, and removes no environment variable. A plan that changes only outputs is also `auto`: outputs touch no live resource, and applying them puts new outputs into state for the Portal jobs. | `apply` runs in `dev-auto` with no click. |
+| `approve` | Anything else. | `apply` waits in `dev-approve` for a reviewer. |
+
+`approve` covers every create, replace and delete. It also covers IAM, Cognito, IoT, S3, DynamoDB and EC2, `removed` (forget) blocks, imports and moves, Lambda settings such as memory or role, and removing a Lambda environment variable. An errored or unparseable plan is also `approve`.
+
+If the plan contains something the classifier does not know, the summary table shows one row, `<plan has unsupported content>`, and the verdict is `approve`. Look at the plan top-level key that caused it. If it is safe, add the key to `KNOWN_PLAN_KEYS` in `scripts/classify_plan.py`. That list was written without a real plan to compare against, so the first real run may trip it.
+
+To approve a run:
+
+1. Open the run in the Actions tab and read the table in the `plan` job's summary.
+2. When `apply` shows "Waiting", choose "Review deployments", tick `dev-approve` and choose "Approve and deploy".
+
+An approval only applies the plan you read. After approval, `apply` plans again and compares the set of changes (addresses and actions) with the one you approved. If they differ, or the new plan is riskier, the job fails with "Plan changed since approval". Start a new run and read the new plan: Actions, "Deploy cloud", "Run workflow" (deploys the branch tip), or "Re-run all jobs" on the failed run (deploys the same commit again). Both rebuild the archive, plan again and check again. Do not use "Re-run failed jobs": it reruns only `apply`, which compares against the old `plan` job's outputs, so it fails the same way every time.
+
+A deploy that is waiting for approval holds the `deploy-cloud-dev` group. Later deploys queue behind it (GitHub keeps only the newest pending one) and do not start until the waiting one is approved, rejected or times out. If the waiting plan is stale, choose "Reject" on it to release the group.
+
+#### One-time setup
+
+Order matters. Do these steps before the workflow reaches `master`, because GitHub creates a missing environment with no protection rules.
+
+1. **Apply the bootstrap by hand.** Do this with SSO, as in step 1 above. Read the `ci_plan_role_arn`, `ci_deploy_role_arn` and `state_bucket` outputs.
+2. **Create the environments.** The repo owner does this; the user has write access only. Settings, Environments:
+
+   | Environment | Deployment branches | Required reviewers |
+   |---|---|---|
+   | `dev-plan` | `master` only | none |
+   | `dev-auto` | `master` only | none |
+   | `dev-approve` | `master` only | the user (required before the first merge); leave "Prevent self-review" off so they can approve their own merge |
+
+   The master-only rule on all three is what stops a manual run of the workflow from another branch from reaching AWS. The roles also trust only these environment names.
+3. **Add variables and secrets.** Set them on the environments, not at repo level, so other workflows cannot read them.
+
+   | Name | Kind | Set on | Value |
+   |---|---|---|---|
+   | `AWS_PLAN_ROLE_ARN` | variable | `dev-plan` | bootstrap output `ci_plan_role_arn` |
+   | `AWS_DEPLOY_ROLE_ARN` | variable | `dev-auto`, `dev-approve` | bootstrap output `ci_deploy_role_arn` |
+   | `TF_STATE_BUCKET` | variable | all three | bootstrap output `state_bucket` |
+   | `TF_VAR_portal_origin` | variable | all three | `terraform output -raw portal_url` |
+   | `TF_VAR_desks` | variable | all three | for example `["desk001"]` |
+   | `TF_VAR_alert_email` | secret | all three | the budget alert email |
+   | `TF_VAR_handin_gemini` | secret | all three | JSON object with `project_id` and `aws_credentials_config` |
+   | `TF_VAR_vision_gemini` | secret, optional | all three | same shape; leave unset to skip |
+   | `AWS_ACCOUNT_ID` | secret | all three | the account ID; used only to mask it in logs |
+
+   `plan` and `apply` stop with an error if `AWS_ACCOUNT_ID`, `TF_VAR_portal_origin`, `TF_VAR_desks`, `TF_VAR_alert_email` or `TF_VAR_handin_gemini` is empty. An empty value would otherwise plan as a change that strips configuration. An empty optional secret counts as unset.
+4. **Protect `master` and set code owners.** Do this before the first merge, and set the `dev-approve` reviewer (step 2) first: the workflow cannot check that a reviewer exists. Settings, Branches, add a rule for `master` (or a ruleset) with:
+   - require a pull request before merging, with at least 1 approving review;
+   - require review from Code Owners (`.github/CODEOWNERS` makes `Ackaraphon1928` and `Okumans` the owners of `.github/workflows/`, `cloud/infra/`, `cloud/scripts/`, `cloud/Makefile` and `contracts/`);
+   - require the `Checks` workflow to pass;
+   - block force pushes and deletion, and apply the rules to administrators too ("Do not allow bypassing the above settings").
+
+   Why: the approval click only protects what the deployed commit's own code enforces. The classifier, the Terraform code (which runs inside `terraform plan`), `cloud/Makefile` and the workflow all come from the commit being deployed. Whoever can push or merge to `master` without review can ship a change that makes the classifier print `auto`, or runs code under the deploy role in the `dev-auto` apply, with no click. Review of these paths is what closes that gap. The author of a pull request cannot approve it, so a change by one owner needs the other.
+5. **Merge.** Prefer merge commits (squash is fine too). The path filter looks only at the pushed commit's first-parent diff, so a rebase-merge of several commits can skip a deploy. If a deploy is skipped, run it by hand with "Run workflow".
+
+#### The first deploy needs approval
+
+The first run has changes the classifier will not auto-apply:
+
+- The `removed` blocks in `iot.tf` make Terraform forget `local_sensitive_file.desk_cert` and `desk_key`. The desk key files are no longer written by Terraform; the files already on your disk stay.
+- `aws_instance.influx` now ignores `ami` and `user_data`, so new AMIs no longer replace it.
+- The Lambda archive path may change, which updates the functions.
+
+Read the table, then approve it. Afterwards, check that the Pi files can still be made from state. Run this from `cloud/infra` after `terraform init` (SSO sign-in; needs `jq` and `curl`):
+
+```sh
+scripts/write-desk-credentials.sh desk001
+```
+
+It writes `out/desk001/{certificate.pem.crt,private.pem.key,AmazonRootCA1.pem}` and never prints the key. To compare with the files on the Pi, move the old `out/desk001/` aside first.
+
+#### Roll back or redeploy
+
+Actions, "Deploy cloud", "Run workflow". Leave "Use workflow from" on `master`, and put an older commit of `master` in `ref`. Leave `ref` empty to redeploy the branch tip. A `ref` that is not on `master` fails before any AWS step. The same classifier applies: a rollback that changes more than Lambda code waits for approval, and it cannot undo deleted data.
+
+#### Local runs
+
+Local runs, and the manual steps in this README, still use your git-ignored `out/dev.tfvars` and an SSO profile. Remove `bedrock_vision_model_id` from it, because Bedrock is gone and Gemini is in use. The state lock stops a local apply and a CI apply from running at once; the CI plan waits up to five minutes for it.
+
+#### Risks
+
+- **The plan role can read Terraform state.** State contains the desk private keys. The `dev-plan` environment is master-only for this reason. It also runs Terraform code from the commit being deployed, so protect `master` (setup step 4).
+- **The deploy role is admin behind a boundary.** The boundary protects the CI roles, the OIDC provider and the state bucket policy. The role could still create a new unbounded role. The controls are the master-only environments, the approval click and the protection of `master` (setup step 4), so keep the reviewer list short.
+- **Redaction is best-effort.** Error output from failed runs has the account ID, email addresses and PEM blocks removed. Other text is not scrubbed.
+- **The repo is public.** Actions logs are readable by anyone. Environment variables (not secrets) are not masked, so they are visible in logs if a step prints them. That is why the email and Gemini settings are secrets, and only the portal URL, desk names, role ARNs and state bucket name are variables. The account ID is masked from the first step of each AWS job.
+
 ### Deploy the Portal
 
 The Guardian Portal (`portal/`) is a static app. Build it with the Terraform outputs as `VITE_*` values, copy it to the Portal S3 bucket, then invalidate CloudFront. Do this after WP05 is applied and the Portal API (WP06) is deployed, and after `TF_VAR_portal_origin` was applied once so the API allows the Portal's origin (see "Deploy WP06 to the existing dev stack").
@@ -201,14 +322,13 @@ The build bakes in three public settings. They are not secrets, but keep them ou
 | `VITE_COGNITO_USER_POOL_ID` | `cognito_user_pool_id` |
 | `VITE_COGNITO_CLIENT_ID` | `cognito_client_id` |
 
-Terraform has no output for the Portal bucket or the CloudFront distribution. The bucket is `ps-<stage>-portal-<account_id>` (`portal_hosting.tf`), and the distribution is the one whose domain is the host of `portal_url`.
+The upload needs two more outputs, `portal_bucket` and `portal_distribution_id`. The deploy workflow does the same steps for you (see "Continuous deployment"); use this section when you publish by hand.
 
 From the already initialized `cloud/infra/` directory, with the same AWS profile and region as the other steps:
 
 ```bash
 export AWS_PROFILE=parentsense AWS_REGION=ap-southeast-1 AWS_DEFAULT_REGION=ap-southeast-1
 aws sts get-caller-identity   # confirm the account before uploading anything
-STAGE=dev
 ROOT=$(git rev-parse --show-toplevel)
 
 # 1. Build with the stack's outputs
@@ -219,14 +339,11 @@ npm --prefix "$ROOT/portal" ci
 npm --prefix "$ROOT/portal" run build
 
 # 2. Upload (this removes files the new build no longer has)
-ACCOUNT_ID=$(aws sts get-caller-identity --query Account --output text)
-PORTAL_BUCKET="ps-${STAGE}-portal-${ACCOUNT_ID}"
+PORTAL_BUCKET=$(terraform output -raw portal_bucket)
 aws s3 sync "$ROOT/portal/dist" "s3://${PORTAL_BUCKET}" --delete
 
 # 3. Invalidate CloudFront so the new index.html is served
-PORTAL_HOST=$(terraform output -raw portal_url | sed 's#^https://##')
-DIST_ID=$(aws cloudfront list-distributions \
-  --query "DistributionList.Items[?DomainName=='${PORTAL_HOST}'].Id | [0]" --output text)
+DIST_ID=$(terraform output -raw portal_distribution_id)
 aws cloudfront create-invalidation --distribution-id "$DIST_ID" --paths '/*'
 unset VITE_PORTAL_API_URL VITE_COGNITO_USER_POOL_ID VITE_COGNITO_CLIENT_ID
 ```

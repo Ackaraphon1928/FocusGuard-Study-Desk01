@@ -1,5 +1,5 @@
 {
-  "include": ["src"],
+  "include": ["src", "scripts", "infra/scripts"],
   "pythonVersion": "3.12",
   "typeCheckingMode": "strict"
 }
