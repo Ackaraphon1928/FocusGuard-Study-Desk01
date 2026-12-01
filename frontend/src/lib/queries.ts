@@ -67,11 +67,11 @@ export function useDesk() {
   });
 }
 
-export function useHistoryBuckets(mode: DataMode, edges: number[]) {
+export function useHistoryBuckets(mode: DataMode, edges: number[], refreshInterval: number) {
   return useQuery({
     queryKey: deskKeys.historyBuckets(mode, edges),
     queryFn: async ({ signal }) => (await historyBucketsRequest({ query: { mode, edges }, signal, throwOnError: true })).data,
-    refetchInterval: 7000,
+    refetchInterval: refreshInterval,
     staleTime: 5000,
   });
 }

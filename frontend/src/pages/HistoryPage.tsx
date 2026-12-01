@@ -29,7 +29,8 @@ function HistoryView({ mode, autoSession, now }: { mode: DataMode; autoSession: 
   const rangeStart = buckets[0]!.start;
   const minutes = Math.max(1, Math.ceil((now - rangeStart) / 60_000));
   const edges = [...buckets.map(bucket => bucket.start / 1000), buckets.at(-1)!.end / 1000];
-  const history = useHistoryBuckets(mode, edges);
+  const refreshInterval = { hour: 7000, today: 30000, week: 60000 }[range];
+  const history = useHistoryBuckets(mode, edges, refreshInterval);
   const sessionsQuery = useSessions(mode);
   const eventsQuery = useEvents(mode, rangeStart / 1000);
   useQueryErrorToast(history, 'Couldn’t load your readings.');

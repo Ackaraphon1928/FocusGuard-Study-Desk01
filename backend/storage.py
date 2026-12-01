@@ -98,19 +98,20 @@ class Store:
     def history_buckets(self, edges: list[float], now: float, mode: str | None = None) -> list[HistoryBucket]:
         """Return nonempty buckets defined by adjacent edges, oldest first."""
         query = """
-            WITH intervals AS (
-                SELECT value AS start, LEAD(value) OVER (ORDER BY key) AS end
-                FROM json_each(:edges)
+            WITH next_sample AS (
+                SELECT MIN(ts) AS ts FROM samples
+                WHERE ts >= :end AND ts < :last AND ts <= :now AND (:mode IS NULL OR mode = :mode)
             ), s AS (
-                SELECT start, data,
-                       MIN(COALESCE(LEAD(ts) OVER (ORDER BY ts, id) - ts, 1.0), 5.0) AS weight
-                FROM intervals CROSS JOIN samples
-                WHERE ts >= start AND ts < end AND ts <= :now AND (:mode IS NULL OR mode = :mode)
+                SELECT data, MIN(COALESCE(
+                    LEAD(ts, 1, (SELECT ts FROM next_sample)) OVER (ORDER BY ts, id) - ts, 1.0
+                ), 5.0) AS weight
+                FROM samples
+                WHERE ts >= :start AND ts < :end AND ts <= :now AND (:mode IS NULL OR mode = :mode)
             ), b AS (
                 SELECT *, json_extract(data, '$.occupied') AS occupied, json_extract(data, '$.posture') AS posture
                 FROM s
             )
-            SELECT start, COUNT(*) AS samples, SUM(weight) AS covered_seconds,
+            SELECT :start AS start, COUNT(*) AS samples, SUM(weight) AS covered_seconds,
                    SUM(CASE WHEN occupied = 1 THEN weight ELSE 0.0 END) AS occupied_seconds,
                    AVG(occupied) AS occupied_share,
                    SUM(CASE WHEN occupied = 1 AND posture NOT IN ('UNKNOWN', 'NO_PERSON') THEN 1 ELSE 0 END) AS posture_samples,
@@ -124,12 +125,17 @@ class Store:
                    AVG(json_extract(data, '$.gyro_x')) AS gyro_x,
                    AVG(json_extract(data, '$.gyro_y')) AS gyro_y,
                    AVG(json_extract(data, '$.gyro_z')) AS gyro_z
-            FROM b GROUP BY start ORDER BY start
+            FROM b HAVING COUNT(*) > 0
         """
-        with self.lock:
-            cursor = self.connection.execute(query, {"edges": json.dumps(edges), "now": now, "mode": mode})
-            names = [column[0] for column in cursor.description]
-            return [cast(HistoryBucket, dict(zip(names, row))) for row in cursor.fetchall()]
+        buckets: list[HistoryBucket] = []
+        for start, end in zip(edges, edges[1:]):
+            with self.lock:
+                row = self.connection.execute(
+                    query, {"start": start, "end": end, "last": edges[-1], "now": now, "mode": mode},
+                ).fetchone()
+            if row is not None:
+                buckets.append(cast(HistoryBucket, dict(row)))
+        return buckets
 
     def events(self, limit: int = 200, mode: str | None = None, since: float | None = None) -> list[EventRecord]:
         with self.lock:
