@@ -418,7 +418,7 @@ def create_app(db_path: str | Path | None = None, mode: str | None = None, backg
             await runtime().process_events()
             return runtime().vision_input.snapshot()
 
-    @application.post("/api/vision/calibrate", response_model=VisionSnapshot, dependencies=[Depends(lock_guard("POST /api/vision/calibrate"))], responses=LOCKED_RESPONSE)
+    @application.post("/api/vision/calibrate", response_model=VisionSnapshot)  # not locked: calibrating is not a settings change
     async def vision_calibrate(data: EmptyRequest = EmptyRequest()):
         async with runtime().vision_controls:
             try:
