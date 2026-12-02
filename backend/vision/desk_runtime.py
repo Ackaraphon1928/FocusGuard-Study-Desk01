@@ -16,20 +16,19 @@ from numpy.typing import NDArray
 
 POSTURE_CLASSES = ("GOOD", "SLOUCH", "LEAN_FORWARD", "LEAN_LEFT_RIGHT")
 from . import desk_np as xp
-from .desk_geometry import (
-    FEATURE_DIM,
-    CanonicalCalibration,
-    extract_omni_canonical_features,
-    fit_canonical_calibration,
-    mediapipe33_to_omni15,
+from .desk_geometry import mediapipe33_to_omni15
+from .desk_onnx import (
+    OmniPrediction,
+    Pure3DHybridPredictor,
+    make_ort_session,
+    select_posture_class,
 )
-from .desk_onnx import OmniGeoLifterONNX, OmniPrediction, make_ort_session
 from .desk_phone import PhoneEvidenceConfig, phone_in_hand_agreement
+from .desk_pure3d_geometry import Calibration3D, fit_pure3d_calibration
 
 cv2 = importlib.import_module("cv2")
 
 PHONE_THRESHOLD = 0.09
-ADAPTER_MODEL = "desk_posture_adapter.npz"
 PHONE_MODEL = "yolox_nano_coco.onnx"
 MIRRORED_JOINTS = (0, 2, 1, 4, 3, 6, 5, 8, 7, 10, 9, 12, 11, 14, 13)
 
@@ -222,67 +221,23 @@ class PhoneDetector:
         )
 
 
-def desk_features(
-    points: NDArray[Any], visibility: NDArray[Any], world: NDArray[Any],
-    width: float, height: float, calibration: CanonicalCalibration | None = None, *, fixed_camera: bool = True,
-) -> tuple[NDArray[Any], dict[str, NDArray[Any]]]:
-    features, diagnostics = extract_omni_canonical_features(points, visibility, world, width, height, calibration)
-    relative = np.zeros((*features.shape[:-1], 6), dtype=np.float32)
-    front = features[..., 18] * features[..., 20] * (1.0 - features[..., 24])
-    if fixed_camera and calibration is None:
-        # Before calibration, the center of the view is a weak prior for
-        # a face-forward desk camera. The calibrated model uses deltas instead.
-        relative[..., 4] = front * xp.clip(diagnostics["nose_y_2d"], -0.35, 0.35)
-        relative[..., 5] = front * xp.clip(diagnostics["m_sh_y_2d"], -0.35, 0.35)
-    if fixed_camera and calibration is not None:
-        neutral_scale = max(calibration.deyawed_body_scale, 0.08)
-        zoom = np.log(np.maximum(diagnostics["deyawed_scale"], 0.02) / neutral_scale)
-        # Screen height is meaningful only against a neutral reference from the
-        # same fixed camera. Downweight it as the view or apparent size changes.
-        stable_view = front * xp.clip((0.55 - np.abs(zoom)) / 0.25, 0.0, 1.0)
-        relative[..., 0] = stable_view * xp.clip((diagnostics["nose_y_2d"] - calibration.nose_y_2d) / neutral_scale, -0.7, 0.7)
-        relative[..., 1] = stable_view * xp.clip((diagnostics["m_sh_y_2d"] - calibration.m_sh_y_2d) / neutral_scale, -0.7, 0.7)
-        relative[..., 2] = stable_view * xp.clip(zoom, -0.5, 0.5)
-        relative[..., 3] = stable_view
-    return xp.concatenate((features, relative), axis=-1), diagnostics
-
-
-class DeskPostureAdapter:
-    """Two hidden layers learned on camera examples with legacy replay."""
-
-    def __init__(self, path: Path) -> None:
-        with np.load(path, allow_pickle=False) as arrays:
-            self.mean = arrays["mean"]
-            self.std = arrays["std"]
-            self.layers = [(arrays[f"weight{i}"], arrays[f"bias{i}"]) for i in range(3)]
-            self.phone_threshold = float(arrays.get("phone_threshold", PHONE_THRESHOLD))
-
-    def predict(self, features: NDArray[Any], prior: NDArray[Any]) -> NDArray[Any]:
-        x = xp.clip((features - self.mean) / self.std, -8.0, 8.0)
-        for weight, bias in self.layers[:-1]:
-            x = np.tanh(x @ weight.T + bias)
-        weight, bias = self.layers[-1]
-        logits = np.log(np.maximum(prior, 1e-6)) + (x @ weight.T + bias)
-        scores = np.exp(logits - logits.max(axis=-1, keepdims=True))
-        return scores / scores.sum(axis=-1, keepdims=True)
-
-
 @dataclass(frozen=True)
 class DeskPrediction(OmniPrediction):
     posture: str = "NO_PERSON"
     phone_score: float = 0.0
     calibration_state: str = "zero-cal"
     phone_in_hand_agreement: float | None = None
+    posture_confidence: float | None = None
 
 
 class DeskCameraEngine:
     def __init__(
         self, models: Path, pose_task: Path, video: bool = False,
         phone_evidence: PhoneEvidenceConfig | None = None,
+        posture_predictor: Pure3DHybridPredictor | None = None,
     ) -> None:
         self._phone_evidence = phone_evidence if phone_evidence is not None else PhoneEvidenceConfig()
-        self._base = OmniGeoLifterONNX(models / "omni_geolifter.onnx", num_threads=1)
-        self._adapter = DeskPostureAdapter(models / ADAPTER_MODEL)
+        self._posture = posture_predictor if posture_predictor is not None else Pure3DHybridPredictor(models, num_threads=1)
         self._phone = PhoneDetector(models / PHONE_MODEL)
         self.landmarker = DeskLandmarker(pose_task, video=video)
         self.calibration_frames = 18
@@ -291,13 +246,13 @@ class DeskCameraEngine:
         self.clear_calibration()
 
     def clear_calibration(self) -> None:
-        self.calibration: CanonicalCalibration | None = None
+        self.calibration: Calibration3D | None = None
         self._samples: list[DeskPose] = []
         self._collecting = False
         self.reset_temporal()
 
     def reset_temporal(self) -> None:
-        self._probs = None
+        self._probs: NDArray[Any] | None = None
         self._phone_at = 0.0
         self._phone_score = 0.0
         self._confirmed_phone_score = 0.0
@@ -323,27 +278,24 @@ class DeskCameraEngine:
             self._phone_in_hand_hits.clear()
             return DeskPrediction("NO_PERSON", 0.0, {}, {}, 1.0, False, False, "Show your face and shoulders", calibration_state=status)
 
-        height, width = frame.shape[:2]
         if self._collecting and np.min(pose.visibility[[0, 7, 8]]) >= 0.55:
             self._samples.append(pose)
             if len(self._samples) >= size:
-                self.calibration = fit_canonical_calibration(
-                    xp.stack([sample.points for sample in self._samples]),
+                self.calibration = fit_pure3d_calibration(
+                    xp.stack([sample.world for sample in self._samples]),
                     xp.stack([sample.visibility for sample in self._samples]),
-                    xp.stack([sample.world for sample in self._samples]), width, height,
+                    complete_pairs=self._posture.complete_pairs,
                 )
                 self._samples.clear()
                 self._collecting = False
                 self._probs = None
             status = f"calibrating {len(self._samples)}/{size}" if self._collecting else "ready"
 
-        features, diagnostics = desk_features(pose.points, pose.visibility, pose.world, width, height, self.calibration, fixed_camera=self.fixed_camera)
-        prior, angles, uncertainty = self._base.predict(features[:FEATURE_DIM])
-        probs = self._adapter.predict(features, prior)
+        probs, angles, info = self._posture.predict(pose.points, pose.visibility, pose.world, self.calibration)
         if self._video and self._probs is not None:
-            probs = 0.45 * probs + 0.55 * self._probs
+            probs = np.asarray(0.45 * probs + 0.55 * self._probs, dtype=np.float32)
         self._probs = probs
-        index = int(probs.argmax())
+        index, posture_conf = select_posture_class(probs, bad_threshold=self._posture.bad_threshold)
         posture = POSTURE_CLASSES[index]
 
         now = time.monotonic()
@@ -351,18 +303,18 @@ class DeskCameraEngine:
         phone_confidence = 0.0
         if not self._video:
             self._phone_score, _ = self._phone.scores(frame, pose)
-            phone = self._phone_score >= self._adapter.phone_threshold
+            phone = self._phone_score >= PHONE_THRESHOLD
             phone_confidence = self._phone_score
         elif now >= self._phone_at:
             if now - self._phone_at > 1.0:  # drop samples after an interruption in capture
                 self._phone_in_hand_hits.clear()
             self._phone_score, phone_in_hand_score = self._phone.scores(frame, pose)
             # The in-hand signal feeds the activity checks, so it needs a stricter score than the
-            # UI-only phone flag: the adapter's tuned threshold is only a lower bound (unmeasured).
-            floor = max(self._adapter.phone_threshold, self._phone_evidence.min_score)
+            # UI-only phone flag.
+            floor = max(PHONE_THRESHOLD, self._phone_evidence.min_score)
             self._phone_in_hand_hits.append(phone_in_hand_score >= floor)
             self._phone_at = now + 0.50
-            if self._phone_score >= self._adapter.phone_threshold:
+            if self._phone_score >= PHONE_THRESHOLD:
                 self._phone_streak = min(self._phone_streak + 1, 3)
                 self._confirmed_phone_score = self._phone_score
             else:
@@ -372,15 +324,18 @@ class DeskCameraEngine:
             phone = self._phone_streak >= 2 or agreement is not None
             phone_confidence = self._confirmed_phone_score
         label = "PHONE" if phone else posture
+        has_face = bool(info.get("has_face", False))
+        is_side = bool((pose.visibility[3] >= 0.35) ^ (pose.visibility[4] >= 0.35))
         return DeskPrediction(
-            label=label, confidence=phone_confidence if phone else float(probs[index]),
+            label=label, confidence=phone_confidence if phone else posture_conf,
             probs=dict(zip(POSTURE_CLASSES, map(float, probs), strict=True)),
             angles_deg=dict(zip(("cva_deg", "trunk_pitch_deg", "kyphosis_deg", "lat_tilt_deg"), map(float, angles), strict=True)),
-            uncertainty=uncertainty, has_face=bool(diagnostics["has_face"]), is_side_view=bool(diagnostics["is_side_view"]),
+            uncertainty=0.0, has_face=has_face, is_side_view=is_side,
             detail=f"Posture: {posture}  |  Phone: {'detected' if phone else 'clear'}  |  {status}",
             pts_2d=pose.points, vis_2d=pose.visibility, posture=posture,
             phone_score=self._phone_score, calibration_state=status,
             phone_in_hand_agreement=agreement,
+            posture_confidence=posture_conf,
         )
 
     def close(self) -> None:

@@ -15,40 +15,18 @@ Images are processed on the camera device. Optional preview is transient and
 enabled explicitly; it is not a recording or cloud inference service.
 Adapted posture weights
 
-omni_geolifter.onnx is the FocusGuard OmniGeoLifter Round 4 v3 checkpoint.
-Its SHA256 matches both the training workspace model and the archived output
-under artifacts/round4_v3_models from the Kaggle run
-okumans/posture-round4-cpu-20261130-141012.
-SHA256: a42dc1100d470c5d30edee58217c3333214b213cb17e942373e4c03d391b7be2
+Pure3D + Mono3D-v2 edge weights (EXP-009-edge, ~4.5 MB posture bundle, zero LightGBM runtime dependency):
+- pure3d_model.onnx (Pure3DResSENet 224): SHA256 91a8982e0959eca28e0174839faad7d55249e5fee0dcb2474c017f151bfae831
+- pure3d_graphtf.onnx (Pure3DGraphTransformer d=88): SHA256 d4a68877acf7066cd5234d7b5fcb8dc809d59381e823cc507d7a17a1c6fbc644
+- pure3d_kan_numpy.npz (Pure3DKAN 64 Pure-NumPy): SHA256 4e26ce57a5f7753f68e838fc75da5753d10ef7d528f9942ec8f1d2d412460d54
+- mono3d_lifter.onnx (Mono3DViewConsistentLifter v2 2D fallback): SHA256 e33aa622dec9e89a6d0b3b0277912b82e69a26a817894143c3fbe67c4db08da1
+- pure3d_meta.json: SHA256 86a646db96ffa670ee1ed7c36b0daacb7b9297e3d7ed903dd0783a8f767496de
+- mono3d_meta.json: SHA256 ccde0cc974b41d6604a61f4791d9121a516f72c885205825e53b41ddab7e0054
 
-License for this checkpoint: unverified. The available training handoff and
-artifact records contain no explicit license or redistribution grant for the
-weights. The licenses listed for the other components cover those components.
-Verify the checkpoint owner's distribution terms and the applicable training
-dataset terms before approving this checkpoint for release.
-
-Round 4 v3 trained on pose features from synthetic DeskSynth projections,
-Human3.6M seated motion-capture poses, and MultiPosture 3D joint coordinates.
-The FocusGuard Real-16 images were used for a separate evaluation of that
-checkpoint.
-
-desk_posture_adapter.npz was trained by scripts/train_desk_camera.py in the
-prototype_deep_learning/posture_model training workspace. The posture head used
-landmarks extracted from all 16 labeled PNGs in label_img_dataset/ (seven at the
-root, four in edge case/, and five in edge case2/). These files are byte-for-byte
-matches for the corresponding FocusGuard IMG_dataset/ screenshots. The five
-matching PHONE/phone1.jpg through PHONE/phone5.jpg images were used with the
-posture images to tune the phone detection threshold. The YOLOX weights stayed
-frozen. The residual head also used 39,412 replay examples: 9,840 Human3.6M
-poses, 13,572 MultiPosture projections, and 16,000 synthetic DeskSynth poses,
-with the frozen Round 4 v3 checkpoint as its prior.
-
-FocusGuard requires training images from consented adult volunteers. The
-available records establish the image sources but do not document participant
-ages or consent covering this training use. Compliance is unverified for the
-posture and phone images, including any identifiable people in the background.
-Confirm the consent records before release, or rebuild the affected weights and
-threshold using inputs that meet the requirement.
+Trained in the prototype `posture_model` workspace on SO(2)+SO(3) angle-, scale-, and distance-invariant
+68d 3D features using synthetic DeskSynth poses, Human3.6M seated MoCap train subjects (S1,5,6,7,8),
+subject-rectified MultiPosture 3D coordinates, and leak-free public Roboflow training/validation crops
+(strictly excluding all FocusGuard Real-16, Valerri holdout, Real-87 test, and Human3.6M S9/S11 eval data).
 
 Training data references
 

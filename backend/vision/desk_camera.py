@@ -9,8 +9,9 @@ from typing import TYPE_CHECKING, cast, get_args
 
 from ..models import JsonObject, PostureLabel
 from .contract import BGRImage, Capability, LocalPostureDetails, Point, PosturePrediction
-from .desk_geometry import OMNI_MP_INDICES, CanonicalCalibration
+from .desk_geometry import OMNI_MP_INDICES
 from .desk_phone import PhoneEvidenceConfig
+from .desk_pure3d_geometry import Calibration3D, is_finite_calibration3d
 if TYPE_CHECKING:
     from .desk_runtime import DeskCameraEngine, DeskPose
 from .model import ensure_model
@@ -19,11 +20,15 @@ from .records import CalibrationStatus, Landmarks, Subject
 from .subject import select_subject
 
 _ASSETS = {
-    "omni_geolifter.onnx": "a42dc1100d470c5d30edee58217c3333214b213cb17e942373e4c03d391b7be2",
-    "desk_posture_adapter.npz": "db976d40bf8862d1343e8ae966cb6f79a126eff6565a090432eb1df7dc2b4e1d",
+    "pure3d_model.onnx": "91a8982e0959eca28e0174839faad7d55249e5fee0dcb2474c017f151bfae831",
+    "pure3d_graphtf.onnx": "d4a68877acf7066cd5234d7b5fcb8dc809d59381e823cc507d7a17a1c6fbc644",
+    "pure3d_kan_numpy.npz": "4e26ce57a5f7753f68e838fc75da5753d10ef7d528f9942ec8f1d2d412460d54",
+    "mono3d_lifter.onnx": "e33aa622dec9e89a6d0b3b0277912b82e69a26a817894143c3fbe67c4db08da1",
+    "pure3d_meta.json": "86a646db96ffa670ee1ed7c36b0daacb7b9297e3d7ed903dd0783a8f767496de",
+    "mono3d_meta.json": "ccde0cc974b41d6604a61f4791d9121a516f72c885205825e53b41ddab7e0054",
     "yolox_nano_coco.onnx": "c789161ed43c8269fcd4e67c67eeeb4e80c622da2eb296a20bc6007bd18a0b7d",
 }
-_SCHEMA = "focusguard.desk-calibration.v1"
+_SCHEMA = "focusguard.desk-calibration.v2"
 
 
 def _engine() -> DeskCameraEngine:
@@ -113,7 +118,8 @@ class DeskPostureModel:
             self.candidate = observation.label
             return observation
         output = self._engine.predict_pose(frame, self._pose)
-        score = output.probs.get(output.posture, 0.0)
+        raw_conf = getattr(output, "posture_confidence", None)
+        score = float(raw_conf) if isinstance(raw_conf, (int, float)) and not isinstance(raw_conf, bool) else output.probs.get(output.posture, 0.0)
         candidate = output.posture
         if candidate not in get_args(PostureLabel) or not math.isfinite(score) or score < .55:
             candidate = "UNKNOWN"
@@ -162,16 +168,16 @@ class DeskPostureModel:
         if self._engine.calibration is None:
             raise ValueError("Calibrate upright before saving the desk model baseline.")
         return {"schema": _SCHEMA, "view": self._view, "pan": self._pan,
-                "profile": self._camera_profile, "adapter": _ASSETS["desk_posture_adapter.npz"],
+                "profile": self._camera_profile, "adapter": _ASSETS["pure3d_meta.json"],
                 "baseline": asdict(self._engine.calibration)}
 
     def load_calibration(self, payload: JsonObject) -> None:
         if (payload.get("schema"), payload.get("view"), payload.get("pan"), payload.get("profile"),
                 payload.get("adapter")) != (_SCHEMA, self._view, self._pan, self._camera_profile,
-                                            _ASSETS["desk_posture_adapter.npz"]):
+                                            _ASSETS["pure3d_meta.json"]):
             raise ValueError("Desk model or camera profile changed. Calibrate upright again.")
         raw = payload.get("baseline")
-        expected = {f.name for f in fields(CanonicalCalibration)}
+        expected = {f.name for f in fields(Calibration3D)}
         if not isinstance(raw, dict) or raw.keys() != expected:
             raise ValueError("Invalid desk calibration fields.")
         baseline = cast(dict[str, object], raw)
@@ -181,10 +187,11 @@ class DeskPostureModel:
             if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
                 raise ValueError("Desk calibration contains a non-finite value.")
             values[key] = float(value)
-        if values["deyawed_body_scale"] <= 0:
-            raise ValueError("Invalid desk calibration scale.")
+        loaded = Calibration3D(**values)
+        if not is_finite_calibration3d(loaded):
+            raise ValueError("Invalid desk calibration geometry.")
         self._engine.clear_calibration()
-        self._engine.calibration = CanonicalCalibration(**values)
+        self._engine.calibration = loaded
         self.suspend()
 
     def close(self) -> None:
