@@ -1,0 +1,6 @@
+{
+  "name": "EXP-003v2 Mono3D-MetricAligned",
+  "model_family": "Mono3D-ViewConsistentLifter-v2",
+  "onnx_file": "mono3d_lifter.onnx",
+  "complete_pairs": true
+}

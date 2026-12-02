@@ -1,0 +1,64 @@
+{
+  "name": "EXP-005-Edge (PureONNX+KAN+Mono3D)",
+  "model_family": "Hybrid3D(Pure3D+Mono3D)",
+  "mode": "ensemble",
+  "onnx_files": [
+    "pure3d_model.onnx",
+    "pure3d_graphtf.onnx"
+  ],
+  "lgbm_file": null,
+  "kan_file": "pure3d_kan_numpy.npz",
+  "ensemble_weights": {
+    "onnx": 0.72,
+    "kan": 0.28
+  },
+  "complete_pairs": true,
+  "hybrid": {
+    "pure3d_weight": 1.0,
+    "pure3d_aux_weight": 0.0,
+    "mono3d_weight": 0.0,
+    "temperature": 1.15,
+    "logit_bias": [
+      0.25,
+      0.0,
+      0.0,
+      0.0
+    ],
+    "bad_threshold": 0.44,
+    "mono3d_dir": "."
+  },
+  "oof_validation": {
+    "obj": 2.3709,
+    "w_p": 1.0,
+    "w_a": 0.0,
+    "w_m": 0.0,
+    "temp": 1.15,
+    "good_bias": 0.25,
+    "oof_std_acc": 0.8373,
+    "oof_std_fpr": 0.1682,
+    "oof_tum_acc": 0.752,
+    "oof_tum_fpr": 0.2048,
+    "h36_tr_acc": 0.6618,
+    "h36_tr_f1": 0.5932
+  },
+  "pi_sweep_diagnostic": {
+    "lite": {
+      "n": 132,
+      "cal_bin_acc": 0.5985,
+      "cal_good_fpr": 0.0667,
+      "cal_bad_rec": 0.3194,
+      "zcal_bin_acc": 0.4621,
+      "zcal_good_fpr": 0.2167,
+      "zcal_bad_rec": 0.1944
+    },
+    "full": {
+      "n": 132,
+      "cal_bin_acc": 0.5076,
+      "cal_good_fpr": 0.0833,
+      "cal_bad_rec": 0.1667,
+      "zcal_bin_acc": 0.4848,
+      "zcal_good_fpr": 0.1667,
+      "zcal_bad_rec": 0.1944
+    }
+  }
+}

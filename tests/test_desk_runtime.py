@@ -76,18 +76,17 @@ class EngineAgreementTests(unittest.TestCase):
         frame = np.zeros((48, 48, 3), np.uint8)
         with desk_runtime_module() as desk_runtime:
             pose = pose_of(desk_runtime)
-            base = Mock()
-            base.predict.return_value = (np.array([1., 0., 0., 0.]), np.zeros(4), 0.)
-            adapter = Mock(phone_threshold=.09)
-            adapter.predict.return_value = np.array([1., 0., 0., 0.])
+            predictor = Mock(bad_threshold=.44, complete_pairs=True)
+            predictor.predict.return_value = (
+                np.array([1., 0., 0., 0.], dtype=np.float32),
+                np.zeros(4, dtype=np.float32),
+                {"has_face": True, "has_hips": False, "has_3d": True},
+            )
             detector = Mock()
             detector.scores.side_effect = [(.9, score) for score in in_hand_scores]
-            with patch.multiple(desk_runtime, OmniGeoLifterONNX=Mock(return_value=base),
-                                DeskPostureAdapter=Mock(return_value=adapter),
+            with patch.multiple(desk_runtime, Pure3DHybridPredictor=Mock(return_value=predictor),
                                 PhoneDetector=Mock(return_value=detector), DeskLandmarker=Mock()), \
-                    patch.object(desk_runtime, "desk_features", return_value=(
-                        np.zeros(76), {"has_face": True, "is_side_view": False},
-                    )), patch.object(desk_runtime, "time", Mock(monotonic=Mock(side_effect=times))):
+                    patch.object(desk_runtime, "time", Mock(monotonic=Mock(side_effect=times))):
                 engine = desk_runtime.DeskCameraEngine(Path("."), Path("."), video=True, **options)
                 return [
                     engine.predict_pose(frame, None if index == no_person_at else pose).phone_in_hand_agreement
@@ -145,6 +144,31 @@ class EngineWiringTests(unittest.TestCase):
                 patch.object(desk_camera, "ensure_model", return_value=Path("pose.task")):
             desk_camera._engine()  # pyright: ignore[reportPrivateUsage]
         self.assertEqual(engine.call_args.kwargs["phone_evidence"], PhoneEvidenceConfig(0.4, 8, 7))
+
+
+class Pure3DPanningTests(unittest.TestCase):
+    def test_pure3d_features_are_invariant_across_pan_yaw_and_translation(self) -> None:
+        from backend.vision.desk_geometry import rotation_y
+        from backend.vision.desk_pure3d_geometry import extract_pure3d_features, fit_pure3d_calibration
+
+        # Synthetic upright upper-body 3D skeleton in MediaPipe world coords (+x right, +y down, +z away)
+        world = np.zeros((15, 3), dtype=np.float32)
+        world[0] = [0.0, -0.60, -0.10]   # nose
+        world[1] = [0.03, -0.63, -0.09]  # l_eye
+        world[2] = [-0.03, -0.63, -0.09] # r_eye
+        world[3] = [0.08, -0.61, 0.00]   # l_ear
+        world[4] = [-0.08, -0.61, 0.00]  # r_ear
+        world[7] = [0.18, -0.35, 0.00]   # l_sh
+        world[8] = [-0.18, -0.35, 0.00]  # r_sh
+        vis = np.ones(15, dtype=np.float32)
+
+        cal = fit_pure3d_calibration(world, vis, complete_pairs=True)
+        feat_ref, _ = extract_pure3d_features(world, vis, calibration=cal, complete_pairs=True)
+        for pan_deg in (-82.0, -40.0, 40.0, 82.0, 145.0):
+            rot = rotation_y(float(np.deg2rad(pan_deg)))
+            world_rot = (world @ rot.T) + np.array([[0.35, -0.12, 0.80]], dtype=np.float32)
+            feat_rot, _ = extract_pure3d_features(world_rot, vis, calibration=cal, complete_pairs=True)
+            self.assertLess(float(np.max(np.abs(feat_rot - feat_ref))), 1e-4, f"drift at pan={pan_deg}")
 
 
 if __name__ == "__main__":
